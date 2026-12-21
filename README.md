@@ -12,7 +12,7 @@ Alle Modelle, Klänge, Icons und Texte entstehen im Code dieses Projekts. Es wer
 npm install
 npm run dev            # Entwicklung, auch vom Handy im selben WLAN erreichbar
 npm test               # Tests der Spiellogik
-npm run build          # fertige Version in dist/
+npm run build          # fertige Version in dist/, geht bei jedem Push auf main automatisch online
 npm run build:single   # alles in einer Datei: dist-single/index.html
 ```
 
