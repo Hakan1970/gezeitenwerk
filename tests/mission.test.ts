@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { Action, Condition, MissionDef, ObjectiveDef } from '../src/campaign/types';
 import { MISSIONS } from '../src/campaign/missions';
 import { TIDE_HIGH, UNITS } from '../src/shared/data';
-import type { GameEvent } from '../src/shared/types';
+import type { Difficulty, GameEvent } from '../src/shared/types';
 import { flood, uv } from '../src/sim/map';
 import { World } from '../src/sim/world';
 import { mine, run, solidAt } from './helpers';
 
 let count = 0;
 /** Kleine Testmission; ohne weitere Angaben ein Läufer ohne Basis und ein unerreichbares Ziel */
-function mission(part: Partial<MissionDef>, difficulty: 'leicht' | 'schwer' = 'leicht'): World {
+function mission(part: Partial<MissionDef>, difficulty: Difficulty = 'leicht'): World {
   const id = `test${count++}`;
   MISSIONS.push({
     id, title: '', region: '', mapPos: { x: 0, y: 0 }, teaser: '', briefing: [], tips: [], debriefing: [], par: 1,
@@ -57,14 +57,37 @@ describe('Missionsstart', () => {
     const train = w.command(0, { type: 'train', buildingId: lf.id, kind: 'laster' });
     const build = w.command(0, { type: 'build', kind: 'turm', at }), mill = w.command(0, { type: 'build', kind: 'kraftwerk', at });
     expect([train.ok, build.ok, mill.ok]).toEqual([false, false, false]);
-    if (!build.ok && !mill.ok) expect(build.reason).not.toBe(mill.reason); // Mühle scheitert nur am Platz
+    if (!build.ok && !mill.ok) expect(build.reason).not.toBe(mill.reason); // Kraftwerk scheitert nur am Platz
     expect(w.state.players[0].salt).toBe(5000);
   });
-  it('Sammler ohne Basis bleiben stehen', () => {
+  it('Förderlaster ohne Basis bleiben stehen', () => {
     const w = mission({ place: [{ side: 0, kind: 'laster', at: [-60, 0], count: 2 }] }), [u] = mine(w, 0, 'laster');
     w.command(0, { type: 'move', ids: [u!.id], to: { x: u!.x + 5, z: u!.z } });
     run(w, 30);
     for (const s of mine(w, 0, 'laster')) expect(s.state).toBe('idle');
+  });
+});
+
+describe('Schwierigkeit', () => {
+  const counts = (level: Difficulty): number[] => {
+    const w = mission({
+      place: [
+        { side: 0, kind: 'spaeher', at: [-60, 0], count: 4 },
+        { side: 1, kind: 'panzer', at: [40, 0], count: 2, order: 'posten' }, { side: 1, kind: 'bastion', at: [50, 0] },
+        { side: 1, kind: 'raketen', at: [50, 20], count: 4, tag: 'gezaehlt' }, { side: 1, kind: 'turm', at: [40, 20], count: 2 },
+      ],
+      objectives: [NEVER, goal({ type: 'any', of: [{ type: 'dead', tag: 'gezaehlt', count: 2 }, { type: 'dead', tag: 'alle' }] })],
+      triggers: on({ type: 'time', at: 0 },
+        { type: 'spawn', side: 1, units: { schuetzen: 3, haubitze: 1 }, at: [40, -30], tag: 'alle', order: 'posten' },
+        { type: 'spawn', side: 0, units: { laster: 2 }, at: [-60, 20] }),
+    }, level);
+    steps(w);
+    return ([[0, 'spaeher'], [0, 'laster'], [1, 'panzer'], [1, 'bastion'], [1, 'raketen'], [1, 'turm'], [1, 'schuetzen'], [1, 'haubitze']] as const).map(([s, k]) => mine(w, s, k).length);
+  };
+  it('vermehrt nur gegnerische Einheiten, keine Einzelstücke und keine einzeln gezählten Marken', () => {
+    expect(counts('leicht')).toEqual([4, 2, 2, 1, 4, 2, 3, 1]);
+    expect(counts('normal')).toEqual([4, 2, 3, 1, 4, 2, 4, 1]);
+    expect(counts('schwer')).toEqual([4, 2, 3, 1, 4, 2, 5, 1]);
   });
 });
 
@@ -297,7 +320,7 @@ describe('Ausgang', () => {
     expect(status(w, 'kann')).toBe('erfuellt');
     expect(w.drainEvents().at(-1)!.type).toBe('gameOver');
   });
-  it('das gegnerische Leuchtfeuer trägt die Marke herz', () => {
+  it('die gegnerische Kommandozentrale trägt die Marke herz', () => {
     const w = mission({ start: { player: 'keine', enemy: 'basis' }, objectives: [goal({ type: 'dead', tag: 'herz' })] });
     steps(w);
     expect(w.state.winner).toBeNull();

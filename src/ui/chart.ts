@@ -86,8 +86,9 @@ export function frameFor(ids: string[]): Frame {
   return { x: fit((x0 + x1) / 2, w, 160), y: fit((y0 + y1) / 2 + 2, h, 100), w, h };
 }
 
-const SEA: [number, string][] = [[0.36, '#123f4d'], [0.52, '#1a5560'], [0.7, '#2b6d70'], [0.86, '#55806f']];
+const SEA: [number, string][] = [[0.36, '#dde9e5'], [0.52, '#c3dbdc'], [0.7, '#a7c9cf'], [0.86, '#b7c494']];
 let base = '';
+/** Gedrucktes Blatt: Papierweiß für tiefes Wasser, Blau für flaches, Grün für Watt, Gelb für Land */
 function terrain(): string {
   if (base) return base;
   const land = contour(1);
@@ -100,18 +101,29 @@ function terrain(): string {
   let net = '';
   for (let x = 20; x < 160; x += 20) net += `M${x} 0V100`;
   for (let y = 20; y < 100; y += 20) net += `M0 ${y}H160`;
-  return (base = `<rect x="-2" y="-2" width="164" height="104" fill="#0c303e"/>`
-    + SEA.map(([l, c]) => `<path d="${contour(l)}" fill="${c}" fill-rule="evenodd" stroke="#0c303e" stroke-opacity=".5" stroke-width=".22"/>`).join('')
-    + `<path d="${land}" fill="none" stroke="#c9a96a" stroke-opacity=".28" stroke-width="2.600"/><path d="${land}" fill="#d9bd85" fill-rule="evenodd" stroke="#4d3d22" stroke-width=".5"/>`
-    + `<path d="${contour(1.22)}" fill="#c8a96c" fill-rule="evenodd"/><path d="${contour(1.5)}" fill="#b5935a" fill-rule="evenodd"/>`
-    + `<path d="${net}" stroke="#f4efe2" stroke-opacity=".11" stroke-width=".25" fill="none"/>`
-    + `<g fill="#dfe9e2" fill-opacity=".42" font-size="2.300" font-style="italic" font-family="Georgia,serif" text-anchor="middle">${nums}</g>`);
+  return (base = `<rect x="-2" y="-2" width="164" height="104" fill="#f2eedd"/>`
+    + SEA.map(([l, c]) => `<path d="${contour(l)}" fill="${c}" fill-rule="evenodd" stroke="#4f7480" stroke-opacity=".55" stroke-width=".18"/>`).join('')
+    + `<path d="${land}" fill="#ead69c" fill-rule="evenodd" stroke="#2f3a38" stroke-width=".4"/>`
+    + `<path d="${contour(1.22)}" fill="#e0c684" fill-rule="evenodd" stroke="#a5834a" stroke-width=".15"/><path d="${contour(1.5)}" fill="#d3b26c" fill-rule="evenodd" stroke="#a5834a" stroke-width=".15"/>`
+    + `<path d="${net}" stroke="#2f3a38" stroke-opacity=".28" stroke-width=".16" fill="none"/>`
+    + `<g fill="#3e5057" font-size="2.2" font-style="italic" font-family="Georgia,serif" text-anchor="middle">${nums}</g>`);
 }
-/** done: Anteil der Route, der schon zurückgelegt ist (Zahl geschaffter Missionen) */
-export function chartSvg(frame: Frame, done: number): string {
-  const ps = MISSIONS.map(m => toChart(m.mapPos)), r = { x: frame.x + frame.w - 11, y: frame.y + frame.h - 11 };
-  const rose = `<g transform="translate(${r.x} ${r.y})" stroke="#f4efe2" stroke-opacity=".6" stroke-width=".25" fill="none"><circle r="6.500"/><circle r="5.200" stroke-dasharray=".3 .72"/><path d="M0-8L1.200 0 0 8-1.200 0z" fill="#f4efe2" fill-opacity=".5"/><path d="M-6 0L0-1 6 0 0 1z" fill="#f4efe2" fill-opacity=".25"/></g>`;
-  return `<svg viewBox="${frame.x} ${frame.y} ${frame.w} ${frame.h}" aria-hidden="true">${terrain()}${rose}`
-    + `<path d="${route(ps)}" fill="none" stroke="#081c27" stroke-opacity=".7" stroke-width="1.700" stroke-linecap="round"/><path d="${route(ps)}" fill="none" stroke="#f4efe2" stroke-width=".7" stroke-dasharray=".1 2" stroke-linecap="round"/>`
-    + `<path d="${route(ps, done)}" fill="none" stroke="#45d3c2" stroke-width=".9" stroke-linecap="round"/></svg>`;
+/** Faltkanten über das ganze Blatt */
+const folds = (f: Frame): string => [1, 2].map(i => { const x = f.x + (f.w * i) / 3; return `<path d="M${x} ${f.y}v${f.h}" stroke="#fffdf2" stroke-opacity=".55" stroke-width="${f.w / 190}"/><path d="M${x + f.w / 210} ${f.y}v${f.h}" stroke="#6b5d3c" stroke-opacity=".2" stroke-width="${f.w / 190}"/>`; }).join('');
+
+/** done: Anteil der Route, der schon zurückgelegt ist (Zahl geschaffter Missionen); ohne marks nur das gedruckte Blatt.
+ *  upto: so viele Missionen der Route zeigen */
+export function chartSvg(frame: Frame, done: number, marks = true, upto = MISSIONS.length): string {
+  const ps = MISSIONS.slice(0, upto).map(m => toChart(m.mapPos)), r = { x: frame.x + frame.w - 11, y: frame.y + frame.h - 11 }, k = frame.w / 96;
+  let ticks = '';
+  for (let a = 0; a < 360; a += 10) ticks += `<path d="M0 ${a % 30 ? -6 : -5.4}V-6.6" transform="rotate(${a})"/>`;
+  const rose = !marks ? '' : `<g transform="translate(${r.x} ${r.y}) scale(${k})" stroke="#9b2f69" stroke-width=".2" fill="none"><circle r="6.6"/><circle r="4.6"/>${ticks}<path d="M0-8.600L1 0 0 4.600-1 0z" fill="#9b2f69" fill-opacity=".85"/><path d="M-4.600 0H4.600"/></g>`;
+  const way = marks ? `<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="${0.62 * k}"><path d="${route(ps)}" stroke="#4d4a45" stroke-opacity=".75" stroke-dasharray="${1.6 * k} ${1.5 * k}" stroke-width="${0.4 * k}"/><path d="${route(ps, done)}" stroke="#b3261e"/></g>` : '';
+  return `<svg viewBox="${frame.x} ${frame.y} ${frame.w} ${frame.h}" aria-hidden="true">${terrain()}${rose}${folds(frame)}${way}</svg>`;
+}
+/** enger Ausschnitt um eine Mission für das Briefing */
+export function frameAt(id: string, w = 62, ratio = 2.1): Frame {
+  const m = MISSIONS.find(x => x.id === id) ?? MISSIONS[0]!, p = toChart(m.mapPos), h = w / ratio;
+  const fit = (mid: number, size: number, max: number) => Math.min(Math.max(mid - size / 2, 0), max - size);
+  return { x: fit(p.x, w, 160), y: fit(p.y, h, 100), w, h };
 }

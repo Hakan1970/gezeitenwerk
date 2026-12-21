@@ -2,20 +2,23 @@ import type { Kind } from '../shared/types';
 
 /** Eigene Zeichnungen, 32er Raster. .s = Linie, .l = leichter Ton, sonst Fläche. */
 const ART = {
-  laster: '<path d="M3 20h18l3-6h5l-1 7-3 3H3z"/><path class="l" d="M5 9h13l-3 9H8z"/><circle cx="8" cy="26" r="3"/><circle cx="15.500" cy="26" r="3"/><circle cx="23" cy="26" r="3"/>',
-  spaeher: '<path d="M9 9l4-4h8l4 4-4 5h-8z"/><path class="s" d="M24 9h6M13 14l-6 6 5 8M20 14l6 5-4 9"/>',
-  panzer: '<path d="M7 20c0-6 4-9 9-9s9 3 9 9z"/><path class="s" d="M16 11V3M9 20l-4 7M14 21l-2 7M18 21l2 7M23 20l4 7M7 15l-4-4 1-5M25 15l4-4-1-5"/>',
-  haubitze: '<path d="M5 12l9-4 4 6-9 5z"/><path class="s" d="M14 11L30 3M10 18L5 29M12 17l8 12M11 18l1 7"/>',
-  pioniere: '<path class="s" d="M4 28L16 16"/><path d="M29 8l-5 5-4-1-1-4 5-5c-5-1-10 2-10 7 0 5 4 8 8 8 5 0 8-5 7-10z"/><path class="l" d="M3 6h9v7H3z"/>',
-  bastion: '<path d="M5 18h22l3 5-3 6H5l-3-6z"/><path class="l" d="M8 8h13v9H8z"/><path class="s" d="M21 11h9M21 15h7"/><path d="M11 3h7v4h-7z"/>',
-  kommando: '<path d="M12 13h8l3 16H9z"/><path class="l" d="M12 7h8v5h-8z"/><path d="M10.500 6L16 2l5.500 4z"/><path class="s" d="M8 8L2 5M8 11l-6 3M24 8l6-3M24 11l6 3"/>',
-  kraftwerk: '<circle class="s" cx="16" cy="13" r="8"/><circle cx="16" cy="13" r="2.500"/><path class="s" d="M16 2v22M6.500 7.500l19 11M25.500 7.500l-19 11"/><path class="s l" d="M2 28c3-3 5-3 7 0s4 3 7 0 5-3 7 0 4 3 7 0"/>',
-  salzwerk: '<path d="M2 29V14l8-5v5l8-5v20z"/><path class="l" d="M20 29l1-9 4-5 4 6 1 8z"/>',
-  fabrik: '<path d="M3 29V7h26v22h-4V11H7v18z"/><path class="s" d="M16 11v6"/><path class="l" d="M9 19h14l-3 7h-8z"/>',
-  turm: '<path d="M8 29l3-10h9l3 10z"/><path class="l" d="M8 13h13v5H8z"/><path class="s" d="M14 13L28 4M22 4h6l-2 6"/>',
+  laster: '<path d="M18 10h6l5 6v6H18z"/><path class="l" d="M2 9h14l-2 12H5z"/><path d="M3 22h27v2H3z"/><circle cx="8" cy="26" r="3"/><circle cx="15" cy="26" r="3"/><circle cx="25" cy="26" r="3"/>',
+  schuetzen: '<path class="l" d="M3 11a4 4 0 0 1 8 0zM2 15l2-2h6v14H2z"/><path d="M10 9a5 5 0 0 1 10 0v1H10zM11 11h8v2h-8zM8.500 17l3-3h7l3 3v12h-13z"/><path class="s" d="M26 29V9M26 9V4M26 18l-3 4"/>',
+  raketen: '<path d="M7 13a5 5 0 0 1 10 0v1H7zM8 15h8v2H8zM5 21l3-3h8l3 3v9H5z"/><path class="s" d="M4 9L23 5"/><path d="M22 2l8 1.500L23.500 9zM1 6l4 1 1 5-4 1z"/><path class="l" d="M22 16a3.500 3.500 0 0 1 7 0zM21 19h9v11h-9z"/>',
+  spaeher: '<path d="M2 16h9l1 3h6l1-3h8l3 2v5H2z"/><path class="s" d="M19 15l-3-5M10 15V8M5 7h15"/><path class="l" d="M7 10h5v5H7z"/><circle cx="8" cy="25" r="3.500"/><circle cx="24" cy="25" r="3.500"/>',
+  panzer: '<path class="l" d="M2 20h28l-4 8H6z"/><path d="M4 14h23l3 5H2z"/><path d="M8 7h10l4 6H6z"/><path class="s" d="M20 10h10"/>',
+  haubitze: '<path class="l" d="M2 21h26l-4 7H6z"/><path d="M2 9h12l3 10h11v1H2z"/><path class="s" d="M14 13L30 4"/>',
+  pioniere: '<path d="M4 9a5.500 5.500 0 0 1 11 0h1.500v2h-14V9zM6 12h7v2H6zM3 18l3-3h7l3 3v11H3z"/><path class="s" d="M23 29V12"/><path class="l" d="M18 5h8l4 3v4H18z"/>',
+  bastion: '<path class="l" d="M1 21h30l-4 8H5z"/><path d="M3 15h26l2 5H1z"/><path d="M6 7h13l5 7H4z"/><path d="M20 8h11v4h-8z"/><path d="M9 3h6v3H9z"/>',
+  kommando: '<path d="M2 17h17v12H2z"/><path class="l" d="M4 10h10v6H4z"/><path class="s" d="M25 29V9M21 29h9M20.500 5a6 6 0 0 0 0 8M29.500 5a6 6 0 0 1 0 8"/><circle cx="25" cy="8" r="2"/>',
+  kraftwerk: '<circle class="s" cx="16" cy="13" r="10"/><circle cx="16" cy="13" r="2.500"/><path d="M15 11c-3-2-3-5 0-7 3 2 3 5 2 7zM18 13c3-2 6 0 7 3-3 2-6 1-8-1zM14 14c1 3-1 6-5 6-1-3 1-6 4-7z"/><path class="s l" d="M2 28c3-3 5-3 7 0s4 3 7 0 5-3 7 0 4 3 7 0"/>',
+  salzwerk: '<path d="M2 12l5.500-5 5.500 5v17H2z"/><path class="l" d="M15 17l4-3.500 4 3.500v12h-8z"/><path d="M17 29l5-8 2 1.500 2-3.500 5 10z"/>',
+  kaserne: '<path d="M1 17L12 9l11 8v2H1z"/><path class="l" d="M4 20h16v9h-5v-6H9v6H4z"/><path class="s" d="M26 29V4"/><path d="M26 3l-9 2.500L26 9z"/>',
+  fabrik: '<path d="M2 13L16 4l14 9v16h-4V16H6v13H2z"/><path class="l" d="M8 24h16v5H8z"/><path d="M11 19h8l2 4H10z"/><path class="s" d="M19 21h4"/>',
+  turm: '<path class="l" d="M4 29l3-11h16l3 11z"/><path d="M6 17c0-6 3-10 8-10 4 0 8 4 8 10z"/><path class="s" d="M18 11l12-4"/><path d="M11 22h7v2h-7z"/>',
   salz: '<path d="M12 3l6 7-2 19H7L4 13z"/><path class="l" d="M22 12l6 6-2 11h-8l1-13z"/>',
   strom: '<path d="M18 2L6 18h8l-2 12 14-17h-9z"/>',
-  trupp: '<path d="M10 5h12l3 6-3 6H10l-3-6z"/><path class="s" d="M11 17l-4 11M21 17l4 11M16 17v7"/>',
+  trupp: '<path d="M9 11a7 7 0 0 1 14 0v2H9zM11 14h10v3H11zM6 23l4-4h12l4 4v7H6z"/>',
   bauen: '<path class="s" d="M6 29V5M6 7h22M6 14l8-7M23 7v7"/><path d="M18 14h10v7H18z"/><path class="s" d="M2 29h12"/>',
   armee: '<path d="M6 11l5-7 5 7-5 5zM16 11l5-7 5 7-5 5z"/><path class="l" d="M11 22l5-7 5 7-5 6z"/>',
   basis: '<path d="M16 3l13 11h-4v14h-7v-8h-4v8H7V14H3z"/>',
@@ -38,8 +41,8 @@ const ART = {
 };
 export type IconName = keyof typeof ART & string;
 const _kinds: Record<Kind, IconName> = {
-  laster: 'laster', spaeher: 'spaeher', panzer: 'panzer', haubitze: 'haubitze', kommando: 'kommando',
-  kraftwerk: 'kraftwerk', salzwerk: 'salzwerk', fabrik: 'fabrik', turm: 'turm', pioniere: 'pioniere', bastion: 'bastion',
+  laster: 'laster', schuetzen: 'schuetzen', raketen: 'raketen', spaeher: 'spaeher', panzer: 'panzer', haubitze: 'haubitze', kommando: 'kommando',
+  kraftwerk: 'kraftwerk', salzwerk: 'salzwerk', kaserne: 'kaserne', fabrik: 'fabrik', turm: 'turm', pioniere: 'pioniere', bastion: 'bastion',
 };
 export const kindIcon = (k: Kind): IconName => _kinds[k];
 

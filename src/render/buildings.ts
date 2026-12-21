@@ -1,0 +1,207 @@
+import * as THREE from 'three';
+import { Geo, ball, box, cyl, lathe, torus, rng, type Mat } from './geo';
+import { DARK, GLAS, GUMMI, HOLZ, LACK, LACK2, LAMPE, LOCH, PLANE, SACK, SALZ, SALZ2, STAHL, TEAM } from './units';
+
+const BETON: Mat = { c: '#9a9180', metal: 0.03, flat: true, lack: true };
+const BETON2: Mat = { c: '#7b7467', metal: 0.03, flat: true, lack: true };
+const PUTZ: Mat = { c: '#c4b28a', metal: 0.03, flat: true, lack: true };
+const BLECH: Mat = { c: '#8b8f88', metal: 0.3, flat: true, lack: true };
+const BLECH2: Mat = { c: '#6d716b', metal: 0.3, flat: true, lack: true };
+const DACH: Mat = { c: '#6f6352', metal: 0.05, flat: true, lack: true };
+const ROT: Mat = { c: '#b8442c', metal: 0.05, flat: true };
+const WEISS: Mat = { c: '#ded8c8', metal: 0.03, flat: true };
+const GELB: Mat = { c: '#d09c2e', metal: 0.05, flat: true };
+const PI = Math.PI;
+
+export type BuildPart = 'kommando' | 'radar' | 'kraftwerk' | 'turbine' | 'salzwerk' | 'kaserne' | 'fabrik' | 'tor' | 'turm' | 'turmkopf';
+
+/** Sandsackreihe von a nach b, zwei Lagen */
+function saecke(g: Geo, ax: number, az: number, bx: number, bz: number, y = 0.5, lagen = 2): void {
+  const l = Math.hypot(bx - ax, bz - az), n = Math.max(Math.round(l / 0.5), 1), ry = Math.atan2(bx - ax, bz - az);
+  for (let k = 0; k < lagen; k++) for (let i = 0; i < n - (k % 2); i++) {
+    const t = (i + 0.5 + (k % 2) * 0.5) / n;
+    g.add(box(0.36, 0.24, 0.52, 0.09), SACK, ax + (bx - ax) * t, y + 0.12 + k * 0.21, az + (bz - az) * t, 0, ry, 0);
+  }
+}
+/** Betonplatte, die auch am Hang nicht in der Luft hängt */
+const platte = (g: Geo, w: number, d: number, top = 0.5, x = 0, z = 0): Geo => g.add(box(w, 2.4, d, 0.12), BETON2, x, top - 1.2, z);
+/** Satteldach, First entlang z */
+function dach(g: Geo, m: Mat, x: number, y: number, z: number, w: number, h: number, d: number, rippen = 0): void {
+  const a = Math.atan2(h, w / 2), l = Math.hypot(h, w / 2);
+  for (const s of [-1, 1]) {
+    g.add(box(l + 0.12, 0.1, d, 0), m, x + s * w * 0.25, y + h / 2, z, 0, 0, -s * a);
+    for (let i = 0; i < rippen; i++) g.add(box(l + 0.1, 0.06, 0.07, 0), m, x + s * w * 0.25, y + h / 2 + 0.07, z - d / 2 + ((i + 0.5) * d) / rippen, 0, 0, -s * a);
+  }
+}
+/** Giebel als flaches Dreieck */
+function giebel(g: Geo, m: Mat, x: number, y: number, z: number, w: number, h: number): void {
+  const t = new THREE.BufferGeometry();
+  t.setAttribute('position', new THREE.Float32BufferAttribute([-w / 2, 0, 0, w / 2, 0, 0, 0, h, 0], 3)); t.computeVertexNormals();
+  g.add(t, m, x, y, z);
+}
+const fass = (g: Geo, x: number, y: number, z: number, m: Mat) => { g.add(cyl(0.2, 0.2, 0.56, 8), m, x, y + 0.28, z); };
+
+export function buildBuildings(r: Partial<Record<BuildPart, THREE.BufferGeometry>>): void {
+  // ---- Kommandozentrale: Stabsgebäude, Lagezentrum, Funkmast, Landefläche
+  {
+    const g = new Geo();
+    platte(g, 8.0, 7.8);
+    // Hauptbau
+    g.add(box(4.6, 2.3, 3.0, 0.08), PUTZ, -1.4, 1.6, -1.9);
+    g.add(box(4.8, 0.3, 3.2, 0.05), TEAM, -1.4, 2.8, -1.9); g.add(box(4.4, 0.1, 2.8, 0), DACH, -1.4, 2.95, -1.9);
+    // Obergeschoss mit Fensterband
+    g.add(box(2.7, 1.5, 2.2, 0.08), PUTZ, -2.05, 3.65, -2.0);
+    g.add(box(2.8, 0.55, 2.3, 0.02), GLAS, -2.05, 3.85, -2.0); for (let i = 0; i < 5; i++) g.add(box(0.1, 0.56, 0.08, 0), PUTZ, -3.25 + i * 0.6, 3.85, -0.83);
+    g.add(box(3.0, 0.2, 2.5, 0.05), BETON, -2.05, 4.45, -2.0);
+    // Eingang und Fenster
+    g.add(box(1.5, 0.16, 0.9, 0.03), TEAM, -1.4, 2.0, 0.0); g.add(box(0.9, 1.35, 0.08, 0), LOCH, -1.4, 1.2, -0.38);
+    for (const s of [-1, 1]) g.beam(STAHL, -1.4 + s * 0.65, 0.5, 0.35, -1.4 + s * 0.65, 1.95, 0.35, 0.05, 0.05, 5);
+    for (const x of [-3.2, -2.45, -0.35, 0.4]) { g.add(box(0.5, 0.6, 0.06, 0), GLAS, x, 1.75, -0.4); g.add(box(0.6, 0.08, 0.12, 0), BETON, x, 1.4, -0.38); }
+    // Anbau rechts mit Klimakästen
+    g.add(box(2.0, 1.6, 2.6, 0.08), BETON, 2.2, 1.25, -2.1); g.add(box(2.1, 0.18, 2.7, 0.04), TEAM, 2.2, 2.1, -2.1);
+    g.add(box(0.7, 0.4, 0.7, 0.04), BLECH, 1.8, 2.4, -2.6); g.add(cyl(0.24, 0.24, 0.05, 8), LOCH, 1.8, 2.63, -2.6);
+    g.add(box(0.7, 0.36, 0.5, 0.04), BLECH, 0.3, 3.18, -2.7);
+    // Gittermast mit rot-weißen Feldern
+    const mx = 2.9, mz = -2.6, my = 2.1, mh = 7.2;
+    for (let k = 0; k < 5; k++) {
+      const y0 = my + (k * mh) / 5, y1 = my + ((k + 1) * mh) / 5, w0 = 0.52 - k * 0.09, w1 = 0.52 - (k + 1) * 0.09, m = k % 2 ? WEISS : ROT;
+      for (let i = 0; i < 4; i++) {
+        const c = [1, -1, -1, 1][i]!, d = [1, 1, -1, -1][i]!, c2 = [-1, -1, 1, 1][i]!, d2 = [1, -1, -1, 1][i]!;
+        g.beam(m, mx + c * w0, y0, mz + d * w0, mx + c * w1, y1, mz + d * w1, 0.055, 0.05, 4, true);
+        g.beam(m, mx + c * w0, y0, mz + d * w0, mx + c2 * w1, y1, mz + d2 * w1, 0.03, 0.03, 3, true);
+      }
+    }
+    g.beam(STAHL, mx, my + mh, mz, mx, my + mh + 1.3, mz, 0.05, 0.03, 5); g.add(ball(0.12, 6, 4), { ...LAMPE, c: '#ff5a3c', glow: 1 }, mx, my + mh + 0.1, mz);
+    for (const [x, y, rad] of [[0.5, 5.2, 0.42], [-0.45, 6.6, 0.32]] as const) g.add(lathe([[0, 0], [rad * 0.6, 0.07], [rad, 0.22]], 9), WEISS, mx + x, y, mz + 0.3, PI / 2 - 0.2);
+    for (const x of [-3.2, -1.0]) g.beam(STAHL, x, 4.5, -2.8, x, 7.0 + (x > -2 ? 0.8 : 0), -2.8, 0.035, 0.015, 4);
+    // Landefläche: Kreis mit Kreuz
+    g.add(cyl(1.55, 1.6, 0.1, 20), DACH, 2.15, 0.54, 1.95);
+    g.add(torus(1.36, 0.05, 20, PI * 2, 4), TEAM, 2.15, 0.59, 1.95, PI / 2); g.add(box(1.5, 0.03, 0.2, 0), WEISS, 2.15, 0.605, 1.95, 0, PI / 4); g.add(box(1.5, 0.03, 0.2, 0), WEISS, 2.15, 0.605, 1.95, 0, -PI / 4);
+    for (let i = 0; i < 6; i++) g.add(ball(0.07, 5, 3), LAMPE, 2.15 + Math.cos(i * 1.047) * 1.52, 0.62, 1.95 + Math.sin(i * 1.047) * 1.52);
+    // Hof: Sandsäcke, Fässer, Kisten, Suchscheinwerfer
+    saecke(g, -3.8, 3.6, -1.9, 3.6); saecke(g, -3.8, 1.6, -3.8, 3.5); saecke(g, -0.8, 3.6, 0.2, 3.6);
+    fass(g, -3.3, 0.5, 1.0, ROT); fass(g, -2.85, 0.5, 1.2, LACK2); g.add(box(0.8, 0.5, 0.55, 0.03), HOLZ, -3.1, 0.75, 2.6, 0, 0.3); g.add(box(0.6, 0.4, 0.5, 0.03), LACK2, -3.0, 1.2, 2.6, 0, 0.1);
+    g.beam(STAHL, 0.2, 0.5, 3.1, 0.2, 2.3, 3.1, 0.06, 0.05, 5); g.add(cyl(0.2, 0.26, 0.3, 8), LACK2, 0.2, 2.4, 3.18, PI / 2 + 0.5); g.add(cyl(0.2, 0.2, 0.03, 8), LAMPE, 0.2, 2.33, 3.33, PI / 2 + 0.5);
+    r.kommando = g.build(0.35);
+
+    const d = new Geo(); // Drehradar, Drehpunkt auf dem Dach
+    d.add(cyl(0.22, 0.3, 0.5, 8), STAHL, 0, 0.25, 0); d.add(box(0.5, 0.3, 0.4, 0.04), LACK2, 0, 0.6, -0.05);
+    d.add(lathe([[0, 0], [0.55, 0.08], [1.05, 0.36], [0.98, 0.38], [0.5, 0.15], [0, 0.08]], 14), WEISS, 0, 1.05, 0.12, PI / 2 - 0.35, 0, 0);
+    for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.5; d.beam(STAHL, Math.cos(a) * 0.8, 1.0 + Math.sin(a) * 0.75, 0.5 - Math.sin(a) * 0.25, 0, 1.36, 0.95, 0.025, 0.025, 3); } d.add(cyl(0.09, 0.09, 0.2, 6), TEAM, 0, 1.36, 0.95, PI / 2 - 0.35);
+    r.radar = d.build(0);
+  }
+
+  // ---- Gezeitenkraftwerk: Betonwehr mit freiem Turbinenrad (Achse z), Trafos
+  {
+    const g = new Geo();
+    platte(g, 4.4, 4.2, 0.4);
+    g.add(box(3.4, 2.5, 1.7, 0.1, 0.96), BETON, -0.35, 1.6, -1.0);
+    g.add(box(3.5, 0.24, 1.8, 0.04), TEAM, -0.35, 2.95, -1.0); g.add(box(1.5, 0.9, 1.1, 0.06), PUTZ, -1.1, 3.45, -1.1); g.add(box(1.6, 0.14, 1.2, 0.03), DACH, -1.1, 3.95, -1.1);
+    g.add(box(1.0, 0.36, 0.05, 0), GLAS, -1.1, 3.55, -0.53);
+    // Einlaufring und Wasserbecken davor
+    g.add(torus(1.42, 0.2, 18, PI * 2, 6), BLECH, -0.45, 1.85, 0.35); g.add(cyl(1.4, 1.4, 0.1, 16), LOCH, -0.45, 1.85, -0.12, PI / 2);
+    for (const s of [-1, 1]) g.add(box(0.3, 1.5, 1.3, 0.05), BETON, -0.45 + s * 1.55, 0.95, 0.25);
+    g.add(box(2.9, 0.06, 1.3, 0), { c: '#27717c', glow: 0.03, metal: 0.25 }, -0.45, 0.46, 1.3); g.add(box(3.3, 0.36, 0.2, 0.04), BETON, -0.45, 0.55, 2.0); for (const s of [-1, 1]) g.add(box(0.2, 0.36, 1.4, 0.04), BETON, -0.45 + s * 1.55, 0.55, 1.35);
+    // Trafos rechts
+    for (const z of [0.35, 1.45]) {
+      g.add(box(0.6, 0.85, 0.75, 0.05), LACK2, 1.72, 0.85, z); for (let i = 0; i < 3; i++) g.add(box(0.66, 0.6, 0.05, 0), DARK, 1.72, 0.85, z - 0.24 + i * 0.24);
+      for (const x of [-0.17, 0.17]) { g.add(cyl(0.05, 0.09, 0.4, 6), WEISS, 1.72 + x, 1.45, z); g.add(ball(0.07, 5, 3), STAHL, 1.72 + x, 1.68, z); }
+    }
+    g.beam(DARK, 1.72, 1.7, 0.35, 1.2, 2.9, -0.6, 0.03, 0.03, 3); g.beam(DARK, 1.72, 1.7, 1.45, 1.72, 1.7, 0.35, 0.03, 0.03, 3);
+    g.add(box(0.3, 0.3, 0.04, 0), GELB, 1.72, 0.95, 1.85, 0, 0, PI / 4);
+    g.add(cyl(0.2, 0.2, 1.3, 8), BLECH2, 0.9, 3.6, -1.3); g.add(cyl(0.28, 0.2, 0.2, 8), BLECH2, 0.9, 4.3, -1.3);
+    r.kraftwerk = g.build(0.35);
+
+    const w = new Geo(); // Turbinenrad, Nabe im Ursprung, dreht um z
+    w.add(ball(0.34, 8, 5, PI / 2), TEAM, 0, 0, 0.1, PI / 2); w.add(cyl(0.34, 0.34, 0.3, 8), STAHL, 0, 0, -0.05, PI / 2);
+    for (let i = 0; i < 5; i++) { const a = (i / 5) * PI * 2; w.add(box(0.98, 0.5, 0.07, 0, 1), { ...BLECH, c: '#c3c5bb' }, Math.cos(a) * 0.76, Math.sin(a) * 0.76, 0, 0.55, 0, a); }
+    r.turbine = w.build(0);
+  }
+
+  // ---- Salzwerk: Siebhalle, zwei Silos, Förderband, Halde, Abladerampe
+  {
+    const g = new Geo();
+    platte(g, 6.6, 6.4);
+    const silo = (x: number, z: number, h: number) => {
+      g.add(cyl(0.95, 0.95, h, 12), BLECH, x, 0.5 + h / 2, z); g.add(cyl(0.2, 1.0, 0.55, 12), BLECH2, x, 0.5 + h + 0.27, z);
+      g.add(cyl(0.975, 0.975, 0.5, 12, true), TEAM, x, h - 0.35, z); for (const k of [0.3, 0.55]) g.add(torus(0.96, 0.035, 12, PI * 2, 3), BLECH2, x, 0.5 + h * k, z, PI / 2);
+      g.beam(STAHL, x + 0.7, 0.5, z + 0.72, x + 0.7, 0.6 + h, z + 0.72, 0.04, 0.04, 4);
+    };
+    silo(2.15, -2.05, 3.5); silo(2.15, 0.0, 2.9);
+    g.add(box(3.7, 2.1, 2.5, 0.05), BLECH, -1.2, 1.55, -1.75); for (let i = 0; i < 9; i++) g.add(box(0.08, 2.0, 0.05, 0), BLECH2, -2.9 + i * 0.42, 1.55, -0.48);
+    dach(g, DACH, -1.2, 2.6, -1.75, 3.9, 0.8, 2.7, 7); giebel(g, BLECH, -1.2, 2.6, -0.5, 3.7, 0.76);
+    g.add(box(0.5, 0.12, 2.75, 0), TEAM, -1.2, 3.44, -1.75); g.add(box(1.1, 1.5, 0.07, 0), LOCH, -2.2, 1.25, -0.46);
+    // Rampe vorn links, hier kippen die Laster ab
+    g.add(box(2.6, 0.5, 1.9, 0.05), BETON, -1.6, 0.75, 1.75); g.add(box(1.9, 0.1, 1.3, 0), LOCH, -1.6, 1.0, 1.7);
+    for (let i = 0; i < 4; i++) g.add(box(1.9, 0.05, 0.08, 0), STAHL, -1.6, 1.06, 1.25 + i * 0.3);
+    for (let i = 0; i < 6; i++) g.add(box(0.4, 0.17, 0.05, 0), i % 2 ? DARK : GELB, -2.6 + i * 0.4, 0.86, 2.71);
+    // Halde
+    g.add(cyl(0.2, 1.3, 1.25, 9), SALZ, 1.45, 1.1, 2.0); const rnd = rng(4);
+    for (let i = 0; i < 12; i++) { const a = i * 2.4, d = 0.5 + rnd() * 0.75, q = 0.2 + rnd() * 0.2; g.add(box(q, q, q, 0), i % 3 ? SALZ : SALZ2, 1.45 + Math.cos(a) * d, 1.55 - d * 0.85, 2.0 + Math.sin(a) * d, rnd() * 2, rnd() * 3, 0); }
+    // Förderband von der Rampe zur Halde
+    g.beam(DARK, -0.7, 1.2, 1.45, 1.2, 2.55, 1.75, 0.09, 0.09, 4); g.beam(DARK, -0.8, 1.2, 1.95, 1.1, 2.55, 2.25, 0.09, 0.09, 4);
+    g.beam(GUMMI, -0.75, 1.24, 1.7, 1.15, 2.58, 2.0, 0.2, 0.2, 4); for (const s of [-0.24, 0.24]) g.beam(STAHL, 0.35, 0.5, 1.85 + s, 0.35, 2.0, 1.85 + s, 0.05, 0.05, 4);
+    g.beam(BLECH2, 0.2, 3.0, -1.2, 1.5, 3.9, -1.9, 0.16, 0.16, 6);
+    r.salzwerk = g.build(0.35);
+  }
+
+  // ---- Kaserne: Unterkunft, Mannschaftszelt, Wachposten
+  {
+    const g = new Geo();
+    platte(g, 4.4, 4.4, 0.35);
+    g.add(box(2.7, 1.25, 2.0, 0.05), PUTZ, -0.7, 0.95, -1.05); dach(g, TEAM, -0.7, 1.55, -1.05, 3.0, 0.8, 2.3, 6); giebel(g, PUTZ, -0.7, 1.55, -0.04, 2.7, 0.72);
+    g.add(box(0.62, 0.95, 0.06, 0), LOCH, -0.7, 0.85, -0.03); g.add(box(0.8, 0.08, 0.5, 0), HOLZ, -0.7, 1.42, 0.18);
+    for (const x of [-1.6, 0.2]) { g.add(box(0.5, 0.45, 0.05, 0), GLAS, x, 1.1, -0.03); g.add(box(0.6, 0.07, 0.1, 0), HOLZ, x, 0.84, 0); }
+    // Zelt
+    const zelt: Mat = { ...PLANE, c: '#8d8664', team: 0.12 };
+    dach(g, zelt, 1.3, 0.62, 0.7, 1.5, 0.85, 2.3); for (const s of [-1, 1]) g.add(box(0.05, 0.5, 2.3, 0), zelt, 1.3 + s * 0.73, 0.55, 0.7);
+    giebel(g, zelt, 1.3, 0.62, 1.78, 1.5, 0.8); g.add(box(1.46, 0.4, 0.04, 0), zelt, 1.3, 0.5, 1.77); g.add(box(0.36, 0.8, 0.05, 0), LOCH, 1.3, 0.72, 1.81);
+    // Hof mit Sandsäcken, Zielscheibe und Gewehrständer
+    saecke(g, -2.0, 2.0, -0.9, 2.0, 0.35, 3); saecke(g, -2.0, 0.9, -2.0, 1.9, 0.35, 3); saecke(g, 0.15, 2.0, 0.65, 2.0, 0.35, 2);
+    g.beam(HOLZ, -1.5, 0.35, 1.0, -1.5, 1.2, 1.0, 0.04, 0.04, 4); g.add(cyl(0.28, 0.28, 0.05, 10), WEISS, -1.5, 1.25, 1.02, PI / 2); g.add(cyl(0.14, 0.14, 0.06, 8), ROT, -1.5, 1.25, 1.03, PI / 2);
+    fass(g, 1.75, 0.35, -1.6, LACK2); fass(g, 1.3, 0.35, -1.75, ROT); g.add(box(0.7, 0.45, 0.5, 0.03), HOLZ, 1.55, 0.58, -1.05, 0, 0.25);
+    r.kaserne = g.build(0.35);
+  }
+
+  // ---- Fahrzeugwerk: große Halle mit Rolltor (eigenes Teil), Werkstattanbau, Brückenkran
+  {
+    const g = new Geo();
+    platte(g, 7.0, 7.0); g.add(box(3.3, 0.14, 2.2, 0), DACH, -0.75, 0.38, 3.9, 0.12);
+    g.add(box(0.18, 2.5, 4.9, 0.03), BLECH, -3.05, 1.75, -0.85); g.add(box(0.18, 2.5, 4.9, 0.03), BLECH, 1.55, 1.75, -0.85); g.add(box(4.7, 2.5, 0.18, 0.03), BLECH, -0.75, 1.75, -3.2);
+    for (let i = 0; i < 9; i++) g.add(box(0.06, 2.4, 0.09, 0), BLECH2, 1.67, 1.75, -3.0 + i * 0.54);
+    for (const s of [-1, 1]) g.add(box(0.65, 2.5, 0.2, 0.03), BLECH, -0.75 + s * 1.98, 1.75, 1.55); g.add(box(4.7, 0.4, 0.24, 0.03), GELB, -0.75, 2.85, 1.58);
+    for (let i = 0; i < 6; i++) g.add(box(0.36, 0.3, 0.05, 0), DARK, -2.7 + i * 0.78, 2.85, 1.71, 0, 0, 0.6);
+    dach(g, DACH, -0.75, 3.02, -0.85, 5.0, 1.15, 5.2, 11); giebel(g, BLECH, -0.75, 3.02, 1.6, 4.7, 1.08);
+    for (const z of [-2.2, 0.5]) for (const s of [-1, 1]) g.add(box(1.75, 0.05, 1.0, 0), TEAM, -0.75 + s * 1.3, 3.72, z, 0, 0, -s * Math.atan2(1.15, 2.5));
+    g.add(box(0.34, 0.2, 5.3, 0), BLECH2, -0.75, 4.22, -0.85); for (const z of [-2.2, -0.6, 1.0]) g.add(cyl(0.26, 0.26, 0.34, 8), BLECH, -0.75, 4.45, z);
+    g.add(box(4.3, 0.08, 4.6, 0), LOCH, -0.75, 0.53, -0.85); g.add(cyl(0.3, 0.3, 0.05, 10), { ...TEAM }, -0.75, 3.6, 1.62, PI / 2);
+    // Werkstatt mit Vordach
+    g.add(box(1.65, 1.7, 3.2, 0.05), PUTZ, 2.5, 1.3, -1.6); g.add(box(1.8, 0.2, 3.4, 0.04), TEAM, 2.5, 2.2, -1.6); g.add(box(1.0, 0.5, 0.05, 0), GLAS, 2.5, 1.6, 0.02);
+    g.add(cyl(0.17, 0.2, 2.2, 8), BLECH2, 2.9, 3.3, -2.6); g.add(cyl(0.24, 0.24, 0.12, 8), DARK, 2.9, 4.4, -2.6);
+    // Bockkran im Hof mit Turm am Haken
+    for (const z of [0.7, 2.7]) for (const s of [-1, 1]) g.beam(GELB, 2.45 + s * 0.75, 0.5, z, 2.45 + s * 0.25, 2.9, z, 0.07, 0.07, 4);
+    g.add(box(0.34, 0.26, 2.7, 0.03), GELB, 2.45, 3.0, 1.7); g.beam(DARK, 2.45, 2.9, 1.7, 2.45, 1.7, 1.7, 0.03, 0.03, 3);
+    g.add(box(0.95, 0.32, 1.0, 0.1, 0.8), LACK, 2.45, 1.5, 1.7); g.beam(LACK2, 2.45, 1.5, 2.1, 2.45, 1.5, 3.0, 0.07, 0.06, 6);
+    fass(g, -3.1, 0.5, 2.3, ROT); fass(g, -3.1, 0.5, 2.8, LACK2); fass(g, -2.65, 0.5, 2.95, LACK2); for (let i = 0; i < 3; i++) g.add(cyl(0.34, 0.34, 0.2, 10), GUMMI, 1.35, 0.6 + i * 0.2, 3.0);
+    r.fabrik = g.build(0.35);
+    const t = new Geo(); // Rolltor, hängt an der Oberkante (y 0..-1)
+    t.add(box(3.3, 1, 0.08, 0), BLECH2, 0, -0.5, 0); for (let i = 0; i < 8; i++) t.add(box(3.3, 0.03, 0.05, 0), DARK, 0, -0.06 - i * 0.125, 0.05); t.add(box(3.3, 0.06, 0.1, 0), GELB, 0, -0.97, 0.03);
+    r.tor = t.build(0);
+  }
+
+  // ---- Geschützturm: Betonsockel, Sandsäcke, gepanzerte Kuppel (Rohr extra)
+  {
+    const g = new Geo();
+    g.add(cyl(2.15, 2.3, 2.4, 8), BETON2, 0, -0.8, 0, 0, PI / 8); g.add(cyl(1.35, 1.65, 1.6, 8), BETON, 0, 1.15, 0, 0, PI / 8);
+    g.add(cyl(1.42, 1.42, 0.22, 8), TEAM, 0, 1.75, 0, 0, PI / 8); g.add(cyl(1.3, 1.38, 0.22, 8), BETON, 0, 1.97, 0, 0, PI / 8);
+    g.add(box(0.6, 0.95, 0.1, 0.02), DARK, 0, 0.88, 1.42, -0.17); g.add(box(0.8, 0.1, 0.3, 0.02), BETON, 0, 1.42, 1.44);
+    for (let i = 0; i < 8; i++) if (i !== 0) { const a = (i / 8) * PI * 2, b = a + 0.62; saecke(g, Math.sin(a) * 1.95, Math.cos(a) * 1.95, Math.sin(b) * 1.95, Math.cos(b) * 1.95, 0.38, 2); }
+    for (const s of [-1, 1]) g.add(box(0.55, 0.16, 0.05, 0), LOCH, s * 1.02, 1.35, 1.05, 0, s * PI / 4);
+    r.turm = g.build(0.4);
+    const h = new Geo(); // Ursprung auf dem Drehkranz
+    h.add(cyl(1.0, 1.08, 0.14, 12), DARK, 0, 0.06, 0); h.add(box(1.7, 0.78, 1.8, 0.2, 0.74, 0.76), LACK, 0, 0.5, -0.1);
+    h.add(box(0.66, 0.5, 0.5, 0.08), LACK2, 0, 0.5, 0.82); h.add(box(1.0, 0.03, 0.42, 0), TEAM, 0, 0.9, 0.18); h.add(box(1.2, 0.42, 0.4, 0.06), PLANE, 0, 0.5, -1.1);
+    h.add(cyl(0.28, 0.32, 0.18, 8), LACK2, 0.3, 0.96, -0.35); h.add(box(0.3, 0.26, 0.3, 0.03), LACK2, -0.42, 0.98, -0.1); h.add(box(0.2, 0.14, 0.03, 0), GLAS, -0.42, 1.0, 0.06);
+    r.turmkopf = h.build(0);
+  }
+}

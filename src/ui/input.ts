@@ -8,7 +8,8 @@ export interface InputHooks {
   blocked(): boolean;
   escape(): void;
   toggleBuild(): void;
-  hotkey(i: number): boolean;
+  /** Taste nach ihrer Lage (KeyboardEvent.code) */
+  hotkey(code: string): boolean;
   setTouch(on: boolean): void;
 }
 interface P { x: number; y: number; sx: number; sy: number }
@@ -207,7 +208,7 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
     else if (k === 'f') { if (ctl.units().some(mender)) ctl.setMode('repair'); }
     else if (k === 's') ctl.stop();
     else if (k === 'b') hooks.toggleBuild();
-    else { const i = 'qwertz'.indexOf(k); if (i >= 0) hooks.hotkey(i); }
+    else hooks.hotkey(e.code);
   }, false);
   on<KeyboardEvent>(window, 'keyup', e => { keys.delete(e.key); });
 

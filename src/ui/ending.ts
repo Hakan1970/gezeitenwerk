@@ -30,7 +30,7 @@ export function ending(ctx: UIContext, ses: Session, won: boolean, got: Medals |
   if (!won) {
     const failed = st.mission?.objectives.find(o => o.status === 'gescheitert' && !o.optional);
     return dialog(ctx.root, 'Mission gescheitert', 'end lost debrief',
-      failed ? h('div', { class: 'why' }, icon('zu'), h('p', {}, h('span', {}, 'Dieses Ziel ist gescheitert'), h('b', {}, failed.text))) : h('p', { class: 'lead' }, 'Du hast alles verloren, womit du die Mission noch gewinnen konntest.'),
+      failed ? h('div', { class: 'why' }, icon('zu'), h('p', {}, h('span', {}, 'Dieses Ziel ist gescheitert'), h('b', {}, failed.text))) : h('p', { class: 'lead' }, 'Du hast alle Einheiten und Gebäude verloren, mit denen du die Mission noch gewinnen konntest.'),
       m.tips.length ? h('div', {}, h('h3', {}, 'Für den nächsten Versuch'), h('ul', { class: 'tips' }, ...m.tips.map(t => h('li', {}, t)))) : null,
       h('details', {}, h('summary', {}, `Statistik, ${time} Minuten`), stats(st)),
       h('div', { class: 'row stick' }, button('Zur Karte', '', ctx.onCampaign), again(true)));

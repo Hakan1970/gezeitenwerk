@@ -1,11 +1,26 @@
-import type { BuildingKind, Kind, MissionState, ObjectiveState, Side, TidePhase, UnitKind, Vec2 } from '../shared/types';
+import type { BuildingKind, Difficulty, Kind, MissionState, ObjectiveState, Side, TidePhase, UnitKind, Vec2 } from '../shared/types';
 import { TICK, isUnitKind } from '../shared/data';
 import type { Action, Condition, MissionDef, ObjectiveDef, Spot } from '../campaign/types';
 import { N, TILE, uv } from './map';
 import type { Ent, World } from './world';
 
-/** Marke, die das gegnerische Leuchtfeuer von selbst bekommt */
+/** Marke, die die gegnerische Kommandozentrale von selbst bekommt */
 export const HEART = 'herz';
+
+/** Faktor auf die Anzahl gegnerischer Einheiten in place und spawn */
+const FOES: Record<Difficulty, number> = { leicht: 1, normal: 1.25, schwer: 1.5 };
+
+/** Marken, deren Verluste eine Bedingung einzeln zählt: ihre Anzahl darf sich nicht ändern */
+function countedTags(def: MissionDef): Set<string> {
+  const out = new Set<string>();
+  const visit = (c: Condition): void => {
+    if (c.type === 'all' || c.type === 'any') c.of.forEach(visit);
+    else if (c.type === 'dead' && c.count !== undefined) out.add(c.tag);
+  };
+  for (const o of def.objectives) { visit(o.done); if (o.fail) visit(o.fail); }
+  for (const t of def.triggers) visit(t.when);
+  return out;
+}
 
 interface Goal { def: ObjectiveDef; state: ObjectiveState; known: boolean }
 
@@ -25,8 +40,10 @@ export class MissionRun {
   /** gehaltene Sekunden je hold-Bedingung und der Schritt, in dem zuletzt gezählt wurde */
   private holds = new Map<Condition, { t: number; tick: number }>();
   private spots = new Map<string, Vec2>();
+  private counted: Set<string>;
 
   constructor(private w: World, readonly def: MissionDef) {
+    this.counted = countedTags(def);
     this.goals = def.objectives.map((o) => ({
       def: o, known: !o.hidden,
       state: { id: o.id, text: o.text, optional: o.optional === true, status: 'offen', progress: null, timeLeft: null, marker: null },
@@ -39,8 +56,8 @@ export class MissionRun {
       for (let i = 0; i < (p.count ?? 1); i++) this.mark(p.tag, w.placeBuilding(p.kind, p.side, this.spot(p.at)));
     }
     for (const p of def.place) if (isUnitKind(p.kind)) {
-      const at = this.spot(p.at);
-      for (let i = 0; i < (p.count ?? 1); i++) {
+      const at = this.spot(p.at), n = this.strength(p.side, p.count ?? 1, p.tag);
+      for (let i = 0; i < n; i++) {
         const u = w.placeUnit(p.kind, p.side, at.x, at.z);
         if (p.order) u.script = p.order;
         this.mark(p.tag, u);
@@ -234,6 +251,12 @@ export class MissionRun {
     if (l) l.push(e.id); else this.tags.set(tag, [e.id]);
   }
 
+  /** Anzahl nach Schwierigkeit; eigene Einheiten, Einzelstücke und einzeln gezählte Marken bleiben, wie sie sind */
+  private strength(side: Side, n: number, tag?: string): number {
+    if (side === 0 || n <= 1 || (tag !== undefined && this.counted.has(tag))) return n;
+    return Math.max(n, Math.floor(n * FOES[this.w.difficulty] + 0.5));
+  }
+
   private act(a: Action): void {
     const { w } = this;
     switch (a.type) {
@@ -264,7 +287,7 @@ export class MissionRun {
 
   private reinforce(a: Action & { type: 'spawn' }): void {
     const at = this.spot(a.at), us: Ent[] = [];
-    for (const [kind, n] of Object.entries(a.units) as [UnitKind, number][]) for (let i = 0; i < n; i++) {
+    for (const [kind, n] of Object.entries(a.units) as [UnitKind, number][]) for (let i = 0, m = this.strength(a.side, n, a.tag); i < m; i++) {
       const u = this.w.placeUnit(kind, a.side, at.x, at.z);
       this.mark(a.tag, u);
       us.push(u);

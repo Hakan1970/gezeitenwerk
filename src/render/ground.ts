@@ -108,7 +108,7 @@ export class Ground {
         .replace('#include <common>', '#include <common>\nattribute vec2 aInfo; varying vec2 vInfo; varying vec3 vWN;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInfo = aInfo; vWN = normal;');
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec2 vInfo; varying vec3 vWN; uniform float uLevel, uWet; uniform vec3 uSun;')
+        .replace('#include <common>', '#include <common>\nvarying vec2 vInfo; varying vec3 vWN; uniform float uLevel, uWet, uHigh; uniform vec3 uSun;')
         .replace('#include <color_fragment>', TERRAIN_COLOR)
         .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gwN, 0.)).xyz);')
         .replace('/*POST*/', TERRAIN_POST);
@@ -251,7 +251,7 @@ vec3 gc = mix(sand, rk, rock);
 gc *= mix(.68, 1.10, smoothstep(.18, .72, vInfo.x));
 // Nässe: Spülsaum über der Wasserlinie, Tiefland bleibt feucht
 float wl = uWet + (nB.r - .5) * .7;
-float wet = max(1. - smoothstep(wl, wl + .45, gH), (1. - smoothstep(-.1, 1.15, gH + (nA.r - .5) * .9)) * .62) * (1. - rock * .5);
+float wet = max(1. - smoothstep(wl, wl + .45, gH), (1. - smoothstep(uHigh - 1.3, uHigh - .05, gH + (nA.r - .5) * .9)) * .62) * (1. - rock * .5);
 gc *= mix(1., .56, wet);
 float flat1 = 1. - smoothstep(.004, .022, slope);
 float pv = nA.r * .5 + nB.g * .52 - smoothstep(-.35, .75, gH) * .32;

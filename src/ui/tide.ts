@@ -3,7 +3,7 @@ import type { TidePhase, TideState } from '../shared/types';
 import { attr, cls, h, mmss, txt } from './dom';
 
 const ORDER: TidePhase[] = ['ebbe', 'steigt', 'flut', 'faellt'];
-const NAME: Record<TidePhase, string> = { ebbe: 'Ebbe', steigt: 'Steigt', flut: 'Flut', faellt: 'Fällt' };
+const NAME: Record<TidePhase, string> = { ebbe: 'Ebbe', steigt: 'Wasser steigt', flut: 'Flut', faellt: 'Wasser fällt' };
 const NEXT: Record<TidePhase, string> = { ebbe: 'Flut in', steigt: 'Höchststand in', flut: 'Wasser sinkt in', faellt: 'Ebbe in' };
 export const WARN_AT = 15;
 
@@ -20,7 +20,7 @@ function levelAt(t: TideState, sec: Record<TidePhase, number>, dt: number): numb
 
 const metres = (v: number): string => `${v < -0.05 ? '−' : '+'}${Math.abs(v).toFixed(1).replace('.', ',')} m`;
 
-/** Tidenschreiber: Papierstreifen läuft unter dem Messingzeiger durch */
+/** Pegelschreiber: Der Papierstreifen läuft unter dem Schreibarm durch */
 export function createTide(): { el: HTMLElement; draw(t: TideState): void; dispose(): void } {
   const cv = h('canvas', { 'aria-hidden': 'true' });
   const name = h('b'), next = h('span'), time = h('strong'), level = h('span', { class: 'lvl' });
@@ -53,23 +53,22 @@ export function createTide(): { el: HTMLElement; draw(t: TideState): void; dispo
     const back = 10, ahead = W < 280 ? 62 : 90, span = back + ahead, X = (s: number) => ((s + back) / span) * W;
     const Y = (v: number) => H - 4 - ((v - LO) / (HI - LO)) * (H - 11);
     g.clearRect(0, 0, W, H);
-    // Zeitraster: alle 15 s, mitlaufend
+    // Papierstreifen mit gedrucktem Raster: alle 15 s eine Linie, mitlaufend
+    g.fillStyle = '#ece5cf'; g.fillRect(0, 0, W, H);
     const into = sec[t.phase] - t.nextIn;
-    g.strokeStyle = 'rgba(242,236,220,.14)'; g.lineWidth = 1; g.beginPath();
+    g.strokeStyle = 'rgba(176,96,52,.42)'; g.lineWidth = 1; g.beginPath();
     for (let s = -((into + 300) % 15) - 15; s < ahead; s += 15) { const x = Math.round(X(s)) + 0.5; if (x > 0) { g.moveTo(x, 0); g.lineTo(x, H); } }
+    for (let q = 1; q < 4; q++) { const y = Math.round((H * q) / 4) + 0.5; g.moveTo(0, y); g.lineTo(W, y); }
     g.stroke();
     const line = () => { for (let x = 0; x <= W; x += 2) { const y = Y(levelAt(t, sec, (x / W) * span - back)); if (x) g.lineTo(x, y); else g.moveTo(x, y); } };
     g.beginPath(); line(); g.lineTo(W, H); g.lineTo(0, H); g.closePath();
-    const gr = g.createLinearGradient(0, 0, 0, H);
-    gr.addColorStop(0, warn || high ? 'rgba(240,178,74,.75)' : 'rgba(47,198,181,.65)'); gr.addColorStop(1, 'rgba(24,110,122,.55)');
-    g.fillStyle = gr; g.fill();
-    g.beginPath(); line(); g.strokeStyle = '#f4efe2'; g.lineWidth = 1.75; g.stroke();
-    // Zeiger
+    g.fillStyle = warn || high ? 'rgba(214,118,30,.45)' : 'rgba(70,138,150,.42)'; g.fill();
+    g.beginPath(); line(); g.strokeStyle = '#17404c'; g.lineWidth = 2; g.stroke();
+    // Schreibarm
     const x = X(0), y = Y(t.level);
-    g.fillStyle = 'rgba(8,24,33,.42)'; g.fillRect(0, 0, x, H);
-    g.strokeStyle = '#e9b95a'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke();
-    g.fillStyle = '#e9b95a'; g.beginPath(); g.moveTo(x - 5, 0); g.lineTo(x + 5, 0); g.lineTo(x, 6); g.fill();
-    g.beginPath(); g.arc(x, y, 4, 0, 7); g.fillStyle = '#f4efe2'; g.fill(); g.strokeStyle = '#0b2430'; g.stroke();
+    g.fillStyle = 'rgba(60,52,34,.22)'; g.fillRect(0, 0, x, H);
+    g.strokeStyle = '#b3261e'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke();
+    g.beginPath(); g.arc(x, y, 4, 0, 7); g.fillStyle = '#b3261e'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#fffaf0'; g.stroke();
   }
   return { el, draw, dispose() { ro.disconnect(); } };
 }

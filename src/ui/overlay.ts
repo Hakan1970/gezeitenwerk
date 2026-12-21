@@ -1,5 +1,5 @@
 import type { Difficulty, Quality, Sound } from '../shared/types';
-import { UNITS } from '../shared/data';
+import { BUILDINGS, UNITS } from '../shared/data';
 import { h } from './dom';
 import { icon, type IconName } from './icons';
 import { save, settings } from './settings';
@@ -40,7 +40,7 @@ export const quality = (pick: (q: Quality) => void): HTMLElement =>
 export const speed = (pick: (v: number) => void): HTMLElement =>
   segment<number>('Tempo', [[1, '1x'], [1.5, '1,5x'], [2, '2x']], settings.speed, v => { save({ speed: v }); pick(v); });
 export const edgeScroll = (): HTMLElement =>
-  h('label', { class: 'field check' }, h('span', { class: 'lab' }, 'Am Bildrand scrollen'), h('input', { type: 'checkbox', checked: settings.edge, change: (e: Event) => save({ edge: (e.target as HTMLInputElement).checked }) }));
+  h('label', { class: 'field check' }, h('span', { class: 'lab' }, 'Karte am Bildrand bewegen'), h('input', { type: 'checkbox', checked: settings.edge, change: (e: Event) => save({ edge: (e.target as HTMLInputElement).checked }) }));
 
 export const button = (label: string, cls: string, f: () => void, ic?: IconName): HTMLButtonElement =>
   h('button', { type: 'button', class: `btn ${cls}`, click: f }, ic ? icon(ic) : null, h('span', {}, label));
@@ -73,10 +73,11 @@ export function dialog(host: HTMLElement, title: string, cls: string, ...kids: (
 export function howTo(touch: boolean): HTMLElement {
   const li = (a: string, b: string) => h('li', {}, h('b', {}, a), h('span', {}, b));
   const ctrl = touch
-    ? [li('Tippen', 'Wählen, bewegen, angreifen, ernten'), li('Doppelt tippen', 'Alle gleichen Einheiten im Bild'), li('Halten und ziehen', 'Mehrere Einheiten einrahmen'), li('Ein Finger', 'Karte verschieben'), li('Zwei Finger', 'Zoomen')]
-    : [li('Linksklick', 'Wählen, ziehen rahmt ein'), li('Rechtsklick', 'Bewegen, angreifen, ernten'), li('A und S', 'Angriffsmarsch und Stopp'), li('B, dann Q W E R', 'Baumenü und Auswahl darin'), li('Strg + 1 bis 9', 'Gruppe speichern, Zahl ruft sie auf (auch Umschalt + Zahl)'), li('Pfeile, Rand, Mausrad', 'Karte bewegen und zoomen'), li('Leertaste', 'Zum letzten Alarm')];
+    ? [li('Tippen', 'Wählen, bewegen, angreifen und Salz abbauen'), li('Doppelt tippen', 'Alle gleichen Einheiten im Bild'), li('Halten und ziehen', 'Mehrere Einheiten einrahmen'), li('Ein Finger', 'Karte verschieben'), li('Zwei Finger', 'Näher heran oder weiter weg'), li('Karte halten', 'Eine Karte im Baumenü lange drücken zeigt ihre Werte')]
+    : [li('Linksklick', 'Wählen, ziehen rahmt ein'), li('Rechtsklick', 'Bewegen, angreifen und Salz abbauen'), li('A und S', 'Angriffsmarsch und Stopp'), li('B', 'Zwischen Gebäuden und Einheiten wechseln'), li('Q W E R, Y X C V', 'Einheiten bestellen, wie auf den Karten angegeben'), li('T Z U, G H', 'Gebäude bauen, wie auf den Karten angegeben'), li('Strg + 1 bis 9', 'Gruppe speichern, Zahl ruft sie auf (auch Umschalt + Zahl)'), li('Pfeile, Rand, Mausrad', 'Karte bewegen, näher heran oder weiter weg'), li('Leertaste', 'Zum letzten Alarm')];
   return h('div', { class: 'how' },
-    h('p', {}, 'Ernte Salz, baue eine Basis und stelle eine Truppe auf. Im Gefecht gewinnst du, wenn alle Gebäude des Gegners zerstört sind. In der Kampagne zählen die Ziele der Mission.'),
-    h('p', {}, `Die Flut überspült regelmäßig die Senken. Wer im Wasser steht, kommt nur langsam voran. Eine Ausnahme: ${UNITS.spaeher.name}. Der Tidenschreiber oben zeigt, wann es so weit ist.`),
+    h('p', {}, 'Lass deine Laster Salz abbauen, erweitere die Basis und stelle eine Truppe auf. Im Gefecht gewinnst du, wenn alle Gebäude des Gegners zerstört sind. In der Kampagne zählen die Ziele der Mission.'),
+    h('p', {}, `Trupps bildest du im Gebäude „${BUILDINGS.kaserne.name}“ aus, Fahrzeuge kommen aus dem Gebäude „${BUILDINGS.fabrik.name}“. Schützen halten Infanterie auf, Raketen stoppen Panzer.`),
+    h('p', {}, `Die Flut überspült regelmäßig die Senken. Wer im Wasser steht, kommt nur langsam voran. Eine Ausnahme ist die Einheit „${UNITS.spaeher.name}“. Der Pegelschreiber oben im Bild zeigt, wann das Wasser kommt.`),
     h('ul', {}, ...ctrl));
 }

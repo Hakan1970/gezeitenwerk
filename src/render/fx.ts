@@ -48,7 +48,7 @@ export class Decals {
   private readonly live = new Float32Array(96 * 12); // x y z r0 r1 age life shape r g b a
   private liveN = 0;
   constructor(sh: Shared, private readonly map: GameMap) {
-    this.q = new Quads(['aP', 'aR', 'aC'], 700, premul(
+    this.q = new Quads(['aP', 'aR', 'aC'], 900, premul(
       /* glsl */ `attribute vec4 aP, aR, aC; varying vec2 vU; varying vec4 vC; varying float vS, vRad; varying vec3 vWP;
       void main(){ vec3 n = normalize(vec3(aR.x, 1., aR.y)); float c = cos(aR.z), s = sin(aR.z);
         vec3 f = normalize(vec3(s, 0., c) - n * dot(vec3(s,0.,c), n)); vec3 r = cross(n, f);
@@ -154,13 +154,20 @@ export class Bars {
 
 const PMAX = 900, PF = 16; // x y z vx vy vz age life s0 s1 r g b a add grav
 const DMAX = 90, DF = 14; // x y z vx vy vz rx ry rz spin age life side scale
-const SMAX = 72;
+const SMAX = 128;
 interface Shot { on: boolean; kind: Kind; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; t: number; dur: number; arc: number; boom: number; trail: number; seen: boolean }
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), EU = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), D = new THREE.Vector3();
 const FWD = new THREE.Vector3(0, 0, 1);
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
-const BOLT: Record<string, [number, number, number]> = { spaeher: [0.7, 0.2, 0.02], panzer: [0.7, 0.13, 0.015], haubitze: [0.75, 0.2, 0.03], turm: [1, 0.6, 0.3] };
+/** Geschosse je Waffe: v = Tempo in m/s (wie SHOT_SPEED der Simulation), w/l = Dicke und Länge der Leuchtspur, flash = Mündungsfeuer, boom = Mindestgröße des Einschlags */
+interface Ammo { v: number; w: number; l: number; flash: number; boom: number }
+const AMMO: Partial<Record<Kind, Ammo>> = {
+  schuetzen: { v: 90, w: 0.05, l: 1.3, flash: 0.32, boom: 0 }, spaeher: { v: 90, w: 0.07, l: 1.7, flash: 0.45, boom: 0 },
+  raketen: { v: 38, w: 1, l: 1, flash: 0.75, boom: 0.65 }, panzer: { v: 60, w: 0.14, l: 1.5, flash: 1.2, boom: 0.8 }, turm: { v: 55, w: 0.14, l: 1.5, flash: 1.1, boom: 0.6 },
+  bastion: { v: 45, w: 0.22, l: 1.7, flash: 1.9, boom: 1.3 }, haubitze: { v: 30, w: 0.24, l: 0.8, flash: 1.6, boom: 1.4 },
+};
+const TRACER = [1, 0.5, 0.12], GRANATE = [0.5, 0.2, 0.06];
 
 export class Effects {
   private readonly q: Quads;
@@ -210,7 +217,7 @@ export class Effects {
     this.part(x, y, z, rand(-0.2, 0.4), rand(1.2, 2.2), rand(-0.2, 0.2), rand(0.35, 0.6), s * 0.8, s * 0.3, 1, 0.48, 0.1, 0.9, 0.4, 0);
   }
   dust(x: number, y: number, z: number, s: number): void {
-    this.part(x, y + 0.15, z, rand(-0.5, 0.5), rand(0.3, 0.9), rand(-0.5, 0.5), rand(0.7, 1.2), s * 0.35, s, 0.62, 0.4, 0.26, 0.34, 0, 0.2);
+    this.part(x, y + 0.15, z, rand(-0.5, 0.5), rand(0.3, 0.9), rand(-0.5, 0.5), rand(0.7, 1.3), s * 0.35, s, 0.62, 0.42, 0.28, 0.3, 0, 0.2);
   }
   splash(x: number, y: number, z: number, s: number): void {
     for (let i = 0; i < 2; i++) this.part(x + rand(-0.3, 0.3), y, z + rand(-0.3, 0.3), rand(-1, 1) * s, rand(1.6, 3) * s, rand(-1, 1) * s, 0.5, 0.12 * s, 0.4 * s, 0.85, 0.95, 0.95, 0.7, 0, -9);
@@ -251,61 +258,69 @@ export class Effects {
   }
 
   shot(kind: Kind, x: number, y: number, z: number, tx: number, ty: number, tz: number, visible: boolean): void {
-    const dist = Math.hypot(tx - x, tz - z) || 1, dx = (tx - x) / dist, dz = (tz - z) / dist;
-    const big = kind === 'haubitze' ? 1.5 : kind === 'panzer' ? 1.25 : kind === 'turm' ? 0.8 : 0.55;
+    const m = AMMO[kind] ?? AMMO.panzer!, f = m.flash, dist = Math.hypot(tx - x, tz - z) || 1, dx = (tx - x) / dist, dz = (tz - z) / dist, arc = kind === 'haubitze' ? 3 + dist * 0.2 : 0, up = arc ? 0.6 : 0;
     if (visible) {
-      this.part(x, y, z, 0, 0, 0, 0.09, 1.5 * big, 0.8 * big, 1, 0.66, 0.28, 0.9, 1, 0);
-      this.part(x + dx * 0.5 * big, y, z + dz * 0.5 * big, dx * 3, 0, dz * 3, 0.12, 0.8 * big, 0.3 * big, 1, 0.8, 0.45, 1, 0.7, 0);
-      if (big > 1) for (let i = 0; i < 4; i++) this.part(x, y, z, dx * rand(1, 5), rand(0.2, 1.2), dz * rand(1, 5), rand(0.5, 0.9), 0.35 * big, 1.1 * big, 0.62, 0.54, 0.48, 0.45, 0, 0);
+      // Stichflamme: heller Kern, zwei Zungen in Schussrichtung
+      this.part(x, y, z, 0, 0, 0, 0.07, 1.5 * f, 0.9 * f, 1, 0.62, 0.24, 0.8, 1, 0);
+      this.part(x + dx * 0.3 * f, y + up * 0.3 * f, z + dz * 0.3 * f, dx * 4, 0, dz * 4, 0.08, 0.6 * f, 0.25 * f, 1, 0.86, 0.55, 1, 0.7, 0);
+      if (f > 0.5) this.part(x + dx * 0.8 * f, y + up * 0.8 * f, z + dz * 0.8 * f, dx * 5, 0, dz * 5, 0.1, 0.42 * f, 0.15 * f, 1, 0.7, 0.3, 0.9, 0.7, 0);
+      if (f > 1) {
+        for (let i = 0; i < 5; i++) this.part(x, y, z, dx * rand(1, 6), rand(0.2, 1.2) + up * 3, dz * rand(1, 6), rand(0.6, 1.2), 0.3 * f, 0.95 * f, 0.6, 0.55, 0.48, 0.42, 0, 0);
+        const g = heightAt(this.map, x, z); if (y - g < 3.5) for (let i = 0; i < 3; i++) this.dust(x + rand(-0.6, 0.6), g, z + rand(-0.6, 0.6), 1.1 * f);
+      }
+      if (kind === 'raketen') for (let i = 0; i < 4; i++) this.part(x - dx * 1.4, y, z - dz * 1.4, -dx * rand(2, 5), rand(0, 0.8), -dz * rand(2, 5), rand(0.5, 0.9), 0.25, 0.85, 0.7, 0.66, 0.6, 0.5, 0, 0); // Rückstrahl
     }
-    const n = kind === 'spaeher' ? 2 : 1;
-    for (let k = 0; k < n; k++) {
-      let s: Shot | null = null;
-      for (let i = 0; i < SMAX; i++) if (!this.shots[i]!.on) { s = this.shots[i]!; break; }
-      if (!s) return;
-      const off = n === 2 ? (k ? 0.45 : -0.45) : 0;
-      s.on = true; s.kind = kind; s.seen = visible;
-      s.x0 = x + dz * off; s.y0 = y; s.z0 = z - dx * off; s.x1 = tx + dz * off * 0.4; s.y1 = ty; s.z1 = tz - dx * off * 0.4;
-      s.t = -k * 0.06; s.boom = 0; s.trail = 0;
-      s.arc = kind === 'haubitze' ? 3 + dist * 0.2 : 0;
-      s.dur = kind === 'haubitze' ? 0.35 + dist / 48 : dist / (kind === 'spaeher' ? 75 : kind === 'panzer' ? 60 : 55);
-    }
+    let s: Shot | null = null;
+    for (let i = 0; i < SMAX; i++) if (!this.shots[i]!.on) { s = this.shots[i]!; break; }
+    if (!s) return;
+    s.on = true; s.kind = kind; s.seen = visible; s.x0 = x; s.y0 = y; s.z0 = z; s.x1 = tx + rand(-0.35, 0.35); s.y1 = ty; s.z1 = tz + rand(-0.35, 0.35);
+    s.t = 0; s.boom = 0; s.trail = 0; s.arc = arc; s.dur = dist / m.v;
   }
   /** Einschlag: läuft noch ein passendes Geschoss, knallt es erst bei dessen Ankunft */
   hit(x: number, z: number, splash: number, level: number, seen: boolean): void {
     const s = splash >= 3 ? 1.5 : splash > 0 ? 0.85 : 0;
     for (let i = 0; i < SMAX; i++) {
       const p = this.shots[i]!;
-      if (p.on && p.boom === 0 && p.t < p.dur * 0.6 && Math.abs(p.x1 - x) < 1.6 && Math.abs(p.z1 - z) < 1.6 && (splash === 0) !== (p.kind === 'haubitze' || p.kind === 'panzer')) { p.boom = s || -1; return; }
+      if (p.on && p.boom === 0 && p.t < p.dur * 1.2 && Math.abs(p.x1 - x) < 2 && Math.abs(p.z1 - z) < 2 && (splash > 0) === (p.arc > 0 || p.kind === 'panzer' || p.kind === 'bastion')) { p.boom = s || -1; return; }
     }
-    if (seen) this.impact(x, z, s, level);
+    if (seen && s > 0) this.impact(x, z, s, level);
+  }
+  /** Schweißfunken und Dunst an der Reparaturstelle; trupp: Verbandszeug statt Funken */
+  repair(x: number, y: number, z: number, trupp: boolean): void {
+    if (trupp) { for (let i = 0; i < 3; i++) this.part(x + rand(-0.5, 0.5), y + 0.4, z + rand(-0.5, 0.5), 0, rand(0.6, 1.1), 0, 0.8, 0.12, 0.05, 0.55, 0.95, 0.6, 0.8, 0.6, 0); return; }
+    this.part(x, y, z, 0, 0, 0, 0.16, 0.9, 0.5, 0.7, 0.85, 1, 0.8, 1, 0); this.spark(x, y, z, 7, 3.4);
+    this.part(x, y + 0.2, z, 0.3, 0.9, 0, 1.1, 0.2, 0.8, 0.5, 0.5, 0.5, 0.3, 0, 0);
   }
   private impact(x: number, z: number, s: number, level: number, y = Math.max(heightAt(this.map, x, z), level) + 0.7): void {
     if (s > 0) { this.explode(x, z, s, level); return; }
-    this.spark(x, y, z, 4, 5);
-    this.part(x, y, z, 0, 0, 0, 0.1, 0.9, 0.5, 1, 0.7, 0.3, 0.9, 1, 0);
+    this.spark(x, y - 0.3, z, 2, 3.6);
+    if (Math.random() < 0.6) this.part(x, y - 0.4, z, 0, 0.8, 0, 0.5, 0.15, 0.55, 0.6, 0.45, 0.32, 0.4, 0, 0);
   }
 
-  update(dt: number, level: number, bolt: Batch, harp: Batch, chunk: Batch, tints: ArrayLike<number>[]): void {
+  private trail(s: Shot, x: number, y: number, z: number, every: number, s0: number, s1: number, life: number, c: number, dt: number): void {
+    s.trail += dt; if (s.trail < every) return;
+    s.trail = 0; this.part(x, y, z, 0.1, 0.25, 0, life * rand(0.8, 1.2), s0, s1, c, c * 0.95, c * 0.9, 0.5, 0, 0);
+  }
+
+  update(dt: number, level: number, bolt: Batch, rocket: Batch, chunk: Batch, tints: ArrayLike<number>[]): void {
     for (let i = 0; i < SMAX; i++) {
       const s = this.shots[i]!; if (!s.on) continue;
       s.t += dt; if (s.t < 0) continue;
       const k = Math.min(s.t / s.dur, 1);
       const y = s.y0 + (s.y1 - s.y0) * k + s.arc * 4 * k * (1 - k);
       P.set(s.x0 + (s.x1 - s.x0) * k, y, s.z0 + (s.z1 - s.z0) * k);
-      if (k >= 1) { s.on = false; if (s.seen) this.impact(s.x1, s.z1, Math.max(s.boom, 0), level, s.y1); continue; }
+      const m = AMMO[s.kind] ?? AMMO.panzer!;
+      // Das Treffer-Ereignis kommt auf den Tick genau, das Geschoss darf darum kurz darauf warten
+      if (k >= 1) { if (s.boom === 0 && s.t < s.dur + 0.06) continue; s.on = false; if (s.seen) this.impact(s.x1, s.z1, s.boom === 0 ? 0 : Math.max(s.boom, m.boom), level, s.y1); continue; }
       if (!s.seen) continue;
       D.set(s.x1 - s.x0, s.y1 - s.y0 + s.arc * 4 * (1 - 2 * k), s.z1 - s.z0).normalize();
       Q.setFromUnitVectors(FWD, D);
-      if (s.kind === 'turm') harp.push(M.compose(P, Q, S.set(1.3, 1.3, 1.3)), tints[0]!, 1);
-      else {
-        const w = s.kind === 'spaeher' ? 0.13 : s.kind === 'panzer' ? 0.28 : 0.38;
-        bolt.push(M.compose(P, Q, S.set(w, w, s.kind === 'spaeher' ? 1.7 : s.kind === 'panzer' ? 1.3 : 1.0)), BOLT[s.kind] ?? BOLT.spaeher!, 0.7);
-      }
-      if (s.kind === 'haubitze' || s.kind === 'panzer') {
-        s.trail += dt;
-        if (s.trail > 0.025) { s.trail = 0; this.part(P.x, P.y, P.z, 0, 0.2, 0, s.kind === 'haubitze' ? 0.8 : 0.3, 0.25, 0.7, 0.72, 0.64, 0.58, 0.4, 0, 0); }
-      }
+      if (s.kind === 'raketen') rocket.push(M.compose(P, Q, S.set(1.25, 1.25, 1.25)), tints[0]!, 1);
+      else bolt.push(M.compose(P, Q, S.set(m.w, m.w, m.l)), s.arc ? GRANATE : TRACER, 1);
+      if (s.kind === 'raketen') {
+        this.trail(s, P.x - D.x * 0.5, P.y - D.y * 0.5, P.z - D.z * 0.5, 0.02, 0.22, 0.6, 0.95, 0.78, dt);
+        this.part(P.x - D.x * 0.55, P.y - D.y * 0.55, P.z - D.z * 0.55, 0, 0, 0, 0.05, 0.42, 0.2, 1, 0.6, 0.2, 0.9, 0.9, 0);
+      } else if (s.arc) this.trail(s, P.x, P.y, P.z, 0.035, 0.12, 0.45, 0.7, 0.6, dt);
     }
     for (let i = 0; i < this.pn; i++) {
       const o = i * 5, q = this.pending;

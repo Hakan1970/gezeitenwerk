@@ -9,8 +9,10 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 await page.goto((process.env.URL ?? 'http://localhost:5190/') + '#debug');
-await page.getByRole('button', { name: /spielen/i }).first().click();
-await page.waitForTimeout(1500);
+await page.getByRole('button', { name: /^Gefecht/ }).tap();
+await page.getByRole('button', { name: 'Gefecht starten' }).tap();
+await page.waitForFunction(() => window.__gw?.game && document.querySelector('.hud .res') && !document.querySelector('.loading'), null, { timeout: 90000 });
+await page.waitForTimeout(800);
 const check = (name, ok, info = '') => { console.log(ok ? 'ok  ' : 'FEHLT', name, info); if (!ok) errors.push(name); };
 
 // Testlage: große Armee neben der gegnerischen Basis, Flut ist da

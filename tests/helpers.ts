@@ -16,7 +16,7 @@ export const run = (w: World, seconds: number, each?: () => void): void => {
 export const solidAt = (w: World, p: Vec2): boolean => w.nav.isSolid(p.x, p.z);
 export const mine = (w: World, side: Side, kind: string): Ent[] => [...w.units, ...w.buildings].filter((e) => e.side === side && e.kind === kind);
 /** sucht spiralförmig einen erlaubten Bauplatz */
-export function site(w: World, kind: 'kraftwerk' | 'salzwerk' | 'fabrik' | 'turm', side: Side = 0): Vec2 {
+export function site(w: World, kind: 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'turm', side: Side = 0): Vec2 {
   const c = w.starts[side];
   for (let r = 8; r < 24; r += 1.25) for (let a = 0; a < 6.28; a += 0.2) {
     const at = { x: c.x + Math.sin(a) * r, z: c.z + Math.cos(a) * r };

@@ -65,6 +65,6 @@ export function buildSkirmish(nav: Nav, r: Extract<Route, { s: 'skirmish' }>): H
           h('button', { type: 'button', class: 'btn', click: () => { r.seed = roll(); num.value = String(r.seed); make(); } }, sicon('wuerfel'), h('span', {}, 'Würfeln')))),
       h('section', { class: 'block sk-o' },
         h('div', { class: 'field' }, h('span', { class: 'lab' }, 'Gegner'), h('div', { class: 'foes', role: 'radiogroup', 'aria-label': 'Gegner' }, ...cards)),
-        h('p', { class: 'soft' }, 'Du gewinnst, wenn alle Gebäude des Gegners zerstört sind. Dieselbe Nummer ergibt immer dieselbe Karte.')))],
+        h('p', { class: 'soft' }, 'Du gewinnst, wenn alle Gebäude des Gegners zerstört sind. Dieselbe Kartennummer ergibt immer dieselbe Karte.')))],
   [difficulty(() => {}), h('button', { type: 'button', class: 'btn prime big', click: start }, icon('play'), h('span', {}, 'Gefecht starten'))]);
 }

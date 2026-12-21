@@ -1,4 +1,5 @@
 import { BUILDINGS, BUILD_ORDER, FACTIONS, UNITS, defOf, isUnitKind } from '../shared/data';
+import type { UnitDef } from '../shared/data';
 import type { Entity, Kind, ObjectiveState, UnitKind, Vec2 } from '../shared/types';
 import { trainables, type Controller } from './controller';
 import { attr, clamp, cls, css, h, reducedMotion, show, txt, vibrate } from './dom';
@@ -7,10 +8,25 @@ import { icon, kindIcon, type IconName } from './icons';
 export interface HudHooks { pause(): void; jump(p: Vec2): void }
 type Tab = 'gebaeude' | 'einheiten';
 const num = (n: number): string => Math.floor(n).toLocaleString('de-DE');
-const STATE: Record<Entity['state'], string> = { idle: 'Wartet', move: 'Unterwegs', attack: 'Greift an', harvest: 'Erntet', return: 'Bringt Salz', build: 'Baut', repair: 'Repariert' };
-/** feste Tasten je Karte, egal welches Gebäude gewählt ist */
-const KEYS = ['Q', 'W', 'E', 'R', 'T', 'Z'];
-const UNIT_KINDS = Object.keys(UNITS) as UnitKind[];
+const STATE: Record<Entity['state'], string> = { idle: 'Wartet', move: 'Unterwegs', attack: 'Greift an', harvest: 'Baut Salz ab', return: 'Bringt Salz', build: 'Baut', repair: 'Repariert' };
+/**
+ * Einheiten in der Anordnung des Baumenüs: oben Kommandozentrale und Kaserne, unten das Fahrzeugwerk.
+ * Die Tasten liegen auf der Tastatur genauso, jede steht für genau eine Karte, egal welcher Reiter offen ist.
+ */
+const ROWS: { from: UnitDef['from']; kinds: UnitKind[] }[][] = [[...family('kommando'), ...family('kaserne')], family('fabrik')];
+function family(from: UnitDef['from']): { from: UnitDef['from']; kinds: UnitKind[] }[] { return [{ from, kinds: (Object.keys(UNITS) as UnitKind[]).filter(k => UNITS[k].from === from) }]; }
+const UNIT_KINDS = ROWS.flat().flatMap(f => f.kinds);
+const KEY_CODES: [Kind[], string[]][] = [
+  ...ROWS.map((r, i): [Kind[], string[]] => [r.flatMap(f => f.kinds), i ? ['KeyZ', 'KeyX', 'KeyC', 'KeyV'] : ['KeyQ', 'KeyW', 'KeyE', 'KeyR']]),
+  [BUILD_ORDER, ['KeyT', 'KeyY', 'KeyU', 'KeyG', 'KeyH']],
+];
+const CODE = new Map<Kind, string>(KEY_CODES.flatMap(([ks, cs]) => ks.flatMap((k, i): [Kind, string][] => (cs[i] ? [[k, cs[i]!]] : []))));
+/** Aufschrift der Taste; ohne Auskunft des Browsers gilt die deutsche Tastatur */
+const CAPS = new Map<string, string>([['KeyY', 'Z'], ['KeyZ', 'Y']]);
+void (navigator as { keyboard?: { getLayoutMap?(): Promise<Map<string, string>> } }).keyboard?.getLayoutMap?.()
+  .then(m => { for (const c of CODE.values()) { const v = m.get(c); if (v) CAPS.set(c, v.toLocaleUpperCase('de-DE')); } }).catch(() => { /* bleibt deutsch */ });
+/** erlaubte Trennstellen, damit lange Namen auf schmalen Karten umbrechen */
+const soft = (s: string): string => s.replace(/([a-zäöüß]{3})(kraftwerk|zentrale|haubitze|panzer|laster|trupp|wagen|werk|turm)/g, '$1\u00AD$2');
 const HOLD = 450, FRESH = 8000, QUEUE = 5;
 const noFocus = (e: Event) => e.preventDefault(); // Mausklick soll Leertaste nicht kapern
 
@@ -50,37 +66,46 @@ export function createHud(ctl: Controller, tideEl: HTMLElement, mapEl: HTMLEleme
     clearTimeout(tipTimer); tipFor = { el, get }; fillTip(); show(tipEl, true);
     // einmalig messen, dann bleibt der Kasten stehen
     const r = el.getBoundingClientRect(), w = tipEl.offsetWidth, t = tipEl.offsetHeight, over = wide.matches && r.bottom > innerHeight - cam.inset ? innerHeight - cam.inset : r.top;
-    const y = over - t - 10 > 6 ? over - t - 10 : Math.min(r.bottom + 10, innerHeight - t - 6);
-    css(tipEl, 'transform', `translate(${Math.round(clamp(r.left + r.width / 2 - w / 2, 8, innerWidth - w - 8))}px,${Math.round(Math.max(y, 6))}px)`);
+    const roof = r.top < 70 ? 6 : Math.max(res.getBoundingClientRect().bottom, bPause.getBoundingClientRect().bottom) + 6; // Vorräte bleiben lesbar
+    let x = clamp(r.left + r.width / 2 - w / 2, 8, innerWidth - w - 8), y = over - t - 10;
+    if (y < roof) {
+      const box = el.closest('.sheet, .sel')?.getBoundingClientRect() ?? r;
+      if (box.left - w - 10 >= 8) { x = box.left - w - 10; y = clamp(r.top, roof, innerHeight - t - 8); } // quer: neben den Block
+      else y = r.bottom + t + 16 < innerHeight ? r.bottom + 10 : Math.max(6, over - t - 10);
+    }
+    css(tipEl, 'transform', `translate(${Math.round(x)}px,${Math.round(y)}px)`);
   }
   /** Maus: beim Überfahren. Tastatur: bei Fokus. Finger: langes Drücken, der Klick danach zählt nicht. */
   function tip<T extends HTMLElement>(el: T, get: () => Tip, touch = false): T {
     let held = false;
     const quiet = (e: PointerEvent) => e.pointerType === 'mouse';
     el.addEventListener('pointerenter', e => { if (quiet(e) && !ctl.touch) { clearTimeout(tipTimer); tipTimer = window.setTimeout(() => showTip(el, get), tipFor ? 0 : 220); } });
-    el.addEventListener('pointerleave', e => { if (quiet(e) || !held) hideTip(); });
+    el.addEventListener('pointerleave', e => { if (quiet(e)) hideTip(); });
     el.addEventListener('focus', () => { if (!ctl.touch && el.matches(':focus-visible')) showTip(el, get); });
     el.addEventListener('blur', hideTip);
     if (touch) {
-      el.addEventListener('pointerdown', e => { held = false; if (!quiet(e)) tipTimer = window.setTimeout(() => { held = true; vibrate(12); showTip(el, get); tipTimer = window.setTimeout(hideTip, 6000); }, HOLD); });
-      for (const n of ['pointerup', 'pointercancel'] as const) el.addEventListener(n, () => { if (!held) clearTimeout(tipTimer); });
+      el.addEventListener('pointerdown', e => { held = false; if (!quiet(e)) { clearTimeout(tipTimer); tipTimer = window.setTimeout(() => { held = true; vibrate(12); showTip(el, get); }, HOLD); } });
       el.addEventListener('contextmenu', e => e.preventDefault());
       el.addEventListener('click', e => { if (held) { held = false; e.stopImmediatePropagation(); } }, true);
     }
     return el;
   }
-  const outside = (e: Event) => { if (tipFor && !tipFor.el.contains(e.target as Node)) hideTip(); };
+  // Jeder neue Druck schließt den Kasten. Nach dem Loslassen bleibt er noch kurz zum Lesen stehen, egal wo der Finger endet.
+  const outside = (e: PointerEvent) => { if (tipFor && (e.pointerType !== 'mouse' || !tipFor.el.contains(e.target as Node))) hideTip(); };
+  const released = (e: PointerEvent) => { if (e.pointerType === 'mouse') return; clearTimeout(tipTimer); if (tipFor) tipTimer = window.setTimeout(hideTip, 2200); };
   addEventListener('pointerdown', outside, true);
+  for (const n of ['pointerup', 'pointercancel'] as const) addEventListener(n, released, true);
+  for (const n of ['blur', 'resize'] as const) addEventListener(n, hideTip);
 
   // ---- Karten ----------------------------------------------------------------
   const cam = ctl.cam;
-  const keyOf = (k: Kind): string => KEYS[isUnitKind(k) ? UNIT_KINDS.indexOf(k) : BUILD_ORDER.indexOf(k)] ?? '';
+  const keyOf = (k: Kind): string => { const c = CODE.get(k); return c ? CAPS.get(c) ?? c.slice(3) : ''; };
   function card(kind: Kind, f: () => void, why: () => string): Card {
     const d = defOf(kind), power = isUnitKind(kind) ? 0 : BUILDINGS[kind].power, w = d.weapon, rep = isUnitKind(kind) ? UNITS[kind].repair : undefined;
     const badge = h('span', { class: 'badge', hidden: true }), bar = h('i', { class: 'fill' }), key = h('kbd');
     const el = h('button', { type: 'button', class: 'card', 'data-kind': kind, mousedown: noFocus, 'aria-label': `${d.name}, ${d.cost} Salz, ${d.time} Sekunden. ${d.info}` },
       bar, icon(kindIcon(kind)),
-      h('span', { class: 'card-t' }, h('b', {}, d.name),
+      h('span', { class: 'card-t' }, h('b', {}, soft(d.name)),
         h('span', { class: 'cost' }, icon('salz'), num(d.cost), power ? h('span', { class: `pw ${power > 0 ? 'plus' : ''}` }, icon('strom'), power > 0 ? `+${power}` : `−${-power}`) : null)),
       key, badge);
     const rows: [string, string][] = [['Kosten', `${num(d.cost)} Salz`], ['Dauer', `${d.time} s`]];
@@ -116,7 +141,7 @@ export function createHud(ctl: Controller, tideEl: HTMLElement, mapEl: HTMLEleme
   const idleBadge = h('span', { class: 'badge', hidden: true });
   const bBuild = btn('bauen', 'Bauen', () => toggleSheet(), 'main');
   const bArmy = tip(btn('armee', 'Armee', () => ctl.army()), () => ({ t: 'Armee', d: 'Wählt alle Kampftruppen. Noch einmal springt hin.' }));
-  const bIdle = tip(btn('laster', UNITS.laster.name, () => ctl.nextIdle()), () => ({ t: UNITS.laster.name, d: 'Springt zum nächsten ohne Arbeit.', rows: [['Ohne Arbeit', String(ctl.idleHarvesters().length)]] }));
+  const bIdle = tip(btn('laster', 'Laster', () => ctl.nextIdle()), () => ({ t: UNITS.laster.name, d: 'Springt zum nächsten ohne Arbeit.', rows: [['Ohne Arbeit', String(ctl.idleHarvesters().length)]] }));
   const bHome = tip(btn('basis', 'Basis', () => { ctl.ctx.sound.ui('click'); ctl.home(); }), () => ({ t: 'Basis', d: 'Springt zu deiner Basis.' }));
   bIdle.append(idleBadge);
   const dock = h('nav', { class: 'dock panel', 'aria-label': 'Schnellzugriff' }, bBuild, bArmy, bIdle, bHome);
@@ -124,7 +149,11 @@ export function createHud(ctl: Controller, tideEl: HTMLElement, mapEl: HTMLEleme
   const cardsB = BUILD_ORDER.map(k => card(k, () => { ctl.startPlacing(k); if (ctl.view.ghost && !wide.matches) sheet = false; paint(); }, () => ctl.whyNotBuild(k)));
   const trainFrom = (k: UnitKind): number | undefined => { const p = ctl.producer(); return p && UNITS[k].from === p.kind ? p.id : undefined; };
   const cardsU = UNIT_KINDS.map(k => card(k, () => ctl.train(k, trainFrom(k)), () => ctl.whyNotTrain(k, trainFrom(k))));
-  const gridB = h('div', { class: 'cards' }, ...cardsB.map(c => c.el)), gridU = h('div', { class: 'cards' }, ...cardsU.map(c => c.el));
+  const gridB = h('div', { class: 'cards' }, ...cardsB.map(c => c.el)), fams = ROWS.map(r => r.map(f => {
+    const text = h('span');
+    return { ...f, text, el: h('div', { class: 'fam', role: 'group', 'aria-label': BUILDINGS[f.from].name }, h('div', { class: 'fam-h' }, text), h('div', { class: 'cards' }, ...cardsU.filter(c => f.kinds.includes(c.kind as UnitKind)).map(c => c.el))) };
+  }));
+  const famRows = fams.map(r => h('div', { class: 'fam-r' }, ...r.map(f => f.el))), gridU = h('div', { class: 'fams' }, ...famRows);
   const tabBtn = (t: Tab, ic: IconName, label: string) => h('button', { type: 'button', role: 'tab', click: () => { ctl.ctx.sound.ui('click'); tab = t; paint(); }, mousedown: noFocus }, icon(ic), h('span', {}, label));
   const tB = tip(tabBtn('gebaeude', 'bauen', 'Gebäude'), () => ({ t: 'Gebäude', key: 'B' })), tU = tip(tabBtn('einheiten', 'trupp', 'Einheiten'), () => ({ t: 'Einheiten', key: 'B' }));
   const sheetEl = h('section', { class: 'sheet panel', 'aria-label': 'Baumenü' },
@@ -286,7 +315,7 @@ export function createHud(ctl: Controller, tideEl: HTMLElement, mapEl: HTMLEleme
       const makes = !enemy && building && one.progress >= 1 ? trainables(one.kind) : [], prod = makes.filter(k => ctl.mayTrain(k));
       let rally: HTMLElement | null = null;
       if (building && !enemy) {
-        if (prod.length) { rally = tip(btn('sammelpunkt', 'Treff', () => ctl.setMode('rally')), () => ({ t: 'Treffpunkt', d: 'Neue Einheiten laufen dorthin. Rechtsklick ins Gelände geht auch direkt.' })); acts.append(rally); }
+        if (prod.length) { rally = tip(btn('sammelpunkt', 'Treff', () => ctl.setMode('rally')), () => ({ t: 'Treffpunkt', d: 'Neue Einheiten sammeln sich dort. Rechtsklick ins Gelände geht auch direkt.' })); acts.append(rally); }
         if (one.kind !== 'kommando') acts.append(sell(one.id, one.kind));
       }
       shut();
@@ -300,7 +329,7 @@ export function createHud(ctl: Controller, tideEl: HTMLElement, mapEl: HTMLEleme
         tip(b, () => ({ t: s.k ? `${UNITS[s.k as UnitKind].name} abbrechen` : 'Freier Platz', d: s.k ? 'Das Salz kommt zurück.' : 'Bis zu fünf Einheiten warten hier.' }));
         q.append(b); return s;
       }) : [];
-      sel.replaceChildren(h('div', { class: 'sel-h' }, info, acts), ...(prod.length ? [q] : []), ...(selCards.length ? [h('div', { class: `cards n${selCards.length}` }, ...selCards.map(c => c.el))] : []));
+      sel.replaceChildren(h('div', { class: 'sel-h' }, info, acts), ...(prod.length ? [q] : []), ...(selCards.length ? [h('div', { class: 'cards', style: `--cols:${selCards.length}` }, ...selCards.map(c => c.el))] : []));
       live = () => {
         const e = st.entities.get(one.id); if (!e) return;
         hp.set(e.hp / e.maxHp); txt(nums, `${num(Math.ceil(e.hp))} / ${num(e.maxHp)}`);
@@ -319,7 +348,7 @@ export function createHud(ctl: Controller, tideEl: HTMLElement, mapEl: HTMLEleme
     shut();
     const chips = kinds.map(k => {
       const n = h('b'), hp = hpBar();
-      const b = tip(h('button', { type: 'button', class: 'unit', 'aria-label': `Nur ${UNITS[k].name} wählen`, click: () => ctl.select(ctl.units().filter(e => e.kind === k).map(e => e.id)), mousedown: noFocus }, icon(kindIcon(k)), n, hp.el),
+      const b = tip(h('button', { type: 'button', class: 'unit', 'data-kind': k, 'aria-label': `Nur ${UNITS[k].name} wählen`, click: () => ctl.select(ctl.units().filter(e => e.kind === k).map(e => e.id)), mousedown: noFocus }, icon(kindIcon(k)), n, hp.el),
         () => ({ t: UNITS[k].name, d: 'Klick wählt nur diese.' }));
       return { k, n, hp, b };
     });
@@ -387,7 +416,7 @@ export function createHud(ctl: Controller, tideEl: HTMLElement, mapEl: HTMLEleme
     show(sheetEl, any && (w || (sheet && !ghost))); attr(bBuild, 'aria-expanded', String(sheet));
     show(gridB, tab === 'gebaeude'); show(gridU, tab !== 'gebaeude'); attr(tB, 'aria-selected', String(tab === 'gebaeude')); attr(tU, 'aria-selected', String(tab !== 'gebaeude'));
     show(tB, o.build); show(tU, o.train);
-    let nB = 0, nU = 0;
+    let nB = 0;
     for (const c of cardsB) {
       const k = c.kind as (typeof BUILD_ORDER)[number], ok = ctl.mayBuild(k); show(c.el, ok); if (!ok) continue;
       nB++; let pr = 0;
@@ -396,11 +425,21 @@ export function createHud(ctl: Controller, tideEl: HTMLElement, mapEl: HTMLEleme
     }
     for (const c of cardsU) {
       const k = c.kind as UnitKind, ok = ctl.mayTrain(k); show(c.el, ok); if (!ok) continue;
-      nU++; let n = 0, pr = 0;
+      let n = 0, pr = 0;
       for (const e of st.entities.values()) if (e.side === 0 && e.queue.length) { for (const q of e.queue) if (q.kind === k) n++; if (e.queue[0]!.kind === k) pr = Math.max(pr, e.queue[0]!.progress); }
       c.set(ctl.whyNotTrain(k, trainFrom(k)), n, clamp(pr, 0, 1), ctl.touch ? '' : keyOf(k));
     }
-    cls(gridB, 'few', nB <= 4); cls(gridU, 'few', nU <= 4);
+    css(gridB, '--cols', String(nB === 4 ? 2 : clamp(nB, 1, 3)));
+    // Überschrift sagt, ob das Gebäude für diese Gruppe überhaupt steht
+    fams.forEach((row, i) => {
+      let shown = 0;
+      for (const f of row) {
+        const n = f.kinds.filter(k => ctl.mayTrain(k)).length, on = ctl.standing(f.from), name = f.from === 'kommando' ? 'Zentrale' : BUILDINGS[f.from].name; // die Zentrale hat nur eine Karte, also wenig Platz
+        shown += n; show(f.el, n > 0); css(f.el, '--n', String(n)); cls(f.el, 'miss', on !== 'fertig'); cls(f.el, 'sel-b', prod?.kind === f.from);
+        txt(f.text, on === 'fertig' ? name : on === 'im Bau' ? `${name} im Bau` : `${name} fehlt`);
+      }
+      show(famRows[i]!, shown > 0);
+    });
     selection(w); paintGroups(w);
     show(place, !!ghost && (ctl.touch || w)); show(pActs, ctl.touch);
     show(dock, w || !(ghost && ctl.touch));
@@ -449,16 +488,19 @@ export function createHud(ctl: Controller, tideEl: HTMLElement, mapEl: HTMLEleme
     hint(id: string | null) { hinted = id; },
     speed(v: number) { show(speedTag, v !== 1); txt(speedTag, `${String(v).replace('.', ',')}x`); },
     get sheetOpen() { return sheet; }, get wide() { return wide.matches; },
-    hotkey(i: number): boolean {
-      const p = ctl.producer(), u = UNIT_KINDS[i], b = BUILD_ORDER[i];
-      if (!wide.matches && p) { if (u && UNITS[u].from === p.kind) ctl.train(u, p.id); return true; }
-      if (!wide.matches && !sheet) return false;
-      if (tab === 'gebaeude') { if (b) ctl.startPlacing(b); } else if (u) ctl.train(u, trainFrom(u));
+    hotkey(code: string): boolean {
+      const kind = [...CODE].find(([, c]) => c === code)?.[0];
+      if (!kind) return false;
+      if (isUnitKind(kind)) { if (!ctl.mayTrain(kind)) return true; tab = 'einheiten'; ctl.train(kind, trainFrom(kind)); }
+      else { if (!ctl.mayBuild(kind)) return true; tab = 'gebaeude'; ctl.startPlacing(kind); if (ctl.view.ghost && !wide.matches) sheet = false; }
+      paint();
       return true;
     },
     dispose() {
       wide.removeEventListener('change', onWide); ro.disconnect(); hideTip();
-      removeEventListener('pointerdown', outside, true); removeEventListener('keydown', onKey, true);
+      removeEventListener('pointerdown', outside, true); for (const n of ['pointerup', 'pointercancel'] as const) removeEventListener(n, released, true);
+      for (const n of ['blur', 'resize'] as const) removeEventListener(n, hideTip);
+      removeEventListener('keydown', onKey, true);
       for (const k of [...open.keys()]) drop(k);
     },
   };

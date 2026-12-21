@@ -1,6 +1,21 @@
 /**
  * Test-Bot: spielt über game.command() wie ein durchschnittlicher Mensch. Er sieht nur, was der Nebel
  * freigibt, denkt alle 1,5 Sekunden und liest aus den Ziel-Bedingungen, was zu tun ist.
+ *
+ * Benutzung:
+ *   playMission(id, stufe)              spielt eine Mission zu Ende (höchstens limit Spielsekunden) und liefert
+ *                                       { won, time, goals, lost }; goals nennt den Stand jedes bekannten Ziels
+ *   playMission(id, stufe, 1800, true)  dasselbe, ohne einen Finger zu rühren
+ *   new Bot(game).step()                nach jedem game.step() aufrufen, auch im freien Spiel
+ * Alle Missionen prüft tests/campaign.test.ts, eine einzelne:
+ *   npx vitest run tests/campaign.test.ts -t erste-ebbe
+ *
+ * Gebäude, deren Verlust (fail: dead) ein Pflichtziel scheitern lässt, deckt er mit Türmen und der Truppe.
+ *
+ * Er kennt keine einzelne Mission. Er baut und bildet nur aus, was allowed hergibt, und erfüllt Pflichtziele der Arten
+ * mined, have, dead, inZone, hold und time; optionale Ziele nur, soweit es sich ergibt. Damit er ein dead-Ziel
+ * ohne Umweg findet, braucht es einen marker. Zu begleitende Einheiten (inZone mit tag) führt er nur als
+ * Förderlaster hinter der Truppe her, andere laufen in der Truppe mit.
  */
 import type { Condition, MissionDef } from '../src/campaign/types';
 import { missionById } from '../src/campaign/missions';
@@ -31,6 +46,8 @@ export class Bot {
   private stageKey = '';
   private stageSince = 0;
   private pickNo = 0;
+  /** gesehene bewaffnete Einheiten des Gegners */
+  private met = new Map<number, UnitKind>();
 
   /** Ohne Mission baut er nur aus und hält seine Basis */
   constructor(private g: Game) { this.def = g.state.mission ? missionById(g.state.mission.id)! : null; }
@@ -45,6 +62,8 @@ export class Bot {
     if (st.winner !== null || st.tick % THINK !== 1) return;
     for (const b of this.of(1, (e) => e.isBuilding && this.visible(e))) this.seen.set(b.id, { x: b.x, z: b.z, kind: b.kind });
     for (const [id, p] of this.seen) if (!st.entities.has(id) && this.visible(p)) this.seen.delete(id);
+    for (const f of this.of(1, (e) => !e.isBuilding && armed(e) && this.visible(e))) this.met.set(f.id, f.kind as UnitKind);
+    for (const id of this.met.keys()) if (!st.entities.has(id)) this.met.delete(id);
     const goals = this.openGoals();
     if (this.of(0, (e) => e.isBuilding).length) this.economy(goals);
     this.army(goals);
@@ -58,7 +77,34 @@ export class Bot {
     }));
   }
 
+  /**
+   * Eigene Gebäude, deren Verlust ein Pflichtziel scheitern lässt. Darf er welche verlieren, gibt er die auf,
+   * die am weitesten von der Basis weg stehen, statt alle halb zu schützen.
+   */
+  private posts(): Entity[] {
+    const { def, g } = this, out: Entity[] = [], own = this.of(0, (e) => e.isBuilding), home = own.find((b) => b.kind === 'kommando');
+    if (!def || !home) return out;
+    for (const o of g.state.mission!.objectives) {
+      const fail = o.status === 'offen' && !o.optional ? def.objectives.find((d) => d.id === o.id)!.fail : undefined;
+      for (const c of fail ? leaves(fail) : []) if (c.type === 'dead') {
+        const place = def.place.filter((p) => p.side === 0 && p.tag === c.tag && !isUnitKind(p.kind));
+        const total = place.reduce((n, p) => n + (p.count ?? 1), 0), alive = new Set<Entity>();
+        for (const p of place) for (const b of own) if (b.kind === p.kind && dist(b, uv(...p.at)) < 8) alive.add(b);
+        const need = total - (c.count ?? total) + 1;
+        out.push(...[...alive].sort((a, b) => dist(a, home) - dist(b, home)).slice(0, Math.max(0, need)));
+      }
+    }
+    return out;
+  }
+
   // --- Aufbau ---
+
+  /** Anteil der Fahrzeuge an den gesehenen Gegnern (nach Kosten) */
+  private vehicles(): number {
+    let all = 0, v = 0;
+    for (const k of this.met.values()) { all += UNITS[k].cost; if (UNITS[k].armor === 'fahrzeug') v += UNITS[k].cost; }
+    return all ? v / all : 0.6;
+  }
 
   private economy(goals: ReturnType<Bot['openGoals']>): void {
     const { g } = this, st = g.state, p = st.players[0], t = st.time, allowed = st.mission?.allowed ?? { buildings: Object.keys(BUILDINGS) as BuildingKind[], units: Object.keys(UNITS) as UnitKind[] };
@@ -68,15 +114,17 @@ export class Bot {
     const want = new Map<Kind, number>();
     for (const o of goals) for (const c of o.conds) if (c.type === 'have' && (c.side ?? 0) === 0 && (!o.optional || p.salt > (isUnitKind(c.kind) ? UNITS[c.kind] : BUILDINGS[c.kind]).cost + 400)) want.set(c.kind, c.count);
 
-    // Gebäude: Strom, Werft, Salz, Türme
+    // Gebäude: Strom, Kaserne, Fahrzeugwerk, Salz, Türme
     let power = 0;
     for (const b of this.of(0, (e) => e.isBuilding)) power += BUILDINGS[b.kind as BuildingKind].power;
     const plan: BuildingKind[] = [];
     if (power < 0) plan.push('kraftwerk');
+    if (!n('kaserne')) plan.push('kaserne');
     if (!n('fabrik')) plan.push('fabrik');
     if (!n('salzwerk')) plan.push('salzwerk');
     for (const [k, c] of want) if (!isUnitKind(k) && n(k) < c) plan.push(k);
-    if (n('turm') < (siege ? 1 + Math.floor(t / 90) : t > 150 ? 1 : 0) && n('turm') < 5) plan.push('turm');
+    const posts = this.posts();
+    if (n('turm') < posts.length * 2 || n('turm') < (siege ? 1 + Math.floor(t / 90) : t > 150 ? 1 : 0) && n('turm') < 5 + posts.length) plan.push('turm');
     if (t > 100 && n('salzwerk') < 2) plan.push('salzwerk');
     if (t > 240 && n('fabrik') < 2 && p.salt > 900) plan.push('fabrik');
     let saving = 0;
@@ -92,15 +140,23 @@ export class Bot {
     const lf = this.of(0, (e) => e.kind === 'kommando')[0];
     const haulers = Math.min(8, 3 + n('salzwerk') * 2);
     if (lf && !lf.queue.length && n('laster') < haulers && allowed.units.includes('laster')) g.command(0, { type: 'train', buildingId: lf.id, kind: 'laster' });
-    const fighters = this.of(0, (e) => !e.isBuilding && armed(e)).length;
-    for (const w of this.of(0, (e) => e.kind === 'fabrik' && e.progress >= 1)) {
+    const force = this.of(0, (e) => !e.isBuilding && armed(e)), fighters = force.length;
+    const foot = cost(force.filter((e) => UNITS[e.kind as UnitKind].armor === 'trupp')), v = this.vehicles();
+    const wheels = allowed.units.some((k) => UNITS[k].from === 'fabrik' && UNITS[k].weapon) && n('fabrik') > 0;
+    const mixes: Record<'kaserne' | 'fabrik', UnitKind[]> = {
+      kaserne: v > 0.7 ? ['raketen', 'raketen', 'schuetzen', 'pioniere'] : v < 0.35 ? ['schuetzen', 'schuetzen', 'raketen', 'pioniere'] : ['schuetzen', 'raketen', 'pioniere'],
+      fabrik: v < 0.35 ? ['panzer', 'spaeher', 'spaeher', 'panzer', 'haubitze'] : ['panzer', 'panzer', 'spaeher', 'panzer', 'haubitze'],
+    };
+    for (const w of this.of(0, (e) => (e.kind === 'fabrik' || e.kind === 'kaserne') && e.progress >= 1)) {
       if (w.queue.length >= 2) continue;
+      const from = w.kind as 'fabrik' | 'kaserne', mix = mixes[from];
       let kind: UnitKind | undefined;
-      for (const [k, c] of want) if (isUnitKind(k) && UNITS[k].from === 'fabrik' && n(k) < c) kind = k;
-      const mix: UnitKind[] = ['panzer', 'panzer', 'spaeher', 'panzer', 'haubitze', 'pioniere'];
+      for (const [k, c] of want) if (isUnitKind(k) && UNITS[k].from === from && allowed.units.includes(k) && n(k) < c) kind = k;
+      // Trupps ergänzen die Fahrzeuge, solange es welche gibt
+      if (!kind && from === 'kaserne' && wheels && fighters >= 4 && foot > cost(force) * 0.35 && n('pioniere')) continue;
       if (!kind) for (let i = 0; i < mix.length && !kind; i++) {
         const k = mix[(this.pickNo + i) % mix.length]!;
-        if (allowed.units.includes(k) && (k !== 'pioniere' || n('pioniere') < 1 + fighters / 8)) { kind = k; this.pickNo += i; }
+        if (allowed.units.includes(k) && (k !== 'pioniere' || (fighters >= 3 && n('pioniere') < 1 + fighters / 8))) { kind = k; this.pickNo += i; }
       }
       if (!kind || (saving && fighters >= 4 && p.salt < saving + UNITS[kind].cost)) continue;
       if (g.command(0, { type: 'train', buildingId: w.id, kind }).ok) this.pickNo++;
@@ -108,7 +164,10 @@ export class Bot {
   }
 
   private site(kind: BuildingKind): Vec2 | null {
-    const { g } = this, map = g.state.map, own = this.of(0, (e) => e.isBuilding);
+    const { g } = this, map = g.state.map, own = this.of(0, (e) => e.isBuilding), towers = own.filter((b) => b.kind === 'turm');
+    // Türme zuerst dorthin, wo ein geschütztes Gebäude die wenigsten hat
+    const cover = (p: Entity): number => towers.filter((b) => dist(b, p) < 18).length;
+    const post = this.posts().filter((p) => cover(p) < 2).sort((a, b) => cover(a) - cover(b))[0];
     const home = own.find((b) => b.kind === 'kommando') ?? own[0]!, mid = { x: map.size / 2, z: map.size / 2 };
     const salts = [...g.state.salts.values()].filter((s) => s.amount > 200 && g.state.fog[tileIndex(map, s.x, s.z)]);
     let best: Vec2 | null = null, bs = Infinity;
@@ -116,7 +175,8 @@ export class Bot {
       const at = { x, z };
       if (!own.some((b) => dist(b, at) <= 24)) continue;
       let s = Math.abs(dist(at, home) - 14);
-      if (kind === 'turm') s = Math.abs(dist(at, home) - 18) + dist(at, mid) * 0.5 + own.filter((b) => b.kind === 'turm').reduce((a, b) => a + Math.max(0, 12 - dist(b, at)), 0);
+      if (kind === 'turm' && post) s = Math.abs(dist(at, post) - 8) + dist(at, mid) * 0.05;
+      else if (kind === 'turm') s = Math.abs(dist(at, home) - 18) + dist(at, mid) * 0.5 + own.filter((b) => b.kind === 'turm').reduce((a, b) => a + Math.max(0, 12 - dist(b, at)), 0);
       if (kind === 'salzwerk') s = Math.min(...salts.map((n) => dist(n, at) + (own.some((b) => b.kind === 'salzwerk' && dist(b, n) < 26) ? 30 : 0)), 999);
       if (s < bs && g.canPlace(0, kind, at).ok) { bs = s; best = at; }
     }
@@ -157,7 +217,8 @@ export class Bot {
     const c = mean(fighters), goal = this.objective(goals, c);
 
     // Schutz geht vor: Gegner nahe der Basis bzw. des Zugs
-    const wards = own.length ? own : goal?.carry ? haulers.filter((h) => dist(h, c) < 60) : [];
+    const posts = this.posts(), base = own.find((b) => b.kind === 'kommando');
+    const wards = posts.length ? own.filter((b) => posts.some((p) => dist(p, b) < 24) || (base && dist(base, b) < 40)) : own.length ? own : goal?.carry ? haulers.filter((h) => dist(h, c) < 60) : [];
     const threat = foes.filter((f) => wards.some((w) => dist(w, f) < (own.length ? 34 : 20))).sort((a, b) => dist(a, c) - dist(b, c))[0];
     if (threat && (!this.attacking || cost(foes.filter((f) => dist(f, threat) < 25)) > 500)) {
       const free = men.filter((u) => u.state === 'idle' || (u.state === 'move' && u.goal && dist(u.goal, threat) > 14));
@@ -167,7 +228,8 @@ export class Bot {
       return;
     }
 
-    const front = own.length ? this.toward(own.find((b) => b.kind === 'kommando') ?? own[0]!, { x: st.map.size / 2, z: st.map.size / 2 }, 20) : c;
+    // zu schützende Gebäude: beim entferntesten warten, die näheren deckt die Basis
+    const front = posts.length ? this.toward(posts[posts.length - 1]!, { x: st.map.size / 2, z: st.map.size / 2 }, 7) : own.length ? this.toward(own.find((b) => b.kind === 'kommando') ?? own[0]!, { x: st.map.size / 2, z: st.map.size / 2 }, 20) : c;
     const might = cost(fighters);
     if (own.length && goal) {
       const guess = cost(foes.filter((f) => dist(f, goal.at) < 30)) * 1.6;

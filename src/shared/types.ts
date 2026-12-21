@@ -33,11 +33,11 @@ export interface Entity {
   /** 0..1, Gebäude unter 1 sind im Bau und inaktiv */
   progress: number;
   state: 'idle' | 'move' | 'attack' | 'harvest' | 'return' | 'build' | 'repair';
-  /** getragenes Salz (nur Sammler) */
+  /** getragenes Salz (nur Förderlaster) */
   cargo: number;
   targetId: number | null;
   goal: Vec2 | null;
-  /** nur Werft/Leuchtfeuer */
+  /** nur Gebäude, die Einheiten hervorbringen */
   queue: { kind: UnitKind; progress: number }[];
   rally: Vec2 | null;
   /** steht gerade im Wasser (langsamer) */
@@ -121,7 +121,7 @@ export type Command =
   | { type: 'move'; ids: number[]; to: Vec2; attackMove?: boolean }
   | { type: 'attack'; ids: number[]; targetId: number }
   | { type: 'harvest'; ids: number[]; saltId: number }
-  /** nur Flicker; Ziel ist eine eigene beschädigte Maschine oder ein eigenes Gebäude */
+  /** nur Pioniere; Ziel ist eine eigene beschädigte Einheit oder ein eigenes Gebäude */
   | { type: 'repair'; ids: number[]; targetId: number }
   | { type: 'stop'; ids: number[] }
   | { type: 'build'; kind: BuildingKind; at: Vec2 }
@@ -180,7 +180,7 @@ export interface SaveGame {
 export interface NewGameOptions {
   seed: number;
   difficulty: Difficulty;
-  /** Gegner im freien Spiel, sonst Rostbund. In Missionen zählt die Missionsbeschreibung. */
+  /** Gegner im freien Spiel, sonst Varnholt. In Missionen zählt die Missionsbeschreibung. */
   enemy?: FactionId;
   /** Id aus src/campaign/missions.ts; Karte und Regeln kommen dann von dort */
   mission?: string;

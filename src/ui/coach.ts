@@ -6,17 +6,28 @@ import { icon } from './icons';
 import { button } from './overlay';
 import { save, settings } from './settings';
 
-interface Step { touch: string; mouse: string; hint?: string; needs?: BuildingKind | UnitKind; done(c: Controller): boolean }
-const mine = (c: Controller, k: string) => c.own(e => e.kind === k).length;
-const S = UNITS.laster.name, M = BUILDINGS.kraftwerk.name, W = BUILDINGS.fabrik.name, L = UNITS.spaeher.name;
+interface Step { touch: string; mouse: string; /** hervorgehobenes Bedienelement */ hint?: string; needs?: BuildingKind | UnitKind; done(c: Controller): boolean }
+const mine = (c: Controller, k: BuildingKind) => c.own(e => e.kind === k).length;
+const L = UNITS.laster.name, K = BUILDINGS.kaserne.name, F = BUILDINGS.fabrik.name;
 
+const build = (kind: BuildingKind, why: string): Step => ({
+  touch: `${why} Tippe auf „Bauen“, dann auf „${BUILDINGS[kind].name}“, und wähle einen Platz in der Nähe deiner Basis.`,
+  mouse: `${why} Klicke unten auf „${BUILDINGS[kind].name}“ und wähle einen Platz in der Nähe deiner Basis.`,
+  hint: kind, needs: kind, done: c => mine(c, kind) > 0,
+});
+const order = (kind: UnitKind, from: string): Step => ({
+  touch: `Tippe das fertige Gebäude „${from}“ an und bestelle dort: ${UNITS[kind].name}.`,
+  mouse: `Klicke das fertige Gebäude „${from}“ an und bestelle dort: ${UNITS[kind].name}.`,
+  hint: kind, needs: kind, done: c => c.did.trained.has(kind),
+});
 const STEPS: Step[] = [
-  { touch: `Tippe unten auf „${S}“ oder im Gelände auf eine Einheit dieser Art.`, mouse: `Klicke im Gelände auf eine Einheit der Art „${S}“ oder unten auf den gleichnamigen Knopf.`, hint: 'idle', done: c => c.units().some(e => e.kind === 'laster') },
-  { touch: 'Tippe jetzt auf Salzkristalle, um sie zu ernten.', mouse: 'Klicke jetzt mit rechts auf Salzkristalle, um sie zu ernten.', done: c => c.did.harvest },
-  { touch: `Ohne Strom läuft nichts. Tippe auf „Bauen“ und setze: ${M}.`, mouse: `Ohne Strom läuft nichts. Baue: ${M}.`, hint: 'kraftwerk', needs: 'kraftwerk', done: c => mine(c, 'kraftwerk') > 0 },
-  { touch: `Für eine Truppe brauchst du noch ein Gebäude. Baue: ${W}.`, mouse: `Für eine Truppe brauchst du noch ein Gebäude. Baue: ${W}.`, hint: 'fabrik', needs: 'fabrik', done: c => mine(c, 'fabrik') > 0 },
-  { touch: `Tippe das fertige Gebäude „${W}“ an und bestelle: ${L}.`, mouse: `Klicke das fertige Gebäude „${W}“ an und bestelle: ${L}.`, hint: 'spaeher', needs: 'spaeher', done: c => c.did.train },
-  { touch: 'Wähle „Armee“, dann „Angriff“ und tippe ins Gelände, um den Gegner zu suchen.', mouse: 'Wähle „Armee“, drücke A und klicke ins Gelände, um den Gegner zu suchen.', hint: 'army', done: c => c.did.attack },
+  { touch: `Tippe unten auf „Laster“. Damit wählst du einen deiner ${L} aus.`, mouse: `Klicke unten auf „Laster“. Damit wählst du einen deiner ${L} aus.`, hint: 'idle', done: c => c.units().some(e => e.kind === 'laster') },
+  { touch: 'Tippe jetzt auf Salzkristalle. Der Laster baut sie ab und bringt sie zur Basis.', mouse: 'Klicke jetzt mit rechts auf Salzkristalle. Der Laster baut sie ab und bringt sie zur Basis.', done: c => c.did.harvest },
+  build('kaserne', 'Jetzt brauchst du Soldaten.'),
+  order('schuetzen', K),
+  build('fabrik', 'Nun fehlen noch Fahrzeuge.'),
+  order('spaeher', F),
+  { touch: 'Tippe auf „Armee“, dann auf „Angriff“ und danach ins Gelände. Deine Truppe rückt vor und sucht den Gegner.', mouse: 'Klicke auf „Armee“, drücke die Taste A und klicke ins Gelände. Deine Truppe rückt vor und sucht den Gegner.', hint: 'army', done: c => c.did.attack },
 ];
 
 /**
@@ -26,7 +37,7 @@ const STEPS: Step[] = [
 export function createCoach(ctl: Controller, slot: HTMLElement, hint: (id: string | null) => void, where: 'tutorial' | 'mission' | null, toCampaign: () => void): { update(): void } {
   if (!where || (where === 'mission' && settings.coachDone)) return { update() {} };
   const allowed = ctl.state.mission?.allowed;
-  const steps = STEPS.filter(s => !(s.hint === 'kraftwerk' && mine(ctl, 'kraftwerk')) && (!s.needs || !allowed || [...allowed.buildings, ...allowed.units].includes(s.needs as never)));
+  const steps = STEPS.filter(s => !(s.needs && s.needs in BUILDINGS && mine(ctl, s.needs as BuildingKind)) && (!s.needs || !allowed || [...allowed.buildings, ...allowed.units].includes(s.needs as never)));
   let i = 0, over = false;
   const n = h('span', { class: 'coach-n' }), t = h('p'), body = h('div', {}, n, t);
   const end = () => { over = true; el.remove(); hint(null); save({ coachDone: true }); };
@@ -36,7 +47,7 @@ export function createCoach(ctl: Controller, slot: HTMLElement, hint: (id: strin
   function finish(): void {
     if (where === 'mission') { end(); return; }
     over = true; hint(null); save({ coachDone: true });
-    n.textContent = 'Tutorial geschafft'; t.textContent = 'Du kannst die Partie zu Ende spielen oder mit der Kampagne beginnen.';
+    n.textContent = 'Tutorial geschafft'; t.textContent = 'Du kennst jetzt das Wichtigste. Spiele die Partie zu Ende oder beginne die Kampagne.';
     body.append(h('div', { class: 'coach-b' }, button('Weiterspielen', '', end), button('Kampagne', 'prime', toCampaign)));
   }
   return {

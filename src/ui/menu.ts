@@ -1,4 +1,6 @@
+import { chartSvg, frameAt, toChart } from './chart';
 import { h } from './dom';
+import { ring } from './hand';
 import { icon } from './icons';
 import { chapterOf, anyProgress, currentMission } from './progress';
 import { readSlot, saveInfo, saveTitle } from './saves';
@@ -18,14 +20,19 @@ export function buildMenu(nav: Nav): HTMLElement {
     ? tile('prime wide', icon('play'), 'Fortsetzen', `${saveTitle(auto.rec)}, ${saveInfo(auto.rec).replace('Kampagne, ', '')}`,
       () => nav.go({ s: 'game', mode: auto.rec.mode, opts: auto.rec.save.opts, from: { rec: auto.rec, slot: 'auto' } }))
     : null;
+  // Die Kampagne liegt als gefaltete Lagekarte im Menü, der nächste Einsatzort ist eingekreist
+  const map = h('span', { class: 'tile-map', 'aria-hidden': 'true' }), at = toChart(next.mapPos);
+  map.innerHTML = chartSvg(frameAt(next.id, 56, 2), 0, false).replace('</svg>', `<path d="${ring(at.x, at.y, 5, 1.3, 2.1)}" fill="none" stroke="#b3261e" stroke-width=".8" stroke-linecap="round"/></svg>`);
+  const camp = tile('paper wide', sicon('seekarte'), 'Kampagne', anyProgress() ? `${chapterOf(next.id).title}: ${next.title}` : 'Die Geschichte von Anfang an', () => nav.go({ s: 'campaign' }));
+  camp.append(map);
   const scene = h('div', { class: 'sky' });
   scene.innerHTML = SCENE;
   return h('main', { class: 'menu home' }, scene,
-    h('header', {}, h('h1', { tabindex: '-1' }, 'Gezeitenwerk'), h('p', {}, 'Baue auf trockenem Meeresgrund. Denk an die Flut.')),
+    h('header', {}, h('h1', { tabindex: '-1' }, 'Gezeitenwerk'), h('p', {}, 'Kampf um das Salz zwischen Ebbe und Flut')),
     h('nav', { class: 'berth', 'aria-label': 'Hauptmenü' },
       cont,
-      tile(cont ? '' : 'prime', sicon('seekarte'), 'Kampagne', anyProgress() ? `${chapterOf(next.id).title}: ${next.title}` : 'Die Geschichte von Anfang an', () => nav.go({ s: 'campaign' })),
-      tile('', sicon('gefecht'), 'Gefecht', 'Freie Partie gegen den Computer', () => nav.go({ s: 'skirmish' })),
+      camp,
+      tile('wide', sicon('gefecht'), 'Gefecht', 'Freie Partie gegen den Computer', () => nav.go({ s: 'skirmish' })),
       h('div', { class: 'berth-s' },
         tile('small', sicon('lehre'), 'Tutorial', null, () => nav.go({ s: 'game', mode: 'tutorial', opts: { ...TUTORIAL } })),
         tile('small', sicon('stand'), 'Spielstände', null, () => nav.go({ s: 'saves' })),

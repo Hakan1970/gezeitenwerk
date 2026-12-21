@@ -117,7 +117,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
         cls(root, 'bld-open', !!ctl.building() && !ctl.view.ghost);
       }
       const t = st.tide, soon = t.phase === 'ebbe' && t.nextIn <= WARN_AT;
-      if (soon && !warned) { hud.toast(`Flut in ${Math.ceil(t.nextIn)} Sekunden. Raus aus den Senken.`, 'warn'); vibrate(60); }
+      if (soon && !warned) { hud.toast(`Flut in ${Math.ceil(t.nextIn)} Sekunden. Verlasse die Senken.`, 'warn'); vibrate(60); }
       warned = soon;
       if (st.winner !== null) finish(st.winner === 0);
     },
@@ -130,10 +130,10 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
           const c = renderer.camera, far = Math.hypot(c.x - e.x, c.z - e.z) > c.dist * 0.6;
           if (now - lastAlarm > 9000 && far) { lastAlarm = now; hud.toast('Du wirst angegriffen.', 'alarm', ctl.lastAlert); vibrate([40, 60, 40]); }
         } else if (e.type === 'built' && e.side === 0 && st.time > 1) {
-          hud.toast(`${BUILDINGS[e.kind].name}: fertig gebaut.`);
+          hud.toast(`Fertig gebaut: ${BUILDINGS[e.kind].name}.`);
         } else if (e.type === 'radio') radio.push(e);
         else if (e.type === 'focus') cam.goTo(e);
-        else if (e.type === 'unlock') hud.toast(`Neu im Angebot: ${defOf(e.kind).name}.`);
+        else if (e.type === 'unlock') hud.toast(`Ab jetzt verfügbar: ${defOf(e.kind).name}.`);
         else if (e.type === 'objective') {
           const o = st.mission?.objectives.find(x => x.id === e.id);
           if (o) hud.toast(`${{ neu: o.optional ? 'Neues Nebenziel' : 'Neues Ziel', erfuellt: 'Erfüllt', gescheitert: 'Gescheitert' }[e.status]}: ${o.text}.`, e.status === 'gescheitert' ? 'warn' : 'info', e.status === 'neu' && o.marker ? o.marker : undefined);

@@ -2,7 +2,7 @@ import type { SpeakerId } from '../shared/types';
 import { speaker } from './briefing';
 import { h } from './dom';
 import { icon } from './icons';
-import { seal } from './screen-icons';
+import { portrait } from './portraits';
 
 export interface RadioLine { speaker: SpeakerId; text: string }
 /** Funksprüche nacheinander; ein Druck schließt den aktuellen. Das Spiel läuft dabei weiter. */
@@ -17,7 +17,7 @@ export function createRadio(slot: HTMLElement): { push(l: RadioLine): void; upda
     const s = speaker(l.speaker);
     left = Math.max(5, 2.5 + l.text.length * 0.055); // reichlich Lesezeit, man schaut ja nebenbei aufs Feld
     el = h('button', { type: 'button', class: 'radio panel', 'aria-label': `Funkspruch von ${s.name} schließen`, click: next, mousedown: (e: Event) => e.preventDefault() },
-      seal(l.speaker), h('span', { class: 'radio-t' }, h('b', {}, s.name), h('span', {}, l.text)), icon('zu', 'x'));
+      portrait(l.speaker), h('span', { class: 'radio-t' }, h('b', {}, s.name), h('span', {}, l.text)), icon('zu', 'x'));
     live.textContent = `${s.name}: ${l.text}`;
     // vor den kurzen Meldungen, nach Zielliste und Tipps
     slot.insertBefore(el, slot.querySelector('.toasts'));

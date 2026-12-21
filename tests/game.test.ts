@@ -13,7 +13,7 @@ describe('Start und Wirtschaft', () => {
       expect(w.state.players[s].salt).toBe(START_SALT);
     }
   });
-  it('Sammler liefern von selbst Salz ab', () => {
+  it('Förderlaster liefern von selbst Salz ab', () => {
     const w = make();
     run(w, 90);
     expect(w.state.players[0].stats.mined).toBeGreaterThan(400);
@@ -21,7 +21,7 @@ describe('Start und Wirtschaft', () => {
     expect(w.drainEvents().some((e) => e.type === 'deposit')).toBe(true);
     expect(w.drainEvents()).toEqual([]);
   });
-  it('weggeschickte Sammler nehmen die Arbeit wieder auf, gestoppte nicht', () => {
+  it('weggeschickte Laster nehmen die Arbeit wieder auf, gestoppte nicht', () => {
     const w = make(3), [a, b] = mine(w, 0, 'laster');
     w.command(0, { type: 'move', ids: [a!.id], to: { x: w.starts[0].x + 14, z: w.starts[0].z } });
     w.command(0, { type: 'stop', ids: [b!.id] });
@@ -61,7 +61,7 @@ describe('Bauen', () => {
     const all = [...seen].join('|');
     for (const t of ['Fels', 'Flut', 'Salzfeld', 'ok']) expect(all).toContain(t);
   });
-  it('baut über die Zeit, Salzwerk bringt einen Sammler, Verkauf gibt die Hälfte zurück', () => {
+  it('baut über die Zeit, Salzwerk bringt einen Förderlaster, Verkauf gibt die Hälfte zurück', () => {
     const w = make(), p = w.state.players[0];
     expect(w.command(0, { type: 'build', kind: 'salzwerk', at: site(w, 'salzwerk') }).ok).toBe(true);
     expect(p.salt).toBe(START_SALT - BUILDINGS.salzwerk.cost);
@@ -96,6 +96,26 @@ describe('Bauen', () => {
     expect(mine(w, 0, 'laster').length).toBe(3);
     p.unitCap = 3;
     expect(reason(w.command(0, { type: 'train', buildingId: lf.id, kind: 'laster' }))).toContain('Einheitenlimit');
+  });
+  it('Kaserne: bildet Trupps aus, hat einen Sammelpunkt, baut keine Fahrzeuge', () => {
+    const w = make(), p = w.state.players[0];
+    p.salt = 5000;
+    expect(w.command(0, { type: 'build', kind: 'kaserne', at: site(w, 'kaserne') }).ok).toBe(true);
+    run(w, BUILDINGS.kaserne.time + 1);
+    const b = mine(w, 0, 'kaserne')[0]!, to = { x: w.starts[0].x + 26, z: w.starts[0].z - 20 };
+    expect(w.command(0, { type: 'rally', buildingId: b.id, to }).ok).toBe(true);
+    expect(reason(w.command(0, { type: 'rally', buildingId: mine(w, 0, 'kraftwerk')[0]!.id, to }))).toContain('Sammelpunkt');
+    expect(w.command(0, { type: 'train', buildingId: b.id, kind: 'panzer' }).ok).toBe(false);
+    const kinds = ['schuetzen', 'raketen', 'pioniere'] as const;
+    for (const kind of kinds) expect(w.command(0, { type: 'train', buildingId: b.id, kind }).ok).toBe(true);
+    run(w, 40);
+    for (const kind of kinds) {
+      const u = mine(w, 0, kind)[0]!;
+      expect(u.state).toBe('idle');
+      expect(Math.hypot(u.x - to.x, u.z - to.z)).toBeLessThan(6);
+    }
+    expect(reason(w.command(0, { type: 'harvest', ids: [mine(w, 0, 'schuetzen')[0]!.id], saltId: w.salts()[0]!.id }))).toBe('Nur Förderlaster können Salz abbauen.');
+    expect(reason(w.command(0, { type: 'repair', ids: [mine(w, 0, 'schuetzen')[0]!.id], targetId: b.id }))).toBe('Reparieren können nur Pioniere.');
   });
   it('Strommangel halbiert die Produktion und schaltet Türme ab', () => {
     const w = make(), lf = mine(w, 0, 'kommando')[0]!, h = w.starts[0];
@@ -133,7 +153,7 @@ describe('Gezeiten', () => {
     expect(phases).toEqual(['steigt', 'flut', 'faellt', 'ebbe']);
     expect(jump).toBeLessThan(0.03);
   });
-  it('Waten bremst alle außer Strandläufer', () => {
+  it('Waten bremst Fahrzeuge und Trupps, Spähwagen nicht', () => {
     const w = make(2);
     run(w, 90);
     // größte tiefe Wasserfläche suchen
@@ -144,11 +164,12 @@ describe('Gezeiten', () => {
       if (ok) p = { x, z };
     }
     expect(p).not.toBeNull();
-    const k = inner(w).addUnit('panzer', 0, p!.x, p!.z), l = inner(w).addUnit('spaeher', 0, p!.x, p!.z);
-    for (const u of [k, l]) { u.heading = Math.PI / 2; w.command(0, { type: 'move', ids: [u.id], to: { x: p!.x + 20, z: p!.z } }); }
+    const k = inner(w).addUnit('panzer', 0, p!.x, p!.z), l = inner(w).addUnit('spaeher', 0, p!.x, p!.z), t = inner(w).addUnit('schuetzen', 0, p!.x, p!.z);
+    for (const u of [k, l, t]) { u.heading = Math.PI / 2; w.command(0, { type: 'move', ids: [u.id], to: { x: p!.x + 20, z: p!.z } }); }
     run(w, 1.5);
     expect(k.wading).toBe(true);
     expect(k.vel).toBeLessThan(UNITS.panzer.speed * 0.6);
+    expect(t.vel).toBeLessThan(UNITS.schuetzen.speed * 0.6);
     expect(l.vel).toBeGreaterThan(UNITS.spaeher.speed * 0.9);
   });
 });
@@ -201,7 +222,7 @@ describe('Kampf und Nebel', () => {
     const ev = w.drainEvents();
     for (const t of ['shot', 'hit', 'death']) expect(ev.some((e) => e.type === t)).toBe(true);
   });
-  it('Reiher trifft Gebäude außerhalb seiner Sicht nur mit Aufklärer', () => {
+  it('Panzerhaubitze trifft Gebäude außerhalb seiner Sicht nur mit Aufklärer', () => {
     const w = make(1), foe = mine(w, 1, 'kommando')[0]!;
     for (const u of w.units) if (u.side === 1) w.kill(u, null);
     const r = inner(w).addUnit('haubitze', 0, foe.x - 22, foe.z + 24);

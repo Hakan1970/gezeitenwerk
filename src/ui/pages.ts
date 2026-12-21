@@ -33,7 +33,8 @@ export function buildGuide(nav: Nav): HTMLElement {
   return screen(nav, 'Anleitung', 'guide', [
     h('section', { class: 'block' }, h('h2', {}, 'So wird gespielt'), howTo(touch)),
     h('section', { class: 'block' }, h('h2', {}, 'Gebäude'), h('ul', { class: 'lex' }, ...BUILD_ORDER.map(k => row(k, BUILDINGS[k]))),
-      h('h2', {}, 'Einheiten'), h('ul', { class: 'lex' }, ...(Object.keys(UNITS) as UnitKind[]).map(k => row(k, UNITS[k]))))],
+      ...(['kommando', 'kaserne', 'fabrik'] as const).flatMap(b => [h('h2', {}, `Einheiten aus dem Gebäude „${BUILDINGS[b].name}“`),
+        h('ul', { class: 'lex' }, ...(Object.keys(UNITS) as UnitKind[]).filter(k => UNITS[k].from === b).map(k => row(k, UNITS[k])))]))],
   [h('button', { type: 'button', class: 'btn prime', click: () => nav.go({ s: 'game', mode: 'tutorial', opts: { ...TUTORIAL } }) }, sicon('lehre'), h('span', {}, 'Tutorial spielen'))]);
 }
 

@@ -27,7 +27,7 @@ export class Controller {
   notify: Notify = () => {};
   /** Auswahl/Modus geändert: HUD sofort auffrischen */
   changed: () => void = () => {};
-  did = { harvest: false, attack: false, train: false };
+  did = { harvest: false, attack: false, trained: new Set<UnitKind>() };
   private groups = new Map<number, number[]>();
   private lastGroup = { n: -1, t: 0 };
   private idleAt = 0;
@@ -116,9 +116,9 @@ export class Controller {
     return ids.length;
   }
   army(): void {
-    // Flicker gehören dazu, aber allein sind sie keine Armee
+    // Pioniere gehören dazu, aber allein sind sie keine Armee
     const a = this.own(e => armed(e) || mender(e));
-    if (!a.some(armed)) { this.notify('Noch keine Kampftruppen.'); return; }
+    if (!a.some(armed)) { this.notify('Du hast noch keine Kampftruppen.'); return; }
     const same = a.length === this.selected.size && a.every(e => this.selected.has(e.id));
     this.select(a.map(e => e.id));
     if (same) this.centre(a);
@@ -128,11 +128,11 @@ export class Controller {
     let l = this.idleHarvesters();
     const free = l.length > 0;
     if (!free) l = this.own(e => e.kind === 'laster');
-    if (!l.length) { this.notify(`${UNITS.laster.name} fehlt. Produktion: ${BUILDINGS[UNITS.laster.from].name}.`); return; }
+    if (!l.length) { this.notify(`Kein ${UNITS.laster.name} vorhanden. Bestelle einen neuen im Gebäude „${BUILDINGS[UNITS.laster.from].name}“.`); return; }
     const e = l[this.idleAt++ % l.length]!;
     this.select([e.id]); this.cam.goTo(e);
     if (free) return;
-    this.notify(`${UNITS.laster.name}: alle bei der Arbeit.`);
+    this.notify('Alle Laster sind bei der Arbeit.');
   }
   home(): void {
     const b = this.own(e => e.kind === 'kommando')[0] ?? this.own(e => e.isBuilding)[0] ?? this.own(() => true)[0];
@@ -239,7 +239,7 @@ export class Controller {
     const t = p.own && damaged(p.own) ? p.own : p.ownB && damaged(p.ownB) ? p.ownB : null;
     return !!t && this.units().some(e => mender(e) && e.id !== t.id);
   }
-  /** Nur Flicker gewählt und das Ziel ist beschädigt: Antippen repariert, statt neu zu wählen */
+  /** Nur Pioniere gewählt und das Ziel ist beschädigt: Antippen repariert, statt neu zu wählen */
   wantsRepair(p: Pick): boolean {
     const us = this.units(), t = p.own ?? p.ownB;
     return us.length > 0 && us.every(mender) && !!t && damaged(t) && us.some(e => e.id !== t.id);
@@ -265,10 +265,16 @@ export class Controller {
       if (e.kind !== from) continue;
       if (e.progress >= 1) { done++; if (e.queue.length < 5 && (buildingId == null || e.id === buildingId)) room = true; } else open++;
     }
-    if (!done) return open ? `${BUILDINGS[from].name} ist noch im Bau.` : `Dafür fehlt: ${BUILDINGS[from].name}.`;
+    if (!done) return open ? `Das Gebäude „${BUILDINGS[from].name}“ ist noch im Bau.` : `Dir fehlt das Gebäude „${BUILDINGS[from].name}“.`;
     if (p.unitCount + queued >= p.unitCap) return `Truppengrenze von ${p.unitCap} Einheiten erreicht.`;
     if (!room) return 'Die Warteschlange ist voll.';
     return p.salt < UNITS[kind].cost ? `Es fehlen ${Math.ceil(UNITS[kind].cost - p.salt)} Salz.` : '';
+  }
+  /** Steht ein eigenes Gebäude dieser Art? */
+  standing(kind: BuildingKind): 'fertig' | 'im Bau' | 'fehlt' {
+    let open = false;
+    for (const e of this.state.entities.values()) if (e.side === 0 && e.kind === kind) { if (e.progress >= 1) return 'fertig'; open = true; }
+    return open ? 'im Bau' : 'fehlt';
   }
   whyNotBuild(kind: BuildingKind): string {
     const miss = BUILDINGS[kind].cost - this.state.players[0].salt;
@@ -282,7 +288,7 @@ export class Controller {
       : this.own(e => e.kind === from && e.progress >= 1).sort((a, z) => a.queue.length - z.queue.length)[0];
     const why = this.whyNotTrain(kind, buildingId);
     if (!b || why) { this.fail(why || 'Dieses Gebäude gibt es nicht mehr.'); return; }
-    if (this.send({ type: 'train', buildingId: b.id, kind })) { this.did.train = true; this.ctx.sound.ui('click'); }
+    if (this.send({ type: 'train', buildingId: b.id, kind })) { this.did.trained.add(kind); this.ctx.sound.ui('click'); }
   }
 
   // ---- Bauplatz ----------------------------------------------------------

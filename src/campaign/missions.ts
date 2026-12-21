@@ -15,19 +15,19 @@ export const SPEAKERS: Record<SpeakerId, { name: string; role: string }> = {
 
 export const CHAPTERS: ChapterDef[] = [
   {
-    id: 'kapitel1', title: 'Das letzte Salz', missions: CHAPTER1,
-    intro: 'Seit die Meere fallen, leben Maschinen auf ihrem Grund. Die Lotsen hüten die Leuchtfeuer, der Rostbund schürft Salz. Doch jede Flut steigt höher als die vorige.',
-    outro: 'Unter dem Watt ist etwas erwacht. Die Lotsen und der Rostbund haben einen gemeinsamen Gegner.',
+    id: 'kapitel1', title: 'Nasse Grenzen', missions: CHAPTER1,
+    intro: 'Zweimal am Tag gibt das Meer vor Halmark den Boden frei. Darin liegt Salz mit einem Metall, von dem die ganze Küste lebt. Jetzt laufen im Nachbarland Varnholt die Gruben voll, und seine Grenztruppen rücken ins Watt vor. Auf Harksand hält ein kleiner Posten der Küstenwehr die Stellung.',
+    outro: 'Die Pegel lügen nicht. Das Große Sperrwerk der Thalvor-Gruppe treibt die Fluten höher, gegen Halmark und Varnholt zugleich. Wer beide vom Salz vertreibt, bekommt am Ende die Förderrechte. Zwei Gegner müssen sich an einen Tisch setzen.',
   },
   {
-    id: 'kapitel2', title: 'Zwei Feuer', missions: CHAPTER2,
-    intro: 'Lotsen und Rostbund kämpfen zum ersten Mal Seite an Seite. Das Vertrauen ist dünn, das Wasser steigt.',
-    outro: 'Die Pumpwerke schweigen, doch das Meer hört nicht auf zu steigen. Das Herz schlägt hinter der Schleuse.',
+    id: 'kapitel2', title: 'Geliehenes Vertrauen', missions: CHAPTER2,
+    intro: 'Oberst Brandt und Major Grat haben ein Abkommen geschlossen. Es passt auf einen Bierdeckel und hält etwa so viel aus. Während die Soldaten beider Länder lernen, nicht aufeinander zu schießen, bestellt Thalvor die nächste Flut.',
+    outro: 'Der Deich hält und die Lange Rinne ist still. Major Grat hat sich gegen den Befehl aus Varnholt gestellt und ist geblieben. Vor der Küste steht das Große Sperrwerk, und seine vierzig Pumpen warten auf ein Zeichen.',
   },
   {
-    id: 'kapitel3', title: 'Die Große Schleuse', missions: CHAPTER3,
-    intro: 'Der Weg zum Herz des Tiefenchors führt durch Land, das seit hundert Jahren niemand betreten hat.',
-    outro: 'Die Große Schleuse steht offen, das Wasser findet wieder seinen Weg. Auf Harksand brennen zwei Feuer nebeneinander: ein türkises und ein rotes.',
+    id: 'kapitel3', title: 'Hochwasser', missions: CHAPTER3,
+    intro: 'Der Weg zum Sperrwerk führt über Eisgrund, vorbei an Batterien, Türmen und Thalvors Vorwerk. Halmark und Varnholt schicken alles, was noch fährt. Viel Zeit bleibt nicht, denn das Meer steht schon höher als je zuvor.',
+    outro: 'Die Tore des Großen Sperrwerks stehen offen und das Watt fällt wieder trocken, zweimal am Tag, wie es sich gehört. Halmark und Varnholt teilen sich das Salz. Gestritten wird weiterhin, aber jetzt mit einer Waage. Auf Harksand ist der Kaffee noch immer dünn.',
   },
 ];
 

@@ -29,22 +29,7 @@ function svg(body: string, cls: string): SVGSVGElement {
 }
 export const sicon = (name: ScreenIcon, cls = ''): SVGSVGElement => svg(ART[name], `ic ${cls}`);
 
-/** Siegel der Sprecher. Bewusst Zeichen statt Gesichter, damit sie zu jeder Figur passen. */
-const SEALS: Record<string, { color: string; art: string }> = {
-  brandt: { color: FACTIONS.halmark.color, art: '<path d="M13 14h6l2 11H11z"/><circle cx="16" cy="10" r="2.600"/><path class="s" d="M11 9L5 6M11 12l-6 3M21 9l6-3M21 12l6 3"/>' },
-  veit: { color: '#e9b95a', art: '<path class="s" d="M16 27V9M16 17l-7-9M16 17l7-9M16 21l-8-6M16 21l8-6M9 27h14"/>' },
-  grat: { color: FACTIONS.varnholt.color, art: '<path d="M4 24l7-13 4 6 4-10 9 17z"/><path class="s" d="M4 27h24"/>' },
-  arn: { color: FACTIONS.thalvor.color, art: '<circle cx="16" cy="16" r="2.500"/><circle class="s" cx="16" cy="16" r="6.500"/><path class="s" d="M5 16a11 11 0 0 1 22 0M8 23a11 11 0 0 0 16 0"/>' },
-};
-export function seal(id: string): HTMLElement {
-  const s = SEALS[id], el = document.createElement('span');
-  el.className = 'seal';
-  el.style.setProperty('--c', s?.color ?? '#b4c4c2');
-  el.append(svg(s?.art ?? '<path class="s" d="M16 27V12M10 27h12"/><circle cx="16" cy="9" r="3"/>', 'ic'));
-  return el;
-}
-
-/** Flaggenzeichen der Völker */
+/** Kennzeichen der Länder und des Konzerns */
 const FLAGS: Record<FactionId, string> = {
   halmark: '<path d="M4 6h24v7H4z"/><path class="l" d="M4 15h24v11H4z"/>',
   varnholt: '<path d="M4 6h24L4 26z"/><path class="l" d="M28 8v18H7z"/>',

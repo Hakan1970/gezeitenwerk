@@ -3,7 +3,7 @@ import type {
   NewGameOptions, PlayerState, SaltNode, SaveGame, Side, TidePhase, UnitKind, Vec2,
 } from '../shared/types';
 import {
-  BUILDINGS, BUILD_RANGE, FACTIONS, SAVE_VERSION, START_SALT, TICK, TIDE_HIGH, TIDE_LOW, TIDE_SECONDS, UNITS, UNIT_CAP,
+  BUILDINGS, BUILD_RANGE, FACTIONS, SAVE_VERSION, START_SALT, TICK, TIDE_HIGH, TIDE_LOW, TIDE_SECONDS, UNITS, UNIT_CAP, WADE_FACTOR,
   isUnitKind, type UnitDef, type WeaponDef,
 } from '../shared/data';
 import { missionById } from '../campaign/missions';
@@ -37,6 +37,8 @@ export class Ent implements Entity {
   script: 'posten' | 'angriff' | null = null;
   /** festes Ziel eines Missionsangriffs */
   scriptTo: Vec2 | null = null;
+  /** Soldaten zu Fuß; Waffen wirken gegen sie mit vsTruppe */
+  readonly trupp: boolean;
   readonly sight: number;
   readonly speed: number;
   readonly turn: number;
@@ -84,28 +86,31 @@ export class Ent implements Entity {
     const def = isUnitKind(kind) ? UNITS[kind] : BUILDINGS[kind];
     this.weapon = def.weapon;
     this.repair = isUnitKind(kind) ? UNITS[kind].repair : undefined;
+    this.trupp = isUnitKind(kind) && UNITS[kind].armor === 'trupp';
     this.sight = def.sight;
     this.speed = isUnitKind(kind) ? UNITS[kind].speed : 0;
-    this.turn = kind === 'spaeher' ? 7 : kind === 'haubitze' ? 3.2 : kind === 'bastion' ? 2.4 : 4.2;
+    this.turn = isUnitKind(kind) && UNITS[kind].armor === 'trupp' ? 9 : kind === 'spaeher' ? 7 : kind === 'haubitze' ? 3.2 : kind === 'bastion' ? 2.4 : 4.2;
     this.half = isUnitKind(kind) ? 0 : (BUILDINGS[kind].footprint * TILE) / 2;
   }
 }
 
 interface Alarm { t: number; x: number; z: number }
-interface Shot { t: number; x: number; z: number; target: Ent | null; dmg: number; vsB: number; splash: number; side: Side; by: Ent; live: boolean }
+interface Shot { t: number; x: number; z: number; target: Ent | null; dmg: number; vsB: number; vsT: number; splash: number; side: Side; by: Ent; live: boolean }
 
 const OK: CommandResult = { ok: true };
 const no = (reason: string): CommandResult => ({ ok: false, reason });
 const PHASES: TidePhase[] = ['ebbe', 'steigt', 'flut', 'faellt'];
 const NEVER = -99;
-const SHOT_SPEED: Partial<Record<Kind, number>> = { spaeher: 90, panzer: 60, haubitze: 30, bastion: 45, turm: 55 };
+const SHOT_SPEED: Partial<Record<Kind, number>> = { schuetzen: 90, raketen: 38, spaeher: 90, panzer: 60, haubitze: 30, bastion: 45, turm: 55 };
 const CELL = 8, CELLS = Math.ceil(SIZE / CELL);
 const HARVEST_RATE = 5, SLOTS = 8;
-/** so weit läuft ein Flicker von selbst zu Beschädigten */
+/** so weit laufen Pioniere von selbst zu Beschädigten */
 const MEND_WALK = 15;
 /** so weit entfernt sich eine Einheit beim Verfolgen von ihrem Platz */
 const LEASH = 30, POST_LEASH = 16;
-const RANK: Record<UnitKind, number> = { bastion: -1, panzer: 0, spaeher: 1, haubitze: 2, pioniere: 3, laster: 4 };
+const RANK: Record<UnitKind, number> = { bastion: -1, panzer: 0, spaeher: 1, schuetzen: 2, raketen: 3, haubitze: 4, pioniere: 5, laster: 6 };
+/** Gebäude, die Einheiten hervorbringen und darum einen Sammelpunkt haben */
+const PRODUCERS: ReadonlySet<Kind> = new Set(Object.values(UNITS).map((d) => d.from));
 const PI2 = Math.PI * 2;
 const PATH_WORK = 6000; // Kacheln je Tick
 
@@ -191,7 +196,7 @@ export class World implements Game {
       if (def && def.start[side === 0 ? 'player' : 'enemy'] === 'keine') continue;
       const c = w.starts[side], f = w.homeFields[side], sg = side === 0 ? 1 : -1;
       const lf = this.addBuilding('kommando', side, c, true);
-      // Salzwerk zwischen Leuchtfeuer und Feld, Mühle auf der Gegenseite
+      // Salzwerk zwischen Kommandozentrale und Feld, Kraftwerk auf der Gegenseite
       const l = Math.hypot(f.x - c.x, f.z - c.z), ux = (f.x - c.x) / l, uz = (f.z - c.z) / l;
       const sw = this.addNear('salzwerk', side, { x: c.x + ux * 11.5, z: c.z + uz * 11.5 });
       this.addNear('kraftwerk', side, { x: c.x - ux * 12 - uz * 6 * sg, z: c.z - uz * 12 + ux * 6 * sg });
@@ -318,7 +323,8 @@ export class World implements Game {
   addUnit(kind: UnitKind, side: Side, x: number, z: number): Ent {
     const d = UNITS[kind], fac = FACTIONS[this.state.factions[side]], hp = Math.round(d.hp * fac.hp);
     const e = new Ent(this.nextId++, side, kind, false, x, z, side === 0 ? Math.PI * 0.75 : -Math.PI * 0.25, hp, hp, d.radius);
-    if (kind !== 'spaeher') e.wade = fac.wade;
+    // Amphibisch sind nur Fahrzeuge: wer zu Fuß watet, wird in jedem Land langsamer
+    if (kind !== 'spaeher') e.wade = e.trupp ? Math.min(fac.wade, WADE_FACTOR) : fac.wade;
     if (this.nav.isSolid(x, z)) {
       const t = this.nav.nearestFree(x, z);
       e.x = e.px = e.ox = this.nav.centerX(t); e.z = e.pz = e.oz = this.nav.centerZ(t);
@@ -648,7 +654,7 @@ export class World implements Game {
 
   private mobility(u: Ent): number {
     if (u.kind === 'laster') return u.haul === Haul.Gather && u.order === Order.Harvest ? 0.15 : 0.8;
-    // Der Koloss schiebt andere beiseite, nicht umgekehrt
+    // Die Bastion schiebt andere beiseite, nicht umgekehrt
     return (u.walking ? 1 : u.firing ? 0.3 : 0.7) * (u.kind === 'bastion' ? 0.3 : 1);
   }
 
@@ -698,7 +704,7 @@ export class World implements Game {
     }
 
     if (u.order === Order.Move) {
-      // im Vorbeifahren feuern, ohne anzuhalten (Reiher müssen stehen)
+      // im Vorbeifahren feuern, ohne anzuhalten (Haubitzen müssen stehen)
       if (wpn.minRange) t = undefined;
       else {
         if (t && (this.edgeDist(u, t) > wpn.range || !this.visible(u.side, t))) t = undefined;
@@ -736,7 +742,12 @@ export class World implements Game {
       u.state = 'move';
       if (this.follow(u)) this.finish(u);
     } else if (u.order === Order.AttackMove) this.finish(u);
-    else u.state = 'idle';
+    else { u.state = 'idle'; this.returnToPost(u); }
+  }
+
+  /** Wer im Stehen von Vorbeifahrenden abgedrängt wurde, rückt wieder an seinen Platz */
+  private returnToPost(u: Ent): void {
+    if ((this.state.tick + u.id) % 40 === 0 && Math.hypot(u.x - u.ox, u.z - u.oz) > 4) this.walk(u, u.ox, u.oz);
   }
 
   private finish(u: Ent): void {
@@ -750,7 +761,7 @@ export class World implements Game {
     u.idle = 0;
   }
 
-  // ------------------------------------------------------------------ Flicker
+  // ------------------------------------------------------------------ Pioniere
 
   private updateMender(u: Ent, rep: NonNullable<UnitDef['repair']>): void {
     let t = this.ent(u.targetId);
@@ -763,7 +774,7 @@ export class World implements Game {
     }
 
     if (u.order === Order.Move) {
-      // im Vorbeifahren flicken, ohne anzuhalten
+      // im Vorbeigehen reparieren, ohne anzuhalten
       if (t && this.edgeDist(u, t) > rep.range) t = undefined;
       if (look && !t) t = this.patient(u, u.x, u.z, rep.range);
       u.targetId = t ? t.id : null;
@@ -792,7 +803,7 @@ export class World implements Game {
       if (march && this.tooFarAhead(u)) { u.vel = 0; return; }
       if (this.follow(u)) this.finish(u);
     } else if (march) this.finish(u);
-    else u.state = 'idle';
+    else { u.state = 'idle'; this.returnToPost(u); }
   }
 
   private hurt(u: Ent, t: Ent): boolean {
@@ -811,7 +822,7 @@ export class World implements Game {
     return best;
   }
 
-  /** Zum Ziel laufen, ihm folgen und flicken */
+  /** Zum Ziel laufen, ihm folgen und es reparieren bzw. versorgen */
   private mend(u: Ent, t: Ent, rep: NonNullable<UnitDef['repair']>): void {
     const d = this.edgeDist(u, t);
     u.state = 'repair';
@@ -835,7 +846,7 @@ export class World implements Game {
     if ((this.state.tick + u.id) % 10 === 0) this.emit({ type: 'repair', from: u.id, to: t.id, x: u.x, z: u.z, tx: t.x, tz: t.z });
   }
 
-  /** Auf dem Angriffsmarsch bleibt der Flicker hinter den Kämpfern, auch wenn sie anhalten und schießen */
+  /** Auf dem Angriffsmarsch bleiben Pioniere hinter den Kämpfern, auch wenn sie anhalten und schießen */
   private tooFarAhead(u: Ent): boolean {
     let front = Infinity;
     for (let i = 0; i < this.units.length; i++) {
@@ -869,7 +880,8 @@ export class World implements Game {
     if (seen && d <= (u.firing ? wpn.range : wpn.range * 0.92)) {
       u.firing = true;
       if (u.walking) this.halt(u);
-      if (u.kind === 'haubitze') u.heading = turnTo(u.heading, Math.atan2(t.x - u.x, t.z - u.z), u.turn * TICK * 0.6);
+      if (u.trupp) u.heading = turnTo(u.heading, Math.atan2(t.x - u.x, t.z - u.z), u.turn * TICK);
+      else if (u.kind === 'haubitze') u.heading = turnTo(u.heading, Math.atan2(t.x - u.x, t.z - u.z), u.turn * TICK * 0.6);
       this.aimAndFire(u, t, wpn);
       return true;
     }
@@ -897,14 +909,20 @@ export class World implements Game {
     const flight = Math.max(d, 1) / (SHOT_SPEED[u.kind] ?? 60);
     let s: Shot | undefined;
     for (let i = 0; i < this.shots.length; i++) if (!this.shots[i]!.live) { s = this.shots[i]; break; }
-    if (!s) { s = { t: 0, x: 0, z: 0, target: null, dmg: 0, vsB: 1, splash: 0, side: 0, by: u, live: false }; this.shots.push(s); }
-    s.live = true; s.t = flight; s.dmg = wpn.damage; s.vsB = wpn.vsBuilding; s.splash = wpn.splash ?? 0; s.side = u.side; s.by = u;
-    // Reiher schießen auf den vorhergesagten Punkt, alle anderen treffen ihr Ziel
+    if (!s) { s = { t: 0, x: 0, z: 0, target: null, dmg: 0, vsB: 1, vsT: 1, splash: 0, side: 0, by: u, live: false }; this.shots.push(s); }
+    s.live = true; s.t = flight; s.dmg = wpn.damage; s.vsB = wpn.vsBuilding; s.vsT = wpn.vsTruppe ?? 1; s.splash = wpn.splash ?? 0; s.side = u.side; s.by = u;
+    // Haubitzen schießen auf den vorhergesagten Punkt, alle anderen treffen ihr Ziel
     const arc = u.kind === 'haubitze';
     s.target = arc ? null : t;
     const lead = arc && t.walking ? t.vel * flight : 0;
     s.x = t.x + t.mx * lead; s.z = t.z + t.mz * lead;
     this.emit({ type: 'shot', from: u.id, to: t.id, kind: u.kind, x: u.x, z: u.z, tx: s.x, tz: s.z });
+  }
+
+  /** Aufschlag in Metern für Ziele, gegen die die Waffe wenig taugt: Raketen gehen lieber auf Fahrzeuge, Gewehre auf Trupps */
+  private mismatch(t: Ent, wpn: WeaponDef): number {
+    const v = wpn.vsTruppe ?? 1;
+    return (1 - (t.trupp ? v : 1) / Math.max(v, 1)) * 8;
   }
 
   private acquire(u: Ent, range: number, wpn: WeaponDef): Ent | undefined {
@@ -918,7 +936,7 @@ export class World implements Game {
         if (t.side === u.side || t.dead) continue;
         const d = this.edgeDist(u, t);
         if (d > range || (wpn.minRange && d < wpn.minRange) || !this.visible(u.side, t)) continue;
-        const s = d + (t.weapon ? 0 : 8);
+        const s = d + (t.weapon ? 0 : 8) + this.mismatch(t, wpn);
         if (s < bs) { bs = s; best = t; }
       }
     }
@@ -960,7 +978,7 @@ export class World implements Game {
 
   private damage(t: Ent, dmg: number, s: Shot): void {
     const now = this.state.time;
-    t.hp -= t.isBuilding ? dmg * s.vsB : dmg;
+    t.hp -= dmg * (t.isBuilding ? s.vsB : t.trupp ? s.vsT : 1);
     t.lastHit = now;
     const al = this.alarm[t.side];
     if (t.isBuilding || t.kind === 'laster' || now - al.t > 4) { al.t = now; al.x = t.x; al.z = t.z; }
@@ -990,7 +1008,7 @@ export class World implements Game {
     u.tx = by.x; u.tz = by.z;
   }
 
-  // ------------------------------------------------------------------ Sammler
+  // ------------------------------------------------------------------ Förderlaster
 
   private updateHauler(u: Ent): void {
     if (u.order === Order.Move) {
@@ -1074,7 +1092,7 @@ export class World implements Game {
     return Math.hypot(Math.max(Math.abs(x - b.x) - b.half, 0), Math.max(Math.abs(z - b.z) - b.half, 0));
   }
 
-  /** Nächste Abgabestelle; ohne Salzwerk nimmt das Leuchtfeuer Salz an, damit niemand festsitzt */
+  /** Nächste Abgabestelle; ohne Salzwerk nimmt die Kommandozentrale Salz an, damit niemand festsitzt */
   private depotFor(side: Side, x: number, z: number): Ent | undefined {
     let best: Ent | undefined, bd = Infinity;
     for (const b of this.buildings) {
@@ -1218,7 +1236,7 @@ export class World implements Game {
   // ------------------------------------------------------------------ Befehle
 
   canPlace(side: Side, kind: BuildingKind, at: Vec2): CommandResult {
-    if (kind === 'kommando') return no('Das Leuchtfeuer kann nicht gebaut werden.');
+    if (kind === 'kommando') return no(`Eine ${BUILDINGS.kommando.name} kann nicht gebaut werden.`);
     if (!BUILDINGS[kind] || !Number.isFinite(at.x) || !Number.isFinite(at.z)) return no('Das geht hier nicht.');
     if (side === 0 && this.mission && !this.mission.allows(kind)) return no('Das kannst du in dieser Mission nicht bauen.');
     return this.siteCheck(side, kind, snapBuild(kind, at), true);
@@ -1304,9 +1322,9 @@ export class World implements Game {
       }
       case 'harvest': {
         const us = this.own(side, cmd.ids).filter((u) => u.kind === 'laster'), n = this.state.salts.get(cmd.saltId);
-        if (!us.length) return no('Nur Sammler können Salz ernten.');
+        if (!us.length) return no(`Nur ${UNITS.laster.name} können Salz abbauen.`);
         if (!n) return no('Hier gibt es kein Salz.');
-        if (n.amount < 1) return no('Dieses Salz ist abgeerntet. Die nächste Flut bringt neues.');
+        if (n.amount < 1) return no('Dieses Salz ist abgebaut. Die nächste Flut bringt neues.');
         for (const u of us) {
           this.halt(u);
           u.order = Order.Harvest; u.hold = false; u.goal = { x: n.x, z: n.z };
@@ -1317,7 +1335,7 @@ export class World implements Game {
       }
       case 'repair': {
         const t = this.ent(cmd.targetId), us = this.own(side, cmd.ids).filter((u) => u.repair && u !== t);
-        if (!us.length) return no('Das kann nur ein Flicker.');
+        if (!us.length) return no(`Reparieren können nur ${UNITS.pioniere.name}.`);
         if (!t || t.dead) return no('Das Ziel gibt es nicht mehr.');
         if (t.side !== side) return no('Das gehört dir nicht.');
         if (t.progress < 1) return no('Das Gebäude ist noch im Bau.');
@@ -1368,7 +1386,7 @@ export class World implements Game {
       }
       case 'rally': {
         const b = this.ownBuilding(side, cmd.buildingId);
-        if (!b || (b.kind !== 'fabrik' && b.kind !== 'kommando')) return no('Dieses Gebäude hat keinen Sammelpunkt.');
+        if (!b || !PRODUCERS.has(b.kind)) return no('Dieses Gebäude hat keinen Sammelpunkt.');
         if (!Number.isFinite(cmd.to.x) || !Number.isFinite(cmd.to.z)) return no('Dorthin geht es nicht.');
         const t = this.nav.nearestFree(clampMap(cmd.to.x), clampMap(cmd.to.z));
         b.rally = this.nav.isSolid(cmd.to.x, cmd.to.z) ? { x: this.nav.centerX(t), z: this.nav.centerZ(t) } : { x: clampMap(cmd.to.x), z: clampMap(cmd.to.z) };
@@ -1377,7 +1395,7 @@ export class World implements Game {
       case 'sell': {
         const b = this.ownBuilding(side, cmd.buildingId);
         if (!b) return no('Dieses Gebäude gibt es nicht mehr.');
-        if (b.kind === 'kommando') return no('Das Leuchtfeuer kann nicht verkauft werden.');
+        if (b.kind === 'kommando') return no(`Eine ${BUILDINGS.kommando.name} kann nicht verkauft werden.`);
         p.salt += Math.floor(BUILDINGS[b.kind as BuildingKind].cost * 0.5);
         for (const q of b.queue) p.salt += UNITS[q.kind].cost;
         this.kill(b, null);
@@ -1387,7 +1405,7 @@ export class World implements Game {
     }
   }
 
-  /** Gruppe in Reihen aufstellen: Koloss und Nahkämpfer vorn, Reiher, Flicker und Sammler hinten */
+  /** Gruppe in Reihen aufstellen: Bastion und Panzer vorn, Trupps in der Mitte, Haubitzen, Pioniere und Laster hinten */
   moveGroup(us: Ent[], x: number, z: number, attack: boolean): void {
     let ax = 0, az = 0;
     for (const u of us) { ax += u.x; az += u.z; }
