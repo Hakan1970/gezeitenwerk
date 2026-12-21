@@ -1,0 +1,191 @@
+import * as THREE from 'three';
+import { rng } from './geo';
+
+/** Richtung ZUR Sonne: tief, von links hinten */
+export const SUN = new THREE.Vector3(-0.72, 0.6, -0.28).normalize();
+export const HAZE = new THREE.Color(0.012, 0.035, 0.062);
+
+/** Uniforms, die sich alle Materialien teilen */
+export interface Shared {
+  uFow: { value: THREE.Texture };
+  uNoise: { value: THREE.Texture };
+  uSize: { value: number };
+  uTime: { value: number };
+  uLevel: { value: number };
+  uWet: { value: number };
+  uSun: { value: THREE.Vector3 };
+  uHaze: { value: THREE.Color };
+}
+
+/** Kachelbares Rauschen: R/G zwei Wolkenfelder, B/A Gefälle von R */
+export function noiseTexture(): THREE.DataTexture {
+  const n = 256, r = rng(77);
+  const field = (oct: number[][]) => {
+    const out = new Float32Array(n * n);
+    for (const [cells, amp] of oct as [number, number][]) {
+      const g = new Float32Array(cells * cells).map(() => r());
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        const fx = (x / n) * cells, fy = (y / n) * cells;
+        const ix = Math.floor(fx), iy = Math.floor(fy);
+        let tx = fx - ix, ty = fy - iy;
+        tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
+        const x1 = (ix + 1) % cells, y1 = (iy + 1) % cells;
+        const a = g[iy * cells + ix]! * (1 - tx) + g[iy * cells + x1]! * tx;
+        const b = g[y1 * cells + ix]! * (1 - tx) + g[y1 * cells + x1]! * tx;
+        out[y * n + x]! += (a * (1 - ty) + b * ty) * amp;
+      }
+    }
+    let lo = 1e9, hi = -1e9;
+    for (const v of out) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    return out.map((v) => (v - lo) / (hi - lo));
+  };
+  const a = field([[5, 1], [11, 0.55], [23, 0.3], [47, 0.16], [97, 0.09]]);
+  const b = field([[7, 1], [13, 0.6], [29, 0.35], [64, 0.25], [128, 0.2]]);
+  const data = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = y * n + x;
+    const gx = a[y * n + ((x + 1) % n)]! - a[y * n + ((x + n - 1) % n)]!;
+    const gy = a[((y + 1) % n) * n + x]! - a[((y + n - 1) % n) * n + x]!;
+    data[i * 4] = a[i]! * 255; data[i * 4 + 1] = b[i]! * 255;
+    data[i * 4 + 2] = Math.min(Math.max(128 + gx * 1100, 0), 255);
+    data[i * 4 + 3] = Math.min(Math.max(128 + gy * 1100, 0), 255);
+  }
+  const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true; t.anisotropy = 2; t.needsUpdate = true;
+  return t;
+}
+
+/** Kriegsnebel + Dunst; wird in jedes Material eingesetzt */
+export const FOW_GLSL = /* glsl */ `
+uniform sampler2D uFow; uniform float uSize; uniform vec3 uHaze; uniform float uTime; uniform sampler2D uNoise;
+vec3 gwFow(vec3 c, vec3 p){
+  float f = texture2D(uFow, p.xz / uSize).r;
+  vec2 o = max(max(-p.xz, p.xz - uSize), 0.);
+  f *= 1. - smoothstep(0., 16., length(o));
+  float cd = distance(cameraPosition, p);
+  c = mix(c, vec3(.62,.40,.28), smoothstep(55., 170., cd) * .30);
+  float seen = smoothstep(.06, .46, f), lit = smoothstep(.52, .96, f);
+  float l = dot(c, vec3(.3,.55,.15));
+  vec3 dim = mix(vec3(l), c, .5) * vec3(.34,.42,.56) + vec3(.004,.010,.020);
+  vec3 un = uHaze * (.75 + .9 * texture2D(uNoise, p.xz * .008 + uTime * .0025).r);
+  return mix(un, mix(dim, c, lit), seen);
+}`;
+
+const VERT_POS = /* glsl */ `
+vec4 gwP = vec4(transformed, 1.);
+#ifdef USE_INSTANCING
+gwP = instanceMatrix * gwP;
+#endif
+vWP = (modelMatrix * gwP).xyz;`;
+
+type Hook = (s: THREE.WebGLProgramParametersWithUniforms) => void;
+/** Hängt Weltposition und Kriegsnebel an ein eingebautes Material. */
+export function patch<T extends THREE.Material>(mat: T, sh: Shared, key: string, extra?: Hook): T {
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, sh);
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform float uTime;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n' + VERT_POS);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\n' + FOW_GLSL)
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n/*POST*/\ngl_FragColor.rgb = gwFow(gl_FragColor.rgb, vWP);');
+    extra?.(s);
+  };
+  mat.customProgramCacheKey = () => key;
+  return mat;
+}
+
+/** Maschinen und Gebäude: Teamfarbe pro Instanz, Glanz und Glut pro Vertex */
+export function machineMaterial(sh: Shared): THREE.MeshPhongMaterial {
+  const m = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 46, specular: 0xffd9a8 });
+  return patch(m, sh, 'gw-machine', (s) => {
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 aMask; attribute vec4 iTint; varying vec3 vMask; varying vec4 vTint;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMask = aMask; vTint = iTint;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMask; varying vec4 vTint;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(vec3(1.), vTint.rgb, vMask.x);')
+      .replace('#include <specularmap_fragment>', 'float specularStrength = vMask.z * 1.1;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vMask.y * vTint.w * 1.5;')
+      .replace('/*POST*/', /* glsl */ `
+        vec3 gN = inverseTransformDirection(normal, viewMatrix);
+        vec3 gV = normalize(cameraPosition - vWP);
+        vec3 gR = reflect(-gV, gN);
+        vec3 gSky = mix(vec3(.55,.30,.17), vec3(.62,.78,.92), smoothstep(-.25, .7, gR.y));
+        gl_FragColor.rgb += gSky * diffuseColor.rgb * vMask.z * .55;
+        gl_FragColor.rgb += vec3(.55,.62,.72) * pow(1. - max(dot(gN, gV), 0.), 3.) * .16;`);
+  });
+}
+
+/** Deko: matte Vertexfarben, optional im Wind/Wasser schwingend */
+export function propMaterial(sh: Shared, sway: boolean): THREE.MeshLambertMaterial {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: sway ? THREE.DoubleSide : THREE.FrontSide });
+  return patch(m, sh, sway ? 'gw-prop-sway' : 'gw-prop', (s) => {
+    if (sway) s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      float gwO = instanceMatrix[3].x * .7 + instanceMatrix[3].z * .5;
+      float gwK = position.y * position.y * .10;
+      transformed.x += sin(uTime * 1.3 + gwO + position.y) * gwK; transformed.z += cos(uTime * 1.05 + gwO) * gwK * .7;`);
+    // unterhalb der Wasserlinie dunkler und nass
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uWet;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(.55, 1., smoothstep(uWet - .1, uWet + .35, vWP.y));');
+  });
+}
+
+/** Bauvorschau */
+export function ghostMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: true,
+    uniforms: { uC: { value: new THREE.Color() }, uT: { value: 0 } },
+    vertexShader: /* glsl */ `varying vec3 vN; varying vec3 vP; varying vec3 vC; attribute vec3 color;
+      void main(){ vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position,1.); vP = w.xyz; vC = color; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: /* glsl */ `uniform vec3 uC; uniform float uT; varying vec3 vN; varying vec3 vP; varying vec3 vC;
+      void main(){ vec3 V = normalize(cameraPosition - vP); float r = pow(1. - abs(dot(normalize(vN), V)), 1.6);
+        float li = .45 + .55 * max(dot(vN, normalize(vec3(-.7,.7,.1))), 0.);
+        float b = .9 + .1 * sin(vP.y * 9. - uT * 5.);
+        gl_FragColor = vec4(uC * (li * (.18 + dot(vC, vec3(.28))) + r * .5) * b, .66 + r * .3);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+/** Instanzierter Bauteil-Stapel: pro Bild neu gefüllt, ohne Allokation. */
+export class Batch {
+  readonly mesh: THREE.InstancedMesh;
+  private readonly tint: THREE.InstancedBufferAttribute;
+  n = 0;
+  constructor(readonly geo: THREE.BufferGeometry, mat: THREE.Material, readonly cap: number, shadow = true) {
+    this.tint = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
+    this.tint.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('iTint', this.tint);
+    this.mesh = new THREE.InstancedMesh(geo, mat, cap);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    this.mesh.castShadow = shadow; this.mesh.receiveShadow = true;
+    this.mesh.count = 0; this.mesh.visible = false;
+    this.mesh.matrixAutoUpdate = false;
+  }
+  push(m: THREE.Matrix4, tint: ArrayLike<number>, glow: number): void {
+    if (this.n >= this.cap) return;
+    const a = this.mesh.instanceMatrix.array as Float32Array, e = m.elements, o = this.n * 16;
+    for (let i = 0; i < 16; i++) a[o + i] = e[i]!;
+    const t = this.tint.array as Float32Array, p = this.n * 4;
+    t[p] = tint[0]!; t[p + 1] = tint[1]!; t[p + 2] = tint[2]!; t[p + 3] = glow;
+    this.n++;
+  }
+  flush(): void {
+    this.mesh.count = this.n; this.mesh.visible = this.n > 0;
+    if (this.n) { upload(this.mesh.instanceMatrix, this.n); upload(this.tint, this.n); }
+    this.n = 0;
+  }
+  dispose(): void { this.geo.dispose(); this.mesh.dispose(); }
+}
+
+/** Nur den benutzten Teil eines Instanzpuffers hochladen */
+export function upload(a: THREE.BufferAttribute, n: number): void {
+  const r = a.updateRanges as { start: number; count: number }[];
+  if (r.length) r[0]!.count = n * a.itemSize; else r.push({ start: 0, count: n * a.itemSize });
+  a.needsUpdate = true;
+}

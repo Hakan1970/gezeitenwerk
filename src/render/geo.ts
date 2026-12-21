@@ -1,0 +1,135 @@
+import * as THREE from 'three';
+
+/** Oberfläche eines Bauteils; team/glow/metal landen als Maske im Vertex. */
+export interface Mat { c: string; team?: number; glow?: number; metal?: number; flat?: boolean }
+
+const M4 = new THREE.Matrix4(), N3 = new THREE.Matrix3(), Q = new THREE.Quaternion();
+const EU = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
+const A = new THREE.Vector3(), B = new THREE.Vector3(), D = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+
+/** Sammelt Grundkörper zu einer einzigen, unindizierten Geometrie mit Farbe und Maske. */
+export class Geo {
+  private pos: number[] = [];
+  private nor: number[] = [];
+  private col: number[] = [];
+  private mask: number[] = [];
+
+  add(g: THREE.BufferGeometry, m: Mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx): this {
+    M4.compose(P.set(x, y, z), Q.setFromEuler(EU.set(rx, ry, rz)), S.set(sx, sy, sz));
+    return this.addM(g, m, M4);
+  }
+
+  /** Rohr/Balken zwischen zwei Punkten */
+  beam(m: Mat, ax: number, ay: number, az: number, bx: number, by: number, bz: number, r: number, r2 = r, seg = 6): this {
+    A.set(ax, ay, az); B.set(bx, by, bz); D.subVectors(B, A);
+    const len = D.length();
+    Q.setFromUnitVectors(UP, D.multiplyScalar(1 / len));
+    M4.compose(P.addVectors(A, B).multiplyScalar(0.5), Q, S.set(1, 1, 1));
+    return this.addM(cyl(r2, r, len, seg), m, M4);
+  }
+
+  private addM(g: THREE.BufferGeometry, m: Mat, mat: THREE.Matrix4): this {
+    const p = g.getAttribute('position'), n = g.getAttribute('normal'), idx = g.index;
+    const count = idx ? idx.count : p.count;
+    const flip = mat.determinant() < 0;
+    N3.getNormalMatrix(mat);
+    C.set(m.c);
+    for (let t = 0; t < count; t += 3) {
+      // entartete Dreiecke (Fase 0, Kegelspitzen) gar nicht erst mitschleppen
+      A.fromBufferAttribute(p, idx ? idx.getX(t) : t); B.fromBufferAttribute(p, idx ? idx.getX(t + 1) : t + 1); D.fromBufferAttribute(p, idx ? idx.getX(t + 2) : t + 2);
+      if (B.sub(A).cross(D.sub(A)).lengthSq() < 1e-12) continue;
+      const start = this.pos.length;
+      for (let k = 0; k < 3; k++) {
+        const kk = flip ? 2 - k : k;
+        const i = idx ? idx.getX(t + kk) : t + kk;
+        A.fromBufferAttribute(p, i).applyMatrix4(mat);
+        this.pos.push(A.x, A.y, A.z);
+        B.fromBufferAttribute(n, i).applyMatrix3(N3).normalize();
+        this.nor.push(B.x, B.y, B.z);
+        this.col.push(C.r, C.g, C.b);
+        this.mask.push(m.team ?? 0, m.glow ?? 0, m.metal ?? 0.25);
+      }
+      if (m.flat) {
+        const q = this.pos;
+        A.set(q[start + 3]! - q[start]!, q[start + 4]! - q[start + 1]!, q[start + 5]! - q[start + 2]!);
+        B.set(q[start + 6]! - q[start]!, q[start + 7]! - q[start + 1]!, q[start + 8]! - q[start + 2]!);
+        A.cross(B).normalize();
+        for (let k = 0; k < 3; k++) { this.nor[start + k * 3] = A.x; this.nor[start + k * 3 + 1] = A.y; this.nor[start + k * 3 + 2] = A.z; }
+      }
+    }
+    g.dispose();
+    return this;
+  }
+
+  /** ao: untere Bereiche und Unterseiten abdunkeln */
+  build(ao = 0.35): THREE.BufferGeometry {
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 1; i < this.pos.length; i += 3) { lo = Math.min(lo, this.pos[i]!); hi = Math.max(hi, this.pos[i]!); }
+    lo = Math.max(lo, -0.2);
+    const span = Math.min(hi - lo, 4) || 1;
+    for (let i = 0; i < this.pos.length; i += 3) {
+      const t = Math.min(Math.max((this.pos[i + 1]! - lo) / (span * 0.7), 0), 1);
+      const down = Math.max(-this.nor[i + 1]!, 0);
+      const f = (1 - ao * (1 - t) * (1 - t)) * (1 - 0.35 * down);
+      this.col[i]! *= f; this.col[i + 1]! *= f; this.col[i + 2]! *= f;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('aMask', new THREE.BufferAttribute(new Uint8Array(this.mask.map((v) => Math.round(v * 255))), 3, true));
+    g.computeBoundingSphere();
+    return g;
+  }
+}
+
+/** Quader mit gefasten Kanten; tx/tz verjüngen die Oberseite. */
+export function box(w: number, h: number, d: number, b = 0.08, tx = 1, tz = tx): THREE.BufferGeometry {
+  b = Math.min(b, w * 0.45, h * 0.45, d * 0.45);
+  const x = w / 2, y = h / 2, z = d / 2;
+  const v = (sx: number, sy: number, sz: number, ax: number): [number, number, number] =>
+    [sx * (ax === 0 ? x : x - b), sy * (ax === 1 ? y : y - b), sz * (ax === 2 ? z : z - b)];
+  const pos: number[] = [];
+  const tri = (p: number[], q: number[], r: number[]) => {
+    const nx = (q[1]! - p[1]!) * (r[2]! - p[2]!) - (q[2]! - p[2]!) * (r[1]! - p[1]!);
+    const ny = (q[2]! - p[2]!) * (r[0]! - p[0]!) - (q[0]! - p[0]!) * (r[2]! - p[2]!);
+    const nz = (q[0]! - p[0]!) * (r[1]! - p[1]!) - (q[1]! - p[1]!) * (r[0]! - p[0]!);
+    const out = nx * (p[0]! + q[0]! + r[0]!) + ny * (p[1]! + q[1]! + r[1]!) + nz * (p[2]! + q[2]! + r[2]!) >= 0;
+    pos.push(...p, ...(out ? q : r), ...(out ? r : q));
+  };
+  const quad = (p: number[], q: number[], r: number[], s: number[]) => { tri(p, q, r); tri(p, r, s); };
+  const at = (ax: number, s: number, u: number, w2: number, f: number) => {
+    const c = [0, 0, 0]; c[ax] = s; c[(ax + 1) % 3] = u; c[(ax + 2) % 3] = w2;
+    return v(c[0]!, c[1]!, c[2]!, f);
+  };
+  for (let ax = 0; ax < 3; ax++) for (const s of [-1, 1]) {
+    quad(at(ax, s, -1, -1, ax), at(ax, s, 1, -1, ax), at(ax, s, 1, 1, ax), at(ax, s, -1, 1, ax));
+    const o = (ax + 1) % 3; // Kante zwischen Achse ax und o, läuft entlang der dritten
+    for (const u of [-1, 1]) quad(at(ax, s, u, -1, ax), at(ax, s, u, 1, ax), at(ax, s, u, 1, o), at(ax, s, u, -1, o));
+  }
+  for (const a of [-1, 1]) for (const e of [-1, 1]) for (const f of [-1, 1]) tri(v(a, e, f, 0), v(a, e, f, 1), v(a, e, f, 2));
+  for (let i = 0; i < pos.length; i += 3) {
+    const t = pos[i + 1]! / h + 0.5;
+    pos[i]! *= 1 + (tx - 1) * t; pos[i + 2]! *= 1 + (tz - 1) * t;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+export const cyl = (rt: number, rb: number, h: number, seg = 10, open = false) => new THREE.CylinderGeometry(rt, rb, h, seg, 1, open);
+export const ball = (r: number, w = 12, h = 8, ph = Math.PI) => new THREE.SphereGeometry(r, w, h, 0, Math.PI * 2, 0, ph);
+export const torus = (r: number, t: number, seg = 16, arc = Math.PI * 2, side = 5) => new THREE.TorusGeometry(r, t, side, seg, arc);
+export const lathe = (pts: [number, number][], seg = 12) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg);
+
+/** kleiner deterministischer Zufall */
+export function rng(seed: number): () => number {
+  let a = (seed * 2654435761) >>> 0 || 1;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}

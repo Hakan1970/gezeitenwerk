@@ -1,0 +1,340 @@
+import type { BuildingKind, Difficulty, Side, UnitKind, Vec2 } from '../shared/types';
+import { BUILDINGS, TICK, UNITS } from '../shared/data';
+import { N, SIZE, TILE } from './map';
+import type { Rng } from './rng';
+import type { Ent, World } from './world';
+
+/** Ertragsfaktor des Computers */
+export const INCOME: Record<Difficulty, number> = { leicht: 0.7, normal: 1, schwer: 1.3 };
+
+interface Config {
+  /** Sekunden zwischen zwei Überlegungen */
+  think: number;
+  /** frühester Aufbruch der ersten Welle */
+  first: number;
+  /** Abstand der Wellen */
+  gap: number;
+  wave: number;
+  grow: number;
+  maxWave: number;
+  guard: number;
+  /** Obergrenze der Armee, wächst mit der Zeit */
+  army: (t: number) => number;
+  haulers: number;
+  /** Ausbauzeiten in Sekunden, ab denen das n-te Gebäude erwünscht ist */
+  salzwerk: number[];
+  werft: number[];
+  turm: number[];
+  queue: number;
+  retreat: boolean;
+}
+
+const CONFIG: Record<Difficulty, Config> = {
+  leicht: {
+    think: 2, first: 290, gap: 110, wave: 3, grow: 1, maxWave: 12, guard: 3, army: (t) => 4 + t / 60, haulers: 5,
+    salzwerk: [0], werft: [60], turm: [120, 400], queue: 1, retreat: false,
+  },
+  normal: {
+    think: 1, first: 205, gap: 105, wave: 4, grow: 2, maxWave: 24, guard: 2, army: (t) => 5 + t / 32, haulers: 7,
+    salzwerk: [0, 170], werft: [20, 330], turm: [75, 170, 300, 480], queue: 2, retreat: true,
+  },
+  schwer: {
+    think: 0.5, first: 150, gap: 75, wave: 6, grow: 4, maxWave: 36, guard: 3, army: (t) => 8 + t / 15, haulers: 12,
+    salzwerk: [0, 110, 360], werft: [5, 135, 330], turm: [70, 140, 240, 380, 540], queue: 2, retreat: true,
+  },
+};
+
+interface Wave { ids: Set<number>; size: number; stage: Vec2 | null; since: number; target: Vec2 | null }
+
+/**
+ * Computergegner. Er befiehlt ausschließlich über World.command() und kennt nur,
+ * was seine Seite gesehen hat, dazu den Startpunkt des Menschen.
+ */
+export class Computer {
+  private cfg: Config;
+  private next = 1;
+  private nextWave: number;
+  private waves = 0;
+  private active: Wave[] = [];
+  private known = new Map<number, { x: number; z: number; kind: string }>();
+  /** wann jede 16-m-Zelle zuletzt gesehen wurde */
+  private seen = new Float32Array(100).fill(-1);
+  private scout = -1;
+  private nextScout = 45;
+  private lastDefend = -99;
+  private home: Vec2;
+  private enemy: Vec2;
+  private front: Vec2;
+  private noSite = new Map<BuildingKind, number>();
+
+  constructor(private w: World, private side: Side, level: Difficulty, private rng: Rng) {
+    this.cfg = CONFIG[level];
+    this.nextWave = this.cfg.first;
+    if (level === 'leicht') this.nextScout = 330;
+    this.home = w.starts[side];
+    this.enemy = w.starts[side === 0 ? 1 : 0];
+    this.front = this.toward(this.home, this.enemy, 19);
+  }
+
+  step(): void {
+    const t = this.w.state.time;
+    if (t < this.next) return;
+    this.next = t + this.cfg.think - TICK / 2;
+    this.look();
+    this.build(t);
+    this.train(t);
+    this.fight(t);
+  }
+
+  private toward(a: Vec2, b: Vec2, d: number): Vec2 {
+    const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    return { x: a.x + ((b.x - a.x) / l) * d, z: a.z + ((b.z - a.z) / l) * d };
+  }
+
+  // --- Wahrnehmung ---
+
+  private look(): void {
+    const { w, side } = this, t = w.state.time;
+    for (const b of w.buildings) if (b.side !== side && w.visible(side, b)) this.known.set(b.id, { x: b.x, z: b.z, kind: b.kind });
+    for (const [id, k] of this.known) if (!w.state.entities.has(id) && w.tileSeen(side, k.x, k.z) === 2) this.known.delete(id);
+    for (let i = 0; i < 100; i++) if (w.tileSeen(side, (i % 10) * 16 + 8, Math.floor(i / 10) * 16 + 8) === 2) this.seen[i] = t;
+  }
+
+  private visibleFoes(at: Vec2, r: number): number {
+    let n = 0;
+    for (const u of this.w.units) if (u.side !== this.side && u.weapon && Math.hypot(u.x - at.x, u.z - at.z) < r && this.w.visible(this.side, u)) n += UNITS[u.kind as UnitKind].cost;
+    return n;
+  }
+
+  // --- Wirtschaft ---
+
+  private count(kind: string): number {
+    let n = 0;
+    for (const b of this.w.buildings) if (b.side === this.side && b.kind === kind) n++;
+    return n;
+  }
+
+  private build(t: number): void {
+    const { w, side, cfg } = this, p = w.state.players[side];
+    let margin = 0;
+    for (const b of w.buildings) if (b.side === side) margin += BUILDINGS[b.kind as BuildingKind].power;
+    const due = (list: number[]): number => { let n = 0; for (const s of list) if (t >= s) n++; return n; };
+    const plan: BuildingKind[] = [];
+    if (margin < 0) plan.push('muehle');
+    if (!this.count('salzwerk')) plan.push('salzwerk');
+    if (!this.count('werft') && t >= cfg.werft[0]!) plan.push('werft');
+    if (this.count('salzwerk') < due(cfg.salzwerk)) plan.push('salzwerk');
+    if (this.count('turm') < due(cfg.turm)) plan.push('turm');
+    if (this.count('werft') < due(cfg.werft)) plan.push('werft');
+    for (let kind of plan) {
+      if (kind !== 'muehle' && margin + BUILDINGS[kind].power < 0) kind = 'muehle';
+      if ((this.noSite.get(kind) ?? -99) > t - 25) continue;
+      this.saving = BUILDINGS[kind].cost;
+      if (p.salt < BUILDINGS[kind].cost) return;
+      const at = this.site(kind);
+      if (!at) { this.noSite.set(kind, t); continue; }
+      w.command(side, { type: 'build', kind, at });
+      this.saving = 0;
+      return;
+    }
+    this.saving = 0;
+  }
+  private saving = 0;
+
+  private site(kind: BuildingKind): Vec2 | null {
+    const { w, side } = this;
+    let best: Vec2 | null = null, bs = Infinity;
+    const salts = w.salts().filter((s) => s.amount > 200 && w.tileSeen(side, s.x, s.z));
+    const mine = w.buildings.filter((b) => b.side === side);
+    const works = mine.filter((b) => b.kind === 'salzwerk'), towers = mine.filter((b) => b.kind === 'turm');
+    for (let i = 0; i < N * N; i += 1) {
+      const at = { x: (i % N) * TILE, z: Math.floor(i / N) * TILE };
+      if ((i + Math.floor(i / N)) % 2 || Math.hypot(at.x - this.home.x, at.z - this.home.z) > 62) continue;
+      const dHome = Math.hypot(at.x - this.home.x, at.z - this.home.z);
+      let s: number;
+      if (kind === 'salzwerk') {
+        // möglichst nah an ein Feld, das noch kein Salzwerk hat
+        s = 60;
+        for (const n of salts) {
+          let covered = 0;
+          for (const b of works) if (Math.hypot(b.x - n.x, b.z - n.z) < 28) covered = 40;
+          s = Math.min(s, Math.hypot(n.x - at.x, n.z - at.z) + covered);
+        }
+      } else if (kind === 'turm') {
+        s = Math.hypot(at.x - this.front.x, at.z - this.front.z);
+        for (const b of towers) s += Math.max(0, 16 - Math.hypot(b.x - at.x, b.z - at.z)) * 2;
+      } else if (kind === 'werft') s = Math.abs(dHome - 15) + Math.hypot(at.x - this.front.x, at.z - this.front.z) * 0.4;
+      else s = Math.abs(dHome - 17) + Math.max(0, 40 - Math.hypot(at.x - this.front.x, at.z - this.front.z)) * 0.5;
+      if (s < bs && w.canPlace(side, kind, at).ok) { bs = s; best = at; }
+    }
+    return best;
+  }
+
+  private pick: UnitKind | null = null;
+  private choose(t: number): UnitKind {
+    const r = this.rng();
+    if (t < 120) return r < 0.5 ? 'laeufer' : 'krabbe';
+    return r < 0.3 ? 'laeufer' : r < 0.8 ? 'krabbe' : 'reiher';
+  }
+
+  private train(t: number): void {
+    const { w, side, cfg } = this, p = w.state.players[side];
+    let haulers = 0, army = 0;
+    for (const u of w.units) if (u.side === side) { if (u.weapon) army++; else haulers++; }
+    for (const b of w.buildings) if (b.side === side) for (const q of b.queue) if (UNITS[q.kind].weapon) army++; else haulers++;
+    const want = Math.min(cfg.haulers, this.count('salzwerk') * 4, 2 + Math.floor(t / (cfg.retreat ? 22 : 40)));
+    for (const b of w.buildings) {
+      if (b.side !== side || b.progress < 1) continue;
+      if (b.kind === 'leuchtfeuer' && haulers < want && !b.queue.length && p.salt >= UNITS.sammler.cost + (this.count('werft') ? 0 : this.saving)) {
+        if (w.command(side, { type: 'train', buildingId: b.id, kind: 'sammler' }).ok) haulers++;
+      }
+      if (b.kind !== 'werft') continue;
+      if (!b.rally) w.command(side, { type: 'rally', buildingId: b.id, to: this.front });
+      // wer für ein Gebäude spart, stellt die Produktion nicht ganz ein
+      const reserve = army < 3 ? 0 : this.saving + (cfg.retreat && haulers < want ? UNITS.sammler.cost : 0);
+      while (b.queue.length < cfg.queue && army < cfg.army(t)) {
+        // Wahl merken, sonst gewinnt beim Sparen immer die billigste Einheit
+        const kind = this.pick ??= this.choose(t);
+        if (p.salt < UNITS[kind].cost + reserve || !w.command(side, { type: 'train', buildingId: b.id, kind }).ok) break;
+        this.pick = null;
+        army++;
+      }
+    }
+  }
+
+  // --- Kampf ---
+
+  private fight(t: number): void {
+    const { w, side, cfg } = this;
+    const away = new Set<number>();
+    for (const a of this.active) for (const id of a.ids) { if (w.state.entities.has(id)) away.add(id); else a.ids.delete(id); }
+    this.active = this.active.filter((a) => a.ids.size > 0);
+    const home: Ent[] = [];
+    for (const u of w.units) if (u.side === side && u.weapon && !away.has(u.id) && u.id !== this.scout) home.push(u);
+
+    this.sendScout(t, home);
+
+    // Verteidigung: letzter Treffer an der Basis oder Feinde in Sichtweite der Gebäude
+    let threat: Vec2 | null = null;
+    const al = w.alarm[side];
+    if (t - al.t < 6 && Math.hypot(al.x - this.home.x, al.z - this.home.z) < 70) threat = al;
+    if (!threat) for (const u of w.units) {
+      if (u.side === side || !u.weapon || !w.visible(side, u)) continue;
+      if (w.buildings.some((b) => b.side === side && Math.hypot(b.x - u.x, b.z - u.z) < 32)) { threat = u; break; }
+    }
+    if (threat) {
+      if (cfg.retreat && this.active.length) {
+        // Basis schwächer als der Angreifer: ausgerückte Wellen zurückholen
+        let own = 0;
+        for (const u of home) own += UNITS[u.kind as UnitKind].cost;
+        if (this.visibleFoes(threat, 34) > own * 0.8) {
+          for (const a of this.active) for (const id of a.ids) { const u = w.ent(id); if (u) home.push(u); }
+          this.active = [];
+          this.lastDefend = -99;
+        }
+      }
+      if (t - this.lastDefend > 4 && home.length) {
+        this.lastDefend = t;
+        const ids = home.filter((u) => u.targetId === null).map((u) => u.id);
+        if (ids.length) w.command(side, { type: 'move', ids, to: { x: threat.x, z: threat.z }, attackMove: true });
+      }
+    } else if (this.lastDefend > 0 && t - this.lastDefend > 10) {
+      this.lastDefend = -99;
+      const ids = home.map((u) => u.id);
+      if (ids.length) w.command(side, { type: 'move', ids, to: this.front, attackMove: true });
+    }
+
+    // Angriffswellen
+    if (t >= this.nextWave && !threat) {
+      const size = Math.min(cfg.maxWave, cfg.wave + cfg.grow * this.waves);
+      const ready = home.length - (this.waves ? cfg.guard : 0);
+      if (ready >= size || (t > this.nextWave + 45 && ready >= Math.max(2, size * 0.5))) {
+        const ids = home.slice(0, cfg.retreat ? Math.max(size, Math.floor(ready * 0.7)) : size).map((u) => u.id);
+        const target = this.pickTarget(this.home);
+        const stage = this.toward(this.home, target, 48);
+        w.command(side, { type: 'move', ids, to: stage, attackMove: true });
+        this.active.push({ ids: new Set(ids), size: ids.length, stage, since: t, target: null });
+        this.waves++;
+        this.nextWave = t + cfg.gap;
+      }
+    }
+    for (const a of this.active) this.lead(a, t);
+  }
+
+  private lead(a: Wave, t: number): void {
+    const { w, side, cfg } = this;
+    const us: Ent[] = [];
+    let x = 0, z = 0;
+    for (const id of a.ids) { const u = w.ent(id); if (u) { us.push(u); x += u.x; z += u.z; } }
+    if (!us.length) return;
+    const mid = { x: x / us.length, z: z / us.length };
+    if (a.stage) {
+      // sammeln, damit die Welle geschlossen ankommt
+      const waiting = us.filter((u) => !w.isIdle(u)).length;
+      if (waiting > us.length * 0.25 && t - a.since < 32) return;
+      a.stage = null;
+    } else if (cfg.retreat && a.size >= 5 && us.length <= a.size * 0.5) {
+      let own = 0;
+      for (const u of us) own += UNITS[u.kind as UnitKind].cost;
+      if (this.visibleFoes(mid, 34) > own * 1.4) {
+        w.command(side, { type: 'move', ids: us.map((u) => u.id), to: this.front });
+        a.ids.clear();
+        return;
+      }
+    }
+    const idle = us.filter((u) => w.isIdle(u));
+    const there = a.target && Math.hypot(mid.x - a.target.x, mid.z - a.target.z) < 12;
+    if (!a.target || idle.length > us.length * 0.6 || there) {
+      const target = this.pickTarget(mid);
+      const ids = (a.target && !there ? idle : us.filter((u) => u.targetId === null)).map((u) => u.id);
+      a.target = target;
+      if (ids.length) w.command(side, { type: 'move', ids, to: target, attackMove: true });
+    }
+  }
+
+  /** Bekanntes Gebäude in der Nähe, sonst Startpunkt des Menschen, sonst die am längsten unbeobachtete Gegend */
+  private pickTarget(from: Vec2): Vec2 {
+    let best: Vec2 | null = null, bs = Infinity;
+    for (const k of this.known.values()) {
+      const s = Math.hypot(k.x - from.x, k.z - from.z) + (k.kind === 'turm' ? 12 : 0);
+      if (s < bs) { bs = s; best = { x: k.x, z: k.z }; }
+    }
+    if (best) return best;
+    const { w, side } = this;
+    if (w.tileSeen(side, this.enemy.x, this.enemy.z) !== 2 && this.seenAt(this.enemy) < w.state.time - 60) return this.enemy;
+    let cell = 0;
+    for (let i = 0; i < 100; i++) {
+      const x = (i % 10) * 16 + 8, z = Math.floor(i / 10) * 16 + 8;
+      if (x > SIZE - 4 || z > SIZE - 4 || w.state.map.blocked[Math.floor(z / TILE) * N + Math.floor(x / TILE)]) continue;
+      const s = this.seen[i]! + Math.hypot(x - this.enemy.x, z - this.enemy.z) * 1.5;
+      if (s < bs) { bs = s; cell = i; }
+    }
+    return { x: (cell % 10) * 16 + 8, z: Math.floor(cell / 10) * 16 + 8 };
+  }
+  private seenAt(p: Vec2): number { return this.seen[Math.min(Math.floor(p.z / 16), 9) * 10 + Math.min(Math.floor(p.x / 16), 9)]!; }
+
+  private sendScout(t: number, home: Ent[]): void {
+    const { w, side } = this, s = w.ent(this.scout);
+    if (!s) {
+      this.scout = -1;
+      if (t < this.nextScout) return;
+      const i = home.findIndex((u) => u.kind === 'laeufer');
+      if (i < 0) return;
+      this.scout = home[i]!.id;
+      home.splice(i, 1);
+      this.nextScout = t + 170;
+      return;
+    }
+    if (!w.isIdle(s)) return;
+    // Salzfelder und unbekannte Zellen abfahren, die Menschenbasis nur am Rand streifen
+    let cell = -1, bs = Infinity;
+    for (let i = 0; i < 100; i++) {
+      const x = (i % 10) * 16 + 8, z = Math.floor(i / 10) * 16 + 8;
+      const dE = Math.hypot(x - this.enemy.x, z - this.enemy.z);
+      if (dE < 62 || w.state.map.blocked[Math.floor(z / TILE) * N + Math.floor(x / TILE)]) continue;
+      const v = this.seen[i]! + Math.hypot(x - s.x, z - s.z) * 0.8;
+      if (v < bs) { bs = v; cell = i; }
+    }
+    if (cell >= 0) w.command(side, { type: 'move', ids: [s.id], to: { x: (cell % 10) * 16 + 8, z: Math.floor(cell / 10) * 16 + 8 } });
+  }
+}

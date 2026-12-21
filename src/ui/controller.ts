@@ -1,0 +1,268 @@
+import { BUILDINGS, UNITS, isUnitKind } from '../shared/data';
+import { heightAt, tileIndex } from '../shared/terrain';
+import type { BuildingKind, Command, Entity, Kind, SaltNode, UIContext, UnitKind, Vec2, ViewState } from '../shared/types';
+import type { Cam } from './camera';
+import { clamp, vibrate } from './dom';
+
+export type Mode = 'normal' | 'attack' | 'rally';
+export interface Pick { own: Entity | null; ownB: Entity | null; enemy: Entity | null; salt: SaltNode | null }
+export type Notify = (text: string, kind?: 'info' | 'warn' | 'alarm', at?: Vec2) => void;
+
+/** Auswahl, Befehle und Bauplatz. Kennt kein HUD, nur Rückrufe. */
+export class Controller {
+  readonly selected = new Set<number>();
+  readonly view: { selected: ReadonlySet<number>; hoverId: number | null; ghost: { kind: BuildingKind; x: number; z: number; ok: boolean } | null };
+  mode: Mode = 'normal';
+  /** Schalter auf dem Handy bleibt an, Taste A gilt einmal */
+  sticky = false;
+  touch = matchMedia('(pointer: coarse)').matches;
+  ghostReason = '';
+  lastAlert: Vec2 | null = null;
+  notify: Notify = () => {};
+  /** Auswahl/Modus geändert: HUD sofort auffrischen */
+  changed: () => void = () => {};
+  did = { harvest: false, attack: false, train: false };
+  private groups = new Map<number, number[]>();
+  private lastGroup = { n: -1, t: 0 };
+  private idleAt = 0;
+
+  constructor(readonly ctx: UIContext, readonly cam: Cam) {
+    this.view = { selected: this.selected, hoverId: null, ghost: null } satisfies ViewState;
+  }
+  get state() { return this.ctx.game.state; }
+
+  // ---- Lesen -------------------------------------------------------------
+  seen(e: Entity): boolean {
+    if (e.side === 0) return true;
+    const f = this.state.fog[tileIndex(this.state.map, e.x, e.z)]!;
+    return e.isBuilding ? f >= 1 : f === 2;
+  }
+  list(): Entity[] {
+    const out: Entity[] = [];
+    for (const id of this.selected) { const e = this.state.entities.get(id); if (e) out.push(e); }
+    return out;
+  }
+  units(): Entity[] { return this.list().filter(e => e.side === 0 && !e.isBuilding); }
+  building(): Entity | null { const l = this.list(); return l.length === 1 && l[0]!.side === 0 && l[0]!.isBuilding ? l[0]! : null; }
+  producer(): Entity | null { const b = this.building(); return b && b.progress >= 1 && trainables(b.kind).length ? b : null; }
+  own(f: (e: Entity) => boolean): Entity[] { const o: Entity[] = []; for (const e of this.state.entities.values()) if (e.side === 0 && f(e)) o.push(e); return o; }
+  project(e: { x: number; z: number; radius?: number }): { x: number; y: number; r: number; visible: boolean } {
+    const y = heightAt(this.state.map, e.x, e.z), r = e.radius ?? 1.6, R = this.ctx.renderer;
+    const p = R.worldToScreen(e.x, y + r * 0.6, e.z), q = R.worldToScreen(e.x + r, y + r * 0.6, e.z), q2 = R.worldToScreen(e.x, y + r * 0.6, e.z + r);
+    return { x: p.x, y: p.y, r: Math.max(Math.hypot(q.x - p.x, q.y - p.y), Math.hypot(q2.x - p.x, q2.y - p.y)), visible: p.visible };
+  }
+
+  pick(sx: number, sy: number, minR: number): Pick {
+    const res: Pick = { own: null, ownB: null, enemy: null, salt: null };
+    let bo = 1, bb = 1, be = 1, bs = 1;
+    for (const e of this.state.entities.values()) {
+      if (!this.seen(e)) continue;
+      const p = this.project(e);
+      if (!p.visible) continue;
+      // Bereits gewählte Einheiten enger fassen, damit kurze Wege daneben möglich bleiben
+      const min = e.side === 0 && this.selected.has(e.id) ? minR * 0.6 : minR;
+      const s = Math.hypot(p.x - sx, p.y - sy) / Math.max(p.r * (e.isBuilding ? 1 : 1.25), min);
+      if (e.side === 1) { const v = e.isBuilding ? s * 1.2 : s; if (s < 1 && v < be) { be = v; res.enemy = e; } }
+      else if (e.isBuilding) { if (s < bb) { bb = s; res.ownB = e; } }
+      else if (s < bo) { bo = s; res.own = e; }
+    }
+    for (const n of this.state.salts.values()) {
+      if (n.amount <= 0 || !this.state.fog[tileIndex(this.state.map, n.x, n.z)]) continue;
+      const p = this.project(n);
+      const s = Math.hypot(p.x - sx, p.y - sy) / Math.max(p.r * 1.2, minR);
+      if (p.visible && s < bs) { bs = s; res.salt = n; }
+    }
+    return res;
+  }
+
+  // ---- Auswahl -----------------------------------------------------------
+  select(ids: Iterable<number>, add = false, quiet = false): void {
+    if (!add) this.selected.clear();
+    for (const id of ids) this.selected.add(id);
+    // Gemischt gilt: Einheiten vor Gebäuden, Eigene vor Fremden
+    const l = this.list();
+    if (l.length > 1) {
+      const u = l.filter(e => e.side === 0 && !e.isBuilding);
+      const keep = u.length ? u : l.slice(-1);
+      if (keep.length !== l.length) { this.selected.clear(); keep.forEach(e => this.selected.add(e.id)); }
+    }
+    this.mode = 'normal'; this.sticky = false;
+    if (this.selected.size && !quiet) this.ctx.sound.ui('select');
+    this.changed();
+  }
+  toggle(id: number): void {
+    if (this.selected.has(id)) { this.selected.delete(id); this.changed(); } else this.select([id], true);
+  }
+  clear(): void { if (this.selected.size) this.select([]); }
+  /** Tote und im Nebel verschwundene Ziele entfernen */
+  prune(): void {
+    let c = false;
+    for (const id of this.selected) { const e = this.state.entities.get(id); if (!e || !this.seen(e)) { this.selected.delete(id); c = true; } }
+    if (c) this.changed();
+  }
+  onScreen(kind: Kind): number[] {
+    return this.own(e => { if (e.kind !== kind) return false; const p = this.project(e); return p.visible && p.x > -10 && p.y > -10 && p.x < innerWidth + 10 && p.y < innerHeight + 10; }).map(e => e.id);
+  }
+  box(x0: number, y0: number, x1: number, y1: number, add: boolean): number {
+    const l = Math.min(x0, x1), r = Math.max(x0, x1), t = Math.min(y0, y1), b = Math.max(y0, y1);
+    const ids = this.own(e => { if (e.isBuilding) return false; const p = this.project(e); return p.visible && p.x >= l && p.x <= r && p.y >= t && p.y <= b; }).map(e => e.id);
+    if (ids.length || !add) this.select(ids, add);
+    return ids.length;
+  }
+  army(): void {
+    const a = this.own(e => isUnitKind(e.kind) && !!UNITS[e.kind].weapon);
+    if (!a.length) { this.notify('Noch keine Armee. Baue Maschinen in der Werft.'); return; }
+    const same = a.length === this.selected.size && a.every(e => this.selected.has(e.id));
+    this.select(a.map(e => e.id));
+    if (same) this.centre(a);
+  }
+  idleHarvesters(): Entity[] { return this.own(e => e.kind === 'sammler' && e.state === 'idle'); }
+  nextIdle(): void {
+    let l = this.idleHarvesters();
+    const free = l.length > 0;
+    if (!free) l = this.own(e => e.kind === 'sammler');
+    if (!l.length) { this.notify('Du hast keinen Sammler. Das Leuchtfeuer baut neue.'); return; }
+    const e = l[this.idleAt++ % l.length]!;
+    this.select([e.id]); this.cam.goTo(e);
+    if (free) return;
+    this.notify('Alle Sammler arbeiten.');
+  }
+  home(): void {
+    const b = this.own(e => e.kind === 'leuchtfeuer')[0] ?? this.own(e => e.isBuilding)[0] ?? this.own(() => true)[0];
+    if (b) this.cam.goTo(b);
+  }
+  centre(l: Entity[]): void { if (l.length) this.cam.goTo({ x: l.reduce((s, e) => s + e.x, 0) / l.length, z: l.reduce((s, e) => s + e.z, 0) / l.length }); }
+  setGroup(n: number): void {
+    const u = this.units().map(e => e.id);
+    if (!u.length) return;
+    this.groups.set(n, u); this.notify(`Gruppe ${n} gespeichert.`); this.ctx.sound.ui('click');
+  }
+  recall(n: number): void {
+    const ids = (this.groups.get(n) ?? []).filter(id => this.state.entities.has(id));
+    if (!ids.length) return;
+    this.select(ids);
+    const t = performance.now();
+    if (this.lastGroup.n === n && t - this.lastGroup.t < 400) this.centre(this.list());
+    this.lastGroup = { n, t };
+  }
+  jumpAlert(): void { if (this.lastAlert) this.cam.goTo(this.lastAlert); else this.home(); }
+
+  // ---- Befehle -----------------------------------------------------------
+  send(cmd: Command): boolean {
+    const r = this.ctx.game.command(0, cmd);
+    if (!r.ok) { this.fail(r.reason); return false; }
+    return true;
+  }
+  fail(reason: string): void { this.ctx.sound.ui('error'); this.notify(reason, 'warn'); if (this.touch) vibrate([20, 40, 20]); }
+  private ordered(at: Vec2, c: 'move' | 'attack' | 'harvest'): void { this.ctx.renderer.ping(at, c); this.ctx.sound.ui('order'); }
+  setMode(m: Mode, sticky = false): void {
+    this.mode = this.mode === m ? 'normal' : m; this.sticky = sticky && this.mode !== 'normal';
+    this.ctx.sound.ui('click'); this.changed();
+  }
+  stop(): void { const ids = this.units().map(e => e.id); if (ids.length && this.send({ type: 'stop', ids })) this.ctx.sound.ui('order'); }
+
+  /** Kontextbefehl an einem Bildschirmpunkt. Wahr, wenn etwas befohlen wurde. */
+  order(sx: number, sy: number, p: Pick): boolean {
+    const g = this.ctx.renderer.screenToGround(sx, sy);
+    const prod = this.producer();
+    if (prod) {
+      const at = p.salt ?? g;
+      if (at && this.send({ type: 'rally', buildingId: prod.id, to: { x: at.x, z: at.z } })) this.ordered(at, 'move');
+      if (this.mode === 'rally') { this.mode = 'normal'; this.changed(); }
+      return true;
+    }
+    const us = this.units();
+    if (!us.length) return false;
+    const fighters = us.filter(e => e.kind !== 'sammler').map(e => e.id), carriers = us.filter(e => e.kind === 'sammler').map(e => e.id);
+    const am = this.mode === 'attack';
+    let ok = false;
+    if (p.enemy && fighters.length) {
+      ok = this.send({ type: 'attack', ids: fighters, targetId: p.enemy.id });
+      if (ok) { this.ordered(p.enemy, 'attack'); this.did.attack = true; }
+    } else if (p.salt && carriers.length && !am) {
+      ok = this.send({ type: 'harvest', ids: carriers, saltId: p.salt.id });
+      if (ok) { this.ordered(p.salt, 'harvest'); this.did.harvest = true; }
+      if (fighters.length) this.send({ type: 'move', ids: fighters, to: { x: p.salt.x, z: p.salt.z } });
+    } else if (g) {
+      ok = this.send({ type: 'move', ids: us.map(e => e.id), to: g, attackMove: am || undefined });
+      if (ok) { this.ordered(g, am ? 'attack' : 'move'); if (am) this.did.attack = true; }
+    }
+    if (am && !this.sticky) { this.mode = 'normal'; this.changed(); }
+    return true;
+  }
+
+  train(kind: UnitKind, buildingId?: number): void {
+    const from = UNITS[kind].from;
+    const b = buildingId != null ? this.state.entities.get(buildingId)
+      : this.own(e => e.kind === from && e.progress >= 1).sort((a, z) => a.queue.length - z.queue.length)[0];
+    if (!b) {
+      const soon = this.own(e => e.kind === from).length > 0;
+      this.fail(soon ? `${BUILDINGS[from].name} ist noch im Bau.` : from === 'werft' ? 'Dafür brauchst du eine Werft.' : 'Dafür brauchst du ein Leuchtfeuer.');
+      return;
+    }
+    if (this.send({ type: 'train', buildingId: b.id, kind })) { this.did.train = true; this.ctx.sound.ui('click'); }
+  }
+
+  // ---- Bauplatz ----------------------------------------------------------
+  snap(kind: BuildingKind, p: Vec2): Vec2 {
+    const { tile, size } = this.state.map, f = BUILDINGS[kind].footprint, off = f % 2 ? 0.5 : 0, m = (f / 2) * tile;
+    const s = (v: number) => clamp((f % 2 ? Math.floor(v / tile) : Math.round(v / tile)) * tile + off * tile, m, size - m);
+    return { x: s(p.x), z: s(p.z) };
+  }
+  startPlacing(kind: BuildingKind, at?: Vec2 | null): void {
+    const miss = BUILDINGS[kind].cost - this.state.players[0].salt;
+    if (miss > 0) { this.fail(`Zu wenig Salz. Es fehlen ${Math.ceil(miss)}.`); return; }
+    this.mode = 'normal';
+    let p = at ?? this.ctx.renderer.screenToGround(innerWidth / 2, innerHeight * 0.45) ?? this.ctx.renderer.camera;
+    if (this.touch) {
+      const near = this.findSpot(kind, p, 12);
+      this.cam.atLeast(44);
+      if (near) { p = near; const q = this.project(near); if (q.y < innerHeight * 0.32 || q.y > innerHeight * 0.65 || q.x < 60 || q.x > innerWidth - 60) this.cam.goTo(near); }
+      else {
+        const home = this.own(e => e.isBuilding && e.progress >= 1).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+        const s = home && this.findSpot(kind, home, 14);
+        if (s) { p = s; this.cam.goTo(s); }
+      }
+    }
+    this.view.ghost = { kind, x: 0, z: 0, ok: false };
+    this.moveGhost(p);
+    this.ctx.sound.ui('click'); this.changed();
+  }
+  private findSpot(kind: BuildingKind, c: Vec2, rings: number): Vec2 | null {
+    const t = this.state.map.tile;
+    for (let r = 0; r <= rings; r++) {
+      let best: Vec2 | null = null, bd = Infinity;
+      for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) {
+        if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+        const p = this.snap(kind, { x: c.x + i * t, z: c.z + j * t }), d = Math.hypot(i, j) - j * 0.35; // lieber davor als hinter Gebäuden versteckt
+        if (d < bd && this.ctx.game.canPlace(0, kind, p).ok) { best = p; bd = d; }
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+  moveGhost(p: Vec2 | null): void {
+    const g = this.view.ghost;
+    if (!g || !p) return;
+    const s = this.snap(g.kind, p);
+    if (s.x === g.x && s.z === g.z) return;
+    g.x = s.x; g.z = s.z; this.checkGhost();
+  }
+  checkGhost(): void {
+    const g = this.view.ghost;
+    if (!g) return;
+    const r = this.ctx.game.canPlace(0, g.kind, { x: g.x, z: g.z });
+    g.ok = r.ok; this.ghostReason = r.ok ? '' : r.reason;
+  }
+  confirmPlace(again = false): boolean {
+    const g = this.view.ghost;
+    if (!g) return false;
+    if (!this.send({ type: 'build', kind: g.kind, at: { x: g.x, z: g.z } })) return false;
+    this.ctx.sound.ui('place'); if (this.touch) vibrate(25);
+    if (again && this.state.players[0].salt >= BUILDINGS[g.kind].cost) this.checkGhost(); else this.cancelPlacing();
+    return true;
+  }
+  cancelPlacing(): void { if (this.view.ghost) { this.view.ghost = null; this.ghostReason = ''; this.changed(); } }
+}
+
+export const trainables = (k: Kind): UnitKind[] => (Object.keys(UNITS) as UnitKind[]).filter(u => UNITS[u].from === k);

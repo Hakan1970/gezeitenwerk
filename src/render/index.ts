@@ -1,0 +1,227 @@
+import * as THREE from 'three';
+import { MAX_ZOOM, MIN_ZOOM, TICK } from '../shared/data';
+import { heightAt, tileIndex } from '../shared/terrain';
+import type { CameraState, GameEvent, GameState, Quality, Renderer, Vec2 } from '../shared/types';
+import { Army } from './army';
+import { Bars, Decals, Effects, SHAPE } from './fx';
+import { Fow, Ground } from './ground';
+import { HAZE, SUN, machineMaterial, noiseTexture, type Shared } from './materials';
+
+const LEVELS: Quality[] = ['niedrig', 'mittel', 'hoch'];
+const DPR: Record<Quality, number> = { niedrig: 1, mittel: 1.5, hoch: 2 };
+const SHADOW: Record<Quality, number> = { niedrig: 0, mittel: 1024, hoch: 2048 };
+const rad = Math.PI / 180;
+
+/** Zusätzlich zum Vertrag: Kennzahlen für Messungen */
+export interface RenderStats { calls: number; triangles: number; quality: Quality; fps: number }
+
+export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Renderer & { stats(): RenderStats } {
+  const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  const calm = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false });
+  gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05;
+  gl.shadowMap.type = THREE.PCFShadowMap; gl.info.autoReset = false;
+  const map = state.map;
+  const scene = new THREE.Scene(); scene.background = HAZE; scene.matrixAutoUpdate = false;
+  const cam3 = new THREE.PerspectiveCamera(38, 1, 4, 320);
+
+  const noise = noiseTexture(), fow = new Fow(map.n);
+  const sh: Shared = {
+    uFow: { value: fow.tex }, uNoise: { value: noise }, uSize: { value: map.size }, uTime: { value: 0 },
+    uLevel: { value: state.tide.level }, uWet: { value: state.tide.level }, uSun: { value: SUN }, uHaze: { value: HAZE },
+  };
+  const sun = new THREE.DirectionalLight(0xffc68c, 4.1);
+  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.camera.near = 1; sun.shadow.camera.far = 170;
+  scene.add(new THREE.HemisphereLight(0xa9c4e6, 0xb06a4a, 1.55), sun, sun.target);
+  const fill = new THREE.DirectionalLight(0x9db8e8, 0.65); fill.position.set(0.5, 0.6, 1); scene.add(fill);
+
+  const mat = machineMaterial(sh), ground = new Ground(map, sh), dec = new Decals(sh, map), bars = new Bars(), fx = new Effects(sh, map, dec);
+  const army = new Army(mat, dec, bars, fx, ground);
+  scene.add(ground.group, army.group, dec.mesh, fx.mesh, bars.mesh);
+
+  for (const s of state.salts.values()) ground.clear(s.x, s.z, 2.2);
+
+  // Startblick: eigene Basis
+  const camera: CameraState = { x: map.size / 2, z: map.size / 2, dist: 48 };
+  for (const e of state.entities.values()) if (e.side === 0 && e.kind === 'leuchtfeuer') { camera.x = e.x; camera.z = e.z; break; }
+
+  let quality: Quality = coarse ? 'mittel' : 'hoch', trim = 1, lost = false, disposed = false;
+  let time = 0, lastClock = -1, wet = state.tide.level, fps = 60, slow = 0, grace = 4, shadowR = 0;
+  let cssW = 1, cssH = 1, left = 0, top = 0;
+
+  const applyQuality = () => {
+    const s = SHADOW[quality];
+    gl.shadowMap.enabled = s > 0; sun.castShadow = s > 0; army.blobs = s === 0; fx.budget = quality === 'niedrig' ? 0.4 : quality === 'mittel' ? 0.7 : 1;
+    if (s && sun.shadow.mapSize.x !== s) { sun.shadow.map?.dispose(); sun.shadow.map = null; sun.shadow.mapSize.set(s, s); }
+    if (!s) { sun.shadow.map?.dispose(); sun.shadow.map = null; }
+    for (const m of ground.small) m.castShadow = quality === 'hoch';
+    shadowR = 0;
+    resize();
+  };
+  const resize = () => {
+    const r = canvas.getBoundingClientRect();
+    cssW = Math.max(r.width || canvas.clientWidth || innerWidth, 1); cssH = Math.max(r.height || canvas.clientHeight || innerHeight, 1); left = r.left; top = r.top;
+    gl.setPixelRatio(Math.min(devicePixelRatio || 1, DPR[quality]) * trim);
+    gl.setSize(cssW, cssH, false);
+    bars.px.set(cssW, cssH); bars.scale = Math.min(cssW, cssH) < 500 ? 0.8 : 1;
+    placeCamera(0, 0, 0);
+  };
+  /** Hochformat: weiterer Winkel, mehr Abstand, etwas steiler, damit die Breite reicht */
+  const placeCamera = (ox: number, oy: number, oz: number) => {
+    const aspect = cssW / cssH, t = Math.min(Math.max((1 - aspect) / 0.54, 0), 1);
+    const zoom = Math.min(Math.max((camera.dist - MIN_ZOOM) / (MAX_ZOOM - MIN_ZOOM), 0), 1);
+    const pitch = (45 + 9 * Math.sqrt(zoom) + 4 * t) * rad, d = camera.dist * (1 + 0.32 * t);
+    const gy = Math.max(heightAt(map, camera.x, camera.z), state.tide.level) * 0.6;
+    cam3.fov = 38 + 12 * t; cam3.aspect = aspect;
+    cam3.position.set(camera.x + ox, gy + Math.sin(pitch) * d + oy, camera.z + Math.cos(pitch) * d + oz);
+    cam3.rotation.set(-pitch, 0, 0); cam3.updateProjectionMatrix(); cam3.updateMatrixWorld();
+  };
+
+  // sichtbarer Bodenausschnitt (achsenparallel)
+  let vx0 = 0, vx1 = 0, vz0 = 0, vz1 = 0;
+  const V = new THREE.Vector3(), O = new THREE.Vector3();
+  const footprint = () => {
+    vx0 = vz0 = 1e9; vx1 = vz1 = -1e9; O.setFromMatrixPosition(cam3.matrixWorld);
+    for (let i = 0; i < 4; i++) {
+      V.set(i & 1 ? 1 : -1, i & 2 ? 1 : -1, 0.5).unproject(cam3).sub(O);
+      const t = V.y < -0.01 ? Math.min(-O.y / V.y, 1e4) : 1e4, x = O.x + V.x * t, z = O.z + V.z * t;
+      vx0 = Math.min(vx0, x); vx1 = Math.max(vx1, x); vz0 = Math.min(vz0, z); vz1 = Math.max(vz1, z);
+    }
+    vz1 += 5; // hohe Modelle am unteren Rand
+  };
+  const lr = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN).normalize(), lu = new THREE.Vector3().crossVectors(SUN, lr);
+  const aimSun = () => {
+    if (!sun.castShadow) { sun.position.copy(SUN).multiplyScalar(80); return; }
+    const cx = (vx0 + vx1) / 2, cz = (vz0 + vz1) / 2;
+    const need = Math.min(Math.ceil((Math.hypot(vx1 - vx0, vz1 - vz0) * 0.5 + 2) / 6) * 6, 78);
+    if (need !== shadowR) {
+      shadowR = need; const c = sun.shadow.camera; c.left = c.bottom = -need; c.right = c.top = need; c.updateProjectionMatrix();
+    }
+    // auf Schattentexel einrasten, sonst flimmern die Kanten beim Schwenken
+    const step = (2 * need) / sun.shadow.mapSize.x;
+    V.set(cx, 0, cz);
+    const a = Math.round(V.dot(lr) / step) * step - V.dot(lr), b = Math.round(V.dot(lu) / step) * step - V.dot(lu);
+    V.addScaledVector(lr, a).addScaledVector(lu, b);
+    sun.target.position.copy(V); sun.position.copy(V).addScaledVector(SUN, 85);
+  };
+
+  const onLost = (e: Event) => { e.preventDefault(); lost = true; };
+  const onBack = () => { lost = false; shadowR = 0; };
+  canvas.addEventListener('webglcontextlost', onLost); canvas.addEventListener('webglcontextrestored', onBack);
+
+  const watchSpeed = (dt: number) => {
+    if (dt <= 0) return;
+    fps += (1 / dt - fps) * Math.min(dt * 1.2, 0.2);
+    if (grace > 0) { grace -= dt; return; }
+    slow = fps < 42 ? slow + dt : Math.max(slow - dt * 2, 0);
+    if (slow < 3) return;
+    slow = 0; grace = 3; fps = 60;
+    const i = LEVELS.indexOf(quality);
+    if (i > 0) quality = LEVELS[i - 1]!; else if (trim > 0.7) trim -= 0.15; else return;
+    applyQuality();
+  };
+  const seen = (x: number, z: number) => state.fog[tileIndex(map, x, z)] === 2;
+
+  applyQuality(); footprint();
+
+  return {
+    camera, resize,
+    setQuality(q) { quality = q; trim = 1; slow = 0; grace = 4; fps = 60; applyQuality(); },
+
+    render(st, view, alpha, dt) {
+      if (lost || disposed) return;
+      state = st; watchSpeed(dt);
+      const clock = st.tick + alpha;
+      // Spielzeit seit dem letzten Bild: steht bei Pause, läuft bei 2x doppelt
+      const sim = lastClock < 0 ? 0 : Math.min(Math.max((clock - lastClock) * TICK, 0), 0.25);
+      lastClock = clock; time += sim; sh.uTime.value = (sh.uTime.value + dt) % 3600;
+      const level = st.tide.level;
+      wet = Math.max(level, wet - sim * 0.035);
+      sh.uLevel.value = level; sh.uWet.value = wet;
+      fow.update(st.fog, st.tick, dt); ground.update(st);
+
+      let ox = 0, oy = 0, oz = 0;
+      if (fx.shake > 0.004 && !calm?.matches) { const t = sh.uTime.value; ox = Math.sin(t * 71) * fx.shake * 0.5; oy = Math.sin(t * 93 + 1) * fx.shake * 0.45; oz = Math.cos(t * 64) * fx.shake * 0.4; }
+      placeCamera(ox, oy, oz); footprint(); aimSun(); ground.cull(vx0, vx1, vz0, vz1);
+      fx.cx = camera.x; fx.cz = camera.z; fx.cd = camera.dist;
+
+      fx.update(sim, level, army.parts.geschoss, army.parts.harpune, army.parts.truemmer, army.tints);
+      army.draw(st, view, alpha, sim, dt, time, vx0, vx1, vz0, vz1);
+      dec.flush(dt, level);
+      gl.info.reset(); gl.render(scene, cam3);
+    },
+
+    handleEvents(events: GameEvent[], st) {
+      state = st;
+      const level = st.tide.level;
+      for (const e of events) {
+        switch (e.type) {
+          case 'shot': { const a = seen(e.x, e.z); if (a || seen(e.tx, e.tz)) army.shotFrom(e.from, e.kind, e.x, e.z, e.tx, e.tz, st, a); break; }
+          case 'hit': fx.hit(e.x, e.z, e.splash, level, seen(e.x, e.z)); break;
+          case 'death': {
+            if (!seen(e.x, e.z)) break;
+            const big = e.kind in DEATH ? DEATH[e.kind]! : 1.2, y = Math.max(heightAt(map, e.x, e.z), level) + 1;
+            fx.explode(e.x, e.z, big, level); fx.debris(e.x, y, e.z, big > 2 ? 14 : 7, e.side, big > 2 ? 1.8 : 1);
+            if (big > 2) for (let i = 1; i < 7; i++) fx.later(e.x + (Math.random() - 0.5) * big * 2.4, e.z + (Math.random() - 0.5) * big * 2.4, i * 0.13, 1 + Math.random() * 0.9, e.side);
+            break;
+          }
+          case 'built': {
+            const b = st.entities.get(e.id); if (!b || !seen(b.x, b.z)) break;
+            for (let i = 0; i < 14; i++) { const a = i * 0.449; fx.dust(b.x + Math.sin(a) * b.radius * 1.2, heightAt(map, b.x, b.z), b.z + Math.cos(a) * b.radius * 1.2, 2.4); }
+            dec.timed(SHAPE.wave, b.x, b.z, b.radius, b.radius * 2.3, 0.8, 1, 0.9, 0.7, 0.7);
+            break;
+          }
+          case 'trained': {
+            const u = st.entities.get(e.id); if (!u || !seen(u.x, u.z)) break;
+            const c = army.tints[e.side]!; dec.timed(SHAPE.wave, u.x, u.z, 0.6, 3.2, 0.7, c[0]! * 1.3, c[1]! * 1.3, c[2]! * 1.3, 0.8);
+            break;
+          }
+          case 'deposit': {
+            if (!seen(e.x, e.z)) break;
+            const y = heightAt(map, e.x, e.z) + 2.2;
+            for (let i = 0; i < 9; i++) { const a = i * 0.7; fx.part(e.x + Math.sin(a) * 1.4, y, e.z + Math.cos(a) * 1.4, 0, 2 + (i % 3), 0, 0.9, 0.3, 0.05, 0.7, 0.5, 1, 1, 1, -3); }
+            break;
+          }
+          default:
+        }
+      }
+    },
+
+    ping(at, color) {
+      const [r, g, b] = color === 'move' ? [0.45, 1, 0.82] : color === 'attack' ? [1, 0.2, 0.1] : [0.75, 0.6, 1];
+      dec.timed(SHAPE.ping, at.x, at.z, 2.3, 0.9, 0.7, r!, g!, b!, 1);
+      dec.timed(SHAPE.wave, at.x, at.z, 0.4, 2.8, 0.5, r!, g!, b!, 0.6);
+    },
+
+    screenToGround(sx, sy): Vec2 | null {
+      const r = canvas.getBoundingClientRect(); left = r.left; top = r.top;
+      V.set(((sx - left) / r.width) * 2 - 1, 1 - ((sy - top) / r.height) * 2, 0.5).unproject(cam3);
+      O.setFromMatrixPosition(cam3.matrixWorld); V.sub(O).normalize();
+      if (V.y > -0.02) return null;
+      let a = Math.max((14 - O.y) / V.y, 0), b = a;
+      const end = (-9 - O.y) / V.y;
+      while (b < end && O.y + V.y * b > heightAt(map, O.x + V.x * b, O.z + V.z * b)) { a = b; b += 0.6; }
+      if (b >= end) return null;
+      for (let i = 0; i < 12; i++) { const m = (a + b) / 2; if (O.y + V.y * m > heightAt(map, O.x + V.x * m, O.z + V.z * m)) a = m; else b = m; }
+      const x = O.x + V.x * b, z = O.z + V.z * b;
+      return x < 0 || z < 0 || x > map.size || z > map.size ? null : { x, z };
+    },
+    worldToScreen(x, y, z) {
+      V.set(x, y, z).applyMatrix4(cam3.matrixWorldInverse);
+      const front = V.z < -cam3.near;
+      V.applyMatrix4(cam3.projectionMatrix);
+      return { x: left + (V.x * 0.5 + 0.5) * cssW, y: top + (0.5 - V.y * 0.5) * cssH, visible: front && Math.abs(V.x) <= 1.05 && Math.abs(V.y) <= 1.05 };
+    },
+    stats: () => ({ calls: gl.info.render.calls, triangles: gl.info.render.triangles, quality, fps }),
+
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onBack);
+      army.dispose(); ground.dispose(); dec.dispose(); bars.dispose(); fx.dispose(); mat.dispose(); noise.dispose(); fow.tex.dispose();
+      sun.shadow.dispose(); sun.dispose(); scene.clear(); gl.dispose(); gl.forceContextLoss();
+    },
+  };
+}
+
+const DEATH: Partial<Record<string, number>> = { sammler: 1.4, laeufer: 0.95, krabbe: 1.6, reiher: 1.3, leuchtfeuer: 3.4, muehle: 2.3, salzwerk: 2.8, werft: 2.9, turm: 2.1 };

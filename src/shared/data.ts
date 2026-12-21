@@ -31,11 +31,11 @@ export const UNITS: Record<UnitKind, UnitDef> = {
 };
 
 export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
-  leuchtfeuer: { name: 'Leuchtfeuer', info: 'Herz der Basis. Fällt es mit allen Gebäuden, ist die Partie verloren.', cost: 2000, time: 60, hp: 2600, radius: 4, sight: 30, power: 20, footprint: 4 },
-  muehle: { name: 'Gezeitenmühle', info: 'Liefert Strom für die Basis.', cost: 250, time: 9, hp: 600, radius: 2.4, sight: 14, power: 40, footprint: 2 },
-  salzwerk: { name: 'Salzwerk', info: 'Nimmt Salz an. Ein Sammler ist inklusive.', cost: 600, time: 15, hp: 1100, radius: 3.2, sight: 16, power: -15, footprint: 3 },
-  werft: { name: 'Werft', info: 'Baut Kampfmaschinen.', cost: 500, time: 14, hp: 1200, radius: 3.4, sight: 16, power: -20, footprint: 3 },
-  turm: { name: 'Harpunenturm', info: 'Verteidigt die Umgebung. Braucht Strom.', cost: 350, time: 10, hp: 700, radius: 1.8, sight: 24, power: -15, footprint: 2, weapon: { damage: 42, range: 21, cooldown: 1.2, vsBuilding: 1 } },
+  leuchtfeuer: { name: 'Leuchtfeuer', info: 'Herz der Basis. Fällt es mit allen Gebäuden, ist die Partie verloren.', cost: 2000, time: 60, hp: 5000, radius: 4, sight: 30, power: 20, footprint: 4 },
+  muehle: { name: 'Gezeitenmühle', info: 'Liefert Strom für die Basis.', cost: 250, time: 9, hp: 1000, radius: 2.4, sight: 14, power: 40, footprint: 2 },
+  salzwerk: { name: 'Salzwerk', info: 'Nimmt Salz an. Ein Sammler ist inklusive.', cost: 600, time: 15, hp: 1900, radius: 3.2, sight: 16, power: -15, footprint: 3 },
+  werft: { name: 'Werft', info: 'Baut Kampfmaschinen.', cost: 500, time: 14, hp: 2100, radius: 3.4, sight: 16, power: -20, footprint: 3 },
+  turm: { name: 'Harpunenturm', info: 'Verteidigt die Umgebung. Braucht Strom.', cost: 350, time: 10, hp: 1100, radius: 1.8, sight: 24, power: -15, footprint: 2, weapon: { damage: 42, range: 21, cooldown: 1.2, vsBuilding: 1 } },
 };
 
 export const BUILD_ORDER: BuildingKind[] = ['muehle', 'salzwerk', 'werft', 'turm'];

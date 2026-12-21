@@ -1,0 +1,344 @@
+import * as THREE from 'three';
+import { heightAt } from '../shared/terrain';
+import type { GameMap, Kind } from '../shared/types';
+import { FOW_GLSL, upload, type Batch, type Shared } from './materials';
+
+const TAIL = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}';
+
+/** Ein Viereck, instanziert, mit frei benannten vec4-Attributen */
+class Quads {
+  readonly mesh: THREE.Mesh;
+  readonly attr: THREE.InstancedBufferAttribute[];
+  private readonly geo = new THREE.InstancedBufferGeometry();
+  n = 0;
+  constructor(names: string[], readonly cap: number, private readonly mat: THREE.ShaderMaterial, order: number) {
+    this.geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+    this.geo.setIndex([0, 1, 2, 0, 2, 3]);
+    this.attr = names.map((k) => {
+      const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
+      a.setUsage(THREE.DynamicDrawUsage); this.geo.setAttribute(k, a); return a;
+    });
+    this.mesh = new THREE.Mesh(this.geo, mat);
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = order; this.mesh.visible = false; this.mesh.matrixAutoUpdate = false;
+  }
+  set(k: number, i: number, a: number, b: number, c: number, d: number): void {
+    const t = this.attr[k]!.array as Float32Array, o = i * 4;
+    t[o] = a; t[o + 1] = b; t[o + 2] = c; t[o + 3] = d;
+  }
+  flush(): void {
+    this.geo.instanceCount = this.n; this.mesh.visible = this.n > 0;
+    if (this.n) for (let i = 0; i < this.attr.length; i++) upload(this.attr[i]!, this.n);
+    this.n = 0;
+  }
+  dispose(): void { this.geo.dispose(); this.mat.dispose(); }
+}
+
+/** Vormultipliziertes Alpha: ein Zeichenaufruf für deckende UND additive Teile */
+const premul = (vs: string, fs: string, uniforms: Record<string, THREE.IUniform>): THREE.ShaderMaterial => new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: vs, fragmentShader: fs, uniforms,
+  blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+});
+
+export const SHAPE = { ring: 0, disc: 1, tile: 2, dash: 3, ping: 4, glow: 5, wave: 6, chevron: 7 } as const;
+
+/** Markierungen am Boden: Auswahlringe, Schatten, Pings, Reichweite, Brandflecken */
+export class Decals {
+  private readonly q: Quads;
+  // zeitlich begrenzte Marken
+  private readonly live = new Float32Array(96 * 12); // x y z r0 r1 age life shape r g b a
+  private liveN = 0;
+  constructor(sh: Shared, private readonly map: GameMap) {
+    this.q = new Quads(['aP', 'aR', 'aC'], 700, premul(
+      /* glsl */ `attribute vec4 aP, aR, aC; varying vec2 vU; varying vec4 vC; varying float vS, vRad; varying vec3 vWP;
+      void main(){ vec3 n = normalize(vec3(aR.x, 1., aR.y)); float c = cos(aR.z), s = sin(aR.z);
+        vec3 f = normalize(vec3(s, 0., c) - n * dot(vec3(s,0.,c), n)); vec3 r = cross(n, f);
+        float ax = aR.w > 2.5 && aR.w < 3.5 ? .30 : 1.;
+        vU = position.xy; vC = aC; vS = aR.w; vRad = aP.w;
+        vec3 w = aP.xyz + (r * position.x * ax + f * position.y) * aP.w; vWP = w;
+        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); gl_Position.z -= .0025 * gl_Position.w; }`,
+      /* glsl */ `varying vec2 vU; varying vec4 vC; varying float vS, vRad; varying vec3 vWP; ${FOW_GLSL}
+      float band(float d, float w){ float a = fwidth(d) + .0001; return 1. - smoothstep(w - a, w + a, abs(d)); }
+      void main(){ float l = length(vU), a = 0., add = 0.; vec3 c = vC.rgb; int s = int(vS + .5);
+        if (s == 0) { float w = max(.055 / max(vRad, .01) * 1.3, fwidth(l) * .9);
+          float an = atan(vU.x, vU.y); float gap = smoothstep(.05, .12, abs(sin(an * 2.)));
+          a = band(l - .92, w) * (.35 + .65 * gap) + (1. - smoothstep(.2, .92, l)) * 0. + smoothstep(.45, .92, l) * step(l, .92) * .22; }
+        else if (s == 1) a = pow(max(1. - l, 0.), .8) * smoothstep(0., .35, 1. - l);
+        else if (s == 2) { vec2 q = abs(vU); float m = max(q.x, q.y); a = step(m, .94) * .30 + (step(m, .94) - step(m, .82)) * .6; }
+        else if (s == 3) { a = 1. - smoothstep(.75, 1., max(abs(vU.x), abs(vU.y))); }
+        else if (s == 4) { float an = atan(vU.x, vU.y); float w = .07;
+          a = band(l - .55, w) + band(l - .9, .035) * .5;
+          vec2 q = abs(vU); float ar = min(q.x, q.y); a = max(a, step(ar, (max(q.x, q.y) - .12) * .28) * step(max(q.x,q.y), .5) ); }
+        else if (s == 5) { a = pow(max(1. - l, 0.), 2.); add = 1.; }
+        else if (s == 6) { a = smoothstep(.55, .92, l) * (1. - smoothstep(.92, 1., l)); }
+        else { float y = vU.y + abs(vU.x) * .8; a = band(y - .25, .22) * step(abs(vU.x), .8); }
+        a *= vC.a; if (a < .004) discard;
+        float f = smoothstep(.06, .46, texture2D(uFow, vWP.xz / uSize).r);
+        gl_FragColor = vec4(c * c * mix(1., .9, a), 1.);
+        #include <colorspace_fragment>
+        a *= f; gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1. - add)); }`, { ...sh }), 3);
+  }
+  get mesh(): THREE.Mesh { return this.q.mesh; }
+
+  /** nx/nz: Bodenneigung (Gefälle) */
+  put(shape: number, x: number, y: number, z: number, r: number, rot: number, nx: number, nz: number, cr: number, cg: number, cb: number, ca: number): void {
+    const q = this.q; if (q.n >= q.cap) return;
+    const i = q.n++;
+    q.set(0, i, x, y, z, r); q.set(1, i, nx, nz, rot, shape); q.set(2, i, cr, cg, cb, ca);
+  }
+  /** liegt auf dem Gelände (oder auf dem Wasser, wenn das höher steht) */
+  onGround(shape: number, x: number, z: number, r: number, rot: number, level: number, cr: number, cg: number, cb: number, ca: number): void {
+    const m = this.map, e = Math.min(Math.max(r, 0.6), 3), h = heightAt(m, x, z);
+    if (h < level) { this.put(shape, x, level + 0.05, z, r, rot, 0, 0, cr, cg, cb, ca); return; }
+    const nx = (heightAt(m, x - e, z) - heightAt(m, x + e, z)) / (2 * e), nz = (heightAt(m, x, z - e) - heightAt(m, x, z + e)) / (2 * e);
+    this.put(shape, x, h + 0.08, z, r, rot, nx, nz, cr, cg, cb, ca);
+  }
+  timed(shape: number, x: number, z: number, r0: number, r1: number, life: number, cr: number, cg: number, cb: number, ca: number): void {
+    let i = this.liveN;
+    if (i >= 96) i = Math.floor(Math.random() * 96); else this.liveN++;
+    const t = this.live, o = i * 12;
+    t[o] = x; t[o + 1] = 0; t[o + 2] = z; t[o + 3] = r0; t[o + 4] = r1; t[o + 5] = 0; t[o + 6] = life; t[o + 7] = shape; t[o + 8] = cr; t[o + 9] = cg; t[o + 10] = cb; t[o + 11] = ca;
+  }
+  flush(dt: number, level: number): void {
+    const t = this.live;
+    for (let i = 0; i < this.liveN; i++) {
+      const o = i * 12, k = (t[o + 5]! += dt) / t[o + 6]!;
+      if (k >= 1) { this.liveN--; t.copyWithin(o, this.liveN * 12, this.liveN * 12 + 12); i--; continue; }
+      const e = 1 - (1 - k) * (1 - k), fade = t[o + 7] === SHAPE.disc ? Math.min((1 - k) * 2, 1) : 1 - k * k;
+      this.onGround(t[o + 7]!, t[o]!, t[o + 2]!, t[o + 3]! + (t[o + 4]! - t[o + 3]!) * e, 0, level, t[o + 8]!, t[o + 9]!, t[o + 10]!, t[o + 11]! * fade);
+    }
+    this.q.flush();
+  }
+  dispose(): void { this.q.dispose(); }
+}
+
+/** Lebensbalken: feste Pixelgröße, immer lesbar */
+export class Bars {
+  private readonly q: Quads;
+  readonly px = new THREE.Vector2(1, 1);
+  scale = 1;
+  constructor() {
+    this.q = new Quads(['aP', 'aD', 'aC'], 160, new THREE.ShaderMaterial({
+      transparent: true, depthTest: false, depthWrite: false, uniforms: { uPx: { value: this.px } },
+      vertexShader: /* glsl */ `attribute vec4 aP, aD, aC; uniform vec2 uPx; varying vec2 vQ; varying vec4 vD, vC; varying vec2 vSz;
+        void main(){ vec4 c = projectionMatrix * viewMatrix * vec4(aP.xyz, 1.); float two = step(0., aD.y);
+          vSz = vec2(aP.w, 7. + two * 5.); vD = aD; vC = aC; vQ = (position.xy * .5 + .5) * vSz;
+          c.xy += position.xy * vSz / uPx * c.w; gl_Position = c; }`,
+      fragmentShader: /* glsl */ `varying vec2 vQ; varying vec4 vD, vC; varying vec2 vSz;
+        void main(){ float y = vSz.y - vQ.y; vec3 c = vec3(.012,.022,.034); float a = .82;
+          vec2 e = min(vQ, vSz - vQ); if (min(e.x, e.y) < .6 && max(e.x, e.y) < 1.6) a = 0.;
+          float x = (vQ.x - 1.2) / (vSz.x - 2.4);
+          if (x > 0. && x < 1.) {
+            if (y > 1.2 && y < 5.8) { c = x < vD.x ? vC.rgb * (y < 3. ? 1.25 : .85) : vec3(.05,.06,.075); if (x < vD.x) a = 1.;
+              float seg = fract(x * vD.z); if (vD.z > 1.5 && x < vD.x && seg * (vSz.x - 2.4) / vD.z < 1.) c *= .45; }
+            else if (vD.y >= 0. && y > 6.8 && y < 10.8) { c = x < vD.y ? (vC.a > .5 ? vec3(.72,.55,1.) : vec3(1.,.70,.22)) : vec3(.05,.06,.075); a = x < vD.y ? 1. : a; }
+          }
+          gl_FragColor = vec4(c, a);
+          #include <colorspace_fragment>
+        }`,
+    }), 9);
+  }
+  get mesh(): THREE.Mesh { return this.q.mesh; }
+  /** second < 0: keine zweite Zeile; salt: Ladung statt Fortschritt */
+  put(x: number, y: number, z: number, w: number, hp: number, second: number, segs: number, side: number, salt: boolean): void {
+    const q = this.q; if (q.n >= q.cap) return;
+    const i = q.n++;
+    q.set(0, i, x, y, z, w * this.scale); q.set(1, i, hp, second, segs, 0);
+    if (side === 1) q.set(2, i, 0.85, 0.1, 0.04, salt ? 1 : 0);
+    else if (hp > 0.55) q.set(2, i, 0.1, 0.72, 0.42, salt ? 1 : 0);
+    else if (hp > 0.28) q.set(2, i, 0.95, 0.55, 0.06, salt ? 1 : 0);
+    else q.set(2, i, 0.95, 0.12, 0.05, salt ? 1 : 0);
+  }
+  flush(): void { this.q.flush(); }
+  dispose(): void { this.q.dispose(); }
+}
+
+const PMAX = 900, PF = 16; // x y z vx vy vz age life s0 s1 r g b a add grav
+const DMAX = 90, DF = 14; // x y z vx vy vz rx ry rz spin age life side scale
+const SMAX = 72;
+interface Shot { on: boolean; kind: Kind; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; t: number; dur: number; arc: number; boom: number; trail: number; seen: boolean }
+
+const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), EU = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), D = new THREE.Vector3();
+const FWD = new THREE.Vector3(0, 0, 1);
+const rand = (a: number, b: number) => a + Math.random() * (b - a);
+const BOLT: Record<string, [number, number, number]> = { laeufer: [0.7, 0.2, 0.02], krabbe: [0.7, 0.13, 0.015], reiher: [0.75, 0.2, 0.03], turm: [1, 0.6, 0.3] };
+
+export class Effects {
+  private readonly q: Quads;
+  private readonly p = new Float32Array(PMAX * PF);
+  private n = 0;
+  private readonly d = new Float32Array(DMAX * DF);
+  private dn = 0;
+  private readonly shots: Shot[] = [];
+  private readonly pending = new Float32Array(48 * 5); // verzögerte Teilexplosionen: x z t scale side
+  private pn = 0;
+  budget = 1;
+  shake = 0;
+  /** Kamera, für die Stärke des Ruckelns */
+  cx = 0; cz = 0; cd = 40;
+
+  constructor(sh: Shared, private readonly map: GameMap, private readonly dec: Decals) {
+    this.q = new Quads(['aP', 'aC', 'aX'], PMAX, premul(
+      /* glsl */ `attribute vec4 aP, aC, aX; varying vec2 vU; varying vec4 vC; varying vec4 vX; varying vec3 vWP;
+      void main(){ vec4 v = viewMatrix * vec4(aP.xyz, 1.); float c = cos(aX.y), s = sin(aX.y);
+        v.xy += mat2(c, s, -s, c) * position.xy * aP.w; v.z += aP.w * .4; vU = position.xy; vC = aC; vX = aX; vWP = aP.xyz; gl_Position = projectionMatrix * v; }`,
+      /* glsl */ `varying vec2 vU; varying vec4 vC; varying vec4 vX; varying vec3 vWP; ${FOW_GLSL}
+      void main(){ float l = length(vU); if (l > 1.) discard;
+        float n = texture2D(uNoise, vU * .16 + vec2(vX.z, vX.z * 1.7)).r;
+        float puff = smoothstep(0., .55, (1. - l) - (1. - n) * .55 * (.4 + vX.w));
+        float glow = pow(1. - l, 2.2);
+        float a = mix(puff, glow, vX.x) * vC.a;
+        vec3 c = vC.rgb * mix(.72 + .42 * smoothstep(.8, -.8, vU.x * .5 - vU.y + (n - .5)), 1., vX.x);
+        gl_FragColor = vec4(gwFow(c, vWP), 1.); ${TAIL.replace('}', '')}
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, c, step(.2, vX.x));
+        gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1. - vX.x)); }`, { ...sh }), 6);
+    for (let i = 0; i < SMAX; i++) this.shots.push({ on: false, kind: 'laeufer', x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, t: 0, dur: 1, arc: 0, boom: 0, trail: 0, seen: true });
+  }
+  get mesh(): THREE.Mesh { return this.q.mesh; }
+
+  part(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, s0: number, s1: number, r: number, g: number, b: number, a: number, add: number, grav: number): void {
+    let i = this.n;
+    if (i >= PMAX * this.budget) i = Math.floor(Math.random() * i); else this.n++;
+    const p = this.p, o = i * PF;
+    p[o] = x; p[o + 1] = y; p[o + 2] = z; p[o + 3] = vx; p[o + 4] = vy; p[o + 5] = vz; p[o + 6] = 0; p[o + 7] = life; p[o + 8] = s0; p[o + 9] = s1;
+    p[o + 10] = r; p[o + 11] = g; p[o + 12] = b; p[o + 13] = a; p[o + 14] = add; p[o + 15] = grav;
+  }
+  smoke(x: number, y: number, z: number, s: number, dark: number): void {
+    const c = 0.05 + (1 - dark) * 0.35;
+    this.part(x, y, z, rand(0.3, 1.0), rand(1.4, 2.4), rand(-0.4, 0.2), rand(1.3, 2.2), s * 0.45, s * 1.6, c * 1.05, c, c * 0.98, 0.62, 0, 0.1);
+  }
+  fire(x: number, y: number, z: number, s: number): void {
+    this.part(x, y, z, rand(-0.2, 0.4), rand(1.2, 2.2), rand(-0.2, 0.2), rand(0.35, 0.6), s * 0.8, s * 0.3, 1, 0.48, 0.1, 0.9, 0.4, 0);
+  }
+  dust(x: number, y: number, z: number, s: number): void {
+    this.part(x, y + 0.15, z, rand(-0.5, 0.5), rand(0.3, 0.9), rand(-0.5, 0.5), rand(0.7, 1.2), s * 0.35, s, 0.62, 0.4, 0.26, 0.34, 0, 0.2);
+  }
+  splash(x: number, y: number, z: number, s: number): void {
+    for (let i = 0; i < 2; i++) this.part(x + rand(-0.3, 0.3), y, z + rand(-0.3, 0.3), rand(-1, 1) * s, rand(1.6, 3) * s, rand(-1, 1) * s, 0.5, 0.12 * s, 0.4 * s, 0.85, 0.95, 0.95, 0.7, 0, -9);
+  }
+  spark(x: number, y: number, z: number, n: number, v: number): void {
+    for (let i = 0; i < n; i++) { const a = rand(0, 6.28); this.part(x, y, z, Math.cos(a) * v * rand(0.4, 1), rand(0.3, 1.1) * v, Math.sin(a) * v * rand(0.4, 1), rand(0.25, 0.6), 0.2, 0.06, 1, 0.78, 0.35, 1, 0.8, -14); }
+  }
+  debris(x: number, y: number, z: number, n: number, side: number, scale: number): void {
+    for (let i = 0; i < n; i++) {
+      if (this.dn >= DMAX) return;
+      const o = this.dn++ * DF, d = this.d, a = rand(0, 6.28), v = rand(2, 7);
+      d[o] = x; d[o + 1] = y; d[o + 2] = z; d[o + 3] = Math.cos(a) * v; d[o + 4] = rand(5, 11); d[o + 5] = Math.sin(a) * v;
+      d[o + 6] = rand(0, 6); d[o + 7] = rand(0, 6); d[o + 8] = rand(0, 6); d[o + 9] = rand(4, 12); d[o + 10] = 0; d[o + 11] = rand(1.6, 2.8); d[o + 12] = side; d[o + 13] = scale * rand(0.6, 1.5);
+    }
+  }
+  bump(x: number, z: number, amt: number): void {
+    const f = 1 - Math.hypot(x - this.cx, z - this.cz) / (this.cd * 0.9);
+    if (f > 0) this.shake = Math.min(this.shake + amt * f, 0.9);
+  }
+  explode(x: number, z: number, s: number, level: number): void {
+    const g = heightAt(this.map, x, z), wet = g < level - 0.2, y = Math.max(g, level) + 0.4 * s;
+    this.part(x, y + 0.3, z, 0, 0, 0, 0.16, 2.2 * s, 3.2 * s, 1, 0.72, 0.36, 0.9, 1, 0);
+    const n = Math.round(5 + s * 3);
+    for (let i = 0; i < n; i++) {
+      const a = rand(0, 6.28), v = rand(0.6, 2.6) * s;
+      this.part(x + Math.cos(a) * 0.3 * s, y, z + Math.sin(a) * 0.3 * s, Math.cos(a) * v, rand(1, 3.4) * s, Math.sin(a) * v, rand(0.3, 0.6), 0.62 * s, 1.15 * s, 1.0, rand(0.34, 0.62), 0.1, 0.95, 0.35, 0);
+      if (!wet) this.part(x, y, z, Math.cos(a) * v * 1.3, rand(1.2, 3) * s, Math.sin(a) * v * 1.3, rand(0.9, 1.8), 0.6 * s, 1.9 * s, 0.10, 0.085, 0.085, 0.6, 0, 0.6);
+    }
+    this.spark(x, y, z, Math.round(5 + s * 4), 7 + s * 2);
+    if (wet) for (let i = 0; i < 4 + s * 2; i++) this.splash(x + rand(-1, 1) * s, level, z + rand(-1, 1) * s, 1.4 + s * 0.6);
+    else { for (let i = 0; i < 3 + s * 2; i++) this.dust(x + rand(-1, 1) * s, g, z + rand(-1, 1) * s, 1.6 * s); this.dec.timed(SHAPE.disc, x, z, 1.3 * s, 1.5 * s, 9, 0.2, 0.16, 0.14, 0.62); }
+    this.dec.timed(SHAPE.wave, x, z, 0.5 * s, 3.2 * s, 0.4, 1, 0.9, 0.75, 0.32);
+    this.bump(x, z, 0.07 * s * s);
+  }
+  later(x: number, z: number, t: number, s: number, side: number): void {
+    if (this.pn >= 48) return;
+    const o = this.pn++ * 5, q = this.pending; q[o] = x; q[o + 1] = z; q[o + 2] = t; q[o + 3] = s; q[o + 4] = side;
+  }
+
+  shot(kind: Kind, x: number, y: number, z: number, tx: number, ty: number, tz: number, visible: boolean): void {
+    const dist = Math.hypot(tx - x, tz - z) || 1, dx = (tx - x) / dist, dz = (tz - z) / dist;
+    const big = kind === 'reiher' ? 1.5 : kind === 'krabbe' ? 1.25 : kind === 'turm' ? 0.8 : 0.55;
+    if (visible) {
+      this.part(x, y, z, 0, 0, 0, 0.09, 1.5 * big, 0.8 * big, 1, 0.66, 0.28, 0.9, 1, 0);
+      this.part(x + dx * 0.5 * big, y, z + dz * 0.5 * big, dx * 3, 0, dz * 3, 0.12, 0.8 * big, 0.3 * big, 1, 0.8, 0.45, 1, 0.7, 0);
+      if (big > 1) for (let i = 0; i < 4; i++) this.part(x, y, z, dx * rand(1, 5), rand(0.2, 1.2), dz * rand(1, 5), rand(0.5, 0.9), 0.35 * big, 1.1 * big, 0.62, 0.54, 0.48, 0.45, 0, 0);
+    }
+    const n = kind === 'laeufer' ? 2 : 1;
+    for (let k = 0; k < n; k++) {
+      let s: Shot | null = null;
+      for (let i = 0; i < SMAX; i++) if (!this.shots[i]!.on) { s = this.shots[i]!; break; }
+      if (!s) return;
+      const off = n === 2 ? (k ? 0.45 : -0.45) : 0;
+      s.on = true; s.kind = kind; s.seen = visible;
+      s.x0 = x + dz * off; s.y0 = y; s.z0 = z - dx * off; s.x1 = tx + dz * off * 0.4; s.y1 = ty; s.z1 = tz - dx * off * 0.4;
+      s.t = -k * 0.06; s.boom = 0; s.trail = 0;
+      s.arc = kind === 'reiher' ? 3 + dist * 0.2 : 0;
+      s.dur = kind === 'reiher' ? 0.35 + dist / 48 : dist / (kind === 'laeufer' ? 75 : kind === 'krabbe' ? 60 : 55);
+    }
+  }
+  /** Einschlag: läuft noch ein passendes Geschoss, knallt es erst bei dessen Ankunft */
+  hit(x: number, z: number, splash: number, level: number, seen: boolean): void {
+    const s = splash >= 3 ? 1.5 : splash > 0 ? 0.85 : 0;
+    for (let i = 0; i < SMAX; i++) {
+      const p = this.shots[i]!;
+      if (p.on && p.boom === 0 && p.t < p.dur * 0.6 && Math.abs(p.x1 - x) < 1.6 && Math.abs(p.z1 - z) < 1.6 && (splash === 0) !== (p.kind === 'reiher' || p.kind === 'krabbe')) { p.boom = s || -1; return; }
+    }
+    if (seen) this.impact(x, z, s, level);
+  }
+  private impact(x: number, z: number, s: number, level: number, y = Math.max(heightAt(this.map, x, z), level) + 0.7): void {
+    if (s > 0) { this.explode(x, z, s, level); return; }
+    this.spark(x, y, z, 4, 5);
+    this.part(x, y, z, 0, 0, 0, 0.1, 0.9, 0.5, 1, 0.7, 0.3, 0.9, 1, 0);
+  }
+
+  update(dt: number, level: number, bolt: Batch, harp: Batch, chunk: Batch, tints: ArrayLike<number>[]): void {
+    for (let i = 0; i < SMAX; i++) {
+      const s = this.shots[i]!; if (!s.on) continue;
+      s.t += dt; if (s.t < 0) continue;
+      const k = Math.min(s.t / s.dur, 1);
+      const y = s.y0 + (s.y1 - s.y0) * k + s.arc * 4 * k * (1 - k);
+      P.set(s.x0 + (s.x1 - s.x0) * k, y, s.z0 + (s.z1 - s.z0) * k);
+      if (k >= 1) { s.on = false; if (s.seen) this.impact(s.x1, s.z1, Math.max(s.boom, 0), level, s.y1); continue; }
+      if (!s.seen) continue;
+      D.set(s.x1 - s.x0, s.y1 - s.y0 + s.arc * 4 * (1 - 2 * k), s.z1 - s.z0).normalize();
+      Q.setFromUnitVectors(FWD, D);
+      if (s.kind === 'turm') harp.push(M.compose(P, Q, S.set(1.3, 1.3, 1.3)), tints[0]!, 1);
+      else {
+        const w = s.kind === 'laeufer' ? 0.13 : s.kind === 'krabbe' ? 0.28 : 0.38;
+        bolt.push(M.compose(P, Q, S.set(w, w, s.kind === 'laeufer' ? 1.7 : s.kind === 'krabbe' ? 1.3 : 1.0)), BOLT[s.kind] ?? BOLT.laeufer!, 0.7);
+      }
+      if (s.kind === 'reiher' || s.kind === 'krabbe') {
+        s.trail += dt;
+        if (s.trail > 0.025) { s.trail = 0; this.part(P.x, P.y, P.z, 0, 0.2, 0, s.kind === 'reiher' ? 0.8 : 0.3, 0.25, 0.7, 0.72, 0.64, 0.58, 0.4, 0, 0); }
+      }
+    }
+    for (let i = 0; i < this.pn; i++) {
+      const o = i * 5, q = this.pending;
+      if ((q[o + 2]! -= dt) > 0) continue;
+      const x = q[o]!, z = q[o + 1]!, s = q[o + 3]!, side = q[o + 4]!;
+      this.pn--; q.copyWithin(o, this.pn * 5, this.pn * 5 + 5); i--;
+      this.explode(x, z, s, level); this.debris(x, heightAt(this.map, x, z) + 1.5, z, 5, side, s);
+    }
+    const d = this.d;
+    for (let i = 0; i < this.dn; i++) {
+      const o = i * DF; d[o + 10]! += dt;
+      if (d[o + 10]! > d[o + 11]!) { this.dn--; d.copyWithin(o, this.dn * DF, this.dn * DF + DF); i--; continue; }
+      d[o + 4]! -= 20 * dt; d[o]! += d[o + 3]! * dt; d[o + 1]! += d[o + 4]! * dt; d[o + 2]! += d[o + 5]! * dt;
+      const g = heightAt(this.map, d[o]!, d[o + 2]!) + 0.1;
+      if (d[o + 1]! < g) { d[o + 1] = g; d[o + 4]! *= -0.32; d[o + 3]! *= 0.55; d[o + 5]! *= 0.55; d[o + 9]! *= 0.4; }
+      d[o + 6]! += d[o + 9]! * dt; d[o + 7]! += d[o + 9]! * dt * 0.7;
+      const s = d[o + 13]! * Math.min((d[o + 11]! - d[o + 10]!) * 2.5, 1);
+      chunk.push(M.compose(P.set(d[o]!, d[o + 1]!, d[o + 2]!), Q.setFromEuler(EU.set(d[o + 6]!, d[o + 7]!, d[o + 8]!)), S.set(s, s, s)), tints[d[o + 12]!]!, 0);
+    }
+    const p = this.p, q = this.q;
+    for (let i = 0; i < this.n; i++) {
+      const o = i * PF, k = (p[o + 6]! += dt) / p[o + 7]!;
+      if (k >= 1) { this.n--; p.copyWithin(o, this.n * PF, this.n * PF + PF); i--; continue; }
+      p[o + 4]! += p[o + 15]! * dt;
+      const f = 1 - Math.min(dt * 1.6, 0.5); p[o + 3]! *= f; p[o + 5]! *= f; if (p[o + 15]! > -1) p[o + 4]! *= f;
+      p[o]! += p[o + 3]! * dt; p[o + 1]! += p[o + 4]! * dt; p[o + 2]! += p[o + 5]! * dt;
+      const add = p[o + 14]!, sz = p[o + 8]! + (p[o + 9]! - p[o + 8]!) * (add ? k : 1 - (1 - k) * (1 - k));
+      const a = p[o + 13]! * (add ? 1 - k * k : Math.min(k * 9, 1) * (1 - k));
+      const j = q.n++, seed = (p[o + 7]! * 37.7) % 1;
+      q.set(0, j, p[o]!, p[o + 1]!, p[o + 2]!, sz); q.set(1, j, p[o + 10]!, p[o + 11]!, p[o + 12]!, a); q.set(2, j, add, seed * 6.28 + k * 0.5, seed, k);
+    }
+    q.flush();
+    this.shake *= Math.exp(-dt * 6);
+  }
+  dispose(): void { this.q.dispose(); }
+}

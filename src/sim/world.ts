@@ -1,0 +1,1208 @@
+import type {
+  BuildingKind, Command, CommandResult, Difficulty, Entity, Game, GameEvent, GameState, Kind,
+  NewGameOptions, PlayerState, SaltNode, Side, TidePhase, UnitKind, Vec2,
+} from '../shared/types';
+import {
+  BUILDINGS, BUILD_RANGE, START_SALT, TICK, TIDE_HIGH, TIDE_LOW, TIDE_SECONDS, UNITS, UNIT_CAP, WADE_FACTOR,
+  isUnitKind, type WeaponDef,
+} from '../shared/data';
+import { heightAt, tileIndex } from '../shared/terrain';
+import { generateMap, N, SIZE, TILE } from './map';
+import { Nav } from './nav';
+import { Computer, INCOME } from './ai';
+import { makeRng } from './rng';
+
+const enum Order { None, Move, AttackMove, Attack, Harvest }
+const enum Haul { Seek, ToSalt, Gather, ToDepot, Unload }
+
+/** Entity samt Innenleben der Simulation. Darstellung und Bedienung sehen nur Entity. */
+export class Ent implements Entity {
+  px: number; pz: number; pheading: number; aim: number;
+  progress = 1;
+  state: Entity['state'] = 'idle';
+  cargo = 0;
+  targetId: number | null = null;
+  goal: Vec2 | null = null;
+  queue: { kind: UnitKind; progress: number }[] = [];
+  rally: Vec2 | null = null;
+  wading = false;
+
+  readonly weapon: WeaponDef | undefined;
+  readonly sight: number;
+  readonly speed: number;
+  readonly turn: number;
+  /** halbe Kantenlänge der Grundfläche */
+  readonly half: number;
+  dead = false;
+  order: Order = Order.None;
+  /** Ziel des Bewegungsbefehls bzw. Platz, an den die Einheit gehört */
+  ox: number; oz: number;
+  path: number[] = [];
+  pi = 0;
+  walking = false;
+  wantPath = false;
+  /** aktuelles Wegziel */
+  dx = 0; dz = 0;
+  /** gemeinsames Gruppenziel (Richtungsfeld) */
+  hx = 0; hz = 0;
+  vel = 0;
+  mx = 0; mz = 0;
+  sx = 0; sz = 0;
+  cool = 0;
+  firing = false;
+  chasing = false;
+  tx = 0; tz = 0;
+  repath = 0;
+  cx: number; cz: number;
+  stuck = 0;
+  haul: Haul = Haul.Seek;
+  saltId = -1;
+  depotId = -1;
+  timer = 0;
+  slot = -1;
+  idle = 0;
+  hold = false;
+  eject = false;
+  lastHit = -99;
+
+  constructor(
+    readonly id: number, readonly side: Side, readonly kind: Kind, readonly isBuilding: boolean,
+    public x: number, public z: number, public heading: number,
+    public hp: number, public maxHp: number, public radius: number,
+  ) {
+    this.px = this.ox = this.cx = x; this.pz = this.oz = this.cz = z;
+    this.pheading = this.aim = heading;
+    const def = isUnitKind(kind) ? UNITS[kind] : BUILDINGS[kind];
+    this.weapon = def.weapon;
+    this.sight = def.sight;
+    this.speed = isUnitKind(kind) ? UNITS[kind].speed : 0;
+    this.turn = kind === 'laeufer' ? 7 : kind === 'reiher' ? 3.2 : 4.2;
+    this.half = isUnitKind(kind) ? 0 : (BUILDINGS[kind].footprint * TILE) / 2;
+  }
+}
+
+interface Alarm { t: number; x: number; z: number }
+interface Shot { t: number; x: number; z: number; target: Ent | null; dmg: number; vsB: number; splash: number; side: Side; by: Ent; live: boolean }
+
+const OK: CommandResult = { ok: true };
+const no = (reason: string): CommandResult => ({ ok: false, reason });
+const PHASES: TidePhase[] = ['ebbe', 'steigt', 'flut', 'faellt'];
+const NEVER = -99;
+const SHOT_SPEED: Partial<Record<Kind, number>> = { laeufer: 90, krabbe: 60, reiher: 30, turm: 55 };
+const CELL = 8, CELLS = Math.ceil(SIZE / CELL);
+const HARVEST_RATE = 5, SLOTS = 8;
+const PI2 = Math.PI * 2;
+const PATH_WORK = 6000; // Kacheln je Tick
+
+const wrap = (a: number): number => { while (a > Math.PI) a -= PI2; while (a < -Math.PI) a += PI2; return a; };
+const turnTo = (from: number, to: number, max: number): number => {
+  const d = wrap(to - from);
+  return wrap(from + (d > max ? max : d < -max ? -max : d));
+};
+const clampMap = (v: number): number => Math.min(Math.max(v, TILE * 1.2), SIZE - TILE * 1.2);
+
+/** Raster-Mittelpunkt: gerade Grundflächen auf Kachelecken, ungerade auf Kachelmitten */
+export function snapBuild(kind: BuildingKind, at: Vec2): Vec2 {
+  const f = BUILDINGS[kind].footprint, o = (f % 2) * 0.5;
+  return { x: (Math.round(at.x / TILE - o) + o) * TILE, z: (Math.round(at.z / TILE - o) + o) * TILE };
+}
+
+export class World implements Game {
+  readonly state: GameState;
+  readonly units: Ent[] = [];
+  readonly buildings: Ent[] = [];
+  readonly nav = new Nav();
+  readonly starts: [Vec2, Vec2];
+  /** Sicht je Seite; [0] ist state.fog */
+  readonly fogs: [Uint8Array, Uint8Array];
+  /** letzter Treffer je Seite, für den Computer */
+  readonly alarm: [Alarm, Alarm] = [{ t: NEVER, x: 0, z: 0 }, { t: NEVER, x: 0, z: 0 }];
+  readonly difficulty: Difficulty;
+
+  private events: GameEvent[] = [];
+  private lastWarn = [NEVER, NEVER];
+  private nextId = 1;
+  private ai: Computer;
+  private saltList: SaltNode[] = [];
+  private pathQueue: Ent[] = [];
+  private shots: Shot[] = [];
+  private head = new Int32Array(CELLS * CELLS);
+  private next = new Int32Array(256);
+  private phase = 0;
+  private spans = new Map<number, Int32Array>();
+  private income: [number, number];
+
+  constructor(opts: NewGameOptions) {
+    const w = generateMap(opts.seed);
+    this.difficulty = opts.difficulty;
+    this.income = [1, INCOME[opts.difficulty]];
+    this.starts = w.starts;
+    const player = (): PlayerState => ({
+      salt: START_SALT, powerMade: 0, powerUsed: 0, unitCount: 0, unitCap: UNIT_CAP,
+      stats: { built: 0, killed: 0, lost: 0, mined: 0 },
+    });
+    this.fogs = [new Uint8Array(N * N), new Uint8Array(N * N)];
+    this.state = {
+      time: 0, tick: 0, map: w.map, entities: new Map(), salts: new Map(), players: [player(), player()],
+      tide: { phase: 'ebbe', level: TIDE_LOW, nextIn: TIDE_SECONDS.ebbe }, fog: this.fogs[0], winner: null,
+    };
+    this.nav.solid.set(w.map.blocked);
+    for (let t = 0; t < N * N; t++) {
+      if (heightAt(w.map, this.nav.centerX(t), this.nav.centerZ(t)) < TIDE_HIGH - 0.2) this.nav.wet[t] = 1;
+    }
+    for (const s of w.salts) {
+      const node: SaltNode = { id: this.nextId++, x: s.x, z: s.z, amount: s.amount, max: s.amount };
+      this.state.salts.set(node.id, node);
+      this.saltList.push(node);
+      this.nav.salt[tileIndex(w.map, s.x, s.z)] = 1;
+    }
+    this.nav.rebuild();
+
+    for (const side of [0, 1] as const) {
+      const c = w.starts[side], f = w.homeFields[side], sg = side === 0 ? 1 : -1;
+      const lf = this.addBuilding('leuchtfeuer', side, c, true);
+      // Salzwerk zwischen Leuchtfeuer und Feld, Mühle auf der Gegenseite
+      const l = Math.hypot(f.x - c.x, f.z - c.z), ux = (f.x - c.x) / l, uz = (f.z - c.z) / l;
+      const sw = this.addNear('salzwerk', side, { x: c.x + ux * 11.5, z: c.z + uz * 11.5 });
+      this.addNear('muehle', side, { x: c.x - ux * 12 - uz * 6 * sg, z: c.z - uz * 12 + ux * 6 * sg });
+      const out = sg * Math.SQRT1_2;
+      for (const k of [-1, 1]) {
+        const s = this.addUnit('sammler', side, sw.x - uz * k * 5 + ux * 5.5, sw.z + ux * k * 5 + uz * 5.5);
+        s.order = Order.Harvest;
+        this.addUnit('laeufer', side, lf.x + out * (10 + k * 2), lf.z - out * (10 - k * 2));
+      }
+    }
+    this.recount();
+    this.updateFog(0);
+    this.updateFog(1);
+    this.ai = new Computer(this, 1, opts.difficulty, makeRng(opts.seed ^ 0x77e1));
+  }
+
+  // ------------------------------------------------------------------ Takt
+
+  step(): void {
+    const st = this.state;
+    if (st.winner !== null) {
+      // eingefroren: nur die Interpolation zur Ruhe bringen
+      for (const e of this.units) { e.px = e.x; e.pz = e.z; e.pheading = e.heading; }
+      return;
+    }
+    st.tick++;
+    st.time = st.tick * TICK;
+    this.updateTide();
+    this.runPaths();
+    this.buildHash();
+    for (let i = 0; i < this.buildings.length; i++) this.updateBuilding(this.buildings[i]!);
+    const us = this.units;
+    for (let i = 0; i < us.length; i++) this.updateUnit(us[i]!);
+    this.separate();
+    this.updateShots();
+    this.sweep();
+    if (st.tick % 5 === 0) this.updateFog(0);
+    else if (st.tick % 5 === 2) this.updateFog(1);
+    this.ai.step();
+    this.checkWin();
+  }
+
+  drainEvents(): GameEvent[] {
+    if (!this.events.length) return [];
+    const e = this.events;
+    this.events = [];
+    return e;
+  }
+
+  private emit(e: GameEvent): void {
+    // Ohne Abnehmer (Tests) nicht unbegrenzt wachsen
+    if (this.events.length > 4000) this.events.splice(0, 2000);
+    this.events.push(e);
+  }
+
+  private updateTide(): void {
+    const t = this.state.tide;
+    t.nextIn -= TICK;
+    if (t.nextIn <= 1e-6) {
+      this.phase = (this.phase + 1) % 4;
+      t.phase = PHASES[this.phase]!;
+      t.nextIn += TIDE_SECONDS[t.phase];
+      if (t.phase === 'ebbe') {
+        // Die Flut hinterlässt neues Salz, im Watt deutlich mehr als an Land
+        for (const s of this.saltList) {
+          const wet = heightAt(this.state.map, s.x, s.z) < TIDE_HIGH;
+          s.amount = Math.min(s.max, s.amount + s.max * (wet ? 0.25 : 0.12));
+        }
+      }
+      this.emit({ type: 'tide', phase: t.phase });
+    }
+    if (t.phase === 'ebbe') t.level = TIDE_LOW;
+    else if (t.phase === 'flut') t.level = TIDE_HIGH;
+    else {
+      const k = Math.min(Math.max(t.nextIn / TIDE_SECONDS[t.phase], 0), 1), s = k * k * (3 - 2 * k);
+      t.level = t.phase === 'steigt' ? TIDE_HIGH + (TIDE_LOW - TIDE_HIGH) * s : TIDE_LOW + (TIDE_HIGH - TIDE_LOW) * s;
+    }
+  }
+
+  // ------------------------------------------------------------------ Bestand
+
+  ent(id: number | null): Ent | undefined {
+    return id === null ? undefined : (this.state.entities.get(id) as Ent | undefined);
+  }
+
+  private addUnit(kind: UnitKind, side: Side, x: number, z: number): Ent {
+    const d = UNITS[kind];
+    const e = new Ent(this.nextId++, side, kind, false, x, z, side === 0 ? Math.PI * 0.75 : -Math.PI * 0.25, d.hp, d.hp, d.radius);
+    if (this.nav.isSolid(x, z)) {
+      const t = this.nav.nearestFree(x, z);
+      e.x = e.px = e.ox = this.nav.centerX(t); e.z = e.pz = e.oz = this.nav.centerZ(t);
+    }
+    this.state.entities.set(e.id, e);
+    this.units.push(e);
+    this.state.players[side].unitCount++;
+    return e;
+  }
+
+  private addNear(kind: BuildingKind, side: Side, at: Vec2): Ent {
+    let best: Vec2 | null = null, bd = Infinity;
+    for (let dz = -8; dz <= 8; dz++) for (let dx = -8; dx <= 8; dx++) {
+      const p = snapBuild(kind, { x: at.x + dx * TILE, z: at.z + dz * TILE });
+      const d = Math.hypot(p.x - at.x, p.z - at.z);
+      if (d < bd && this.siteCheck(side, kind, p, false).ok) { bd = d; best = p; }
+    }
+    return this.addBuilding(kind, side, best ?? snapBuild(kind, at), true);
+  }
+
+  private addBuilding(kind: BuildingKind, side: Side, at: Vec2, done: boolean): Ent {
+    const d = BUILDINGS[kind], p = snapBuild(kind, at);
+    const e = new Ent(this.nextId++, side, kind, true, p.x, p.z, side === 0 ? Math.PI * 0.75 : -Math.PI * 0.25, done ? d.hp : d.hp * 0.1, d.hp, d.radius);
+    e.progress = done ? 1 : 0;
+    e.state = done ? 'idle' : 'build';
+    this.state.entities.set(e.id, e);
+    this.buildings.push(e);
+    this.occupy(e, 1);
+    return e;
+  }
+
+  private occupy(b: Ent, v: 0 | 1): void {
+    const x0 = Math.round((b.x - b.half) / TILE), z0 = Math.round((b.z - b.half) / TILE), f = Math.round((b.half * 2) / TILE);
+    for (let z = z0; z < z0 + f; z++) for (let x = x0; x < x0 + f; x++) {
+      const t = z * N + x;
+      this.nav.solid[t] = v || this.state.map.blocked[t]!;
+    }
+    this.nav.rebuild();
+    if (!v) return;
+    for (const u of this.units) {
+      if (this.nav.isSolid(u.x, u.z)) u.eject = true;
+      if (u.walking && !u.wantPath && !this.pathClear(u)) this.requestPath(u);
+    }
+  }
+
+  private pathClear(u: Ent): boolean {
+    let x = u.x, z = u.z;
+    for (let i = u.pi; i < u.path.length; i += 2) {
+      if (!this.nav.clear(x, z, u.path[i]!, u.path[i + 1]!, 0)) return false;
+      x = u.path[i]!; z = u.path[i + 1]!;
+    }
+    return true;
+  }
+
+  kill(e: Ent, by: Side | null): void {
+    if (e.dead) return;
+    e.dead = true;
+    e.hp = 0;
+    if (by !== null) {
+      this.state.players[by].stats.killed++;
+      this.state.players[e.side].stats.lost++;
+      this.emit({ type: 'death', id: e.id, kind: e.kind, side: e.side, x: e.x, z: e.z });
+    }
+  }
+
+  /** Tote entfernen */
+  private sweep(): void {
+    let changed = false;
+    for (const list of [this.units, this.buildings]) {
+      let w = 0;
+      for (let i = 0; i < list.length; i++) {
+        const e = list[i]!;
+        if (!e.dead) { list[w++] = e; continue; }
+        changed = true;
+        this.state.entities.delete(e.id);
+        if (e.isBuilding) this.occupy(e, 0);
+      }
+      list.length = w;
+    }
+    if (changed) this.recount();
+  }
+
+  private recount(): void {
+    for (const s of [0, 1] as const) {
+      const p = this.state.players[s];
+      p.powerMade = p.powerUsed = p.unitCount = 0;
+    }
+    for (const b of this.buildings) if (b.progress >= 1) {
+      const pw = BUILDINGS[b.kind as BuildingKind].power, p = this.state.players[b.side];
+      if (pw > 0) p.powerMade += pw; else p.powerUsed -= pw;
+    }
+    for (const u of this.units) this.state.players[u.side].unitCount++;
+  }
+
+  lowPower(side: Side): boolean {
+    const p = this.state.players[side];
+    return p.powerUsed > p.powerMade;
+  }
+
+  private checkWin(): void {
+    let a = 0, b = 0;
+    for (const e of this.buildings) if (e.side === 0) a++; else b++;
+    if (a && b) return;
+    this.state.winner = a ? 0 : 1;
+    this.emit({ type: 'gameOver', winner: this.state.winner });
+  }
+
+  // ------------------------------------------------------------------ Sicht
+
+  private updateFog(side: Side): void {
+    const fog = this.fogs[side];
+    for (let i = 0; i < fog.length; i++) if (fog[i] === 2) fog[i] = 1;
+    for (const list of [this.units, this.buildings]) for (let i = 0; i < list.length; i++) {
+      const e = list[i]!;
+      if (e.side !== side || e.dead) continue;
+      this.reveal(fog, e.x, e.z, e.progress < 1 ? 7 : e.sight);
+    }
+  }
+
+  private reveal(fog: Uint8Array, x: number, z: number, r: number): void {
+    let sp = this.spans.get(r);
+    if (!sp) {
+      const rt = r / TILE, m = Math.floor(rt);
+      sp = new Int32Array(m * 2 + 1);
+      for (let d = -m; d <= m; d++) sp[d + m] = Math.floor(Math.sqrt(rt * rt - d * d));
+      this.spans.set(r, sp);
+    }
+    const m = (sp.length - 1) / 2, ix = (x / TILE) | 0, iz = (z / TILE) | 0;
+    for (let d = -m; d <= m; d++) {
+      const zz = iz + d;
+      if (zz < 0 || zz >= N) continue;
+      const w = sp[d + m]!;
+      fog.fill(2, zz * N + Math.max(ix - w, 0), zz * N + Math.min(ix + w, N - 1) + 1);
+    }
+  }
+
+  tileSeen(side: Side, x: number, z: number): number { return this.fogs[side][tileIndex(this.state.map, x, z)]!; }
+
+  visible(side: Side, e: Ent): boolean {
+    if (this.tileSeen(side, e.x, e.z) === 2) return true;
+    if (!e.isBuilding) return false;
+    const h = e.half - 0.5;
+    return this.tileSeen(side, e.x - h, e.z) === 2 || this.tileSeen(side, e.x + h, e.z) === 2
+      || this.tileSeen(side, e.x, e.z - h) === 2 || this.tileSeen(side, e.x, e.z + h) === 2;
+  }
+
+  // ------------------------------------------------------------------ Wege
+
+  private requestPath(u: Ent): void {
+    if (u.wantPath) return;
+    u.wantPath = true;
+    this.pathQueue.push(u);
+  }
+
+  private runPaths(): void {
+    const q = this.pathQueue;
+    if (!q.length) return;
+    this.nav.work = 0;
+    let i = 0;
+    while (i < q.length && this.nav.work < PATH_WORK) {
+      const u = q[i++]!;
+      u.wantPath = false;
+      if (u.dead || !u.walking) continue;
+      this.nav.findPath(u.x, u.z, u.dx, u.dz, this.pathMode(u), u.path, u.hx, u.hz);
+      u.pi = 0;
+      if (!u.path.length) { u.walking = false; continue; }
+      u.dx = u.path[u.path.length - 2]!; u.dz = u.path[u.path.length - 1]!;
+    }
+    q.splice(0, i);
+  }
+
+  private pathMode(u: Ent): 0 | 1 {
+    return u.kind !== 'laeufer' && (this.state.tide.phase === 'flut' || this.state.tide.phase === 'steigt') ? 1 : 0;
+  }
+
+  private walk(u: Ent, x: number, z: number, hx = x, hz = z): void {
+    u.dx = x; u.dz = z; u.hx = hx; u.hz = hz;
+    u.walking = true;
+    u.stuck = 0;
+    u.cx = u.x; u.cz = u.z;
+    this.requestPath(u);
+  }
+
+  private halt(u: Ent): void {
+    u.walking = false;
+    u.path.length = 0;
+  }
+
+  /** Einen Schritt auf dem Weg; true, sobald das Ziel erreicht oder aufgegeben ist */
+  private follow(u: Ent): boolean {
+    if (!u.walking) return true;
+    const p = u.path;
+    if (!p.length) { u.vel *= 0.8; return false; }
+    let wx = p[u.pi]!, wz = p[u.pi + 1]!, dx = wx - u.x, dz = wz - u.z, d = Math.sqrt(dx * dx + dz * dz);
+    const last = u.pi + 2 >= p.length;
+    if (last ? d < 0.35 : d < 1.1) {
+      if (last) { this.halt(u); return true; }
+      u.pi += 2;
+      wx = p[u.pi]!; wz = p[u.pi + 1]!; dx = wx - u.x; dz = wz - u.z; d = Math.sqrt(dx * dx + dz * dz);
+    }
+    const tick = this.state.tick + u.id;
+    if (tick % 10 === 0 && !u.wantPath && !this.nav.clear(u.x, u.z, wx, wz, 0)) this.requestPath(u);
+    if (tick % 20 === 0) {
+      const moved = Math.hypot(u.x - u.cx, u.z - u.cz), rest = Math.hypot(u.dx - u.x, u.dz - u.z);
+      u.cx = u.x; u.cz = u.z;
+      if (moved < u.speed * (u.wading ? WADE_FACTOR : 1) * 0.22 && rest > 0.6) {
+        u.stuck++;
+        if (rest < 2 + u.stuck * 1.5 || u.stuck > 7) { this.halt(u); return true; }
+        if (u.stuck > 1) this.requestPath(u);
+      } else if (u.stuck) u.stuck--;
+    }
+    if (d < 1e-4) return false;
+    const want = Math.atan2(dx, dz), diff = Math.abs(wrap(want - u.heading));
+    u.heading = turnTo(u.heading, want, u.turn * TICK);
+    const max = u.speed * (u.wading && u.kind !== 'laeufer' ? WADE_FACTOR : 1);
+    let target = max * (diff < 0.5 ? 1 : diff > 2 ? 0.12 : 1 - ((diff - 0.5) / 1.5) * 0.88);
+    if (last) target = Math.min(target, 1.2 + d * 3.5);
+    u.vel += Math.min(Math.max(target - u.vel, -max * 5 * TICK), max * 3 * TICK);
+    const s = Math.min(u.vel * TICK, d);
+    u.mx = dx / d; u.mz = dz / d;
+    this.shift(u, u.mx * s, u.mz * s);
+    return false;
+  }
+
+  /** Verschieben ohne je eine blockierte Kachel zu betreten; gleitet an Kanten entlang */
+  private shift(u: Ent, dx: number, dz: number): void {
+    const x = clampMap(u.x + dx), z = clampMap(u.z + dz);
+    if (!this.nav.isSolid(x, z)) { u.x = x; u.z = z; }
+    else if (!this.nav.isSolid(x, u.z)) u.x = x;
+    else if (!this.nav.isSolid(u.x, z)) u.z = z;
+  }
+
+  private buildHash(): void {
+    const { head, units } = this;
+    if (this.next.length < units.length) this.next = new Int32Array(units.length * 2);
+    head.fill(-1);
+    for (let i = 0; i < units.length; i++) {
+      const u = units[i]!;
+      u.px = u.x; u.pz = u.z; u.pheading = u.heading;
+      const c = ((u.z / CELL) | 0) * CELLS + ((u.x / CELL) | 0);
+      this.next[i] = head[c]!;
+      head[c] = i;
+    }
+  }
+
+  /** Überlappende Einheiten sanft auseinanderschieben */
+  private separate(): void {
+    const { head, next, units } = this;
+    for (let i = 0; i < units.length; i++) {
+      const a = units[i]!;
+      const cx = (a.x / CELL) | 0, cz = (a.z / CELL) | 0;
+      for (let gz = Math.max(cz - 1, 0); gz <= Math.min(cz + 1, CELLS - 1); gz++)
+        for (let gx = Math.max(cx - 1, 0); gx <= Math.min(cx + 1, CELLS - 1); gx++)
+          for (let j = head[gz * CELLS + gx]!; j >= 0; j = next[j]!) {
+            if (j <= i || j >= units.length) continue;
+            const b = units[j]!;
+            const r = a.radius + b.radius;
+            let dx = b.x - a.x, dz = b.z - a.z;
+            const d2 = dx * dx + dz * dz;
+            if (d2 >= r * r || a.eject || b.eject) continue;
+            let d = Math.sqrt(d2);
+            if (d < 0.01) { const w = (a.id * 2.4) % PI2; dx = Math.sin(w) * 0.01; dz = Math.cos(w) * 0.01; d = 0.01; }
+            const over = r - d;
+            if (over < 0.06) continue;
+            const ma = this.mobility(a), mb = this.mobility(b), sum = ma + mb;
+            if (sum <= 0) continue;
+            const both = a.kind === 'sammler' && b.kind === 'sammler';
+            const f = (over * (both ? 0.18 : 0.4)) / sum / d;
+            a.sx -= dx * f * ma; a.sz -= dz * f * ma;
+            b.sx += dx * f * mb; b.sz += dz * f * mb;
+            if (a.walking && b.walking && a.mx * b.mx + a.mz * b.mz < -0.3) {
+              // Gegenverkehr: beide weichen nach rechts aus
+              const k = 0.05;
+              a.sx -= a.mz * k; a.sz += a.mx * k;
+              b.sx -= b.mz * k; b.sz += b.mx * k;
+            }
+          }
+    }
+    for (let i = 0; i < units.length; i++) {
+      const u = units[i]!;
+      if (u.sx === 0 && u.sz === 0) continue;
+      const l = Math.sqrt(u.sx * u.sx + u.sz * u.sz), k = l > 0.18 ? 0.18 / l : 1;
+      this.shift(u, u.sx * k, u.sz * k);
+      u.sx = u.sz = 0;
+    }
+  }
+
+  private mobility(u: Ent): number {
+    if (u.kind === 'sammler') return u.haul === Haul.Gather && u.order === Order.Harvest ? 0.15 : 0.8;
+    return u.walking ? 1 : u.firing ? 0.3 : 0.7;
+  }
+
+  // ------------------------------------------------------------------ Einheiten
+
+  private updateUnit(u: Ent): void {
+    if (u.dead) return;
+    const map = this.state.map;
+    u.wading = this.state.tide.level > TIDE_LOW + 0.2 && this.state.tide.level - heightAt(map, u.x, u.z) > 0.2;
+    if (u.cool > 0) u.cool -= TICK;
+    if (u.repath > 0) u.repath -= TICK;
+    if (u.eject) { this.pushOut(u); return; }
+    if (u.kind === 'sammler') this.updateHauler(u);
+    else this.updateFighter(u);
+    if (!u.walking) u.vel = 0;
+  }
+
+  /** Einheit steht unter einem neuen Gebäude: zügig, aber sichtbar hinausschieben */
+  private pushOut(u: Ent): void {
+    if (!this.nav.isSolid(u.x, u.z)) {
+      u.eject = false;
+      if (u.order === Order.None) { u.ox = u.x; u.oz = u.z; }
+      if (u.walking) this.requestPath(u);
+      return;
+    }
+    const t = this.nav.nearestFree(u.x, u.z);
+    const dx = this.nav.centerX(t) - u.x, dz = this.nav.centerZ(t) - u.z, d = Math.hypot(dx, dz) || 1;
+    const s = Math.min(14 * TICK, d);
+    u.x += (dx / d) * s; u.z += (dz / d) * s;
+    u.heading = turnTo(u.heading, Math.atan2(dx, dz), u.turn * TICK);
+  }
+
+  private edgeDist(u: Ent, t: Ent): number {
+    return Math.hypot(t.x - u.x, t.z - u.z) - t.radius;
+  }
+
+  private updateFighter(u: Ent): void {
+    const wpn = u.weapon!;
+    let t = this.ent(u.targetId);
+    if (t && t.dead) t = undefined;
+    const look = (this.state.tick + u.id) % 8 === 0;
+
+    if (u.order === Order.Attack) {
+      if (!t) { this.finish(u); return; }
+      if (!this.engage(u, t, wpn)) this.finish(u);
+      return;
+    }
+
+    if (u.order === Order.Move) {
+      // im Vorbeifahren feuern, ohne anzuhalten (Reiher müssen stehen)
+      if (wpn.minRange) t = undefined;
+      else {
+        if (t && (this.edgeDist(u, t) > wpn.range || !this.visible(u.side, t))) t = undefined;
+        if (look && !t) t = this.acquire(u, wpn.range, wpn);
+      }
+      u.targetId = t ? t.id : null;
+      u.state = 'move';
+      this.aimAndFire(u, t, wpn);
+      if (this.follow(u)) this.finish(u);
+      return;
+    }
+
+    // None und AttackMove suchen selbst Ziele
+    const armed = t !== undefined && (t.weapon !== undefined);
+    if (look && (!t || !armed || (wpn.minRange !== undefined && this.edgeDist(u, t) < wpn.minRange))) {
+      const r = u.order === Order.AttackMove ? Math.max(wpn.range, u.sight) : Math.max(wpn.range, Math.min(u.sight, wpn.range + 5));
+      const n = this.acquire(u, r, wpn);
+      if (n && n !== t && (!t || n.weapon || (wpn.minRange && this.edgeDist(u, t) < wpn.minRange))) { t = n; u.targetId = n.id; u.firing = false; }
+    }
+    if (t && u.order === Order.None && Math.hypot(u.x - u.ox, u.z - u.oz) > 30) { t = undefined; }
+    if (t) {
+      u.chasing = true;
+      if (this.engage(u, t, wpn)) return;
+    }
+    u.targetId = null;
+    u.firing = false;
+    if (u.chasing) {
+      // nach dem Gefecht: weiter zum Ziel oder zurück auf den Posten
+      u.chasing = false;
+      this.halt(u);
+      if (u.order === Order.AttackMove || Math.hypot(u.x - u.ox, u.z - u.oz) > 4) this.walk(u, u.ox, u.oz);
+    }
+    this.aimAndFire(u, undefined, wpn);
+    if (u.walking) {
+      u.state = 'move';
+      if (this.follow(u)) this.finish(u);
+    } else if (u.order === Order.AttackMove) this.finish(u);
+    else u.state = 'idle';
+  }
+
+  private finish(u: Ent): void {
+    this.halt(u);
+    u.order = Order.None;
+    u.state = 'idle';
+    u.goal = null;
+    u.targetId = null;
+    u.firing = u.chasing = false;
+    u.ox = u.x; u.oz = u.z;
+    u.idle = 0;
+  }
+
+  /** Ziel verfolgen und beschießen; false = Ziel verloren */
+  private engage(u: Ent, t: Ent, wpn: WeaponDef): boolean {
+    const seen = this.visible(u.side, t);
+    if (seen) { u.tx = t.x; u.tz = t.z; }
+    const d = seen ? this.edgeDist(u, t) : Math.hypot(u.tx - u.x, u.tz - u.z);
+    u.state = 'attack';
+    if (!seen && d < 5) return false;
+
+    if (wpn.minRange && seen && d < wpn.minRange) {
+      // zu nah: Abstand gewinnen
+      if (u.repath <= 0) {
+        u.repath = 1.5;
+        const l = Math.hypot(t.x - u.x, t.z - u.z) || 1;
+        this.walk(u, clampMap(u.x - ((t.x - u.x) / l) * 9), clampMap(u.z - ((t.z - u.z) / l) * 9));
+      }
+      u.firing = false;
+      this.aimAndFire(u, undefined, wpn);
+      this.follow(u);
+      return true;
+    }
+    if (seen && d <= (u.firing ? wpn.range : wpn.range * 0.92)) {
+      u.firing = true;
+      if (u.walking) this.halt(u);
+      if (u.kind === 'reiher') u.heading = turnTo(u.heading, Math.atan2(t.x - u.x, t.z - u.z), u.turn * TICK * 0.6);
+      this.aimAndFire(u, t, wpn);
+      return true;
+    }
+    u.firing = false;
+    if (u.repath <= 0 && (!u.walking || Math.hypot(u.dx - u.tx, u.dz - u.tz) > (t.isBuilding ? t.half + 5 : 3))) {
+      u.repath = 0.6;
+      this.walk(u, u.tx, u.tz);
+    }
+    this.aimAndFire(u, seen ? t : undefined, wpn);
+    if (u.walking) {
+      if (this.follow(u) && !seen) return false;
+    }
+    return true;
+  }
+
+  private aimAndFire(u: Ent, t: Ent | undefined, wpn: WeaponDef): void {
+    const rate = (u.isBuilding ? 5 : u.kind === 'reiher' ? 3 : 7) * TICK;
+    if (!t) { if (!u.isBuilding) u.aim = turnTo(u.aim, u.heading, rate * 0.6); return; }
+    const want = Math.atan2(t.x - u.x, t.z - u.z);
+    u.aim = turnTo(u.aim, want, rate);
+    if (u.cool > 0 || Math.abs(wrap(want - u.aim)) > 0.2) return;
+    const d = this.edgeDist(u, t);
+    if (d > wpn.range || (wpn.minRange && d < wpn.minRange)) return;
+    u.cool = wpn.cooldown;
+    const flight = Math.max(d, 1) / (SHOT_SPEED[u.kind] ?? 60);
+    let s: Shot | undefined;
+    for (let i = 0; i < this.shots.length; i++) if (!this.shots[i]!.live) { s = this.shots[i]; break; }
+    if (!s) { s = { t: 0, x: 0, z: 0, target: null, dmg: 0, vsB: 1, splash: 0, side: 0, by: u, live: false }; this.shots.push(s); }
+    s.live = true; s.t = flight; s.dmg = wpn.damage; s.vsB = wpn.vsBuilding; s.splash = wpn.splash ?? 0; s.side = u.side; s.by = u;
+    // Reiher schießen auf den vorhergesagten Punkt, alle anderen treffen ihr Ziel
+    const arc = u.kind === 'reiher';
+    s.target = arc ? null : t;
+    const lead = arc && t.walking ? t.vel * flight : 0;
+    s.x = t.x + t.mx * lead; s.z = t.z + t.mz * lead;
+    this.emit({ type: 'shot', from: u.id, to: t.id, kind: u.kind, x: u.x, z: u.z, tx: s.x, tz: s.z });
+  }
+
+  private acquire(u: Ent, range: number, wpn: WeaponDef): Ent | undefined {
+    let best: Ent | undefined, bs = Infinity;
+    const { head, next, units } = this;
+    const x0 = Math.max(((u.x - range) / CELL) | 0, 0), x1 = Math.min(((u.x + range) / CELL) | 0, CELLS - 1);
+    const z0 = Math.max(((u.z - range) / CELL) | 0, 0), z1 = Math.min(((u.z + range) / CELL) | 0, CELLS - 1);
+    for (let gz = z0; gz <= z1; gz++) for (let gx = x0; gx <= x1; gx++) {
+      for (let j = head[gz * CELLS + gx]!; j >= 0; j = next[j]!) {
+        const t = units[j]!;
+        if (t.side === u.side || t.dead) continue;
+        const d = this.edgeDist(u, t);
+        if (d > range || (wpn.minRange && d < wpn.minRange) || !this.visible(u.side, t)) continue;
+        const s = d + (t.weapon ? 0 : 8);
+        if (s < bs) { bs = s; best = t; }
+      }
+    }
+    const bp = wpn.vsBuilding > 1 ? 4 : wpn.vsBuilding < 1 ? 16 : 12;
+    for (let i = 0; i < this.buildings.length; i++) {
+      const t = this.buildings[i]!;
+      if (t.side === u.side || t.dead) continue;
+      const d = this.edgeDist(u, t);
+      if (d > range || (wpn.minRange && d < wpn.minRange) || !this.visible(u.side, t)) continue;
+      const s = d + (t.weapon && t.progress >= 1 ? (wpn.vsBuilding > 1 ? -6 : 1) : t.kind === 'leuchtfeuer' ? bp + 6 : bp);
+      if (s < bs) { bs = s; best = t; }
+    }
+    return best;
+  }
+
+  private updateShots(): void {
+    for (let i = 0; i < this.shots.length; i++) {
+      const s = this.shots[i]!;
+      if (!s.live) continue;
+      s.t -= TICK;
+      if (s.t > 0) continue;
+      s.live = false;
+      const t = s.target;
+      if (t && !t.dead) { s.x = t.x; s.z = t.z; }
+      this.emit({ type: 'hit', x: s.x, z: s.z, splash: s.splash });
+      if (t && !t.dead) this.damage(t, s.dmg, s);
+      if (s.splash > 0) {
+        const share = t ? 0.5 : 1;
+        for (const list of [this.units, this.buildings]) for (let k = 0; k < list.length; k++) {
+          const e = list[k]!;
+          if (e.side === s.side || e.dead || e === t) continue;
+          const d = Math.hypot(e.x - s.x, e.z - s.z) - e.radius;
+          if (d < s.splash) this.damage(e, s.dmg * share * (1 - 0.5 * Math.max(d, 0) / s.splash), s);
+        }
+      }
+      s.target = null;
+    }
+  }
+
+  private damage(t: Ent, dmg: number, s: Shot): void {
+    const now = this.state.time;
+    t.hp -= t.isBuilding ? dmg * s.vsB : dmg;
+    t.lastHit = now;
+    const al = this.alarm[t.side];
+    if (t.isBuilding || t.kind === 'sammler' || now - al.t > 4) { al.t = now; al.x = t.x; al.z = t.z; }
+    if (now - this.lastWarn[t.side]! >= 8) {
+      this.lastWarn[t.side] = now;
+      this.emit({ type: 'underAttack', side: t.side, x: t.x, z: t.z });
+    }
+    if (t.hp <= 0) { this.kill(t, s.side); return; }
+    if (s.by.dead) return;
+    // Zurückschießen, Nachbarn helfen mit
+    if (!t.isBuilding) this.provoke(t, s.by);
+    if ((this.state.tick + t.id) % 4 === 0) {
+      for (let i = 0; i < this.units.length; i++) {
+        const u = this.units[i]!;
+        if (u.side === t.side && u !== t && u.order === Order.None && !u.targetId && Math.abs(u.x - t.x) < 18 && Math.abs(u.z - t.z) < 18) this.provoke(u, s.by);
+      }
+    }
+  }
+
+  private provoke(u: Ent, by: Ent): void {
+    if (!u.weapon || u.hold || (u.order !== Order.None && u.order !== Order.AttackMove)) return;
+    const cur = this.ent(u.targetId);
+    if (cur && !cur.dead && cur.weapon) return;
+    u.targetId = by.id;
+    u.firing = false;
+    // Position des Schützen ist durch das Mündungsfeuer verraten
+    u.tx = by.x; u.tz = by.z;
+  }
+
+  // ------------------------------------------------------------------ Sammler
+
+  private updateHauler(u: Ent): void {
+    if (u.order === Order.Move) {
+      u.state = 'move';
+      if (this.follow(u)) this.finish(u);
+      return;
+    }
+    if (u.order !== Order.Harvest) {
+      u.state = 'idle';
+      u.idle += TICK;
+      if (!u.hold && u.idle > 8) { u.order = Order.Harvest; u.haul = Haul.Seek; u.timer = 0; }
+      return;
+    }
+    const cap = UNITS.sammler.capacity!;
+    const node = this.state.salts.get(u.saltId);
+    switch (u.haul) {
+      case Haul.Seek: {
+        u.timer -= TICK;
+        if (u.timer > 0) return;
+        if (u.cargo >= cap) { this.headHome(u); return; }
+        const n = this.pickNode(u);
+        if (!n) {
+          if (u.cargo > 0) { this.headHome(u); return; }
+          u.state = 'idle'; u.timer = 2;
+          return;
+        }
+        u.saltId = n.id;
+        this.toNode(u, n);
+        return;
+      }
+      case Haul.ToSalt: {
+        u.state = 'harvest';
+        if (!node || node.amount < 1) { u.haul = Haul.Seek; u.timer = 0; return; }
+        if (!this.follow(u)) return;
+        const d = Math.hypot(node.x - u.x, node.z - u.z);
+        if (d < 4.5) u.haul = Haul.Gather;
+        else { u.haul = Haul.Seek; u.timer = 0.5; u.saltId = -1; }
+        return;
+      }
+      case Haul.Gather: {
+        u.state = 'harvest';
+        if (!node || node.amount < 0.01) {
+          node && (node.amount = 0);
+          if (u.cargo >= cap * 0.6) this.headHome(u); else { u.haul = Haul.Seek; u.timer = 0; }
+          return;
+        }
+        u.heading = turnTo(u.heading, Math.atan2(node.x - u.x, node.z - u.z), u.turn * TICK);
+        const take = Math.min(HARVEST_RATE * TICK, node.amount, cap - u.cargo);
+        node.amount -= take; u.cargo += take;
+        if (u.cargo >= cap - 1e-6) { u.cargo = cap; this.headHome(u); }
+        return;
+      }
+      case Haul.ToDepot: {
+        u.state = 'return';
+        const depot = this.ent(u.depotId);
+        if (!depot || depot.dead) { u.timer -= TICK; if (u.timer <= 0) this.headHome(u); return; }
+        const near = this.boxDist(depot, u.x, u.z) < 1.9;
+        if (near || this.follow(u)) {
+          if (near || this.boxDist(depot, u.x, u.z) < 4) { this.halt(u); u.haul = Haul.Unload; u.timer = 0.8; } else this.headHome(u);
+        }
+        return;
+      }
+      case Haul.Unload: {
+        u.state = 'return';
+        const depot = this.ent(u.depotId);
+        if (!depot || depot.dead) { this.headHome(u); return; }
+        u.heading = turnTo(u.heading, Math.atan2(depot.x - u.x, depot.z - u.z), u.turn * TICK);
+        u.timer -= TICK;
+        if (u.timer > 0) return;
+        const amount = Math.round(u.cargo * this.income[u.side]);
+        const p = this.state.players[u.side];
+        p.salt += amount; p.stats.mined += amount;
+        u.cargo = 0; u.haul = Haul.Seek; u.timer = 0;
+        this.emit({ type: 'deposit', side: u.side, amount, x: depot.x, z: depot.z });
+      }
+    }
+  }
+
+  private boxDist(b: Ent, x: number, z: number): number {
+    return Math.hypot(Math.max(Math.abs(x - b.x) - b.half, 0), Math.max(Math.abs(z - b.z) - b.half, 0));
+  }
+
+  /** Nächste Abgabestelle; ohne Salzwerk nimmt das Leuchtfeuer Salz an, damit niemand festsitzt */
+  private depotFor(side: Side, x: number, z: number): Ent | undefined {
+    let best: Ent | undefined, bd = Infinity;
+    for (const b of this.buildings) {
+      if (b.side !== side || b.dead || b.progress < 1 || (b.kind !== 'salzwerk' && b.kind !== 'leuchtfeuer')) continue;
+      const d = Math.hypot(b.x - x, b.z - z) + (b.kind === 'leuchtfeuer' ? 1000 : 0);
+      if (d < bd) { bd = d; best = b; }
+    }
+    return best;
+  }
+
+  private headHome(u: Ent): void {
+    u.haul = Haul.ToDepot;
+    const d = this.depotFor(u.side, u.x, u.z);
+    if (!d) { u.depotId = -1; u.timer = 2; u.state = 'idle'; return; }
+    u.depotId = d.id;
+    // an der nächstgelegenen Seite andocken, leicht versetzt gegen Staus
+    const h = d.half + TILE / 2, off = ((u.id % 3) - 1) * 1.6;
+    let x = Math.min(Math.max(u.x, d.x - h), d.x + h), z = Math.min(Math.max(u.z, d.z - h), d.z + h);
+    if (Math.abs(x - d.x) >= Math.abs(z - d.z)) z = Math.min(Math.max(z + off, d.z - d.half), d.z + d.half);
+    else x = Math.min(Math.max(x + off, d.x - d.half), d.x + d.half);
+    this.walk(u, x, z);
+  }
+
+  private pickNode(u: Ent): SaltNode | undefined {
+    const cur = this.state.salts.get(u.saltId);
+    const depot = this.depotFor(u.side, cur ? cur.x : u.x, cur ? cur.z : u.z);
+    let best: SaltNode | undefined, bs = Infinity;
+    for (const n of this.saltList) {
+      if (n.amount < 5 || !this.tileSeen(u.side, n.x, n.z)) continue;
+      const home = depot ? Math.hypot(n.x - depot.x, n.z - depot.z) : 0;
+      if (home > 80 && n !== cur) continue;
+      let s = home + Math.hypot(n.x - u.x, n.z - u.z) * 0.6 - (n === cur ? 6 : 0) + (n.amount < 60 ? 5 : 0);
+      for (const o of this.units) if (o !== u && o.kind === 'sammler' && o.saltId === n.id && o.order === Order.Harvest) s += 7;
+      if (s < bs) { bs = s; best = n; }
+    }
+    return best;
+  }
+
+  private toNode(u: Ent, n: SaltNode): void {
+    const depot = this.depotFor(u.side, n.x, n.z);
+    const base = depot ? Math.atan2(depot.x - n.x, depot.z - n.z) : 0;
+    let bx = n.x, bz = n.z, bs = Infinity, slot = 0;
+    for (let k = 0; k < SLOTS; k++) {
+      const a = base + (k / SLOTS) * PI2, x = n.x + Math.sin(a) * 2.3, z = n.z + Math.cos(a) * 2.3;
+      if (this.nav.isSolid(x, z)) continue;
+      let s = Math.min(k, SLOTS - k);
+      for (const o of this.units) if (o !== u && o.kind === 'sammler' && o.saltId === n.id && o.order === Order.Harvest && (o.haul === Haul.ToSalt || o.haul === Haul.Gather) && Math.hypot(o.tx - x, o.tz - z) < 2.5) s += 20;
+      for (const m of this.saltList) if (m !== n && Math.hypot(m.x - x, m.z - z) < 1.6) s += 3;
+      if (s < bs) { bs = s; bx = x; bz = z; slot = k; }
+    }
+    u.slot = slot; u.tx = bx; u.tz = bz;
+    u.haul = Haul.ToSalt;
+    this.walk(u, bx, bz);
+  }
+
+  // ------------------------------------------------------------------ Gebäude
+
+  private updateBuilding(b: Ent): void {
+    if (b.dead) return;
+    if (b.progress < 1) {
+      const kind = b.kind as BuildingKind, f = TICK / BUILDINGS[kind].time;
+      b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.9 * f);
+      b.progress = Math.min(1, b.progress + f);
+      if (b.progress > 1 - 1e-9) {
+        b.progress = 1; b.state = 'idle';
+        this.state.players[b.side].stats.built++;
+        this.recount();
+        this.emit({ type: 'built', id: b.id, kind, side: b.side });
+        if (kind === 'salzwerk') this.spawn(b, 'sammler');
+      }
+      return;
+    }
+    if (b.weapon) {
+      if (b.cool > 0) b.cool -= TICK;
+      let t = this.lowPower(b.side) ? undefined : this.ent(b.targetId);
+      if (t && (t.dead || this.edgeDist(b, t) > b.weapon.range || !this.visible(b.side, t))) t = undefined;
+      if (!t && (this.state.tick + b.id) % 6 === 0 && !this.lowPower(b.side)) t = this.acquire(b, b.weapon.range, b.weapon);
+      b.targetId = t ? t.id : null;
+      b.state = t ? 'attack' : 'idle';
+      this.aimAndFire(b, t, b.weapon);
+      return;
+    }
+    const q = b.queue[0];
+    if (!q) return;
+    q.progress = Math.min(1, q.progress + (TICK / UNITS[q.kind].time) * (this.lowPower(b.side) ? 0.5 : 1));
+    if (q.progress >= 1 - 1e-9) { b.queue.shift(); this.spawn(b, q.kind); }
+  }
+
+  private spawn(b: Ent, kind: UnitKind): void {
+    // Ausfahrt Richtung Sammelpunkt, sonst Richtung Kartenmitte
+    const node = b.rally ? this.saltNear(b.rally.x, b.rally.z, 5) : undefined;
+    const to = b.rally ?? { x: SIZE / 2, z: SIZE / 2 };
+    const dx = to.x - b.x, dz = to.z - b.z, l = Math.hypot(dx, dz) || 1, h = b.half + 1.4;
+    const k = h / Math.max(Math.abs(dx / l), Math.abs(dz / l));
+    const t = this.nav.nearestFree(b.x + (dx / l) * k, b.z + (dz / l) * k);
+    const u = this.addUnit(kind, b.side, this.nav.centerX(t), this.nav.centerZ(t));
+    u.heading = u.pheading = u.aim = Math.atan2(dx, dz);
+    this.state.players[b.side].stats.built++;
+    this.emit({ type: 'trained', id: u.id, kind, side: b.side });
+    if (kind === 'sammler' && (!b.rally || node)) {
+      u.order = Order.Harvest;
+      if (node) { u.saltId = node.id; this.toNode(u, node); }
+      return;
+    }
+    const goal = b.rally ?? { x: u.x + (dx / l) * 5, z: u.z + (dz / l) * 5 };
+    const spot = this.freeSpot(goal.x, goal.z, u, []);
+    u.order = Order.Move; u.state = 'move';
+    u.ox = spot.x; u.oz = spot.z;
+    if (b.rally) u.goal = spot;
+    this.walk(u, spot.x, spot.z);
+  }
+
+  private saltNear(x: number, z: number, r: number): SaltNode | undefined {
+    let best: SaltNode | undefined, bd = r;
+    for (const n of this.saltList) { const d = Math.hypot(n.x - x, n.z - z); if (d < bd && n.amount > 0) { bd = d; best = n; } }
+    return best;
+  }
+
+  /** Freier Standplatz in der Nähe: nicht im Fels und nicht dort, wo schon jemand steht oder hinwill */
+  private freeSpot(x: number, z: number, u: Ent, taken: { x: number; z: number; r: number }[], group?: Set<number>): Vec2 {
+    const comp = this.nav.comp[this.nav.nearestFree(u.x, u.z)]!;
+    for (let k = 0; k < 90; k++) {
+      const a = k * 2.399963, d = Math.sqrt(k) * 1.35;
+      const px = clampMap(x + Math.sin(a) * d), pz = clampMap(z + Math.cos(a) * d);
+      const t = tileIndex(this.state.map, px, pz);
+      if (this.nav.solid[t] || this.nav.comp[t] !== comp) continue;
+      let ok = true;
+      for (const o of taken) if (Math.hypot(o.x - px, o.z - pz) < o.r + u.radius + 0.25) { ok = false; break; }
+      if (ok) for (let i = 0; i < this.units.length; i++) {
+        const o = this.units[i]!;
+        if (o === u || o.side !== u.side || o.kind === 'sammler' || (group && group.has(o.id))) continue;
+        const ax = o.walking ? o.dx : o.x, az = o.walking ? o.dz : o.z;
+        if (Math.abs(ax - px) < 4 && Math.hypot(ax - px, az - pz) < o.radius + u.radius + 0.25) { ok = false; break; }
+      }
+      if (ok) return { x: px, z: pz };
+    }
+    const t = this.nav.nearestFree(x, z, comp);
+    return { x: this.nav.centerX(t), z: this.nav.centerZ(t) };
+  }
+
+  // ------------------------------------------------------------------ Befehle
+
+  canPlace(side: Side, kind: BuildingKind, at: Vec2): CommandResult {
+    if (kind === 'leuchtfeuer') return no('Das Leuchtfeuer kann nicht gebaut werden.');
+    if (!BUILDINGS[kind] || !Number.isFinite(at.x) || !Number.isFinite(at.z)) return no('Das geht hier nicht.');
+    return this.siteCheck(side, kind, snapBuild(kind, at), true);
+  }
+
+  private siteCheck(side: Side, kind: BuildingKind, p: Vec2, player: boolean): CommandResult {
+    const map = this.state.map, f = BUILDINGS[kind].footprint, half = (f * TILE) / 2;
+    const x0 = Math.round((p.x - half) / TILE), z0 = Math.round((p.z - half) / TILE);
+    if (x0 < 0 || z0 < 0 || x0 + f > N || z0 + f > N) return no('Außerhalb der Karte.');
+    if (player && side === 0) {
+      for (let z = z0; z < z0 + f; z++) for (let x = x0; x < x0 + f; x++) if (!this.fogs[0][z * N + x]) return no('Dieses Gebiet ist noch nicht erkundet.');
+    }
+    if (player) {
+      let near = false;
+      for (const b of this.buildings) if (b.side === side && !b.dead && b.progress >= 1 && Math.hypot(b.x - p.x, b.z - p.z) <= BUILD_RANGE) { near = true; break; }
+      if (!near) return no('Zu weit von deiner Basis entfernt.');
+    }
+    let low = Infinity, high = -Infinity;
+    for (let z = z0; z < z0 + f; z++) for (let x = x0; x < x0 + f; x++) if (map.blocked[z * N + x]) return no('Hier ist Fels im Weg.');
+    for (let z = z0; z <= z0 + f; z++) for (let x = x0; x <= x0 + f; x++) {
+      const h = map.heights[z * (N + 1) + x]!;
+      if (h < low) low = h;
+      if (h > high) high = h;
+    }
+    // zwischen Gebäuden bleibt immer eine Kachel Gasse, damit sich niemand einmauert
+    for (const b of this.buildings) {
+      if (b.dead) continue;
+      const g = half + b.half + TILE - 0.1;
+      if (Math.abs(b.x - p.x) < g && Math.abs(b.z - p.z) < g) return no('Zu dicht an einem anderen Gebäude.');
+    }
+    if (low <= TIDE_HIGH + 0.05) return no('Dieser Boden wird bei Flut überschwemmt.');
+    if (high - low > 0.45 * f) return no('Der Boden ist zu steil.');
+    for (const s of this.saltList) if (Math.abs(s.x - p.x) < half + 2.6 && Math.abs(s.z - p.z) < half + 2.6) return no('Zu nah am Salzfeld.');
+    return OK;
+  }
+
+  private own(side: Side, ids: number[]): Ent[] {
+    const out: Ent[] = [];
+    for (const id of new Set(ids)) {
+      const e = this.ent(id);
+      if (e && !e.dead && !e.isBuilding && e.side === side) out.push(e);
+    }
+    return out;
+  }
+
+  private ownBuilding(side: Side, id: number): Ent | undefined {
+    const b = this.ent(id);
+    return b && !b.dead && b.isBuilding && b.side === side ? b : undefined;
+  }
+
+  command(side: Side, cmd: Command): CommandResult {
+    if (this.state.winner !== null) return no('Die Partie ist vorbei.');
+    const p = this.state.players[side];
+    switch (cmd.type) {
+      case 'move': {
+        const us = this.own(side, cmd.ids);
+        if (!us.length) return no('Keine Einheiten ausgewählt.');
+        if (!Number.isFinite(cmd.to.x) || !Number.isFinite(cmd.to.z)) return no('Dorthin geht es nicht.');
+        this.moveGroup(us, clampMap(cmd.to.x), clampMap(cmd.to.z), cmd.attackMove === true);
+        return OK;
+      }
+      case 'attack': {
+        const us = this.own(side, cmd.ids).filter((u) => u.weapon), t = this.ent(cmd.targetId);
+        if (!us.length) return no('Diese Einheiten sind unbewaffnet.');
+        if (!t || t.dead) return no('Das Ziel gibt es nicht mehr.');
+        if (t.side === side) return no('Das ist eine eigene Einheit.');
+        if (!t.isBuilding && !this.visible(side, t)) return no('Das Ziel ist nicht in Sicht.');
+        if (us.length >= 4) this.nav.prepareField(t.x, t.z, this.nav.comp[this.nav.nearestFree(us[0]!.x, us[0]!.z)]!, this.pathMode(us[0]!));
+        for (const u of us) {
+          this.halt(u);
+          u.order = Order.Attack; u.state = 'attack'; u.targetId = t.id; u.hold = false;
+          u.tx = t.x; u.tz = t.z; u.goal = { x: t.x, z: t.z };
+          u.firing = u.chasing = false; u.repath = 0;
+        }
+        return OK;
+      }
+      case 'harvest': {
+        const us = this.own(side, cmd.ids).filter((u) => u.kind === 'sammler'), n = this.state.salts.get(cmd.saltId);
+        if (!us.length) return no('Nur Sammler können Salz ernten.');
+        if (!n) return no('Hier gibt es kein Salz.');
+        if (n.amount < 1) return no('Dieses Salz ist abgeerntet. Die nächste Flut bringt neues.');
+        for (const u of us) {
+          this.halt(u);
+          u.order = Order.Harvest; u.hold = false; u.goal = { x: n.x, z: n.z };
+          u.saltId = n.id; u.timer = 0;
+          if (u.cargo >= UNITS.sammler.capacity!) this.headHome(u); else this.toNode(u, n);
+        }
+        return OK;
+      }
+      case 'stop': {
+        const us = this.own(side, cmd.ids);
+        if (!us.length) return no('Keine Einheiten ausgewählt.');
+        for (const u of us) { this.finish(u); u.hold = u.kind === 'sammler'; }
+        return OK;
+      }
+      case 'build': {
+        const r = this.canPlace(side, cmd.kind, cmd.at);
+        if (!r.ok) return r;
+        const cost = BUILDINGS[cmd.kind].cost;
+        if (p.salt < cost) return no('Nicht genug Salz.');
+        p.salt -= cost;
+        this.addBuilding(cmd.kind, side, cmd.at, false);
+        return OK;
+      }
+      case 'train': {
+        const b = this.ownBuilding(side, cmd.buildingId), d = UNITS[cmd.kind];
+        if (!b || !d || d.from !== b.kind) return no('Das kann hier nicht gebaut werden.');
+        if (b.progress < 1) return no('Das Gebäude ist noch im Bau.');
+        if (b.queue.length >= 5) return no('Die Warteschlange ist voll.');
+        let queued = 0;
+        for (const o of this.buildings) if (o.side === side) queued += o.queue.length;
+        if (p.unitCount + queued >= p.unitCap) return no('Einheitenlimit erreicht.');
+        if (p.salt < d.cost) return no('Nicht genug Salz.');
+        p.salt -= d.cost;
+        b.queue.push({ kind: cmd.kind, progress: 0 });
+        return OK;
+      }
+      case 'cancelTrain': {
+        const b = this.ownBuilding(side, cmd.buildingId), q = b?.queue[cmd.index];
+        if (!b || !q) return no('Dieser Auftrag existiert nicht mehr.');
+        b.queue.splice(cmd.index, 1);
+        p.salt += UNITS[q.kind].cost;
+        return OK;
+      }
+      case 'rally': {
+        const b = this.ownBuilding(side, cmd.buildingId);
+        if (!b || (b.kind !== 'werft' && b.kind !== 'leuchtfeuer')) return no('Dieses Gebäude hat keinen Sammelpunkt.');
+        if (!Number.isFinite(cmd.to.x) || !Number.isFinite(cmd.to.z)) return no('Dorthin geht es nicht.');
+        const t = this.nav.nearestFree(clampMap(cmd.to.x), clampMap(cmd.to.z));
+        b.rally = this.nav.isSolid(cmd.to.x, cmd.to.z) ? { x: this.nav.centerX(t), z: this.nav.centerZ(t) } : { x: clampMap(cmd.to.x), z: clampMap(cmd.to.z) };
+        return OK;
+      }
+      case 'sell': {
+        const b = this.ownBuilding(side, cmd.buildingId);
+        if (!b) return no('Dieses Gebäude gibt es nicht mehr.');
+        if (b.kind === 'leuchtfeuer') return no('Das Leuchtfeuer kann nicht verkauft werden.');
+        p.salt += Math.floor(BUILDINGS[b.kind as BuildingKind].cost * 0.5);
+        for (const q of b.queue) p.salt += UNITS[q.kind].cost;
+        this.kill(b, null);
+        this.sweep();
+        return OK;
+      }
+    }
+  }
+
+  /** Gruppe in Reihen aufstellen: Nahkämpfer vorn, Reiher und Sammler hinten */
+  private moveGroup(us: Ent[], x: number, z: number, attack: boolean): void {
+    let ax = 0, az = 0;
+    for (const u of us) { ax += u.x; az += u.z; }
+    ax /= us.length; az /= us.length;
+    let fx = x - ax, fz = z - az;
+    const l = Math.hypot(fx, fz);
+    if (l < 0.5) { fx = 0; fz = 1; } else { fx /= l; fz /= l; }
+    const rank = (u: Ent): number => (u.kind === 'krabbe' ? 0 : u.kind === 'laeufer' ? 1 : u.kind === 'reiher' ? 2 : 3);
+    us.sort((a, b) => rank(a) - rank(b) || a.id - b.id);
+    if (us.length >= 4) {
+      const comp = this.nav.comp[this.nav.nearestFree(us[0]!.x, us[0]!.z)]!;
+      const modes = new Set(us.map((u) => this.pathMode(u)));
+      for (const m of modes) this.nav.prepareField(x, z, comp, m);
+    }
+    const cols = Math.min(us.length, Math.max(2, Math.ceil(Math.sqrt(us.length * 1.7))));
+    const rows = Math.ceil(us.length / cols);
+    const group = new Set(us.map((u) => u.id));
+    const taken: { x: number; z: number; r: number }[] = [];
+    let back = 0;
+    const depth: number[] = [];
+    for (let r = 0; r < rows; r++) {
+      let m = 0;
+      for (const u of us.slice(r * cols, (r + 1) * cols)) m = Math.max(m, u.radius);
+      depth.push(back + m); back += m * 2 + 0.5;
+    }
+    for (let r = 0; r < rows; r++) {
+      const row = us.slice(r * cols, (r + 1) * cols);
+      row.sort((a, b) => (a.x * -fz + a.z * fx) - (b.x * -fz + b.z * fx) || a.id - b.id);
+      let width = -0.5;
+      for (const u of row) width += u.radius * 2 + 0.5;
+      let side = -width / 2;
+      for (const u of row) {
+        const lat = us.length === 1 ? 0 : side + u.radius, lon = us.length === 1 ? 0 : back / 2 - depth[r]!;
+        side += u.radius * 2 + 0.5;
+        const s = this.freeSpot(x - fz * lat + fx * lon, z + fx * lat + fz * lon, u, taken, group);
+        taken.push({ x: s.x, z: s.z, r: u.radius });
+        u.order = attack && u.weapon ? Order.AttackMove : Order.Move;
+        u.state = 'move'; u.targetId = null; u.goal = s; u.hold = false;
+        u.firing = u.chasing = false; u.repath = 0;
+        u.ox = s.x; u.oz = s.z;
+        this.walk(u, s.x, s.z, x, z);
+      }
+    }
+  }
+
+  salts(): readonly SaltNode[] { return this.saltList; }
+  /** steht die Einheit ohne Auftrag? */
+  isIdle(u: Ent): boolean { return u.order === Order.None && u.targetId === null; }
+}

@@ -1,0 +1,76 @@
+import type { Difficulty, Quality, Sound } from '../shared/types';
+import { h } from './dom';
+import { icon, type IconName } from './icons';
+import { save, settings } from './settings';
+
+/** Umschalter mit Radiogruppen-Verhalten */
+export function segment<T extends string | number>(label: string, opts: [T, string][], value: T, pick: (v: T) => void): HTMLElement {
+  const bs = opts.map(([v, name]) => h('button', {
+    type: 'button', role: 'radio', 'aria-checked': String(v === value), tabindex: v === value ? '0' : '-1',
+    click: () => set(v),
+    keydown: (e: KeyboardEvent) => {
+      const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+      if (!d) return;
+      e.preventDefault(); e.stopPropagation();
+      const i = (opts.findIndex(o => o[0] === value) + d + opts.length) % opts.length;
+      set(opts[i]![0]); bs[i]!.focus();
+    },
+  }, name));
+  const set = (v: T) => { value = v; bs.forEach((b, i) => { const on = opts[i]![0] === v; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }); pick(v); };
+  return h('div', { class: 'field' }, h('span', { class: 'lab' }, label), h('div', { class: 'seg', role: 'radiogroup', 'aria-label': label }, ...bs));
+}
+
+export function volume(sound: Sound): HTMLElement {
+  const out = h('output', {}, `${Math.round(settings.volume * 100)} %`);
+  const inp = h('input', {
+    type: 'range', min: 0, max: 100, step: 5, value: Math.round(settings.volume * 100), 'aria-label': 'Lautstärke',
+    input: () => { const v = +inp.value / 100; out.textContent = `${inp.value} %`; inp.style.setProperty('--v', `${inp.value}%`); sound.setVolume(v); save({ volume: v }); },
+    change: () => sound.ui('click'),
+  });
+  inp.style.setProperty('--v', `${settings.volume * 100}%`);
+  return h('label', { class: 'field vol' }, h('span', { class: 'lab' }, 'Lautstärke'), icon('ton'), inp, out);
+}
+
+export const difficulty = (pick: (d: Difficulty) => void): HTMLElement =>
+  segment<Difficulty>('Schwierigkeit', [['leicht', 'Leicht'], ['normal', 'Normal'], ['schwer', 'Schwer']], settings.difficulty, d => { save({ difficulty: d }); pick(d); });
+export const quality = (pick: (q: Quality) => void): HTMLElement =>
+  segment<Quality>('Grafik', [['niedrig', 'Niedrig'], ['mittel', 'Mittel'], ['hoch', 'Hoch']], settings.quality, q => { save({ quality: q }); pick(q); });
+
+export const button = (label: string, cls: string, f: () => void, ic?: IconName): HTMLButtonElement =>
+  h('button', { type: 'button', class: `btn ${cls}`, click: f }, ic ? icon(ic) : null, h('span', {}, label));
+
+/** Erst beim zweiten Druck auslösen */
+export function sure(label: string, ask: string, f: () => void, ic?: IconName): HTMLButtonElement {
+  let armed = 0;
+  const b = button(label, '', () => {
+    if (armed) { clearTimeout(armed); armed = 0; f(); return; }
+    b.classList.add('armed'); b.lastElementChild!.textContent = ask;
+    armed = window.setTimeout(reset, 3000);
+  }, ic);
+  const reset = () => { armed = 0; b.classList.remove('armed'); b.lastElementChild!.textContent = label; };
+  b.addEventListener('blur', reset);
+  return b;
+}
+
+/** Dialog über allem; sperrt den Rest per inert und gibt den Fokus zurück */
+export function dialog(host: HTMLElement, title: string, cls: string, ...kids: (Node | null)[]): { el: HTMLElement; close(): void } {
+  const back = document.activeElement as HTMLElement | null;
+  const head = h('h2', { tabindex: '-1' }, title);
+  const el = h('div', { class: `over ${cls}` }, h('div', { class: 'dlg panel', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, head, ...kids));
+  const rest = [...host.children].filter(c => !c.hasAttribute('inert'));
+  rest.forEach(c => c.setAttribute('inert', ''));
+  host.append(el);
+  head.focus({ preventScroll: true });
+  return { el, close() { el.remove(); rest.forEach(c => c.removeAttribute('inert')); back?.focus?.({ preventScroll: true }); } };
+}
+
+export function howTo(touch: boolean): HTMLElement {
+  const li = (a: string, b: string) => h('li', {}, h('b', {}, a), h('span', {}, b));
+  const ctrl = touch
+    ? [li('Tippen', 'Wählen, bewegen, angreifen, ernten'), li('Doppelt tippen', 'Alle gleichen Maschinen im Bild'), li('Halten und ziehen', 'Mehrere Maschinen einrahmen'), li('Ein Finger', 'Karte verschieben'), li('Zwei Finger', 'Zoomen')]
+    : [li('Linksklick', 'Wählen, ziehen rahmt ein'), li('Rechtsklick', 'Bewegen, angreifen, ernten'), li('A und S', 'Angriffsmarsch und Stopp'), li('B, dann Q W E R', 'Baumenü und Auswahl darin'), li('Strg + 1 bis 9', 'Gruppe speichern, Zahl ruft sie auf (auch Umschalt + Zahl)'), li('Pfeile, Rand, Mausrad', 'Karte bewegen und zoomen'), li('Leertaste', 'Zum letzten Alarm')];
+  return h('div', { class: 'how' },
+    h('p', {}, 'Ernte Salz, baue Maschinen und zerstöre alle Gebäude des Rostbunds.'),
+    h('p', {}, 'Die Flut überspült regelmäßig die Senken. Im Wasser sind alle außer den Strandläufern langsam. Der Tidenschreiber oben zeigt, wann es so weit ist.'),
+    h('ul', {}, ...ctrl));
+}
