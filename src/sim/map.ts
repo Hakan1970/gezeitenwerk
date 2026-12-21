@@ -41,7 +41,7 @@ function capsuleDist(c: Capsule, x: number, z: number): number {
 
 const R2 = Math.SQRT1_2;
 /** u = Achse von Basis 0 zu Basis 1, v = quer dazu, Ursprung Kartenmitte */
-const uv = (u: number, v: number): Vec2 => ({ x: SIZE / 2 + (u + v) * R2, z: SIZE / 2 + (v - u) * R2 });
+export const uv = (u: number, v: number): Vec2 => ({ x: SIZE / 2 + (u + v) * R2, z: SIZE / 2 + (v - u) * R2 });
 const mirror = (p: Vec2): Vec2 => ({ x: SIZE - p.x, z: SIZE - p.z });
 
 function attempt(seed: number): World0 | null {

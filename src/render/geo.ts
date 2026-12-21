@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
-/** Oberfläche eines Bauteils; team/glow/metal landen als Maske im Vertex. */
-export interface Mat { c: string; team?: number; glow?: number; metal?: number; flat?: boolean }
+/** Oberfläche eines Bauteils; team/glow/metal/lack landen als Maske im Vertex. lack = Tarnlack mit Flecken und Staub. */
+export interface Mat { c: string; team?: number; glow?: number; metal?: number; flat?: boolean; lack?: boolean }
 
 const M4 = new THREE.Matrix4(), N3 = new THREE.Matrix3(), Q = new THREE.Quaternion();
 const EU = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
@@ -13,6 +13,9 @@ export class Geo {
   private nor: number[] = [];
   private col: number[] = [];
   private mask: number[] = [];
+  private bones: number[] = [];
+  /** Gelenk, an dem die nächsten Körper hängen (nur Soldaten): 0 Becken, 1/2 linkes, 3/4 rechtes Bein, 5 Oberkörper, 6 Arme mit Waffe */
+  bone = -1;
 
   add(g: THREE.BufferGeometry, m: Mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx): this {
     M4.compose(P.set(x, y, z), Q.setFromEuler(EU.set(rx, ry, rz)), S.set(sx, sy, sz));
@@ -20,12 +23,12 @@ export class Geo {
   }
 
   /** Rohr/Balken zwischen zwei Punkten */
-  beam(m: Mat, ax: number, ay: number, az: number, bx: number, by: number, bz: number, r: number, r2 = r, seg = 6): this {
+  beam(m: Mat, ax: number, ay: number, az: number, bx: number, by: number, bz: number, r: number, r2 = r, seg = 6, open = false): this {
     A.set(ax, ay, az); B.set(bx, by, bz); D.subVectors(B, A);
     const len = D.length();
     Q.setFromUnitVectors(UP, D.multiplyScalar(1 / len));
     M4.compose(P.addVectors(A, B).multiplyScalar(0.5), Q, S.set(1, 1, 1));
-    return this.addM(cyl(r2, r, len, seg), m, M4);
+    return this.addM(cyl(r2, r, len, seg, open), m, M4);
   }
 
   private addM(g: THREE.BufferGeometry, m: Mat, mat: THREE.Matrix4): this {
@@ -47,7 +50,8 @@ export class Geo {
         B.fromBufferAttribute(n, i).applyMatrix3(N3).normalize();
         this.nor.push(B.x, B.y, B.z);
         this.col.push(C.r, C.g, C.b);
-        this.mask.push(m.team ?? 0, m.glow ?? 0, m.metal ?? 0.25);
+        this.mask.push(m.team ?? 0, m.glow ?? 0, m.metal ?? 0.25, m.lack ? 0.05 : 0);
+        if (this.bone >= 0) this.bones.push(this.bone);
       }
       if (m.flat) {
         const q = this.pos;
@@ -58,6 +62,21 @@ export class Geo {
       }
     }
     g.dispose();
+    return this;
+  }
+
+  /** Kettenband entlang eines geschlossenen Profils (z, y) gegen den Uhrzeigersinn; der Lauf 0.2..1 landet in der Maske und wird im Shader gescrollt */
+  belt(m: Mat, pts: [number, number][], half: number): this {
+    C.set(m.c);
+    let full = 0, at = 0;
+    const len = pts.map((p, i) => { const q = pts[(i + 1) % pts.length]!, l = Math.hypot(q[0] - p[0], q[1] - p[1]); full += l; return l; });
+    pts.forEach((p, i) => {
+      const q = pts[(i + 1) % pts.length]!, nz = (q[1] - p[1]) / len[i]!, ny = -(q[0] - p[0]) / len[i]!;
+      const u0 = 0.2 + (0.8 * at) / full, u1 = 0.2 + (0.8 * (at += len[i]!)) / full;
+      for (const [x, e, u] of [[-half, p, u0], [half, p, u0], [half, q, u1], [-half, p, u0], [half, q, u1], [-half, q, u1]] as [number, [number, number], number][]) {
+        this.pos.push(x, e[1], e[0]); this.nor.push(0, ny, nz); this.col.push(C.r, C.g, C.b); this.mask.push(0, 0, m.metal ?? 0.25, u);
+      }
+    });
     return this;
   }
 
@@ -77,7 +96,8 @@ export class Geo {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    g.setAttribute('aMask', new THREE.BufferAttribute(new Uint8Array(this.mask.map((v) => Math.round(v * 255))), 3, true));
+    g.setAttribute('aMask', new THREE.BufferAttribute(new Uint8Array(this.mask.map((v) => Math.round(v * 255))), 4, true));
+    if (this.bones.length) g.setAttribute('aBone', new THREE.Float32BufferAttribute(this.bones, 1));
     g.computeBoundingSphere();
     return g;
   }

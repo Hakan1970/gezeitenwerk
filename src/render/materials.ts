@@ -13,6 +13,8 @@ export interface Shared {
   uTime: { value: number };
   uLevel: { value: number };
   uWet: { value: number };
+  /** Hochwasser: bis hierhin bleibt der Boden feucht */
+  uHigh: { value: number };
   uSun: { value: THREE.Vector3 };
   uHaze: { value: THREE.Color };
 }
@@ -97,16 +99,52 @@ export function patch<T extends THREE.Material>(mat: T, sh: Shared, key: string,
   return mat;
 }
 
-/** Maschinen und Gebäude: Teamfarbe pro Instanz, Glanz und Glut pro Vertex */
-export function machineMaterial(sh: Shared): THREE.MeshPhongMaterial {
-  const m = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 46, specular: 0xffd9a8 });
-  return patch(m, sh, 'gw-machine', (s) => {
+/**
+ * Soldaten sind ein einziges Netz je Truppengattung; bewegt wird im Vertex-Shader.
+ * iPose = (Schrittphase, Schrittweite 0..1, Knien 0..1, Armwinkel), iPose2 = (Drehung des Oberkörpers, Rückstoß, Vorbeuge, -)
+ */
+const SOLDAT_GLSL = /* glsl */ `
+attribute float aBone; attribute vec4 iPose; attribute vec4 iPose2;
+vec2 gwRot(vec2 v, float a){ float c = cos(a), s = sin(a); return vec2(v.x * c + v.y * s, v.y * c - v.x * s); } // (y, z); a > 0 schwingt Hängendes nach vorn
+void gwBone(inout vec3 p, inout vec3 n){
+  float walk = iPose.y, kn = iPose.z, drop = .43 * kn;
+  if (aBone > .5 && aBone < 4.5) {
+    float right = step(2.5, aBone), ph = (iPose.x + right * .5) * 6.2832;
+    float thigh = mix(sin(ph) * .78 * walk, mix(1.5, -.12, right), kn);
+    float knee = -mix((.18 + 1.25 * max(cos(ph), 0.)) * walk, mix(1.5, 1.42, right), kn);
+    if (abs(aBone - 2.) < .5 || aBone > 3.5) { p.yz = gwRot(p.yz - vec2(.45, 0.), knee) + vec2(.45, 0.); n.yz = gwRot(n.yz, knee); }
+    p.yz = gwRot(p.yz - vec2(.86, 0.), thigh) + vec2(.86, 0.); n.yz = gwRot(n.yz, thigh);
+  }
+  if (aBone > 5.5) { p.yz = gwRot(p.yz - vec2(1.36, 0.), iPose.w) + vec2(1.36, -iPose2.y * .1); n.yz = gwRot(n.yz, iPose.w); }
+  if (aBone > 4.5) {
+    float lean = -(iPose2.z + .22 * walk - iPose2.y * .08);
+    p.yz = gwRot(p.yz - vec2(.86, 0.), lean) + vec2(.86, 0.); n.yz = gwRot(n.yz, lean);
+    p.xz = gwRot(p.xz, iPose2.x); n.xz = gwRot(n.xz, iPose2.x);
+  }
+  p.y += abs(cos(iPose.x * 6.2832)) * .07 * walk - drop;
+}`;
+
+/** Fahrzeuge, Gebäude, Soldaten: Fraktionsfarbe pro Instanz; Glanz, Glut und Tarnlack pro Vertex */
+export function machineMaterial(sh: Shared, soldat = false): THREE.MeshPhongMaterial {
+  const m = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 24, specular: 0xffdcb0, side: THREE.FrontSide });
+  return patch(m, sh, soldat ? 'gw-soldat' : 'gw-machine', (s) => {
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aMask; attribute vec4 iTint; varying vec3 vMask; varying vec4 vTint;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMask = aMask; vTint = iTint;');
+      .replace('#include <common>', '#include <common>\nattribute vec4 aMask; attribute vec4 iTint; varying vec4 vMask; varying vec4 vTint; varying vec3 vLP;' + (soldat ? SOLDAT_GLSL : ''))
+      .replace('#include <beginnormal_vertex>', soldat ? 'vec3 gwPos = position, objectNormal = normal; gwBone(gwPos, objectNormal);' : '#include <beginnormal_vertex>')
+      .replace('#include <begin_vertex>', (soldat ? 'vec3 transformed = gwPos;' : '#include <begin_vertex>') + '\nvMask = aMask; vTint = iTint; vLP = position;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vMask; varying vec4 vTint;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(vec3(1.), vTint.rgb, vMask.x);')
+      .replace('#include <common>', '#include <common>\nvarying vec4 vMask; varying vec4 vTint; varying vec3 vLP;')
+      .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+        ${soldat ? 'if (vTint.w < .999 && fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711, .00584)))) > vTint.w) discard;' : ''}
+        diffuseColor.rgb *= mix(vec3(1.), vTint.rgb * 1.25 + .02, vMask.x);
+        vec4 gD = texture2D(uNoise, vLP.xz * .13 + vLP.y * vec2(.09, .06));
+        float gLk = step(.02, vMask.w) * (1. - step(.12, vMask.w));
+        diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.60,.64,.56), vec3(1.), smoothstep(.45, .53, gD.g)), gLk * ${soldat ? '.5' : '.75'});
+        diffuseColor.rgb *= .84 + .3 * gD.r;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.40,.27,.17), (1. - smoothstep(.1, 1.1, vLP.y)) * .38 * smoothstep(.2, .7, gD.r));
+        ${soldat ? '' : `float w = fwidth(vMask.w) * 45.;
+        if (vMask.w > .15) { float q = fract((vMask.w - .2) * 45. + vTint.w);
+          diffuseColor.rgb *= mix(mix(1.35, .35, smoothstep(.5 - w, .5 + w, abs(q * 2. - 1.))), .8, smoothstep(.4, 1., w)); }`}`)
       .replace('#include <specularmap_fragment>', 'float specularStrength = vMask.z * 1.1;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vMask.y * vTint.w * 1.5;')
       .replace('/*POST*/', /* glsl */ `
@@ -114,9 +152,21 @@ export function machineMaterial(sh: Shared): THREE.MeshPhongMaterial {
         vec3 gV = normalize(cameraPosition - vWP);
         vec3 gR = reflect(-gV, gN);
         vec3 gSky = mix(vec3(.55,.30,.17), vec3(.62,.78,.92), smoothstep(-.25, .7, gR.y));
-        gl_FragColor.rgb += gSky * diffuseColor.rgb * vMask.z * .55;
-        gl_FragColor.rgb += vec3(.55,.62,.72) * pow(1. - max(dot(gN, gV), 0.), 3.) * .16;`);
+        gl_FragColor.rgb += gSky * diffuseColor.rgb * vMask.z * .45;
+        gl_FragColor.rgb += vec3(.55,.62,.72) * pow(1. - max(dot(gN, gV), 0.), 3.) * ${soldat ? '.10' : '.07'};`);
   });
+}
+
+/** Schatten der Soldaten braucht dieselbe Bewegung wie das Bild */
+export function soldatDepth(): THREE.MeshDepthMaterial {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>' + SOLDAT_GLSL)
+      .replace('#include <begin_vertex>', 'vec3 transformed = position, gwN = vec3(0., 1., 0.); gwBone(transformed, gwN);');
+  };
+  m.customProgramCacheKey = () => 'gw-soldat-tiefe';
+  return m;
 }
 
 /** Deko: matte Vertexfarben, optional im Wind/Wasser schwingend */
@@ -155,29 +205,41 @@ export function ghostMaterial(): THREE.ShaderMaterial {
 export class Batch {
   readonly mesh: THREE.InstancedMesh;
   private readonly tint: THREE.InstancedBufferAttribute;
+  private readonly pose: [THREE.InstancedBufferAttribute, THREE.InstancedBufferAttribute] | null = null;
   n = 0;
-  constructor(readonly geo: THREE.BufferGeometry, mat: THREE.Material, readonly cap: number, shadow = true) {
+  constructor(readonly geo: THREE.BufferGeometry, mat: THREE.Material, readonly cap: number, shadow = true, depth?: THREE.Material) {
+    if (depth) {
+      this.pose = [new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4), new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4)];
+      this.pose.forEach((a, i) => { a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(i ? 'iPose2' : 'iPose', a); });
+    }
     this.tint = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
     this.tint.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('iTint', this.tint);
     this.mesh = new THREE.InstancedMesh(geo, mat, cap);
+    if (depth) this.mesh.customDepthMaterial = depth;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = shadow; this.mesh.receiveShadow = true;
     this.mesh.count = 0; this.mesh.visible = false;
     this.mesh.matrixAutoUpdate = false;
   }
-  push(m: THREE.Matrix4, tint: ArrayLike<number>, glow: number): void {
-    if (this.n >= this.cap) return;
+  push(m: THREE.Matrix4, tint: ArrayLike<number>, glow: number): boolean {
+    if (this.n >= this.cap) return false;
     const a = this.mesh.instanceMatrix.array as Float32Array, e = m.elements, o = this.n * 16;
     for (let i = 0; i < 16; i++) a[o + i] = e[i]!;
     const t = this.tint.array as Float32Array, p = this.n * 4;
     t[p] = tint[0]!; t[p + 1] = tint[1]!; t[p + 2] = tint[2]!; t[p + 3] = glow;
     this.n++;
+    return true;
+  }
+  /** Haltung des zuletzt eingereihten Soldaten */
+  setPose(phase: number, walk: number, kneel: number, arms: number, twist: number, kick: number, lean: number): void {
+    const o = (this.n - 1) * 4, a = this.pose![0].array as Float32Array, b = this.pose![1].array as Float32Array;
+    a[o] = phase; a[o + 1] = walk; a[o + 2] = kneel; a[o + 3] = arms; b[o] = twist; b[o + 1] = kick; b[o + 2] = lean;
   }
   flush(): void {
     this.mesh.count = this.n; this.mesh.visible = this.n > 0;
-    if (this.n) { upload(this.mesh.instanceMatrix, this.n); upload(this.tint, this.n); }
+    if (this.n) { upload(this.mesh.instanceMatrix, this.n); upload(this.tint, this.n); if (this.pose) { upload(this.pose[0], this.n); upload(this.pose[1], this.n); } }
     this.n = 0;
   }
   dispose(): void { this.geo.dispose(); this.mesh.dispose(); }

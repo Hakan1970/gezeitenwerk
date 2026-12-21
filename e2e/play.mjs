@@ -1,4 +1,4 @@
-// Rauchtest im echten Browser: Menü -> Partie, PC- und Handyformat, Bildschirmfotos in e2e/shots.
+// Rauchtest im echten Browser: Menü -> Gefecht, dann Kampagne -> Briefing -> Mission 1 -> Pause -> Speichern -> Laden, PC- und Handyformat, Bildschirmfotos in e2e/shots.
 // Aufruf: npm run build && npx vite preview --port 5190 & node e2e/play.mjs
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
@@ -15,39 +15,74 @@ const formats = {
   quer: { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
 };
 let failed = false;
-await Promise.all(Object.entries(formats).map(async ([name, opts]) => {
-  const page = await (await browser.newContext(opts)).newPage();
+// nacheinander, damit langsame Rechner nicht an Zeitgrenzen scheitern
+for (const [name, opts] of Object.entries(formats)) {
+  const ctx = await browser.newContext(opts), page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await page.goto(url);
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `e2e/shots/${name}-menu.png` });
-  await page.getByRole('button', { name: /spielen/i }).first().click();
-  await page.waitForTimeout(5000);
+  const press = (name) => page.getByRole('button', { name }).first().click({ timeout: 60000 });
+  const ready = () => page.waitForFunction(() => window.__gw?.game && document.querySelector('.hud .res') && !document.querySelector('.loading'), null, { timeout: 90000 });
+  await press(/^Gefecht/);
+  await press('Gefecht starten');
+  await ready();
+  await page.waitForTimeout(1500);
   await page.screenshot({ path: `e2e/shots/${name}-start.png` });
   const t = await page.evaluate(() => {
     const g = window.__gw.game, s = g.state;
     const mine = [...s.entities.values()].filter((e) => e.side === 0);
-    const hq = mine.find((e) => e.kind === 'leuchtfeuer');
+    const hq = mine.find((e) => e.kind === 'kommando');
     s.players[0].salt = 6000;
     const built = {};
-    for (const kind of ['muehle', 'muehle', 'werft', 'turm']) {
+    for (const kind of ['kraftwerk', 'kraftwerk', 'kaserne', 'fabrik', 'turm']) {
       out: for (let r = 6; r < 22; r += 2) for (let a = 0; a < 6.28; a += 0.4) {
         const at = { x: hq.x + Math.cos(a) * r, z: hq.z + Math.sin(a) * r };
         if (g.canPlace(0, kind, at).ok) { built[kind] = g.command(0, { type: 'build', kind, at }).ok; break out; }
       }
     }
     for (let i = 0; i < 20 * 30; i++) g.step();
-    const w = [...s.entities.values()].find((e) => e.side === 0 && e.kind === 'werft');
-    for (const k of ['krabbe', 'reiher', 'laeufer', 'krabbe', 'laeufer']) g.command(0, { type: 'train', buildingId: w.id, kind: k });
+    const w = [...s.entities.values()].find((e) => e.side === 0 && e.kind === 'fabrik');
+    for (const k of ['panzer', 'haubitze', 'spaeher', 'panzer', 'spaeher']) g.command(0, { type: 'train', buildingId: w.id, kind: k });
+    const b = [...s.entities.values()].find((e) => e.side === 0 && e.kind === 'kaserne');
+    for (const k of ['schuetzen', 'raketen', 'pioniere']) g.command(0, { type: 'train', buildingId: b.id, kind: k });
     for (let i = 0; i < 20 * 48; i++) g.step();
     return { built, time: s.time, tide: s.tide, units: s.players[0].unitCount, stats: s.players[0].stats };
   });
   await page.waitForTimeout(3000);
   await page.screenshot({ path: `e2e/shots/${name}-basis.png` });
   console.log(name, JSON.stringify(t), errors.length ? errors : 'keine Fehler');
-  if (errors.length || t.units < 6) failed = true;
-}));
+  if (errors.length || t.units < 9) failed = true;
+
+  // Kampagne: neu laden, damit der Weg vom Hauptmenü aus geprüft wird
+  await page.reload();
+  await press(/^Kampagne/);
+  await page.screenshot({ path: `e2e/shots/${name}-kampagne.png` });
+  await press(/^Zum Briefing/);
+  if (await page.getByRole('button', { name: 'Zum ersten Briefing' }).count()) await press('Zum ersten Briefing');
+  await page.screenshot({ path: `e2e/shots/${name}-briefing.png` });
+  await press('Mission starten');
+  await ready();
+  const before = await page.evaluate(() => { const g = window.__gw.game; for (let i = 0; i < 20 * 20; i++) g.step(); return { mission: g.state.mission?.id, time: g.state.time }; });
+  await press('Pause');
+  await page.getByText('Speichern und laden').click();
+  await page.locator('[data-slot="1"] .save').click();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `e2e/shots/${name}-gespeichert.png` });
+  const saved = await page.locator('[data-slot="1"]').innerText();
+  await page.evaluate(() => { window.__gw = null; });
+  // „Laden“ fragt nach und vergisst die Frage nach drei Sekunden, darum beide Klicks ohne Pause
+  await page.evaluate(() => { const b = document.querySelector('[data-slot="1"] .slot-b .btn:not(.save)'); b.click(); b.click(); });
+  await ready();
+  const after = await page.evaluate(() => ({ mission: window.__gw.game.state.mission?.id, time: window.__gw.game.state.time }));
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `e2e/shots/${name}-geladen.png` });
+  const same = !!before.mission && after.mission === before.mission && after.time >= before.time - 0.1 && after.time < before.time + 60;
+  console.log(name, same ? 'Speichern und Laden in Ordnung' : 'FEHLT Speichern und Laden', JSON.stringify({ before, after, saved: saved.replace(/\s+/g, ' ') }), errors.length ? errors : '');
+  if (!same || errors.length) failed = true;
+  await ctx.close();
+}
 await browser.close();
 process.exit(failed ? 1 : 0);

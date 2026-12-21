@@ -1,6 +1,5 @@
-import { UNITS, isUnitKind } from '../shared/data';
 import type { Cam } from './camera';
-import type { Controller } from './controller';
+import { armed, mender, type Controller } from './controller';
 import { css, reducedMotion, vibrate } from './dom';
 import { settings } from './settings';
 
@@ -9,7 +8,8 @@ export interface InputHooks {
   blocked(): boolean;
   escape(): void;
   toggleBuild(): void;
-  hotkey(i: number): boolean;
+  /** Taste nach ihrer Lage (KeyboardEvent.code) */
+  hotkey(code: string): boolean;
   setTouch(on: boolean): void;
 }
 interface P { x: number; y: number; sx: number; sy: number }
@@ -105,10 +105,11 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
     const p = ctl.pick(x, y, TOUCH_R);
     if (ctl.mode === 'rally') { ctl.order(x, y, p); return; }
     const units = ctl.units();
-    if (ctl.mode === 'attack' && units.length) { ctl.order(x, y, p); return; }
+    if (ctl.mode !== 'normal' && units.length) { ctl.order(x, y, p); return; }
+    if (ctl.wantsRepair(p)) { ctl.order(x, y, p); return; }
     if (p.own) { last.id = p.own.id; ctl.select([p.own.id]); return; }
     if (units.length) {
-      if (p.enemy || (p.salt && units.some(e => e.kind === 'sammler'))) { ctl.order(x, y, p); return; }
+      if ((p.enemy && units.some(armed)) || (p.salt && units.some(e => e.kind === 'laster'))) { ctl.order(x, y, p); return; }
       if (p.ownB) { ctl.select([p.ownB.id]); return; }
       ctl.order(x, y, p); return;
     }
@@ -167,9 +168,11 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
   on<PointerEvent>(canvas, 'pointermove', e => { if (isTouch(e)) touchMove(e); });
   on<PointerEvent>(canvas, 'pointerup', e => { if (isTouch(e)) touchUp(e, false); else mouseUp(e); });
   on<PointerEvent>(canvas, 'pointercancel', e => { if (isTouch(e)) touchUp(e, true); else { press = null; mid = false; box.hidden = true; } });
-  on<PointerEvent>(window, 'pointerdown', e => hooks.setTouch(isTouch(e)));
+  let lastTouch = -1e9; // nach einem Tipp melden Browser oft noch eine Mausbewegung nach
+  on<PointerEvent>(window, 'pointerdown', e => { if (isTouch(e)) lastTouch = performance.now(); hooks.setTouch(isTouch(e)); });
   on<PointerEvent>(window, 'pointermove', e => {
-    if (isTouch(e)) return;
+    if (isTouch(e)) { lastTouch = performance.now(); return; }
+    if (performance.now() - lastTouch < 1000) return;
     if (!hooks.blocked()) hooks.setTouch(false);
     overCanvas = e.target === canvas; mouseMove(e);
   });
@@ -201,10 +204,11 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
     if (e.repeat) return;
     if (e.code === 'Space') { if (el?.matches?.('button:focus-visible')) return; e.preventDefault(); ctl.jumpAlert(); return; }
     const k = e.key.toLowerCase();
-    if (k === 'a') { if (ctl.units().some(u => u.kind !== 'sammler')) ctl.setMode('attack'); }
+    if (k === 'a') { if (ctl.units().some(armed)) ctl.setMode('attack'); }
+    else if (k === 'f') { if (ctl.units().some(mender)) ctl.setMode('repair'); }
     else if (k === 's') ctl.stop();
     else if (k === 'b') hooks.toggleBuild();
-    else { const i = 'qwer'.indexOf(k); if (i >= 0) hooks.hotkey(i); }
+    else hooks.hotkey(e.code);
   }, false);
   on<KeyboardEvent>(window, 'keyup', e => { keys.delete(e.key); });
 
@@ -237,9 +241,9 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
       if (!m || ctl.touch || !overCanvas || hooks.blocked()) { ctl.view.hoverId = null; return; }
       const p = ctl.pick(m.x, m.y, MOUSE_R), o = p.own ?? p.enemy ?? p.ownB;
       ctl.view.hoverId = o?.id ?? null;
-      const us = ctl.units(), fight = us.some(e => isUnitKind(e.kind) && UNITS[e.kind].weapon);
-      css(canvas, 'cursor', mid ? 'grabbing' : ctl.view.ghost ? 'copy' : ctl.mode !== 'normal' || (p.enemy && fight) ? 'crosshair'
-        : o || (p.salt && us.some(e => e.kind === 'sammler')) ? 'pointer' : 'default');
+      const us = ctl.units(), fight = us.some(armed);
+      css(canvas, 'cursor', mid ? 'grabbing' : ctl.view.ghost ? 'copy' : ctl.mode === 'repair' || (ctl.mode === 'normal' && us.some(mender) && ctl.canRepair(p)) ? 'cell' : ctl.mode !== 'normal' || (p.enemy && fight) ? 'crosshair'
+        : o || (p.salt && us.some(e => e.kind === 'laster')) ? 'pointer' : 'default');
     },
     dispose() { stopTimer(); ac.abort(); },
   };

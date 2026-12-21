@@ -72,6 +72,18 @@ export class Nav {
     for (const f of this.fields) f.goal = -1;
   }
 
+  /** Größtes zusammenhängendes Gebiet */
+  mainComp(): number { return this.main()[0]; }
+  /** dessen Größe in Kacheln */
+  mainSize(): number { return this.main()[1]; }
+  private main(): [number, number] {
+    const n: number[] = [];
+    for (let t = 0; t < T; t++) { const c = this.comp[t]!; if (c >= 0) n[c] = (n[c] ?? 0) + 1; }
+    let best = 0;
+    for (let c = 1; c < n.length; c++) if (n[c]! > n[best]!) best = c;
+    return [best, n[best] ?? 0];
+  }
+
   isSolid(x: number, z: number): boolean { return this.solid[tileOf(x, z)] !== 0; }
 
   /** Freie Kachel nahe (x,z), auf Wunsch in einer bestimmten Zusammenhangskomponente */

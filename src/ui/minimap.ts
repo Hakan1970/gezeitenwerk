@@ -1,4 +1,4 @@
-import { SIDE_COLORS, TIDE_HIGH, TIDE_LOW } from '../shared/data';
+import { FACTIONS, TIDE_LOW } from '../shared/data';
 import { tileIndex } from '../shared/terrain';
 import type { GameState, Vec2 } from '../shared/types';
 import type { Cam } from './camera';
@@ -9,7 +9,7 @@ type RGB = [number, number, number];
 const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
 export function createMinimap(ctl: Controller, cam: Cam): { el: HTMLElement; draw(): void; pulse(at: Vec2): void; dispose(): void } {
-  const cv = h('canvas', { 'aria-label': 'Karte. Tippen bewegt die Kamera.', role: 'img' });
+  const cv = h('canvas', { 'aria-label': 'Karte: Antippen bewegt die Kamera', role: 'img' });
   const el = h('div', { class: 'map panel' }, cv);
   const st: GameState = ctl.state, map = st.map, n = map.n;
   const g = cv.getContext('2d')!;
@@ -18,17 +18,21 @@ export function createMinimap(ctl: Controller, cam: Cam): { el: HTMLElement; dra
   const og = off.getContext('2d')!;
   const img = og.createImageData(n, n), px = img.data;
 
-  // Geländefarben nur einmal berechnen
+  // Geländefarben nur neu berechnen, wenn eine Mission den Höchststand ändert
   const land = new Uint8Array(n * n * 3), hgt = new Float32Array(n * n);
-  for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
-    const i = z * n + x, a = z * (n + 1) + x, H = map.heights;
-    const y = (H[a]! + H[a + 1]! + H[a + n + 1]! + H[a + n + 2]!) / 4;
-    hgt[i] = y;
-    const low = Math.min(Math.max((y - TIDE_LOW) / (TIDE_HIGH - TIDE_LOW), 0), 1), up = Math.min(Math.max((y - TIDE_HIGH) / 6, 0), 1);
-    let c: RGB = mix(mix([92, 100, 92], [150, 142, 112], low), [206, 192, 150], up);
-    if (y > TIDE_HIGH) c = mix(c, [214, 200, 158], 0.35);
-    if (map.blocked[i]) c = [58, 60, 60];
-    land.set(c.map(Math.round), i * 3);
+  let highAt = NaN;
+  function paintLand(): void {
+    const lo = Math.min(TIDE_LOW, st.tide.low), hi = highAt = st.tide.high;
+    for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
+      const i = z * n + x, a = z * (n + 1) + x, H = map.heights;
+      const y = (H[a]! + H[a + 1]! + H[a + n + 1]! + H[a + n + 2]!) / 4;
+      hgt[i] = y;
+      const low = Math.min(Math.max((y - lo) / (hi - lo), 0), 1), up = Math.min(Math.max((y - hi) / 6, 0), 1);
+      let c: RGB = mix(mix([92, 100, 92], [150, 142, 112], low), [206, 192, 150], up);
+      if (y > hi) c = mix(c, [214, 200, 158], 0.35);
+      if (map.blocked[i]) c = [58, 60, 60];
+      land.set(c.map(Math.round), i * 3);
+    }
   }
 
   let size = 0, pulses: { at: Vec2; t: number }[] = [];
@@ -41,6 +45,7 @@ export function createMinimap(ctl: Controller, cam: Cam): { el: HTMLElement; dra
 
   function draw(): void {
     if (!size) return;
+    if (highAt !== st.tide.high) paintLand();
     const lvl = st.tide.level, fog = st.fog;
     for (let i = 0, p = 0, q = 0; i < fog.length; i++, p += 4, q += 3) {
       const f = fog[i]!;
@@ -52,21 +57,32 @@ export function createMinimap(ctl: Controller, cam: Cam): { el: HTMLElement; dra
       px[p] = r * k; px[p + 1] = gg * k; px[p + 2] = b * k + (f === 2 ? 0 : 8); px[p + 3] = 255;
     }
     og.putImageData(img, 0, 0);
-    const s = size / map.size;
+    const s = size / map.size, big = size > 260 ? 1.7 : 1; // aufgeklappt: Zeichen mitwachsen lassen
     g.imageSmoothingEnabled = true;
     g.drawImage(off, 0, 0, size, size);
     g.fillStyle = '#dcc8ff';
     for (const n2 of st.salts.values()) {
       if (n2.amount <= 0 || !fog[tileIndex(map, n2.x, n2.z)]) continue;
       const x = n2.x * s, y = n2.z * s;
-      g.beginPath(); g.moveTo(x, y - 2.6); g.lineTo(x + 2, y); g.lineTo(x, y + 2.6); g.lineTo(x - 2, y); g.fill();
+      g.beginPath(); g.moveTo(x, y - 2.6 * big); g.lineTo(x + 2 * big, y); g.lineTo(x, y + 2.6 * big); g.lineTo(x - 2 * big, y); g.fill();
     }
     for (const e of st.entities.values()) {
       if (!ctl.seen(e)) continue;
-      const r = e.isBuilding ? Math.max(e.radius * s * 1.1, 2.6) : 1.8;
+      const r = e.isBuilding ? Math.max(e.radius * s * 1.1, 2.6) : 1.8 * big;
       g.fillStyle = '#0a1c26'; g.fillRect(e.x * s - r - 0.8, e.z * s - r - 0.8, r * 2 + 1.6, r * 2 + 1.6);
-      g.fillStyle = ctl.selected.has(e.id) ? '#fff' : SIDE_COLORS[e.side];
+      g.fillStyle = ctl.selected.has(e.id) ? '#fff' : FACTIONS[st.factions[e.side]].color;
       g.fillRect(e.x * s - r, e.z * s - r, r * 2, r * 2);
+    }
+    // Missionsziele: Gebiet gestrichelt, Mitte als Raute
+    if (st.mission) for (const o of st.mission.objectives) {
+      if (!o.marker || o.status !== 'offen') continue;
+      const x = o.marker.x * s, y = o.marker.z * s, r = Math.max(o.marker.r * s, 5), q = 3.6 * big;
+      for (const [w, col] of [[4, 'rgba(8,28,39,.8)'], [2, o.optional ? '#f4efe2' : '#ffcf6e']] as const) {
+        g.beginPath(); g.arc(x, y, r, 0, 7); g.setLineDash([4, 3]); g.lineWidth = w; g.strokeStyle = col; g.stroke();
+      }
+      g.setLineDash([]);
+      g.beginPath(); g.moveTo(x, y - q); g.lineTo(x + q, y); g.lineTo(x, y + q); g.lineTo(x - q, y); g.closePath();
+      g.lineWidth = 2; g.strokeStyle = '#081c27'; g.stroke(); g.fillStyle = o.optional ? '#f4efe2' : '#ffcf6e'; g.fill();
     }
     // Sichtrahmen aus den Bildecken
     const c = ctl.ctx.renderer.camera, W = innerWidth, Hh = innerHeight, lim = c.dist * 2.2;
@@ -81,23 +97,32 @@ export function createMinimap(ctl: Controller, cam: Cam): { el: HTMLElement; dra
     for (const p of pulses) {
       const k = reducedMotion() ? 0.5 : ((now - p.t) % 1000) / 1000;
       g.beginPath(); g.arc(p.at.x * s, p.at.z * s, 3 + k * 11, 0, 7);
-      g.lineWidth = 2.5; g.strokeStyle = `rgba(255,196,84,${1 - k * 0.8})`; g.stroke();
+      g.lineWidth = 2.5; g.strokeStyle = `rgba(255,150,120,${1 - k * 0.8})`; g.stroke();
     }
   }
 
   const at = (e: PointerEvent): Vec2 => { const r = cv.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * map.size, z: ((e.clientY - r.top) / r.height) * map.size }; };
-  let drag = false;
+  let drag = false, moved = false, from = { x: 0, y: 0 };
   cv.addEventListener('pointerdown', e => {
     if (e.button === 2) {
-      const ids = ctl.units().map(u => u.id), to = at(e);
-      if (ids.length && ctl.send({ type: 'move', ids, to })) { ctl.ctx.renderer.ping(to, 'move'); ctl.ctx.sound.ui('order'); }
+      const us = ctl.units(), to = at(e), am = ctl.mode === 'attack';
+      if (us.length && ctl.send({ type: 'move', ids: us.map(u => u.id), to, attackMove: am || undefined })) {
+        ctl.ctx.renderer.ping(to, am ? 'attack' : 'move'); ctl.ctx.sound.ui('order');
+        if (am && !ctl.sticky) ctl.setMode('attack');
+      }
       return;
     }
     if (e.button) return;
-    drag = true; cv.setPointerCapture?.(e.pointerId); cam.goTo(at(e));
+    drag = true; moved = false; from = { x: e.clientX, y: e.clientY }; cv.setPointerCapture?.(e.pointerId); cam.goTo(at(e));
   });
-  cv.addEventListener('pointermove', e => { if (drag) cam.goTo(at(e)); });
-  for (const n3 of ['pointerup', 'pointercancel'] as const) cv.addEventListener(n3, () => { drag = false; });
+  cv.addEventListener('pointermove', e => {
+    if (!drag) return;
+    if (Math.hypot(e.clientX - from.x, e.clientY - from.y) > 8) moved = true;
+    cam.goTo(at(e));
+  });
+  // kurzer Tipp ohne Ziehen: die aufgeklappte Karte darf zugehen
+  cv.addEventListener('pointerup', () => { if (drag && !moved) el.dispatchEvent(new CustomEvent('sprung')); drag = false; });
+  cv.addEventListener('pointercancel', () => { drag = false; });
   cv.addEventListener('contextmenu', e => e.preventDefault());
 
   return { el, draw, pulse(p) { pulses.push({ at: { ...p }, t: performance.now() }); if (pulses.length > 4) pulses.shift(); }, dispose() { ro.disconnect(); } };

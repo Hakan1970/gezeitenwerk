@@ -1,0 +1,46 @@
+import { CHAPTERS, missionById, nextMission } from '../campaign/missions';
+import { FACTIONS } from '../shared/data';
+import type { GameState, UIContext } from '../shared/types';
+import { talk } from './briefing';
+import { h, mmss } from './dom';
+import { icon } from './icons';
+import { button, dialog } from './overlay';
+import { chapterOf, type Medals } from './progress';
+import { medalRow } from './screen';
+import { sicon } from './screen-icons';
+import type { Session } from './session';
+
+function stats(st: GameState): HTMLElement {
+  const [a, b] = st.players, name = (i: 0 | 1) => FACTIONS[st.factions[i]].name, n = (v: number) => Math.round(v).toLocaleString('de-DE');
+  const row = (t: string, k: keyof typeof a.stats) => h('tr', {}, h('th', { scope: 'row' }, t), h('td', {}, n(a.stats[k])), h('td', {}, n(b.stats[k])));
+  return h('table', {}, h('thead', {}, h('tr', {}, h('td'), h('th', { scope: 'col', style: `color:${FACTIONS[st.factions[0]].color}` }, name(0)), h('th', { scope: 'col' }, name(1)))),
+    h('tbody', {}, row('Salz gefördert', 'mined'), row('Gebaut', 'built'), row('Zerstört', 'killed'), row('Verloren', 'lost')));
+}
+
+/** Schlussdialog für Gefecht, Tutorial und Kampagne */
+export function ending(ctx: UIContext, ses: Session, won: boolean, got: Medals | null): { el: HTMLElement; close(): void } {
+  const st = ctx.game.state, m = ctx.opts.mission ? missionById(ctx.opts.mission) : undefined, time = mmss(st.time), foe = FACTIONS[st.factions[1]].accusative;
+  const again = (prime: boolean) => button('Noch einmal', prime ? 'prime' : '', () => ctx.onRestart(ctx.opts), 'play');
+  if (!m) {
+    const camp = ses.mode === 'tutorial' && won;
+    return dialog(ctx.root, won ? 'Die Küste gehört dir' : 'Die Basis ist gefallen', won ? 'end won' : 'end lost',
+      h('p', { class: 'lead' }, won ? `Du hast ${foe} in ${time} Minuten geschlagen.` : `Gegen ${foe} hast du ${time} Minuten durchgehalten.`), stats(st),
+      h('div', { class: 'row' }, button('Zum Menü', '', ctx.onMenu), camp ? button('Zur Kampagne', 'prime', ctx.onCampaign, 'play') : again(true)));
+  }
+  if (!won) {
+    const failed = st.mission?.objectives.find(o => o.status === 'gescheitert' && !o.optional);
+    return dialog(ctx.root, 'Mission gescheitert', 'end lost debrief',
+      failed ? h('div', { class: 'why' }, icon('zu'), h('p', {}, h('span', {}, 'Dieses Ziel ist gescheitert'), h('b', {}, failed.text))) : h('p', { class: 'lead' }, 'Du hast alle Einheiten und Gebäude verloren, mit denen du die Mission noch gewinnen konntest.'),
+      m.tips.length ? h('div', {}, h('h3', {}, 'Für den nächsten Versuch'), h('ul', { class: 'tips' }, ...m.tips.map(t => h('li', {}, t)))) : null,
+      h('details', {}, h('summary', {}, `Statistik, ${time} Minuten`), stats(st)),
+      h('div', { class: 'row stick' }, button('Zur Karte', '', ctx.onCampaign), again(true)));
+  }
+  const ch = chapterOf(m.id), last = ch.missions[ch.missions.length - 1] === m, next = nextMission(m.id);
+  const go = last || !next
+    ? button(ch === CHAPTERS[CHAPTERS.length - 1] ? 'Kampagne abschließen' : 'Kapitel abschließen', 'prime', () => ses.outro(ch.id))
+    : button('Nächste Mission', 'prime', () => ses.mission(next.id));
+  go.append(sicon('weiter'));
+  return dialog(ctx.root, 'Mission geschafft', 'end won debrief',
+    h('p', { class: 'lead' }, `${m.title}, ${time} Minuten`), medalRow(m, got ?? undefined, true), talk(m.debriefing), stats(st),
+    h('div', { class: 'row stick' }, button('Zur Karte', '', ctx.onCampaign), again(false), go));
+}

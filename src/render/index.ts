@@ -28,22 +28,22 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   const noise = noiseTexture(), fow = new Fow(map.n);
   const sh: Shared = {
     uFow: { value: fow.tex }, uNoise: { value: noise }, uSize: { value: map.size }, uTime: { value: 0 },
-    uLevel: { value: state.tide.level }, uWet: { value: state.tide.level }, uSun: { value: SUN }, uHaze: { value: HAZE },
+    uLevel: { value: state.tide.level }, uWet: { value: state.tide.level }, uHigh: { value: state.tide.high }, uSun: { value: SUN }, uHaze: { value: HAZE },
   };
   const sun = new THREE.DirectionalLight(0xffc68c, 4.1);
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.camera.near = 1; sun.shadow.camera.far = 170;
   scene.add(new THREE.HemisphereLight(0xa9c4e6, 0xb06a4a, 1.55), sun, sun.target);
   const fill = new THREE.DirectionalLight(0x9db8e8, 0.65); fill.position.set(0.5, 0.6, 1); scene.add(fill);
 
-  const mat = machineMaterial(sh), ground = new Ground(map, sh), dec = new Decals(sh, map), bars = new Bars(), fx = new Effects(sh, map, dec);
-  const army = new Army(mat, dec, bars, fx, ground);
+  const mat = machineMaterial(sh), soldat = machineMaterial(sh, true), ground = new Ground(map, sh), dec = new Decals(sh, map), bars = new Bars(), fx = new Effects(sh, map, dec);
+  const army = new Army(mat, soldat, state.factions, dec, bars, fx, ground);
   scene.add(ground.group, army.group, dec.mesh, fx.mesh, bars.mesh);
 
   for (const s of state.salts.values()) ground.clear(s.x, s.z, 2.2);
 
   // Startblick: eigene Basis
   const camera: CameraState = { x: map.size / 2, z: map.size / 2, dist: 48 };
-  for (const e of state.entities.values()) if (e.side === 0 && e.kind === 'leuchtfeuer') { camera.x = e.x; camera.z = e.z; break; }
+  for (const e of state.entities.values()) if (e.side === 0 && e.kind === 'kommando') { camera.x = e.x; camera.z = e.z; break; }
 
   let quality: Quality = coarse ? 'mittel' : 'hoch', trim = 1, lost = false, disposed = false;
   let time = 0, lastClock = -1, wet = state.tide.level, fps = 60, slow = 0, grace = 4, shadowR = 0;
@@ -137,7 +137,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       lastClock = clock; time += sim; sh.uTime.value = (sh.uTime.value + dt) % 3600;
       const level = st.tide.level;
       wet = Math.max(level, wet - sim * 0.035);
-      sh.uLevel.value = level; sh.uWet.value = wet;
+      sh.uLevel.value = level; sh.uWet.value = wet; sh.uHigh.value += (st.tide.high - sh.uHigh.value) * Math.min(dt * 0.4, 1);
       fow.update(st.fog, st.tick, dt); ground.update(st);
 
       let ox = 0, oy = 0, oz = 0;
@@ -145,7 +145,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       placeCamera(ox, oy, oz); footprint(); aimSun(); ground.cull(vx0, vx1, vz0, vz1);
       fx.cx = camera.x; fx.cz = camera.z; fx.cd = camera.dist;
 
-      fx.update(sim, level, army.parts.geschoss, army.parts.harpune, army.parts.truemmer, army.tints);
+      fx.update(sim, level, army.parts.geschoss, army.parts.rakete, army.parts.truemmer, army.tints);
       army.draw(st, view, alpha, sim, dt, time, vx0, vx1, vz0, vz1);
       dec.flush(dt, level);
       gl.info.reset(); gl.render(scene, cam3);
@@ -160,6 +160,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
           case 'hit': fx.hit(e.x, e.z, e.splash, level, seen(e.x, e.z)); break;
           case 'death': {
             if (!seen(e.x, e.z)) break;
+            if (e.kind === 'schuetzen' || e.kind === 'raketen' || e.kind === 'pioniere') { army.wipe(e.id, e.kind, e.side); fx.dust(e.x, heightAt(map, e.x, e.z), e.z, 1.2); break; }
             const big = e.kind in DEATH ? DEATH[e.kind]! : 1.2, y = Math.max(heightAt(map, e.x, e.z), level) + 1;
             fx.explode(e.x, e.z, big, level); fx.debris(e.x, y, e.z, big > 2 ? 14 : 7, e.side, big > 2 ? 1.8 : 1);
             if (big > 2) for (let i = 1; i < 7; i++) fx.later(e.x + (Math.random() - 0.5) * big * 2.4, e.z + (Math.random() - 0.5) * big * 2.4, i * 0.13, 1 + Math.random() * 0.9, e.side);
@@ -179,7 +180,14 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
           case 'deposit': {
             if (!seen(e.x, e.z)) break;
             const y = heightAt(map, e.x, e.z) + 2.2;
-            for (let i = 0; i < 9; i++) { const a = i * 0.7; fx.part(e.x + Math.sin(a) * 1.4, y, e.z + Math.cos(a) * 1.4, 0, 2 + (i % 3), 0, 0.9, 0.3, 0.05, 0.7, 0.5, 1, 1, 1, -3); }
+            for (let i = 0; i < 9; i++) { const a = i * 0.7; fx.part(e.x + Math.sin(a) * 1.4, y, e.z + Math.cos(a) * 1.4, 0, 2 + (i % 3), 0, 0.8, 0.2, 0.05, 1, 0.94, 1, 0.8, 0.5, -3); }
+            break;
+          }
+          case 'repair': {
+            if (!seen(e.tx, e.tz)) break;
+            const t = st.entities.get(e.to), d = Math.hypot(e.tx - e.x, e.tz - e.z) || 1, r = t ? t.radius * 0.75 : 1, trupp = !!t && (t.kind === 'schuetzen' || t.kind === 'raketen' || t.kind === 'pioniere');
+            const j = trupp ? 0 : (Math.random() - 0.5) * r * 1.4, rx = e.tx - ((e.tx - e.x) / d) * r + ((e.tz - e.z) / d) * j, rz = e.tz - ((e.tz - e.z) / d) * r - ((e.tx - e.x) / d) * j;
+            fx.repair(rx, Math.max(heightAt(map, rx, rz), level) + (trupp ? 0.9 : 0.8 + Math.random() * 0.8), rz, trupp);
             break;
           }
           default:
@@ -188,7 +196,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
     },
 
     ping(at, color) {
-      const [r, g, b] = color === 'move' ? [0.45, 1, 0.82] : color === 'attack' ? [1, 0.2, 0.1] : [0.75, 0.6, 1];
+      const [r, g, b] = color === 'move' ? [0.45, 1, 0.82] : color === 'attack' ? [1, 0.2, 0.1] : color === 'repair' ? [1, 0.8, 0.25] : [0.75, 0.6, 1];
       dec.timed(SHAPE.ping, at.x, at.z, 2.3, 0.9, 0.7, r!, g!, b!, 1);
       dec.timed(SHAPE.wave, at.x, at.z, 0.4, 2.8, 0.5, r!, g!, b!, 0.6);
     },
@@ -218,10 +226,10 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       if (disposed) return;
       disposed = true;
       canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onBack);
-      army.dispose(); ground.dispose(); dec.dispose(); bars.dispose(); fx.dispose(); mat.dispose(); noise.dispose(); fow.tex.dispose();
+      army.dispose(); ground.dispose(); dec.dispose(); bars.dispose(); fx.dispose(); mat.dispose(); soldat.dispose(); noise.dispose(); fow.tex.dispose();
       sun.shadow.dispose(); sun.dispose(); scene.clear(); gl.dispose(); gl.forceContextLoss();
     },
   };
 }
 
-const DEATH: Partial<Record<string, number>> = { sammler: 1.4, laeufer: 0.95, krabbe: 1.6, reiher: 1.3, leuchtfeuer: 3.4, muehle: 2.3, salzwerk: 2.8, werft: 2.9, turm: 2.1 };
+const DEATH: Partial<Record<string, number>> = { laster: 1.4, spaeher: 0.95, panzer: 1.6, haubitze: 1.5, bastion: 2.4, kommando: 3.4, kraftwerk: 2.3, salzwerk: 2.8, kaserne: 2.3, fabrik: 2.9, turm: 2.1 };
