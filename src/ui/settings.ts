@@ -3,7 +3,7 @@ import type { Difficulty, Quality } from '../shared/types';
 export interface Settings { volume: number; quality: Quality; speed: number; edge: boolean; difficulty: Difficulty; coachDone: boolean }
 const KEY = 'gezeitenwerk.v1';
 const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-const base: Settings = { volume: 0.6, quality: coarse ? 'mittel' : 'hoch', speed: 1, edge: true, difficulty: 'normal', coachDone: false };
+const base: Settings = { volume: 0.6, quality: coarse ? 'mittel' : 'hoch', speed: 1, edge: true, difficulty: 'leicht', coachDone: false };
 
 function load(): Settings {
   try {
@@ -13,7 +13,7 @@ function load(): Settings {
       quality: r.quality && ['niedrig', 'mittel', 'hoch'].includes(r.quality) ? r.quality : base.quality,
       speed: r.speed && [1, 1.5, 2].includes(r.speed) ? r.speed : 1,
       edge: r.edge !== false,
-      difficulty: r.difficulty && ['leicht', 'normal', 'schwer'].includes(r.difficulty) ? r.difficulty : 'normal',
+      difficulty: r.difficulty && ['leicht', 'normal', 'schwer'].includes(r.difficulty) ? r.difficulty : 'leicht',
       coachDone: r.coachDone === true,
     };
   } catch { return { ...base }; }
