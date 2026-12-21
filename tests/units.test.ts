@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { TICK, UNITS } from '../src/shared/data';
+import { FACTIONS, TICK, UNITS } from '../src/shared/data';
 import type { FactionId, Side, UnitKind, Vec2 } from '../src/shared/types';
 import { World } from '../src/sim/world';
-import { inner, make, mine, run, site, solidAt } from './helpers';
+import { grant, inner, make, mine, run, site, solidAt } from './helpers';
 
 const add = (w: World, k: UnitKind, dx: number, dz: number, side: 0 | 1 = 0): ReturnType<ReturnType<typeof inner>['addUnit']> =>
   inner(w).addUnit(k, side, w.starts[side].x + dx, w.starts[side].z + dz);
@@ -34,6 +34,7 @@ describe('Pioniere', () => {
     w.kill(mine(w, 0, 'panzer').find((u) => u !== far) ?? foe, null);
     far.hp = 10;
     w.state.players[0].salt = 5000;
+    grant(w, 0, 'kaserne');
     expect(w.command(0, { type: 'build', kind: 'fabrik', at: site(w, 'fabrik') }).ok).toBe(true);
     run(w, 8);
     expect(far.hp).toBe(10);
@@ -117,8 +118,9 @@ describe('Bastion', () => {
     for (const u of us) if (u.kind === 'haubitze' || u.kind === 'pioniere') expect(along(u)).toBeLessThan(worst);
   });
   it('ist langsam, verlässt das Fahrzeugwerk und schlägt vier Kampfpanzer mit Pionieren nicht schlechter als ohne', () => {
-    const w = make(1);
+    const w = make(1, 'normal', false, { player: 'varnholt' });
     w.state.players[0].salt = 9999;
+    grant(w, 0, 'lage');
     const b = w.placeBuilding('fabrik', 0, { x: w.starts[0].x + 14, z: w.starts[0].z - 12 });
     w.placeBuilding('kraftwerk', 0, { x: w.starts[0].x - 12, z: w.starts[0].z - 12 });
     run(w, TICK);
@@ -159,7 +161,7 @@ describe('Länder', () => {
   };
   it('Thalvor fährt durchs Wasser ohne Tempoverlust (Trupps nicht) und ist zerbrechlicher, Varnholt nicht', () => {
     const t = wade('thalvor'), r = wade('varnholt');
-    expect(t.hp).toBeCloseTo(0.85, 2); expect(t.slow).toBeGreaterThan(0.9);
+    expect(t.hp).toBeCloseTo(FACTIONS.thalvor.hp, 2); expect(t.slow).toBeGreaterThan(0.9);
     expect(r.hp).toBe(1); expect(r.slow).toBeLessThan(0.6);
     expect(wade('thalvor', 'schuetzen').slow).toBeLessThan(0.6);
   });

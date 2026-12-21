@@ -1,4 +1,4 @@
-import type { Kind } from '../shared/types';
+import type { Kind, PowerId } from '../shared/types';
 
 /** Eigene Zeichnungen, 32er Raster. .s = Linie, .l = leichter Ton, sonst Fläche. */
 const ART = {
@@ -10,6 +10,19 @@ const ART = {
   haubitze: '<path class="l" d="M2 21h26l-4 7H6z"/><path d="M2 9h12l3 10h11v1H2z"/><path class="s" d="M14 13L30 4"/>',
   pioniere: '<path d="M4 9a5.500 5.500 0 0 1 11 0h1.500v2h-14V9zM6 12h7v2H6zM3 18l3-3h7l3 3v11H3z"/><path class="s" d="M23 29V12"/><path class="l" d="M18 5h8l4 3v4H18z"/>',
   bastion: '<path class="l" d="M1 21h30l-4 8H5z"/><path d="M3 15h26l2 5H1z"/><path d="M6 7h13l5 7H4z"/><path d="M20 8h11v4h-8z"/><path d="M9 3h6v3H9z"/>',
+  scharf: '<path d="M6 14a5.500 5.500 0 0 1 11 0v2l-3 2H6z"/><path class="l" d="M1 28v-5l6-4h7l5 5v4z"/><path class="s" d="M14 20L31 15.500M24 19l-2 7M24 19l4 6"/><path d="M17 13l7-2 1 2.500-7 2z"/>',
+  sturm: '<path d="M10 8a6 6 0 0 1 12 0v2H10zM11 11h10v3H11z"/><path fill-rule="evenodd" d="M7 17h18v13H7zM11 20v7h10v-7z"/><path class="l" d="M2 17h4v13H2zM26 17h4v13h-4z"/><path d="M12 21h2v5h-2zM15 21h2v5h-2zM18 21h2v5h-2z"/>',
+  taucher: '<path fill-rule="evenodd" d="M8 12a7 7 0 0 1 14 0v3a7 6 0 0 1-14 0zM10.500 11v4h9v-4z"/><path class="s" d="M22 16h5V4"/><path class="l" d="M2 6a2 2 0 0 1 4 0v14H2z"/><path class="s" d="M2 27c4-4 6-4 9 0s6 4 9 0 6-4 10 0"/>',
+  moerser: '<path d="M2 19h18l1-5h5l4 5v5H2z"/><path d="M6 16L16 3l4 3-9 12z"/><path class="s l" d="M17 18l-3-6"/><circle cx="8" cy="25.500" r="3.500"/><circle cx="24" cy="25.500" r="3.500"/><circle class="l" cx="25" cy="5" r="2.500"/>',
+  gleiter: '<path class="l" d="M2 21h27l2 4-3 4H4l-3-4z"/><path d="M3 17h21l6 3H2zM15 11h7l3 5H14z"/><circle class="s" cx="7.500" cy="9" r="6"/><path d="M6.500 4.500h2v9h-2z"/><path class="s" d="M22 11h8"/>',
+  stoerer: '<path d="M2 14h17v10H2zM20 16h5l5 4v4H20z"/><circle cx="7" cy="26.500" r="3"/><circle cx="14" cy="26.500" r="3"/><circle cx="25" cy="26.500" r="3"/><path class="s" d="M10.500 14V7"/><path class="s l" d="M6 3a6 6 0 0 0 0 8M15 3a6 6 0 0 1 0 8"/>',
+  lage: '<path d="M2 20h16v9H2z"/><path class="l" d="M19 23l6-4 6 4v6H19z"/><path class="s" d="M5 20V5M10 20V9M2.500 8h5"/><path d="M16 5l12 8a7.500 7.500 0 0 1-12-8z"/><path class="s" d="M22 9l4-5M20 14l-3 5"/>',
+  aufklaerung: '<path d="M15 2h2l1 8 12 4v3l-12-1-1 7 4 2v2H11v-2l4-2-1-7-12 1v-3l12-4z"/><path class="s l" d="M3 23c1 3 3 5 6 6M29 23c-1 3-3 5-6 6"/>',
+  versorgung: '<path fill-rule="evenodd" d="M3 14h26v15H3zM14.500 16.500v3.500H11v3h3.500v3.500h3V23H21v-3h-3.500v-3.500z"/><path class="l" d="M4 7h10v6H4zM17 4h11v9H17z"/>',
+  trommelfeuer: '<path d="M3 2l5 4-1 6-4-4zM13 1l5 4-1 6-4-4zM23 2l5 4-1 6-4-4z"/><path d="M16 13l2 7 6-3-2 5 7 3H3l7-3-2-5 6 3z"/><path class="s l" d="M2 29.500h28"/>',
+  mobilmachung: '<path class="l" d="M2 16a4 4 0 0 1 8 0v1H2zM1 24l3-4h4v9H1zM22 16a4 4 0 0 1 8 0v1h-8zM24 20h4l3 4v5h-7z"/><path d="M11 17a5 5 0 0 1 10 0v1.500H11zM9 30v-6l3-4h8l3 4v6z"/><path class="s" d="M10 8l6-5 6 5"/>',
+  flutwelle: '<path d="M1 26V17C3 8 10 3 18 4c6 1 9 5 8 9-1 3-6 3-6 0-4 1-5 6-1 9 4 2 8 1 12-1v5z"/><path class="s l" d="M2 30h28"/>',
+  funkstoerung: '<path class="s" d="M16 30V15M11 30h10"/><circle cx="16" cy="12" r="3"/><path class="s l" d="M9 5a10 10 0 0 0 0 14M23 5a10 10 0 0 1 0 14"/><path class="s" d="M4 27L28 3"/>',
   kommando: '<path d="M2 17h17v12H2z"/><path class="l" d="M4 10h10v6H4z"/><path class="s" d="M25 29V9M21 29h9M20.500 5a6 6 0 0 0 0 8M29.500 5a6 6 0 0 1 0 8"/><circle cx="25" cy="8" r="2"/>',
   kraftwerk: '<circle class="s" cx="16" cy="13" r="10"/><circle cx="16" cy="13" r="2.500"/><path d="M15 11c-3-2-3-5 0-7 3 2 3 5 2 7zM18 13c3-2 6 0 7 3-3 2-6 1-8-1zM14 14c1 3-1 6-5 6-1-3 1-6 4-7z"/><path class="s l" d="M2 28c3-3 5-3 7 0s4 3 7 0 5-3 7 0 4 3 7 0"/>',
   salzwerk: '<path d="M2 12l5.500-5 5.500 5v17H2z"/><path class="l" d="M15 17l4-3.500 4 3.500v12h-8z"/><path d="M17 29l5-8 2 1.500 2-3.500 5 10z"/>',
@@ -43,8 +56,13 @@ export type IconName = keyof typeof ART & string;
 const _kinds: Record<Kind, IconName> = {
   laster: 'laster', schuetzen: 'schuetzen', raketen: 'raketen', spaeher: 'spaeher', panzer: 'panzer', haubitze: 'haubitze', kommando: 'kommando',
   kraftwerk: 'kraftwerk', salzwerk: 'salzwerk', kaserne: 'kaserne', fabrik: 'fabrik', turm: 'turm', pioniere: 'pioniere', bastion: 'bastion',
+  scharf: 'scharf', sturm: 'sturm', taucher: 'taucher', moerser: 'moerser', gleiter: 'gleiter', stoerer: 'stoerer', lage: 'lage',
 };
 export const kindIcon = (k: Kind): IconName => _kinds[k];
+const _powers: Record<PowerId, IconName> = {
+  aufklaerung: 'aufklaerung', versorgung: 'versorgung', trommelfeuer: 'trommelfeuer', mobilmachung: 'mobilmachung', flutwelle: 'flutwelle', funkstoerung: 'funkstoerung',
+};
+export const powerIcon = (p: PowerId): IconName => _powers[p];
 
 export function icon(name: IconName, cls = ''): SVGSVGElement {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

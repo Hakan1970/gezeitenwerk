@@ -9,10 +9,12 @@ Alle Modelle, Klänge, Icons, Porträts, Karten und Texte entstehen im Code dies
 ## Was es gibt
 
 - **Kampagne:** drei Kapitel mit Lagekarte, Briefings, Funksprüchen, Haupt- und Nebenzielen und Auszeichnungen
-- **Gefecht:** freie Partie auf einer gewürfelten oder selbst gewählten Karte gegen Varnholt oder Thalvor, in drei Schwierigkeitsgraden
-- **Tutorial:** führt Schritt für Schritt vom ersten Laster bis zum Angriff
+- **Gefecht:** freie Partie auf einer gewürfelten oder selbst gewählten Karte. Du wählst dein Volk und den Gegner, dazu einen von drei Schwierigkeitsgraden
+- **Drei Völker:** Halmark setzt auf Aufklärung und Reichweite, Varnholt auf Masse und Panzerung, Thalvor auf Tempo und die Flut. Jedes Volk hat acht Einheiten und zwei Kommandofähigkeiten
+- **Technikbaum:** Kaserne, Fahrzeugwerk und Lagezentrum schalten nacheinander stärkere Einheiten frei. Die Übersicht gibt es im Gefecht, in der Pause und in der Anleitung
+- **Statistik:** Am Ende einer Partie stehen Zahlen beider Seiten und der Verlauf der Truppenstärke
+- **Tutorial:** führt Schritt für Schritt vom ersten Laster über das Lagezentrum und die erste Fähigkeit bis zum Angriff
 - **Spielstände:** drei feste Plätze und ein automatischer Stand, gespeichert im Browser
-- **Truppe:** acht Einheiten aus Kommandozentrale, Kaserne und Fahrzeugwerk, dazu fünf baubare Gebäude
 
 ## Starten
 
@@ -29,7 +31,7 @@ Browsertests in PC- und Handyformat, mit Bildschirmfotos in `e2e/shots`:
 ```bash
 npx playwright install chromium
 npm run build && npx vite preview --port 5190
-node e2e/play.mjs      # Gefecht, dann Kampagne mit Speichern und Laden (zweites Terminal)
+node e2e/play.mjs      # Gefecht mit jedem Volk samt Fähigkeit, dann Kampagne mit Speichern und Laden (zweites Terminal)
 node e2e/battle.mjs    # Handy: Angriff, Abriss und Sieg mit Touch
 node e2e/layout.mjs    # vermisst das HUD in sieben Formaten; einzelne Formate als Argument, z. B. "hoch quer"
 ```
@@ -46,8 +48,9 @@ Eine andere Adresse geht mit `URL=http://localhost:5204/ node e2e/play.mjs`.
 | Alle gleichen auswählen | doppelt tippen | Doppelklick |
 | Mehrere auswählen | lange drücken und ziehen | ziehen |
 | Bewegen, angreifen, Salz abbauen | Ziel antippen | Rechtsklick |
-| Gebäude bauen | „Bauen“ | T, Z, U, G, H |
+| Gebäude bauen | „Bauen“ | T, Z, U und G, H, J |
 | Einheiten bestellen | „Bauen“, dann „Einheiten“, oder das Gebäude antippen | Q, W, E, R und Y, X, C, V |
+| Kommandofähigkeit einsetzen | runder Knopf, Kreis auf das Ziel ziehen, „Auslösen“ | N und M, dann Linksklick auf das Ziel |
 | Zwischen Gebäuden und Einheiten wechseln | Reiter im Baumenü | B |
 | Angriffsmarsch, Stopp, Reparatur | Knöpfe in der Auswahl | A, S, F |
 | Gruppe speichern, abrufen | Gruppenknopf lange drücken, antippen | Strg oder Umschalt und Zahl, Zahl |
@@ -63,10 +66,11 @@ Jede Bautaste steht für genau eine Karte und gilt immer, egal welcher Reiter of
 - `src/campaign`: Kapitel, Missionen, Briefings und Sprecher als reine Daten
 - `src/render`: 3D-Darstellung mit three.js, Effekte und Ton
 - `src/ui`: alles, was über der Karte liegt
-  - `menu.ts`, `campaign.ts`, `briefing.ts`, `skirmish.ts`, `pages.ts`, `ending.ts`: Bildschirme vom Hauptmenü bis zum Abschluss
+  - `menu.ts`, `campaign.ts`, `briefing.ts`, `skirmish.ts`, `nation.ts`, `pages.ts`, `ending.ts`: Bildschirme vom Hauptmenü bis zum Abschluss
   - `hud.ts`, `minimap.ts`, `tide.ts`, `objectives.ts`, `radio.ts`, `coach.ts`: Anzeigen in der Partie
   - `controller.ts`, `input.ts`, `camera.ts`: Auswahl, Befehle, Maus, Tastatur und Touch
   - `chart.ts`, `hand.ts`, `portraits.ts`: Seekarte, handschriftliche Markierungen und Porträts als SVG
+  - `chronicle.ts`: Mitschrift und Verlauf für die Statistik
   - `saves.ts`, `progress.ts`, `settings.ts`: Spielstände, Kampagnenfortschritt und Einstellungen
 - `src/main.ts`: Weg durch die Bildschirme, Zurück-Taste und Spielschleife
 

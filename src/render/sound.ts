@@ -1,7 +1,9 @@
+import { UNITS, isUnitKind } from '../shared/data';
 import { tileIndex } from '../shared/terrain';
-import type { CameraState, GameEvent, GameState, Kind, Sound } from '../shared/types';
+import type { CameraState, GameEvent, GameState, Kind, PowerId, Sound } from '../shared/types';
 
 const MAX_VOICES = 18;
+const trupp = (k: Kind) => isUnitKind(k) && UNITS[k].armor === 'trupp';
 type Wave = OscillatorType;
 
 /** Alles wird live erzeugt, keine Audiodateien. Ohne AudioContext bleibt alles still. */
@@ -75,7 +77,7 @@ export function createSound(): Sound {
     last[key] = t; return true;
   };
 
-  const GAP: Partial<Record<Kind, number>> = { schuetzen: 0.075, spaeher: 0.1, haubitze: 0.14, bastion: 0.14 };
+  const GAP: Partial<Record<Kind, number>> = { schuetzen: 0.075, spaeher: 0.1, haubitze: 0.14, bastion: 0.14, scharf: 0.2, sturm: 0.09, taucher: 0.1, gleiter: 0.12, moerser: 0.13 };
   const shot = (kind: Kind, g: number, pan: number) => {
     const j = 0.9 + Math.random() * 0.2;
     if (!ready('s' + kind, GAP[kind] ?? 0.1)) return;
@@ -94,11 +96,65 @@ export function createSound(): Sound {
       const art = kind === 'haubitze', v = voice(g * (art ? 0.6 : 0.64), pan, 1.6); if (!v) return;
       hiss(v, 'highpass', 1600, 700, 0.5, 0, 0.05, 0.6, 0.001); tone(v, 'sine', (art ? 105 : 88) * j, 27, 0, 0.6, 1, 0.002);
       hiss(v, 'lowpass', 3200 * j, 130, 0.5, 0, 0.55, 1, 0.002); hiss(v, 'lowpass', 420, 70, 0.5, 0.16, 1.25, 0.55, 0.09);
+    } else if (kind === 'scharf') { // Präzisionsgewehr: ein harter Knall, der lange über das Watt rollt
+      const v = voice(g * 0.42, pan, 1.3); if (!v) return;
+      hiss(v, 'highpass', 2600 * j, 1500, 0.6, 0, 0.03, 1, 0.0006); hiss(v, 'bandpass', 1300 * j, 300, 0.7, 0, 0.13, 1, 0.001); tone(v, 'triangle', 260 * j, 60, 0, 0.1, 0.8, 0.001);
+      hiss(v, 'bandpass', 720, 260, 0.6, 0.12, 1.0, 0.24, 0.05);
+    } else if (kind === 'sturm' || kind === 'taucher') { // kurze Waffe: dumpfer Dreierstoß, beim Schwimmer gedämpft
+      const leise = kind === 'taucher', v = voice(g * (leise ? 0.17 : 0.27), pan, 0.42); if (!v) return;
+      for (let i = 0; i < 3; i++) { const at = i * 0.06; hiss(v, 'bandpass', (leise ? 620 : 800) * j, 260, 0.8, at, 0.07, 1, 0.001); if (!leise) hiss(v, 'highpass', 1900, 1200, 0.6, at, 0.022, 0.6, 0.0008); tone(v, 'sine', 190 * j, 65, at, 0.055, 0.8, 0.001); }
+    } else if (kind === 'gleiter') { // Bord-MG: heller, zwei Schüsse
+      const v = voice(g * 0.28, pan, 0.4); if (!v) return;
+      for (const at of [0, 0.08]) { hiss(v, 'bandpass', 1050 * j, 340, 0.7, at, 0.08, 1, 0.001); tone(v, 'sine', 230 * j, 75, at, 0.065, 0.8, 0.001); }
+    } else if (kind === 'moerser') { // hohler Abschuss aus dem Rohr
+      const v = voice(g * 0.5, pan, 0.8); if (!v) return;
+      tone(v, 'sine', 210 * j, 62, 0, 0.26, 1, 0.002); tone(v, 'triangle', 420 * j, 130, 0, 0.12, 0.35, 0.002); hiss(v, 'bandpass', 520 * j, 150, 1.1, 0, 0.3, 0.9, 0.003); hiss(v, 'lowpass', 400, 90, 0.5, 0.1, 0.5, 0.25, 0.05);
     } else { // Kanone von Panzer und Geschützturm
       const v = voice(g * (kind === 'turm' ? 0.5 : 0.58), pan, 0.85); if (!v) return;
       hiss(v, 'highpass', 2200, 900, 0.5, 0, 0.035, 0.6, 0.001); tone(v, 'sine', 165 * j, 40, 0, 0.32, 1, 0.002); hiss(v, 'lowpass', 2700 * j, 190, 0.6, 0, 0.3, 0.95, 0.002);
       hiss(v, 'lowpass', 520, 90, 0.5, 0.1, 0.65, 0.3, 0.05);
     }
+  };
+  /** Kommandofähigkeiten: ein kurzes Klangbild je Fähigkeit, höchstens zwei Stimmen */
+  const macht = (p: PowerId, g: number, pan: number, eigen: boolean) => {
+    if (!ready('macht' + p, 1)) return;
+    const l = eigen ? Math.max(g, 0.55) : g;
+    if (p === 'aufklaerung') { // Kolbenmotor zieht vorbei
+      const v = voice(0.2 * l, pan, 6); if (!v || !ac) return;
+      const c = ac, t = c.currentTime, o = c.createOscillator(), f = c.createBiquadFilter(), a = c.createGain(), lfo = c.createOscillator(), lg = c.createGain(), trem = c.createGain();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(118, t); o.frequency.linearRampToValueAtTime(96, t + 5.6); f.type = 'lowpass'; f.frequency.setValueAtTime(260, t); f.frequency.linearRampToValueAtTime(900, t + 2.4); f.frequency.linearRampToValueAtTime(240, t + 5.6);
+      a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(0.7, t + 2.2); a.gain.linearRampToValueAtTime(0.0001, t + 5.7); lfo.frequency.value = 27; lg.gain.value = 0.35; trem.gain.value = 0.65; lfo.connect(lg); lg.connect(trem.gain);
+      o.connect(f); f.connect(trem); trem.connect(a); a.connect(v); o.start(t); lfo.start(t); o.stop(t + 5.8); lfo.stop(t + 5.8);
+    } else if (p === 'versorgung') { // Kisten poltern auf, dann ein freundlicher Zweiklang
+      const v = voice(0.3 * l, pan, 1.6); if (!v) return;
+      for (let i = 0; i < 4; i++) { const at = 0.3 + i * 0.16; tone(v, 'sine', 130 - i * 8, 55, at, 0.12, 0.9, 0.002); hiss(v, 'bandpass', 900, 400, 1.2, at, 0.07, 0.5); }
+      tone(v, 'triangle', 523, 522, 1.0, 0.3, 0.4, 0.01); tone(v, 'triangle', 784, 782, 1.12, 0.4, 0.4, 0.01);
+    } else if (p === 'trommelfeuer') { // Warnung: drei Signaltöne, darüber anschwellendes Pfeifen der Granaten
+      const v = voice(0.26 * Math.max(l, 0.5), pan, 3.6); if (!v) return;
+      for (let i = 0; i < 3; i++) { tone(v, 'square', 370, 366, i * 0.5, 0.22, 0.28, 0.02); tone(v, 'square', 555, 550, i * 0.5, 0.22, 0.14, 0.02); }
+      tone(v, 'sine', 2100, 620, 1.7, 1.6, 0.34, 0.9); tone(v, 'sine', 1800, 540, 1.95, 1.4, 0.28, 0.8); hiss(v, 'bandpass', 2400, 800, 3, 1.7, 1.6, 0.3, 1);
+    } else if (p === 'mobilmachung') { // Trillerpfeife und Stiefel
+      const v = voice(0.24 * l, pan, 2); if (!v) return;
+      for (const at of [0, 0.28]) for (let i = 0; i < (at ? 9 : 4); i++) { tone(v, 'sine', 2350, 2420, at + i * 0.045, 0.045, 0.45, 0.008); tone(v, 'sine', 2480, 2540, at + i * 0.045, 0.045, 0.3, 0.008); }
+      for (let i = 0; i < 6; i++) hiss(v, 'lowpass', 420, 160, 0.8, 0.8 + i * 0.17, 0.09, 1, 0.004);
+    } else if (p === 'flutwelle') { // Heulsirene mit zwei Bögen, dahinter das Rauschen der Front
+      const v = voice(0.3, 0, 5.2); if (!v || !ac) return;
+      const c = ac, t = c.currentTime, f = c.createBiquadFilter(), a = c.createGain(); f.type = 'lowpass'; f.frequency.value = 1300;
+      a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(0.4, t + 0.4); a.gain.setValueAtTime(0.4, t + 3.4); a.gain.linearRampToValueAtTime(0.0001, t + 4.8); f.connect(a); a.connect(v);
+      for (const m of [1, 1.2]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(150 * m, t); o.frequency.exponentialRampToValueAtTime(430 * m, t + 1.2); o.frequency.exponentialRampToValueAtTime(290 * m, t + 2.2); o.frequency.exponentialRampToValueAtTime(430 * m, t + 3.2); o.frequency.exponentialRampToValueAtTime(140 * m, t + 4.8); o.connect(f); o.start(t); o.stop(t + 4.9); }
+      const w = voice(0.3, 0, 5); if (w) hiss(w, 'lowpass', 300, 1500, 0.4, 0.4, 4.2, 0.9, 2.2);
+    } else { // Funkstörung: zerhacktes Brummen und fallende Pfeiftöne
+      const v = voice(0.22 * l, pan, 1.9); if (!v) return;
+      for (let i = 0; i < 10; i++) { const at = i * 0.14 + Math.random() * 0.05; hiss(v, 'bandpass', 900 + Math.random() * 2600, 700, 3, at, 0.08, 0.9, 0.003); tone(v, 'square', 70 + Math.random() * 60, 60, at, 0.07, 0.35, 0.003); }
+      tone(v, 'sine', 3000, 340, 0, 1.4, 0.22, 0.02);
+    }
+  };
+  /** Knistern über gestörten Gebäuden */
+  const knistern = (g: number, pan: number) => {
+    if (!ready('knister', 0.9 + Math.random() * 0.8)) return;
+    const v = voice(0.1 * g, pan, 0.5); if (!v) return;
+    for (let i = 0; i < 5; i++) hiss(v, 'highpass', 3200, 2400, 1.5, i * 0.05 + Math.random() * 0.05, 0.025, 0.8, 0.001);
+    tone(v, 'sawtooth', 100, 96, 0, 0.3, 0.2, 0.02);
   };
   /** Sprechfunk: zwei Pieptöne und das Knacken der Sprechtaste */
   const funk = () => {
@@ -138,10 +194,11 @@ export function createSound(): Sound {
     if (world && view && world.tick !== seenTick) {
       const reach = view.dist * 0.7;
       for (const e of world.entities.values()) {
-        if (e.isBuilding || e.kind === 'schuetzen' || e.kind === 'raketen' || e.kind === 'pioniere') continue;
+        if (e.isBuilding ? !e.jammed : trupp(e.kind) || (e.side === 1 && e.hidden)) continue;
         const dx = e.x - view.x, dz = e.z - view.z, d2 = dx * dx + dz * dz; if (d2 > reach * reach || world.fog[tileIndex(world.map, e.x, e.z)] !== 2) continue;
+        if (e.isBuilding) { knistern(1 - d2 / (reach * reach), Math.min(Math.max(dx / view.dist, -0.8), 0.8)); continue; }
         const k = (1 - d2 / (reach * reach)) * (Math.abs(e.x - e.px) + Math.abs(e.z - e.pz) > 0.02 ? 1 : 0.18);
-        if (e.kind === 'laster' || e.kind === 'spaeher') a += k; else b += k * (e.kind === 'bastion' ? 1.8 : 1);
+        if (e.kind === 'laster' || e.kind === 'spaeher' || e.kind === 'moerser' || e.kind === 'stoerer') a += k; else if (e.kind === 'gleiter') a += k * 1.7; else b += k * (e.kind === 'bastion' ? 1.8 : 1);
       }
       seenTick = world.tick;
     }
@@ -204,10 +261,15 @@ export function createSound(): Sound {
             case 'hit': if (e.splash > 0 && at(e.x, e.z)) boom(e.splash > 3 ? 1.1 : e.splash >= 3 ? 0.9 : 0.4, g * 0.8, pan); break;
             case 'death':
               if (!at(e.x, e.z)) break;
-              if (e.kind === 'schuetzen' || e.kind === 'raketen' || e.kind === 'pioniere') { if (ready('fall', 0.15)) { const v = voice(0.25 * g, pan, 0.4); if (v) { hiss(v, 'lowpass', 600, 120, 0.6, 0.18, 0.18, 0.9); tone(v, 'sine', 95, 45, 0.18, 0.14, 0.6); } } }
+              if (trupp(e.kind)) { if (ready('fall', 0.15)) { const v = voice(0.25 * g, pan, 0.4); if (v) { hiss(v, 'lowpass', 600, 120, 0.6, 0.18, 0.18, 0.9); tone(v, 'sine', 95, 45, 0.18, 0.14, 0.6); } } }
               else boom(e.kind in BIG ? 2.2 : 1.1, g, pan);
               break;
             case 'repair': if (at(e.tx, e.tz)) werkstatt(g, pan); break;
+            case 'power': {
+              // eigene Fähigkeiten hört man immer, Trommelfeuer und Sirene warnen auch vor fremden
+              const nah = at(e.x, e.z), laut = e.side === 0 || e.power === 'trommelfeuer' || e.power === 'flutwelle';
+              if (nah || laut) macht(e.power, nah ? g : 0, nah ? pan : 0, laut); break;
+            }
             case 'radio': funk(); break;
             case 'objective':
               if (e.status === 'erfuellt') { if (ready('ziel', 0.4)) bells([523, 659, 784, 1047], 0.1, 0.26, 'triangle', 0.7); }
@@ -246,4 +308,4 @@ export function createSound(): Sound {
   };
 }
 
-const BIG = { bastion: 1, kommando: 1, kraftwerk: 1, salzwerk: 1, kaserne: 1, fabrik: 1, turm: 1 };
+const BIG = { bastion: 1, kommando: 1, kraftwerk: 1, salzwerk: 1, kaserne: 1, fabrik: 1, turm: 1, lage: 1 };

@@ -124,28 +124,47 @@ void gwBone(inout vec3 p, inout vec3 n){
   p.y += abs(cos(iPose.x * 6.2832)) * .07 * walk - drop;
 }`;
 
+/** Volk steckt als 2, 4 oder 6 im Rotkanal der Instanzfarbe und bestimmt Anstrich und Wände. Soldaten mit w = 2 sind getarnt (schraffiert). */
+export const VOLK = { halmark: 2, varnholt: 4, thalvor: 6 } as const;
+
 /** Fahrzeuge, Gebäude, Soldaten: Fraktionsfarbe pro Instanz; Glanz, Glut und Tarnlack pro Vertex */
 export function machineMaterial(sh: Shared, soldat = false): THREE.MeshPhongMaterial {
   const m = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 24, specular: 0xffdcb0, side: THREE.FrontSide });
   return patch(m, sh, soldat ? 'gw-soldat' : 'gw-machine', (s) => {
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aMask; attribute vec4 iTint; varying vec4 vMask; varying vec4 vTint; varying vec3 vLP;' + (soldat ? SOLDAT_GLSL : ''))
+      .replace('#include <common>', '#include <common>\nattribute vec4 aMask; attribute vec4 iTint; varying vec4 vMask; varying vec4 vTint; varying vec3 vLP; varying float gwVolk;' + (soldat ? SOLDAT_GLSL : ''))
       .replace('#include <beginnormal_vertex>', soldat ? 'vec3 gwPos = position, objectNormal = normal; gwBone(gwPos, objectNormal);' : '#include <beginnormal_vertex>')
-      .replace('#include <begin_vertex>', (soldat ? 'vec3 transformed = gwPos;' : '#include <begin_vertex>') + '\nvMask = aMask; vTint = iTint; vLP = position;');
+      .replace('#include <begin_vertex>', (soldat ? 'vec3 transformed = gwPos;' : '#include <begin_vertex>') + '\nvMask = aMask; vLP = position; gwVolk = floor(iTint.r * .5 + .01); vTint = vec4(iTint.r - gwVolk * 2., iTint.gba);');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec4 vMask; varying vec4 vTint; varying vec3 vLP;')
+      .replace('#include <common>', '#include <common>\nvarying vec4 vMask; varying vec4 vTint; varying vec3 vLP; varying float gwVolk;')
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
-        ${soldat ? 'if (vTint.w < .999 && fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711, .00584)))) > vTint.w) discard;' : ''}
-        diffuseColor.rgb *= mix(vec3(1.), vTint.rgb * 1.25 + .02, vMask.x);
+        ${soldat ? `if (vTint.w > 1.5) { if (mod(gl_FragCoord.x + gl_FragCoord.y, 5.) < 2.2) discard; }
+        else if (vTint.w < .999 && fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711, .00584)))) > vTint.w) discard;` : ''}
         vec4 gD = texture2D(uNoise, vLP.xz * .13 + vLP.y * vec2(.09, .06));
-        float gLk = step(.02, vMask.w) * (1. - step(.12, vMask.w));
-        diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.60,.64,.56), vec3(1.), smoothstep(.45, .53, gD.g)), gLk * ${soldat ? '.5' : '.75'});
+        float gLk = step(.02, vMask.w) * (1. - step(.12, vMask.w)), gWd = gLk * step(.07, vMask.w), gVk = floor(gwVolk + .5);
+        float gHell = dot(diffuseColor.rgb, vec3(.3, .55, .15));
+        if (gVk < 1.5) { // Halmark: heller, sauberer Anstrich
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * vec3(1.26, 1.29, 1.24), vec3(.80, .79, .73) * (.45 + gHell), gWd), gLk * step(.5, gVk)); }
+        else if (gVk < 2.5) { // Varnholt: dunkler Stahl mit Rost, Wände aus Ziegeln
+          vec3 st = mix(vec3(.23, .22, .23), vec3(.46, .20, .09), smoothstep(.5, .72, gD.r) * ${soldat ? '.0' : '.85'}) * (.35 + gHell * 2.1);
+          vec2 zq = vec2(vLP.x + vLP.z, vLP.y) * vec2(2.4, 5.); float zr = floor(zq.y); zq.x += mod(zr, 2.) * .5; vec2 zf = abs(fract(zq) - .5);
+          float zw = clamp(fwidth(zq.y) * 1.5, 0., 1.), zm = max(smoothstep(.40, .46, zf.y), smoothstep(.44, .48, zf.x)) * (1. - zw);
+          vec3 zi = mix(vec3(.40, .13, .075) * (.75 + .5 * fract(sin(dot(floor(zq), vec2(12.9, 78.2))) * 43758.5)), vec3(.42, .36, .30), zm);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(st, zi, gWd), gLk); }
+        else { // Thalvor: glattes dunkles Blech mit feinen Fugen
+          vec3 bl = vec3(.115, .145, .19) * (.5 + gHell * 2.2);
+          vec2 fq = abs(fract(vec2(vLP.x + vLP.z, vLP.y) * vec2(.9, 1.5)) - .5); float fw = fwidth(vLP.y) * 1.5;
+          bl *= 1. - gWd * .55 * smoothstep(.485 - fw, .5, max(fq.x, fq.y));
+          diffuseColor.rgb = mix(diffuseColor.rgb, bl, gLk); }
+        diffuseColor.rgb *= mix(vec3(1.), vTint.rgb * 1.25 + .02, vMask.x);
+        // Tarnflecken: bei Thalvor kaum, auf Wänden gar nicht
+        diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.60,.64,.56), vec3(1.), smoothstep(.45, .53, gD.g)), gLk * (1. - gWd) * (gVk > 2.5 ? .15 : ${soldat ? '.5' : '.75'}));
         diffuseColor.rgb *= .84 + .3 * gD.r;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.40,.27,.17), (1. - smoothstep(.1, 1.1, vLP.y)) * .38 * smoothstep(.2, .7, gD.r));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.40,.27,.17), (1. - smoothstep(.1, 1.1, vLP.y)) * (gVk > 2.5 || gVk > .5 && gVk < 1.5 ? .22 : .38) * smoothstep(.2, .7, gD.r) * (1. - smoothstep(.24, .29, vMask.z)));
         ${soldat ? '' : `float w = fwidth(vMask.w) * 45.;
         if (vMask.w > .15) { float q = fract((vMask.w - .2) * 45. + vTint.w);
           diffuseColor.rgb *= mix(mix(1.35, .35, smoothstep(.5 - w, .5 + w, abs(q * 2. - 1.))), .8, smoothstep(.4, 1., w)); }`}`)
-      .replace('#include <specularmap_fragment>', 'float specularStrength = vMask.z * 1.1;')
+      .replace('#include <specularmap_fragment>', 'float specularStrength = vMask.z * 1.1 + gLk * step(2.5, gVk) * .12;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vMask.y * vTint.w * 1.5;')
       .replace('/*POST*/', /* glsl */ `
         vec3 gN = inverseTransformDirection(normal, viewMatrix);

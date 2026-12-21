@@ -39,7 +39,7 @@ const premul = (vs: string, fs: string, uniforms: Record<string, THREE.IUniform>
   blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
 });
 
-export const SHAPE = { ring: 0, disc: 1, tile: 2, dash: 3, ping: 4, glow: 5, wave: 6, chevron: 7 } as const;
+export const SHAPE = { ring: 0, disc: 1, tile: 2, dash: 3, ping: 4, glow: 5, wave: 6, chevron: 7, tarn: 8, flieger: 9, gischt: 10, feuer: 11 } as const;
 
 /** Markierungen am Boden: Auswahlringe, Schatten, Pings, Reichweite, Brandflecken */
 export class Decals {
@@ -52,7 +52,7 @@ export class Decals {
       /* glsl */ `attribute vec4 aP, aR, aC; varying vec2 vU; varying vec4 vC; varying float vS, vRad; varying vec3 vWP;
       void main(){ vec3 n = normalize(vec3(aR.x, 1., aR.y)); float c = cos(aR.z), s = sin(aR.z);
         vec3 f = normalize(vec3(s, 0., c) - n * dot(vec3(s,0.,c), n)); vec3 r = cross(n, f);
-        float ax = aR.w > 2.5 && aR.w < 3.5 ? .30 : 1.;
+        float ax = aR.w > 2.5 && aR.w < 3.5 ? .42 : aR.w > 9.5 && aR.w < 10.5 ? 1.9 : 1.;
         vU = position.xy; vC = aC; vS = aR.w; vRad = aP.w;
         vec3 w = aP.xyz + (r * position.x * ax + f * position.y) * aP.w; vWP = w;
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); gl_Position.z -= .0025 * gl_Position.w; }`,
@@ -64,12 +64,16 @@ export class Decals {
           a = band(l - .92, w) * (.35 + .65 * gap) + (1. - smoothstep(.2, .92, l)) * 0. + smoothstep(.45, .92, l) * step(l, .92) * .22; }
         else if (s == 1) a = pow(max(1. - l, 0.), .8) * smoothstep(0., .35, 1. - l);
         else if (s == 2) { vec2 q = abs(vU); float m = max(q.x, q.y); a = step(m, .94) * .30 + (step(m, .94) - step(m, .82)) * .6; }
-        else if (s == 3) { a = 1. - smoothstep(.75, 1., max(abs(vU.x), abs(vU.y))); }
+        else if (s == 3) { vec2 q = abs(vU); a = 1. - smoothstep(.9, 1., max(q.x, q.y)); c *= mix(.28, 1., (1. - smoothstep(.62, .78, q.x)) * (1. - smoothstep(.84, .92, q.y))); }
         else if (s == 4) { float an = atan(vU.x, vU.y); float w = .07;
           a = band(l - .55, w) + band(l - .9, .035) * .5;
           vec2 q = abs(vU); float ar = min(q.x, q.y); a = max(a, step(ar, (max(q.x, q.y) - .12) * .28) * step(max(q.x,q.y), .5) ); }
         else if (s == 5) { a = pow(max(1. - l, 0.), 2.); add = 1.; }
         else if (s == 6) { a = smoothstep(.55, .92, l) * (1. - smoothstep(.92, 1., l)); }
+        else if (s == 8) { float q = fract((gl_FragCoord.x + gl_FragCoord.y) * .125); a = band(l - .9, max(.03, fwidth(l) * .7)) + step(l, .9) * step(q, .4) * .3; }
+        else if (s == 9) { vec2 q = vec2(abs(vU.x), vU.y); a = step(q.x, 1.) * step(abs(q.y - .1), .14) + step(q.x, .13) * step(-.2, q.y) * step(q.y, .72) + step(abs(q.x - .28), .035) * step(-.8, q.y) * step(q.y, .1) + step(q.x, .3) * step(abs(q.y + .74), .08); a = min(a, 1.); }
+        else if (s == 10) { float n = texture2D(uNoise, vWP.xz * .11 + uTime * .02).r, k = vU.y + (n - .5) * 1.1; a = smoothstep(-1., .55, k) * (1. - smoothstep(.55, .72, k)) * (.35 + .9 * smoothstep(.0, .6, k)) * smoothstep(1., .55, abs(vU.x)); }
+        else if (s == 11) { vec2 q = vec2(vU.x + vU.y, vU.x - vU.y) * .7071; float m = min(abs(q.x), abs(q.y)); a = max(step(m, .1) * step(.2, l) * step(l, .72), band(l - .88, .08)); }
         else { float y = vU.y + abs(vU.x) * .8; a = band(y - .25, .22) * step(abs(vU.x), .8); }
         a *= vC.a; if (a < .004) discard;
         float f = smoothstep(.06, .46, texture2D(uFow, vWP.xz / uSize).r);
@@ -121,10 +125,20 @@ export class Bars {
       transparent: true, depthTest: false, depthWrite: false, uniforms: { uPx: { value: this.px } },
       vertexShader: /* glsl */ `attribute vec4 aP, aD, aC; uniform vec2 uPx; varying vec2 vQ; varying vec4 vD, vC; varying vec2 vSz;
         void main(){ vec4 c = projectionMatrix * viewMatrix * vec4(aP.xyz, 1.); float two = step(0., aD.y);
-          vSz = vec2(aP.w, 7. + two * 5.); vD = aD; vC = aC; vQ = (position.xy * .5 + .5) * vSz;
+          vSz = aD.w > .5 ? vec2(aP.w) : vec2(aP.w, 7. + two * 5.); vD = aD; vC = aC; vQ = (position.xy * .5 + .5) * vSz;
           c.xy += position.xy * vSz / uPx * c.w; gl_Position = c; }`,
       fragmentShader: /* glsl */ `varying vec2 vQ; varying vec4 vD, vC; varying vec2 vSz;
-        void main(){ float y = vSz.y - vQ.y; vec3 c = vec3(.012,.022,.034); float a = .82;
+        void main(){
+          if (vD.w > .5) { // Funkstörung: Mast mit Wellen, durchgestrichen, auf dunkler Scheibe
+            vec2 q = vQ / vSz * 2. - 1.; float l = length(q), w = 2.6 / vSz.x; if (l > 1.) discard;
+            vec2 k = q - vec2(0., .15); float kl = length(k), m = 0.;
+            m = max(m, step(abs(q.x), w) * step(-.62, q.y) * step(q.y, .15)); m = max(m, step(kl, .16));
+            m = max(m, step(abs(kl - .42), w) * step(abs(k.y), abs(k.x) * .9)); m = max(m, step(abs(kl - .68), w) * step(abs(k.y), abs(k.x) * .75) * step(l, .86));
+            float d = abs(q.x - q.y) * .707; vec3 c = mix(vec3(.05,.02,.10), vec3(.72,.50,1.), m); c = mix(c, vec3(.05,.02,.10), step(d, w * 2.4)); c = mix(c, vec3(1.,.32,.30), step(d, w * 1.25) * step(l, .84)); c = mix(c, vec3(.72,.50,1.), step(.88, l));
+            gl_FragColor = vec4(c, vD.x);
+            #include <colorspace_fragment>
+            return; }
+          float y = vSz.y - vQ.y; vec3 c = vec3(.012,.022,.034); float a = .82;
           vec2 e = min(vQ, vSz - vQ); if (min(e.x, e.y) < .6 && max(e.x, e.y) < 1.6) a = 0.;
           float x = (vQ.x - 1.2) / (vSz.x - 2.4);
           if (x > 0. && x < 1.) {
@@ -148,6 +162,11 @@ export class Bars {
     else if (hp > 0.28) q.set(2, i, 0.95, 0.55, 0.06, salt ? 1 : 0);
     else q.set(2, i, 0.95, 0.12, 0.05, salt ? 1 : 0);
   }
+  /** Zeichen „gestört“ über einem Gebäude, w in Pixeln */
+  sign(x: number, y: number, z: number, w: number, a: number): void {
+    const q = this.q; if (q.n >= q.cap) return;
+    const i = q.n++; q.set(0, i, x, y, z, w * this.scale); q.set(1, i, a, -1, 0, 1); q.set(2, i, 1, 1, 1, 0);
+  }
   flush(): void { this.q.flush(); }
   dispose(): void { this.q.dispose(); }
 }
@@ -166,6 +185,8 @@ const AMMO: Partial<Record<Kind, Ammo>> = {
   schuetzen: { v: 90, w: 0.05, l: 1.3, flash: 0.32, boom: 0 }, spaeher: { v: 90, w: 0.07, l: 1.7, flash: 0.45, boom: 0 },
   raketen: { v: 38, w: 1, l: 1, flash: 0.75, boom: 0.65 }, panzer: { v: 60, w: 0.14, l: 1.5, flash: 1.2, boom: 0.8 }, turm: { v: 55, w: 0.14, l: 1.5, flash: 1.1, boom: 0.6 },
   bastion: { v: 45, w: 0.22, l: 1.7, flash: 1.9, boom: 1.3 }, haubitze: { v: 30, w: 0.24, l: 0.8, flash: 1.6, boom: 1.4 },
+  scharf: { v: 140, w: 0.06, l: 2.6, flash: 0.4, boom: 0 }, sturm: { v: 45, w: 0.07, l: 1.1, flash: 0.42, boom: 0 }, taucher: { v: 45, w: 0.05, l: 1.1, flash: 0.26, boom: 0 },
+  moerser: { v: 24, w: 0.18, l: 0.6, flash: 1.05, boom: 1.1 }, gleiter: { v: 90, w: 0.08, l: 1.6, flash: 0.5, boom: 0 },
 };
 const TRACER = [1, 0.5, 0.12], GRANATE = [0.5, 0.2, 0.06];
 
@@ -225,6 +246,11 @@ export class Effects {
   spark(x: number, y: number, z: number, n: number, v: number): void {
     for (let i = 0; i < n; i++) { const a = rand(0, 6.28); this.part(x, y, z, Math.cos(a) * v * rand(0.4, 1), rand(0.3, 1.1) * v, Math.sin(a) * v * rand(0.4, 1), rand(0.25, 0.6), 0.2, 0.06, 1, 0.78, 0.35, 1, 0.8, -14); }
   }
+  /** kurze violette Entladung an gestörten Gebäuden */
+  zisch(x: number, y: number, z: number): void {
+    this.part(x, y, z, 0, 0, 0, 0.12, 0.9, 0.5, 0.62, 0.4, 1, 0.9, 1, 0);
+    for (let i = 0; i < 4; i++) this.part(x, y, z, rand(-3, 3), rand(0, 3), rand(-3, 3), rand(0.2, 0.45), 0.13, 0.05, 0.85, 0.72, 1, 1, 0.8, -9);
+  }
   debris(x: number, y: number, z: number, n: number, side: number, scale: number): void {
     for (let i = 0; i < n; i++) {
       if (this.dn >= DMAX) return;
@@ -258,7 +284,7 @@ export class Effects {
   }
 
   shot(kind: Kind, x: number, y: number, z: number, tx: number, ty: number, tz: number, visible: boolean): void {
-    const m = AMMO[kind] ?? AMMO.panzer!, f = m.flash, dist = Math.hypot(tx - x, tz - z) || 1, dx = (tx - x) / dist, dz = (tz - z) / dist, arc = kind === 'haubitze' ? 3 + dist * 0.2 : 0, up = arc ? 0.6 : 0;
+    const m = AMMO[kind] ?? AMMO.panzer!, f = m.flash, dist = Math.hypot(tx - x, tz - z) || 1, dx = (tx - x) / dist, dz = (tz - z) / dist, arc = kind === 'haubitze' ? 3 + dist * 0.2 : kind === 'moerser' ? 5 + dist * 0.28 : 0, up = arc ? 0.6 : 0;
     if (visible) {
       // Stichflamme: heller Kern, zwei Zungen in Schussrichtung
       this.part(x, y, z, 0, 0, 0, 0.07, 1.5 * f, 0.9 * f, 1, 0.62, 0.24, 0.8, 1, 0);
@@ -276,14 +302,15 @@ export class Effects {
     s.on = true; s.kind = kind; s.seen = visible; s.x0 = x; s.y0 = y; s.z0 = z; s.x1 = tx + rand(-0.35, 0.35); s.y1 = ty; s.z1 = tz + rand(-0.35, 0.35);
     s.t = 0; s.boom = 0; s.trail = 0; s.arc = arc; s.dur = dist / m.v;
   }
-  /** Einschlag: läuft noch ein passendes Geschoss, knallt es erst bei dessen Ankunft */
-  hit(x: number, z: number, splash: number, level: number, seen: boolean): void {
+  /** Einschlag: läuft noch ein passendes Geschoss, knallt es erst bei dessen Ankunft (dann true) */
+  hit(x: number, z: number, splash: number, level: number, seen: boolean): boolean {
     const s = splash >= 3 ? 1.5 : splash > 0 ? 0.85 : 0;
     for (let i = 0; i < SMAX; i++) {
       const p = this.shots[i]!;
-      if (p.on && p.boom === 0 && p.t < p.dur * 1.2 && Math.abs(p.x1 - x) < 2 && Math.abs(p.z1 - z) < 2 && (splash > 0) === (p.arc > 0 || p.kind === 'panzer' || p.kind === 'bastion')) { p.boom = s || -1; return; }
+      if (p.on && p.boom === 0 && p.t < p.dur * 1.2 && Math.abs(p.x1 - x) < 2 && Math.abs(p.z1 - z) < 2 && (splash > 0) === (p.arc > 0 || p.kind === 'panzer' || p.kind === 'bastion')) { p.boom = s || -1; return true; }
     }
     if (seen && s > 0) this.impact(x, z, s, level);
+    return false;
   }
   /** Schweißfunken und Dunst an der Reparaturstelle; trupp: Verbandszeug statt Funken */
   repair(x: number, y: number, z: number, trupp: boolean): void {

@@ -1,12 +1,12 @@
 import { TICK } from '../src/shared/data';
-import type { Difficulty, Side, UnitKind, Vec2 } from '../src/shared/types';
+import type { BuildingKind, Difficulty, NewGameOptions, Side, UnitKind, Vec2 } from '../src/shared/types';
 import { World, type Ent } from '../src/sim/world';
 
 export interface Inner { addUnit(k: UnitKind, s: Side, x: number, z: number): Ent; ai: { step(): void } }
 export const inner = (w: World): Inner => w as unknown as Inner;
 
-export function make(seed = 1, difficulty: Difficulty = 'normal', ai = false): World {
-  const w = new World({ seed, difficulty });
+export function make(seed = 1, difficulty: Difficulty = 'normal', ai = false, more: Partial<NewGameOptions> = {}): World {
+  const w = new World({ seed, difficulty, ...more });
   if (!ai) inner(w).ai.step = () => {};
   return w;
 }
@@ -15,8 +15,23 @@ export const run = (w: World, seconds: number, each?: () => void): void => {
 };
 export const solidAt = (w: World, p: Vec2): boolean => w.nav.isSolid(p.x, p.z);
 export const mine = (w: World, side: Side, kind: string): Ent[] => [...w.units, ...w.buildings].filter((e) => e.side === side && e.kind === kind);
+/** freies Feld ohne Fels, Gebäude und Einheiten */
+export function flat(more: Partial<NewGameOptions> = {}): World {
+  const w = make(1, 'normal', false, more);
+  w.nav.solid.fill(0); w.nav.rebuild();
+  for (const u of w.units) w.kill(u, null);
+  w.step();
+  return w;
+}
+/** stellt fertige Gebäude nahe der Basis auf, samt Strom */
+export const grant = (w: World, side: Side, ...kinds: BuildingKind[]): Ent[] => {
+  const out = kinds.map((k) => w.placeBuilding(k, side, { x: w.starts[side].x + 12, z: w.starts[side].z - 12 }));
+  w.placeBuilding('kraftwerk', side, w.starts[side]); w.placeBuilding('kraftwerk', side, w.starts[side]);
+  w.step();
+  return out;
+};
 /** sucht spiralförmig einen erlaubten Bauplatz */
-export function site(w: World, kind: 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'turm', side: Side = 0): Vec2 {
+export function site(w: World, kind: BuildingKind, side: Side = 0): Vec2 {
   const c = w.starts[side];
   for (let r = 8; r < 24; r += 1.25) for (let a = 0; a < 6.28; a += 0.2) {
     const at = { x: c.x + Math.sin(a) * r, z: c.z + Math.cos(a) * r };

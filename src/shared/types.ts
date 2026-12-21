@@ -10,8 +10,10 @@ export type Side = 0 | 1; // 0 = Mensch, 1 = Computer. Welches Volk dahintersteh
 export type FactionId = 'halmark' | 'varnholt' | 'thalvor';
 export type Difficulty = 'leicht' | 'normal' | 'schwer';
 
-export type UnitKind = 'laster' | 'schuetzen' | 'raketen' | 'spaeher' | 'panzer' | 'haubitze' | 'pioniere' | 'bastion';
-export type BuildingKind = 'kommando' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'turm';
+export type UnitKind = 'laster' | 'schuetzen' | 'raketen' | 'scharf' | 'sturm' | 'taucher' | 'moerser' | 'gleiter' | 'stoerer' | 'spaeher' | 'panzer' | 'haubitze' | 'pioniere' | 'bastion';
+export type BuildingKind = 'kommando' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'lage' | 'turm';
+/** Kommandofähigkeit eines Volks, siehe POWERS in data.ts */
+export type PowerId = 'aufklaerung' | 'versorgung' | 'trommelfeuer' | 'mobilmachung' | 'flutwelle' | 'funkstoerung';
 export type Kind = UnitKind | BuildingKind;
 
 export interface Vec2 { x: number; z: number }
@@ -42,6 +44,10 @@ export interface Entity {
   rally: Vec2 | null;
   /** steht gerade im Wasser (langsamer) */
   wading: boolean;
+  /** getarnt: die Gegenseite sieht diese Einheit gerade nicht, auch wenn das Gelände in Sicht ist */
+  hidden: boolean;
+  /** Störfunk: Waffe und Produktion eines Gebäudes stehen still */
+  jammed: boolean;
 }
 
 export interface SaltNode { id: number; x: number; z: number; amount: number; max: number }
@@ -66,6 +72,8 @@ export interface PlayerState {
   powerUsed: number;
   unitCount: number;
   unitCap: number;
+  /** Fähigkeiten des Volks; ready = Sekunden bis zur nächsten Nutzung, locked = Lagezentrum fehlt oder Mission erlaubt sie nicht */
+  powers: { id: PowerId; ready: number; locked: boolean }[];
   stats: { built: number; killed: number; lost: number; mined: number };
 }
 
@@ -81,6 +89,9 @@ export interface TideState {
   high: number;
 }
 
+/** Warum etwas nicht geht oder null; Bedienung zeigt den Satz im Tooltip */
+export type Blocker = string | null;
+
 export interface GameState {
   time: number;
   tick: number;
@@ -92,9 +103,18 @@ export interface GameState {
   /** Nebel für Seite 0: n*n; 0 = unbekannt, 1 = erkundet, 2 = sichtbar */
   fog: Uint8Array;
   winner: Side | null;
+  /** laufende Wirkungen von Fähigkeiten, für Darstellung und Regeln */
+  zones: PowerZone[];
   factions: [FactionId, FactionId];
   /** nur in der Kampagne gesetzt */
   mission: MissionState | null;
+}
+
+export interface PowerZone {
+  id: number; power: PowerId; side: Side;
+  x: number; z: number; r: number;
+  /** Spielzeit in Sekunden */
+  from: number; until: number;
 }
 
 export interface ObjectiveState {
@@ -128,7 +148,9 @@ export type Command =
   | { type: 'train'; buildingId: number; kind: UnitKind }
   | { type: 'cancelTrain'; buildingId: number; index: number }
   | { type: 'rally'; buildingId: number; to: Vec2 }
-  | { type: 'sell'; buildingId: number };
+  | { type: 'sell'; buildingId: number }
+  /** at nur bei Fähigkeiten mit Zielgebiet */
+  | { type: 'power'; power: PowerId; at?: Vec2 };
 
 export type CommandResult = { ok: true } | { ok: false; reason: string }; // reason: kurzer deutscher Satz
 
@@ -147,6 +169,7 @@ export type GameEvent =
   | { type: 'radio'; speaker: SpeakerId; text: string }
   | { type: 'objective'; id: string; status: 'neu' | 'erfuellt' | 'gescheitert' }
   | { type: 'unlock'; kind: Kind }
+  | { type: 'power'; side: Side; power: PowerId; x: number; z: number }
   /** Kamera soll dorthin schwenken */
   | { type: 'focus'; x: number; z: number };
 
@@ -157,6 +180,8 @@ export interface Game {
   /** Genau einen Schritt von TICK Sekunden rechnen */
   step(): void;
   command(side: Side, cmd: Command): CommandResult;
+  /** fehlende Voraussetzung (Volk, Mission, Tech-Baum), ohne Salz und Warteschlange */
+  requirement(side: Side, kind: Kind): Blocker;
   /** Bauplatz prüfen, ohne zu bauen */
   canPlace(side: Side, kind: BuildingKind, at: Vec2): CommandResult;
   /** Ereignisse seit dem letzten Aufruf holen und leeren */
@@ -182,6 +207,8 @@ export interface NewGameOptions {
   difficulty: Difficulty;
   /** Gegner im freien Spiel, sonst Varnholt. In Missionen zählt die Missionsbeschreibung. */
   enemy?: FactionId;
+  /** eigenes Volk im freien Spiel, sonst Halmark */
+  player?: FactionId;
   /** Id aus src/campaign/missions.ts; Karte und Regeln kommen dann von dort */
   mission?: string;
 }
@@ -192,6 +219,8 @@ export interface ViewState {
   hoverId: number | null;
   /** Bauvorschau */
   ghost: { kind: BuildingKind; x: number; z: number; ok: boolean } | null;
+  /** Zielvorschau einer Fähigkeit: Ring am Boden, color als CSS-Farbe */
+  aim?: { x: number; z: number; r: number; color?: string } | null;
 }
 
 export interface CameraState {

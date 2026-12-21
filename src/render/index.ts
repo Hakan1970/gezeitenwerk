@@ -1,16 +1,18 @@
 import * as THREE from 'three';
-import { MAX_ZOOM, MIN_ZOOM, TICK } from '../shared/data';
+import { MAX_ZOOM, MIN_ZOOM, TICK, UNITS, isUnitKind } from '../shared/data';
 import { heightAt, tileIndex } from '../shared/terrain';
-import type { CameraState, GameEvent, GameState, Quality, Renderer, Vec2 } from '../shared/types';
+import type { CameraState, GameEvent, GameState, Kind, Quality, Renderer, Vec2 } from '../shared/types';
 import { Army } from './army';
 import { Bars, Decals, Effects, SHAPE } from './fx';
 import { Fow, Ground } from './ground';
 import { HAZE, SUN, machineMaterial, noiseTexture, type Shared } from './materials';
+import { Zonen } from './zones';
 
 const LEVELS: Quality[] = ['niedrig', 'mittel', 'hoch'];
 const DPR: Record<Quality, number> = { niedrig: 1, mittel: 1.5, hoch: 2 };
 const SHADOW: Record<Quality, number> = { niedrig: 0, mittel: 1024, hoch: 2048 };
 const rad = Math.PI / 180;
+const trupp = (k: Kind) => isUnitKind(k) && UNITS[k].armor === 'trupp';
 
 /** Zusätzlich zum Vertrag: Kennzahlen für Messungen */
 export interface RenderStats { calls: number; triangles: number; quality: Quality; fps: number }
@@ -37,6 +39,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
 
   const mat = machineMaterial(sh), soldat = machineMaterial(sh, true), ground = new Ground(map, sh), dec = new Decals(sh, map), bars = new Bars(), fx = new Effects(sh, map, dec);
   const army = new Army(mat, soldat, state.factions, dec, bars, fx, ground);
+  const zonen = new Zonen(map, army, dec, fx);
   scene.add(ground.group, army.group, dec.mesh, fx.mesh, bars.mesh);
 
   for (const s of state.salts.values()) ground.clear(s.x, s.z, 2.2);
@@ -146,6 +149,10 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       fx.cx = camera.x; fx.cz = camera.z; fx.cd = camera.dist;
 
       fx.update(sim, level, army.parts.geschoss, army.parts.rakete, army.parts.truemmer, army.tints);
+      // Auf dem Handy bei weitem Zoom wachsen Soldaten leicht, sonst sind die Waffen kaum zwei Pixel breit
+      army.mann = 1.14 * (1 + 0.32 * Math.min(Math.max((camera.dist * 620) / (cssH * 45) - 0.75, 0), 1));
+      army.strich = Math.min(Math.max((camera.dist * 600) / (cssH * 40), 0.8), 1.7);
+      zonen.draw(st, sim, time, vx0, vx1, vz0, vz1);
       army.draw(st, view, alpha, sim, dt, time, vx0, vx1, vz0, vz1);
       dec.flush(dt, level);
       gl.info.reset(); gl.render(scene, cam3);
@@ -156,11 +163,12 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       const level = st.tide.level;
       for (const e of events) {
         switch (e.type) {
-          case 'shot': { const a = seen(e.x, e.z); if (a || seen(e.tx, e.tz)) army.shotFrom(e.from, e.kind, e.x, e.z, e.tx, e.tz, st, a); break; }
-          case 'hit': fx.hit(e.x, e.z, e.splash, level, seen(e.x, e.z)); break;
+          case 'shot': { const u = st.entities.get(e.from), a = seen(e.x, e.z) && !(u?.side === 1 && u.hidden); if (a || seen(e.tx, e.tz)) army.shotFrom(e.from, e.kind, e.x, e.z, e.tx, e.tz, st, a); break; }
+          case 'hit': { const a = seen(e.x, e.z); if (!zonen.einschlag(st, e.x, e.z, e.splash, level, a)) fx.hit(e.x, e.z, e.splash, level, a); break; }
+          case 'power': zonen.power(e, st, seen(e.x, e.z), vx0, vx1, vz0); break;
           case 'death': {
             if (!seen(e.x, e.z)) break;
-            if (e.kind === 'schuetzen' || e.kind === 'raketen' || e.kind === 'pioniere') { army.wipe(e.id, e.kind, e.side); fx.dust(e.x, heightAt(map, e.x, e.z), e.z, 1.2); break; }
+            if (trupp(e.kind)) { army.wipe(e.id, e.kind, e.side); fx.dust(e.x, heightAt(map, e.x, e.z), e.z, 1.2); break; }
             const big = e.kind in DEATH ? DEATH[e.kind]! : 1.2, y = Math.max(heightAt(map, e.x, e.z), level) + 1;
             fx.explode(e.x, e.z, big, level); fx.debris(e.x, y, e.z, big > 2 ? 14 : 7, e.side, big > 2 ? 1.8 : 1);
             if (big > 2) for (let i = 1; i < 7; i++) fx.later(e.x + (Math.random() - 0.5) * big * 2.4, e.z + (Math.random() - 0.5) * big * 2.4, i * 0.13, 1 + Math.random() * 0.9, e.side);
@@ -174,7 +182,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
           }
           case 'trained': {
             const u = st.entities.get(e.id); if (!u || !seen(u.x, u.z)) break;
-            const c = army.tints[e.side]!; dec.timed(SHAPE.wave, u.x, u.z, 0.6, 3.2, 0.7, c[0]! * 1.3, c[1]! * 1.3, c[2]! * 1.3, 0.8);
+            const c = army.farbe[e.side]!; dec.timed(SHAPE.wave, u.x, u.z, 0.6, 3.2, 0.7, c[0]! * 1.3, c[1]! * 1.3, c[2]! * 1.3, 0.8);
             break;
           }
           case 'deposit': {
@@ -185,9 +193,9 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
           }
           case 'repair': {
             if (!seen(e.tx, e.tz)) break;
-            const t = st.entities.get(e.to), d = Math.hypot(e.tx - e.x, e.tz - e.z) || 1, r = t ? t.radius * 0.75 : 1, trupp = !!t && (t.kind === 'schuetzen' || t.kind === 'raketen' || t.kind === 'pioniere');
-            const j = trupp ? 0 : (Math.random() - 0.5) * r * 1.4, rx = e.tx - ((e.tx - e.x) / d) * r + ((e.tz - e.z) / d) * j, rz = e.tz - ((e.tz - e.z) / d) * r - ((e.tx - e.x) / d) * j;
-            fx.repair(rx, Math.max(heightAt(map, rx, rz), level) + (trupp ? 0.9 : 0.8 + Math.random() * 0.8), rz, trupp);
+            const t = st.entities.get(e.to), d = Math.hypot(e.tx - e.x, e.tz - e.z) || 1, r = t ? t.radius * 0.75 : 1, mann = !!t && trupp(t.kind);
+            const j = mann ? 0 : (Math.random() - 0.5) * r * 1.4, rx = e.tx - ((e.tx - e.x) / d) * r + ((e.tz - e.z) / d) * j, rz = e.tz - ((e.tz - e.z) / d) * r - ((e.tx - e.x) / d) * j;
+            fx.repair(rx, Math.max(heightAt(map, rx, rz), level) + (mann ? 0.9 : 0.8 + Math.random() * 0.8), rz, mann);
             break;
           }
           default:
@@ -232,4 +240,4 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   };
 }
 
-const DEATH: Partial<Record<string, number>> = { laster: 1.4, spaeher: 0.95, panzer: 1.6, haubitze: 1.5, bastion: 2.4, kommando: 3.4, kraftwerk: 2.3, salzwerk: 2.8, kaserne: 2.3, fabrik: 2.9, turm: 2.1 };
+const DEATH: Partial<Record<string, number>> = { laster: 1.4, spaeher: 0.95, panzer: 1.6, haubitze: 1.5, bastion: 2.4, kommando: 3.4, kraftwerk: 2.3, salzwerk: 2.8, kaserne: 2.3, fabrik: 2.9, turm: 2.1, lage: 2.4, moerser: 1.25, gleiter: 1.1, stoerer: 1.4 };

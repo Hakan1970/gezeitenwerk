@@ -1,12 +1,16 @@
 // Vermisst das HUD: Jedes sichtbare Bedienelement muss im Bild liegen, darf kein anderes überlappen und
 // muss groß genug sein (Finger 44 px, Maus 32 px). Bildschirmfotos in e2e/shots/layout.
-// Aufruf: npx vite --port 5202 & URL=http://localhost:5202/ node e2e/layout.mjs [Format ...]
+// Aufruf: npm run build && npx vite preview --port 5214 & URL=http://localhost:5214/ node e2e/layout.mjs [Format ...]
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 
 // ---- Einstieg: hier anpassen, wenn sich das Menü ändert ---------------------------------
-async function enter(page) {
-  await page.getByRole('button', { name: 'Tutorial' }).first().click();
+async function enter(page, nation = null) {
+  if (nation) {
+    await page.getByRole('button', { name: /^Gefecht/ }).first().click();
+    await page.locator(`[data-nation=${nation}]`).first().click();
+    await page.getByRole('button', { name: 'Gefecht starten' }).click();
+  } else await page.getByRole('button', { name: 'Tutorial' }).first().click();
   await page.waitForFunction(() => window.__gw?.game && document.querySelector('.hud .res') && !document.querySelector('.loading'), null, { timeout: 60000 });
 }
 
@@ -111,14 +115,22 @@ for (const [fmt, opts] of formats) {
   await check('einheiten', 0.2);
   if (!wide) await press('.sheet .shut');
 
+  // Technikbaum in der Pause
+  await press('.sys button[aria-label=Pause]');
+  await press('.tech-d summary');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${dir}/${fmt}-pause-technik.png`, timeout: 120000 });
+  const wide2 = await page.evaluate(() => { const d = document.querySelector('.dlg'); return d.scrollWidth > d.clientWidth + 1 || document.querySelectorAll('.tech .step').length < 4; });
+  if (wide2) { failed++; console.log(`FEHLT ${fmt} Technikbaum passt nicht in die Pause`); }
+  await press('.over .prime');
+
   // Alles bauen, dann eine gemischte Truppe
   await page.evaluate(() => {
     const g = window.__gw.game, s = g.state, me = s.players[0], hq = [...s.entities.values()].find((e) => e.side === 0 && e.kind === 'kommando');
     const run = (sec) => { for (let i = 0; i < sec * 20; i++) g.step(); };
     me.salt = 60000;
-    for (const kind of ['kraftwerk', 'kraftwerk', 'kaserne', 'fabrik']) out: for (let r = 6; r < 22; r += 2) for (let a = 0; a < 6.28; a += 0.4) if (g.command(0, { type: 'build', kind, at: { x: hq.x + Math.cos(a) * r, z: hq.z + Math.sin(a) * r } }).ok) break out;
-    run(16);
-    const from = { schuetzen: 'kaserne', raketen: 'kaserne', pioniere: 'kaserne', spaeher: 'fabrik', panzer: 'fabrik', haubitze: 'fabrik', bastion: 'fabrik' };
+    for (const kind of ['kraftwerk', 'kraftwerk', 'kaserne', 'fabrik', 'lage']) { out: for (let r = 6; r < 26; r += 2) for (let a = 0; a < 6.28; a += 0.4) if (g.command(0, { type: 'build', kind, at: { x: hq.x + Math.cos(a) * r, z: hq.z + Math.sin(a) * r } }).ok) break out; run(21); }
+    const from = { schuetzen: 'kaserne', raketen: 'kaserne', pioniere: 'kaserne', scharf: 'kaserne', spaeher: 'fabrik', panzer: 'fabrik', haubitze: 'fabrik' };
     const order = () => { for (const [kind, b] of Object.entries(from)) { const w = [...s.entities.values()].find((e) => e.side === 0 && e.kind === b); g.command(0, { type: 'train', buildingId: w.id, kind }); } };
     order(); run(75); order();
     me.salt = 12345;
@@ -135,7 +147,7 @@ for (const [fmt, opts] of formats) {
   if (finger) { await press('.group:nth-child(1)'); const n = await page.locator('.unit').count(); if (n < 7) { failed++; console.log(`FEHLT ${fmt} Gruppe 1 holt nur ${n} Arten zurück`); } await press('.sel .mini'); }
   for (const b of ['kommando', 'kaserne', 'fabrik']) {
     // auf langsamen Rechnern ist die Warteschlange sonst schon leer
-    await page.evaluate((k) => { const g = window.__gw.game, e = [...g.state.entities.values()].find((x) => x.side === 0 && x.kind === k); if (k !== 'kommando') while (e.queue.length < 3 && g.command(0, { type: 'train', buildingId: e.id, kind: k === 'kaserne' ? 'pioniere' : 'bastion' }).ok); }, b);
+    await page.evaluate((k) => { const g = window.__gw.game, e = [...g.state.entities.values()].find((x) => x.side === 0 && x.kind === k); if (k !== 'kommando') while (e.queue.length < 3 && g.command(0, { type: 'train', buildingId: e.id, kind: k === 'kaserne' ? 'pioniere' : 'panzer' }).ok); }, b);
     await poke(b);
     await check(b, 0.15);
     if (b !== 'kommando' && !(await page.locator('.slot:not(.free)').count())) { failed++; console.log(`FEHLT ${fmt} Warteschlange nicht zu sehen: ${b}`); }
@@ -149,6 +161,20 @@ for (const [fmt, opts] of formats) {
     }
     await press('.sel .mini');
   }
+
+  // Kommandofähigkeiten: Abklingzeit, bereit, Zielwahl
+  await check('faehigkeiten-warten');
+  await page.evaluate(() => { const { game, renderer } = window.__gw, s = game.state, me = s.players[0], hq = [...s.entities.values()].find((e) => e.side === 0 && e.kind === 'kommando'); for (let i = 0; i < 20 * 80 && me.powers.some((p) => p.ready > 0); i++) game.step(); me.salt = 9000; renderer.camera.x = hq.x; renderer.camera.z = hq.z; });
+  await check('faehigkeiten-bereit');
+  await press('.power[data-power=aufklaerung]');
+  if (!finger) await page.mouse.move(opts.viewport.width / 2, opts.viewport.height / 3);
+  await check('faehigkeit-ziel');
+  if (finger) await press('.place .tool.main'); else await page.mouse.click(opts.viewport.width / 2, opts.viewport.height / 3);
+  await page.waitForTimeout(400);
+  if (!(await page.evaluate(() => window.__gw.game.state.players[0].powers[0].ready > 0))) { failed++; console.log(`FEHLT ${fmt} Fähigkeit wurde nicht ausgelöst`); }
+  await check('faehigkeit-laeuft');
+  await page.evaluate(() => { const { game, ui, renderer } = window.__gw, c = renderer.camera; ui.handleEvents([{ type: 'power', side: 1, power: 'trommelfeuer', x: c.x, z: c.z }, { type: 'power', side: 1, power: 'mobilmachung', x: 5, z: 5 }]); void game; });
+  await check('faehigkeit-gegner');
 
   // Bauplatz
   if (wide) await page.keyboard.press('b').then(() => page.keyboard.press('b')); else await press('.dock .main');
@@ -190,6 +216,16 @@ for (const [fmt, opts] of formats) {
   await check('mission-ohne-bau');
   const left = await page.evaluate(() => ['.sheet', '.dock .main', '.salt'].filter((q) => document.querySelector(q)?.checkVisibility()));
   if (left.length) { failed++; console.log(`FEHLT ${fmt} ohne Bauerlaubnis noch sichtbar: ${left}`); }
+  // Andere Völker: Karten, Tasten und gesperrte Einheiten am Anfang
+  for (const nation of ['varnholt', 'thalvor']) {
+    await page.goto('about:blank'); await page.goto(url); await enter(page, nation);
+    await check(`${nation}-start`, 0.45);
+    if (!wide) await press('.dock .main');
+    await press('.tabs button:nth-child(2)');
+    await check(`${nation}-einheiten`, 0.2);
+    const r = await page.evaluate(() => { const c = [...document.querySelectorAll('.sheet .fams .card')].filter((e) => e.checkVisibility()), keys = c.map((e) => e.querySelector(':scope > kbd').textContent).filter(Boolean); return { cards: c.length, shut: c.filter((e) => e.classList.contains('barred')).length, keys, side: window.__gw.game.state.factions[0] }; });
+    if (r.cards !== 8 || r.shut !== 7 || r.side !== nation || (!finger && new Set(r.keys).size !== 8)) { failed++; console.log(`FEHLT ${fmt} ${nation} Karten: ${JSON.stringify(r)}`); }
+  }
   await ctx.close();
 }
 await browser.close();

@@ -4,7 +4,7 @@ import { attr, cls, h, mmss, txt } from './dom';
 
 const ORDER: TidePhase[] = ['ebbe', 'steigt', 'flut', 'faellt'];
 const NAME: Record<TidePhase, string> = { ebbe: 'Ebbe', steigt: 'Wasser steigt', flut: 'Flut', faellt: 'Wasser fällt' };
-const NEXT: Record<TidePhase, string> = { ebbe: 'Flut in', steigt: 'Höchststand in', flut: 'Wasser sinkt in', faellt: 'Ebbe in' };
+const NEXT: Record<TidePhase, string> = { ebbe: 'Flut in', steigt: 'Flut voll in', flut: 'Wasser sinkt in', faellt: 'Ebbe in' };
 export const WARN_AT = 15;
 
 /** Pegel zu einem Zeitpunkt relativ zu jetzt; sec = Dauer der Phasen, die eine Mission ändern kann */

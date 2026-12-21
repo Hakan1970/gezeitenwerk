@@ -27,34 +27,51 @@ for (const [name, opts] of Object.entries(formats)) {
   const press = (name) => page.getByRole('button', { name }).first().click({ timeout: 60000 });
   const ready = () => page.waitForFunction(() => window.__gw?.game && document.querySelector('.hud .res') && !document.querySelector('.loading'), null, { timeout: 90000 });
   await press(/^Gefecht/);
+  // Jedes Format spielt ein anderes Volk
+  const nation = { pc: 'thalvor', handy: 'varnholt', quer: 'halmark' }[name];
+  await page.locator(`[data-nation=${nation}]`).first().click();
   await press('Gefecht starten');
   await ready();
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `e2e/shots/${name}-start.png` });
-  const t = await page.evaluate(() => {
+  const t = await page.evaluate((trains) => {
     const g = window.__gw.game, s = g.state;
     const mine = [...s.entities.values()].filter((e) => e.side === 0);
     const hq = mine.find((e) => e.kind === 'kommando');
     s.players[0].salt = 6000;
     const built = {};
-    for (const kind of ['kraftwerk', 'kraftwerk', 'kaserne', 'fabrik', 'turm']) {
+    for (const kind of ['kraftwerk', 'kraftwerk', 'kaserne', 'fabrik', 'lage', 'turm']) {
       out: for (let r = 6; r < 22; r += 2) for (let a = 0; a < 6.28; a += 0.4) {
         const at = { x: hq.x + Math.cos(a) * r, z: hq.z + Math.sin(a) * r };
         if (g.canPlace(0, kind, at).ok) { built[kind] = g.command(0, { type: 'build', kind, at }).ok; break out; }
       }
+      for (let i = 0; i < 20 * 21; i++) g.step(); // der Tech-Baum verlangt fertige Gebäude
     }
-    for (let i = 0; i < 20 * 30; i++) g.step();
     const w = [...s.entities.values()].find((e) => e.side === 0 && e.kind === 'fabrik');
-    for (const k of ['panzer', 'haubitze', 'spaeher', 'panzer', 'spaeher']) g.command(0, { type: 'train', buildingId: w.id, kind: k });
+    s.players[0].salt = 6000;
+    for (const k of trains.fabrik) g.command(0, { type: 'train', buildingId: w.id, kind: k });
     const b = [...s.entities.values()].find((e) => e.side === 0 && e.kind === 'kaserne');
-    for (const k of ['schuetzen', 'raketen', 'pioniere']) g.command(0, { type: 'train', buildingId: b.id, kind: k });
-    for (let i = 0; i < 20 * 48; i++) g.step();
-    return { built, time: s.time, tide: s.tide, units: s.players[0].unitCount, stats: s.players[0].stats };
-  });
+    for (const k of trains.kaserne) g.command(0, { type: 'train', buildingId: b.id, kind: k });
+    for (let i = 0; i < 20 * 70; i++) g.step();
+    return { volk: s.factions.join(' gegen '), built, time: s.time, units: s.players[0].unitCount, stats: s.players[0].stats };
+  }, { thalvor: { fabrik: ['gleiter', 'panzer', 'stoerer', 'gleiter', 'panzer'], kaserne: ['schuetzen', 'taucher', 'pioniere'] }, varnholt: { fabrik: ['moerser', 'panzer', 'bastion'], kaserne: ['schuetzen', 'sturm', 'pioniere', 'raketen'] }, halmark: { fabrik: ['panzer', 'haubitze', 'spaeher'], kaserne: ['schuetzen', 'scharf', 'pioniere', 'raketen'] } }[nation]);
   await page.waitForTimeout(3000);
   await page.screenshot({ path: `e2e/shots/${name}-basis.png` });
-  console.log(name, JSON.stringify(t), errors.length ? errors : 'keine Fehler');
-  if (errors.length || t.units < 9) failed = true;
+  // Erste Fähigkeit über die Oberfläche auslösen, sobald sie bereit ist
+  const power = await page.evaluate(() => { const g = window.__gw.game, me = g.state.players[0]; for (let i = 0; i < 20 * 120 && me.powers[0].ready > 0; i++) g.step(); me.salt = 5000; return me.powers[0].id; });
+  await page.waitForTimeout(600);
+  const pb = page.locator(`.power[data-power=${power}]`);
+  await (opts.hasTouch ? pb.tap() : pb.click());
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `e2e/shots/${name}-faehigkeit.png` });
+  if (await page.evaluate(() => !!window.__gw.ui.view.aim)) {
+    if (opts.hasTouch) await page.getByRole('button', { name: 'Auslösen' }).tap(); else await page.mouse.click(opts.viewport.width / 2, opts.viewport.height / 3);
+  }
+  await page.waitForTimeout(500);
+  const used = await page.evaluate(() => window.__gw.game.state.players[0].powers[0].ready > 0 && !window.__gw.ui.view.aim);
+  await page.screenshot({ path: `e2e/shots/${name}-faehigkeit-laeuft.png` });
+  console.log(name, JSON.stringify(t), used ? `${power} ausgelöst` : `FEHLT ${power} nicht ausgelöst`, errors.length ? errors : 'keine Fehler');
+  if (errors.length || !used || t.units < 11 || !t.volk.startsWith(nation) || Object.keys(t.built).length !== 5) failed = true;
 
   // Kampagne: neu laden, damit der Weg vom Hauptmenü aus geprüft wird
   await page.reload();

@@ -13,6 +13,7 @@ const ART = {
   regler: '<path class="s" d="M4 9h13M25 9h3M4 23h3M15 23h13"/><circle cx="21" cy="9" r="4"/><circle cx="11" cy="23" r="4"/>',
   schloss: '<path class="s" d="M10 14V9a6 6 0 0 1 12 0v5"/><path d="M6 14h20v14H6z"/>',
   wuerfel: '<path class="s" d="M6 6h20v20H6z"/><circle cx="11.500" cy="11.500" r="2.200"/><circle cx="20.500" cy="20.500" r="2.200"/><circle cx="16" cy="16" r="2.200"/>',
+  baum: '<path d="M11 3h10v7H11zM3 21h8v8H3zM21 21h8v8h-8z"/><path class="s" d="M16 10v6M7 21v-5h18v5"/>',
   uhr: '<circle class="s" cx="16" cy="17" r="11"/><path class="s" d="M16 10v7l5 3M12 2h8"/>',
   ziel: '<path class="s" d="M8 29V4"/><path d="M8 5h17l-5 6 5 6H8z"/>',
   neben: '<path class="s" d="M16 4l11 12-11 12L5 16z"/><path d="M16 11l5 5-5 5-5-5z"/>',

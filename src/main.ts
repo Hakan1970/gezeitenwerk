@@ -7,6 +7,7 @@ import { createUI } from './ui';
 import { buildBriefing } from './ui/briefing';
 import { buildCampaign, buildStory, toMission } from './ui/campaign';
 import { buildMenu } from './ui/menu';
+import { buildTech } from './ui/nation';
 import { buildGuide, buildLoading, buildSaves, buildSettings } from './ui/pages';
 import { clearSlot, markBad, readSlot, writeSlot, type Slot } from './ui/saves';
 import type { Nav, Route } from './ui/screen';
@@ -84,7 +85,8 @@ function show(): void {
     : r.s === 'skirmish' ? buildSkirmish(nav, r)
     : r.s === 'saves' ? buildSaves(nav, r.note)
     : r.s === 'settings' ? buildSettings(nav)
-    : buildGuide(nav);
+    : r.s === 'tech' ? buildTech(nav, r)
+    : buildGuide(nav, r);
   app.replaceChildren(el);
   // Vorleseprogramme und Tastatur beginnen oben auf der neuen Seite
   el.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
