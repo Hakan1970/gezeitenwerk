@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Steht die Pages-Quelle noch auf "Deploy from a branch", überschreibt GitHub die Seite
+  # mit dem ungebauten Quellcode. Dann wird die fertige Version danach erneut veröffentlicht.
+  workflow_run:
+    workflows: ["pages build and deployment"]
+    types: [completed]
 
 permissions:
   contents: read
