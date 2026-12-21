@@ -2,7 +2,7 @@
  * Beschreibung einer Mission als reine Daten. Die Simulation führt sie aus (src/sim/mission.ts),
  * die Bedienung zeigt Briefing und Karte daraus an. Kein DOM, kein three.js.
  */
-import type { BuildingKind, Difficulty, FactionId, Kind, Side, SpeakerId, TidePhase, UnitKind } from '../shared/types';
+import type { BuildingKind, Difficulty, FactionId, Kind, Side, SpeakerId, UnitKind } from '../shared/types';
 
 /**
  * Ort in Kartenachsen: u läuft von der Basis des Menschen (-69) zur Basis des Gegners (+69),
@@ -26,8 +26,6 @@ export type Condition =
   | { type: 'inZone'; at: Spot; r: number; count: number; side?: Side; tag?: string }
   /** Mensch steht seconds lang ununterbrochen im Gebiet, ohne bewaffnete Gegner darin */
   | { type: 'hold'; at: Spot; r: number; seconds: number }
-  /** die n-te Phase dieser Art beginnt (sonst die erste) */
-  | { type: 'tide'; phase: TidePhase; nth?: number }
   | { type: 'all' | 'any'; of: Condition[] };
 
 export type Action =
@@ -41,8 +39,6 @@ export type Action =
     }
   | { type: 'unlock'; kinds: Kind[] }
   | { type: 'salt'; amount: number }
-  /** neuer Höchststand ab der nächsten Flut */
-  | { type: 'tideHigh'; level: number }
   /** Computergegner beginnt zu bauen und anzugreifen */
   | { type: 'ai'; on: boolean }
   | { type: 'focus'; at: Spot }
@@ -82,12 +78,13 @@ export interface MissionDef {
   /** Zielzeit in Sekunden für die dritte Auszeichnung */
   par: number;
   seed: number;
+  /** Volk des Menschen; zugleich die Kampagne, zu der die Mission gehört */
+  player: FactionId;
   enemy: FactionId;
   /** basis: übliche Startbasis; keine: nur, was unter place steht */
   start: { player: 'basis' | 'keine'; enemy: 'basis' | 'keine' };
   salt: number;
   ai: { on: boolean; level?: Partial<Record<Difficulty, Difficulty>> };
-  tide?: { high?: number; seconds?: Partial<Record<TidePhase, number>> };
   allowed: { buildings: BuildingKind[]; units: UnitKind[] };
   place: Placement[];
   objectives: ObjectiveDef[];

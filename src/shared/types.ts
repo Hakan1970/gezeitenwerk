@@ -10,10 +10,10 @@ export type Side = 0 | 1; // 0 = Mensch, 1 = Computer. Welches Volk dahintersteh
 export type FactionId = 'halmark' | 'varnholt' | 'thalvor';
 export type Difficulty = 'leicht' | 'normal' | 'schwer';
 
-export type UnitKind = 'laster' | 'schuetzen' | 'raketen' | 'scharf' | 'sturm' | 'taucher' | 'moerser' | 'gleiter' | 'stoerer' | 'spaeher' | 'panzer' | 'haubitze' | 'pioniere' | 'bastion';
+export type UnitKind = 'bauwagen' | 'laster' | 'schuetzen' | 'raketen' | 'scharf' | 'sturm' | 'saboteure' | 'moerser' | 'geleit' | 'stoerer' | 'spaeher' | 'panzer' | 'haubitze' | 'pioniere' | 'bastion';
 export type BuildingKind = 'kommando' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'lage' | 'turm';
 /** Kommandofähigkeit eines Volks, siehe POWERS in data.ts */
-export type PowerId = 'aufklaerung' | 'versorgung' | 'trommelfeuer' | 'mobilmachung' | 'flutwelle' | 'funkstoerung';
+export type PowerId = 'aufklaerung' | 'trommelfeuer' | 'versorgung' | 'bergung' | 'konvoi' | 'funkstoerung';
 export type Kind = UnitKind | BuildingKind;
 
 export interface Vec2 { x: number; z: number }
@@ -32,9 +32,9 @@ export interface Entity {
   aim: number;
   hp: number; maxHp: number;
   radius: number;
-  /** 0..1, Gebäude unter 1 sind im Bau und inaktiv */
+  /** 0..1, Gebäude unter 1 sind im Bau und inaktiv; wächst nur, solange ein Baufahrzeug daran arbeitet */
   progress: number;
-  state: 'idle' | 'move' | 'attack' | 'harvest' | 'return' | 'build' | 'repair';
+  state: 'idle' | 'move' | 'attack' | 'harvest' | 'return' | 'build' | 'repair' | 'salvage';
   /** getragenes Salz (nur Förderlaster) */
   cargo: number;
   targetId: number | null;
@@ -42,13 +42,14 @@ export interface Entity {
   /** nur Gebäude, die Einheiten hervorbringen */
   queue: { kind: UnitKind; progress: number }[];
   rally: Vec2 | null;
-  /** steht gerade im Wasser (langsamer) */
-  wading: boolean;
   /** getarnt: die Gegenseite sieht diese Einheit gerade nicht, auch wenn das Gelände in Sicht ist */
   hidden: boolean;
   /** Störfunk: Waffe und Produktion eines Gebäudes stehen still */
   jammed: boolean;
 }
+
+/** Wrack eines Fahrzeugs; Varnholt kann es bergen. Verschwindet nach WRECK_SECONDS. */
+export interface Wreck { id: number; kind: UnitKind; side: Side; x: number; z: number; heading: number; salt: number; until: number }
 
 export interface SaltNode { id: number; x: number; z: number; amount: number; max: number }
 
@@ -64,6 +65,8 @@ export interface GameMap {
   blocked: Uint8Array;
   /** Deko-Felsen usw., rein optisch, liegt nur auf blockierten Kacheln oder am Rand */
   rocks: { x: number; z: number; r: number; seed: number }[];
+  /** Bahnlinie quer über die Karte als Linienzug, befahrbar und nicht bebaubar; leer, wenn es keine gibt */
+  rail: Vec2[];
 }
 
 export interface PlayerState {
@@ -77,18 +80,6 @@ export interface PlayerState {
   stats: { built: number; killed: number; lost: number; mined: number };
 }
 
-export type TidePhase = 'ebbe' | 'steigt' | 'flut' | 'faellt';
-export interface TideState {
-  phase: TidePhase;
-  /** aktuelle Wasserhöhe in Metern */
-  level: number;
-  /** Sekunden bis zur nächsten Phase */
-  nextIn: number;
-  /** Wasserstand bei Ebbe und bei der nächsten bzw. laufenden Flut; Missionen können ihn ändern */
-  low: number;
-  high: number;
-}
-
 /** Warum etwas nicht geht oder null; Bedienung zeigt den Satz im Tooltip */
 export type Blocker = string | null;
 
@@ -99,7 +90,7 @@ export interface GameState {
   entities: Map<number, Entity>;
   salts: Map<number, SaltNode>;
   players: [PlayerState, PlayerState];
-  tide: TideState;
+  wrecks: Map<number, Wreck>;
   /** Nebel für Seite 0: n*n; 0 = unbekannt, 1 = erkundet, 2 = sichtbar */
   fog: Uint8Array;
   winner: Side | null;
@@ -144,7 +135,12 @@ export type Command =
   /** nur Pioniere; Ziel ist eine eigene beschädigte Einheit oder ein eigenes Gebäude */
   | { type: 'repair'; ids: number[]; targetId: number }
   | { type: 'stop'; ids: number[] }
-  | { type: 'build'; kind: BuildingKind; at: Vec2 }
+  /** nur Baufahrzeuge: neuen Bau beginnen; Salz wird sofort abgezogen, der Bau startet bei Ankunft */
+  | { type: 'build'; ids: number[]; kind: BuildingKind; at: Vec2 }
+  /** nur Baufahrzeuge: an einem angefangenen eigenen Bau weiterarbeiten oder mithelfen */
+  | { type: 'construct'; ids: number[]; targetId: number }
+  /** nur Pioniere von Völkern mit salvage: Wrack bergen */
+  | { type: 'salvage'; ids: number[]; wreckId: number }
   | { type: 'train'; buildingId: number; kind: UnitKind }
   | { type: 'cancelTrain'; buildingId: number; index: number }
   | { type: 'rally'; buildingId: number; to: Vec2 }
@@ -162,7 +158,7 @@ export type GameEvent =
   | { type: 'trained'; id: number; kind: UnitKind; side: Side }
   | { type: 'deposit'; side: Side; amount: number; x: number; z: number }
   | { type: 'underAttack'; side: Side; x: number; z: number }
-  | { type: 'tide'; phase: TidePhase }
+  | { type: 'salvage'; side: Side; amount: number; x: number; z: number }
   | { type: 'gameOver'; winner: Side }
   /** etwa zweimal je Sekunde, solange repariert wird */
   | { type: 'repair'; from: number; to: number; x: number; z: number; tx: number; tz: number }
