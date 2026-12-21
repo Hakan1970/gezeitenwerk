@@ -39,10 +39,10 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
     canvas.setPointerCapture?.(e.pointerId);
     cam.grab();
     if (pts.size === 2) { stopTimer(); box.hidden = true; g = 'pinch'; return; }
-    const gh = ctl.view.ghost;
+    const gh = ctl.placing;
     if (gh) {
-      const p = ctl.project({ x: gh.x, z: gh.z, radius: 3 });
-      if (Math.hypot(p.x - e.clientX, p.y - e.clientY) < Math.max(p.r * 1.6, 64)) {
+      const p = ctl.project(gh);
+      if (Math.hypot(p.x - e.clientX, p.y - e.clientY) < Math.max(ctl.view.aim ? p.r : p.r * 1.6, 64)) {
         g = 'ghost'; ghostOff = { x: p.x - e.clientX, y: p.y - e.clientY }; ghostAt = { x: e.clientX, y: e.clientY };
         vibrate(8); return;
       }
@@ -94,7 +94,7 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
     }
   }
   function tap(x: number, y: number): void {
-    if (ctl.view.ghost) { ctl.moveGhost(ctl.ctx.renderer.screenToGround(x, y)); vibrate(8); return; }
+    if (ctl.placing) { ctl.movePlacing(ctl.ctx.renderer.screenToGround(x, y)); vibrate(8); return; }
     const t = performance.now();
     if (t - last.t < 330 && last.id >= 0 && Math.hypot(x - last.x, y - last.y) < 44) {
       const e = ctl.state.entities.get(last.id);
@@ -128,13 +128,13 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
     canvas.setPointerCapture?.(e.pointerId);
     if (e.button === 1) { mid = true; cam.grab(); e.preventDefault(); return; }
     if (e.button === 2) {
-      if (ctl.view.ghost) { ctl.cancelPlacing(); return; }
+      if (ctl.placing) { ctl.cancelPlacing(); return; }
       if (ctl.mode !== 'normal') { ctl.setMode(ctl.mode); return; }
       ctl.order(e.clientX, e.clientY, ctl.pick(e.clientX, e.clientY, MOUSE_R));
       return;
     }
     if (e.button !== 0) return;
-    if (ctl.view.ghost) { ctl.moveGhost(ctl.ctx.renderer.screenToGround(e.clientX, e.clientY)); ctl.confirmPlace(e.shiftKey); return; }
+    if (ctl.placing) { ctl.movePlacing(ctl.ctx.renderer.screenToGround(e.clientX, e.clientY)); ctl.confirmPlacing(e.shiftKey); return; }
     if (ctl.mode !== 'normal') { ctl.order(e.clientX, e.clientY, ctl.pick(e.clientX, e.clientY, MOUSE_R)); return; }
     press = { x: e.clientX, y: e.clientY, box: false, shift: e.shiftKey };
   }
@@ -223,14 +223,14 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
         ghostOff.x += (0 - ghostOff.x) * k; ghostOff.y += (-LIFT - ghostOff.y) * k;
         const E = 44, x = ghostAt.x, y = ghostAt.y;
         dx = x < E ? -1 : x > innerWidth - E ? 1 : 0; dy = y < 120 ? -1 : y > innerHeight - E * 2 ? 1 : 0;
-        ctl.moveGhost(ctl.ctx.renderer.screenToGround(x + ghostOff.x, y + ghostOff.y));
+        ctl.movePlacing(ctl.ctx.renderer.screenToGround(x + ghostOff.x, y + ghostOff.y));
       } else if (m && !ctl.touch && !hooks.blocked() && !mid) {
         if (settings.edge && document.hasFocus() && !press?.box) {
           const E = 8;
           if (m.x <= E) dx = -1; else if (m.x >= innerWidth - 1 - E) dx = 1;
           if (m.y <= E) dy = -1; else if (m.y >= innerHeight - 1 - E) dy = 1;
         }
-        if (ctl.view.ghost && overCanvas) ctl.moveGhost(ctl.ctx.renderer.screenToGround(m.x, m.y));
+        if (ctl.placing && overCanvas) ctl.movePlacing(ctl.ctx.renderer.screenToGround(m.x, m.y));
       }
       if (hooks.blocked()) dx = dy = 0;
       cam.drive.x = dx; cam.drive.y = dy;
@@ -242,7 +242,7 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
       const p = ctl.pick(m.x, m.y, MOUSE_R), o = p.own ?? p.enemy ?? p.ownB;
       ctl.view.hoverId = o?.id ?? null;
       const us = ctl.units(), fight = us.some(armed);
-      css(canvas, 'cursor', mid ? 'grabbing' : ctl.view.ghost ? 'copy' : ctl.mode === 'repair' || (ctl.mode === 'normal' && us.some(mender) && ctl.canRepair(p)) ? 'cell' : ctl.mode !== 'normal' || (p.enemy && fight) ? 'crosshair'
+      css(canvas, 'cursor', mid ? 'grabbing' : ctl.view.aim ? 'crosshair' : ctl.view.ghost ? 'copy' : ctl.mode === 'repair' || (ctl.mode === 'normal' && us.some(mender) && ctl.canRepair(p)) ? 'cell' : ctl.mode !== 'normal' || (p.enemy && fight) ? 'crosshair'
         : o || (p.salt && us.some(e => e.kind === 'laster')) ? 'pointer' : 'default');
     },
     dispose() { stopTimer(); ac.abort(); },

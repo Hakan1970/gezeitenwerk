@@ -9,7 +9,7 @@ import type { Nav } from './screen';
 import { sicon } from './screen-icons';
 
 /** feste, gutmütige Karte für die geführte Partie */
-export const TUTORIAL = { seed: 7, difficulty: 'leicht', enemy: 'varnholt' } as const;
+export const TUTORIAL = { seed: 7, difficulty: 'leicht', player: 'halmark', enemy: 'varnholt' } as const;
 
 const tile = (cls: string, ic: SVGSVGElement, title: string, sub: string | null, f: () => void): HTMLButtonElement =>
   h('button', { type: 'button', class: `tile ${cls}`, click: f }, ic, h('span', { class: 'tile-t' }, h('b', {}, title), sub ? h('span', {}, sub) : null));

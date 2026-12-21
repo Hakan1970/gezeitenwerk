@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { Geo, ball, box, cyl, rng, type Mat } from './geo';
+import { Geo, ball, box, cyl, rng, torus, type Mat } from './geo';
 
 /* Alle Modelle blicken nach +z, Einheit Meter, y=0 ist der Boden. */
 export const LACK: Mat = { c: '#a89a70', team: 0.14, metal: 0.14, flat: true, lack: true };
@@ -22,48 +22,84 @@ const UNI: Mat = { c: '#a19a68', team: 0.12, metal: 0.02, flat: true, lack: true
 const UNI2: Mat = { c: '#8b855a', team: 0.12, metal: 0.02, flat: true, lack: true };
 const WESTE: Mat = { c: '#5b5d3d', team: 0.1, metal: 0.02, flat: true };
 const HAUT: Mat = { c: '#d69a70', metal: 0.02, flat: true };
-const HELM: Mat = { c: '#d6cfae', team: 0.72, metal: 0.05 };
+const HELM: Mat = { c: '#d6cfae', team: 0.72, metal: 0.05, lack: true };
 /** Oberärmel mit Fraktionsfarbe: Freund und Feind auch von vorn unterscheiden */
 const AERMEL: Mat = { c: '#d6cfae', team: 0.85, metal: 0.02, flat: true };
-const WAFFE: Mat = { c: '#25262a', metal: 0.3, flat: true };
+export const WAFFE: Mat = { c: '#25262a', metal: 0.3, flat: true };
 const STIEFEL: Mat = { c: '#4a3b2c', metal: 0.05, flat: true };
 
 const PI = Math.PI;
 
+const NEOPREN: Mat = { c: '#2b3b47', metal: 0.3, flat: true };
+const NEOPREN2: Mat = { c: '#121a21', metal: 0.35, flat: true };
+const NETZ: Mat = { c: '#8e8650', team: 0.1, metal: 0, flat: true };
+const NETZ2: Mat = { c: '#625f38', team: 0.08, metal: 0, flat: true };
+const PLATTE: Mat = { c: '#33352c', metal: 0.12, flat: true };
+
 /** Hüfte, Knie und Schulter: muss zu SOLDAT_GLSL in materials.ts passen */
-function soldat(art: 'schuetze' | 'rakete' | 'pionier'): THREE.BufferGeometry {
-  const g = new Geo(), weste = art === 'pionier' ? { ...WESTE, c: '#b9772c' } : WESTE;
+function soldat(art: 'schuetze' | 'rakete' | 'pionier' | 'scharf' | 'sturm' | 'taucher'): THREE.BufferGeometry {
+  const g = new Geo(), nass = art === 'taucher', schwer = art === 'sturm', weste = art === 'pionier' ? { ...WESTE, c: '#b9772c' } : nass ? NEOPREN : schwer ? PLATTE : WESTE;
+  const hose = nass ? NEOPREN : UNI2, aermel = nass ? { ...NEOPREN, team: 0 } : UNI;
   for (const s of [-1, 1]) {
     g.bone = s < 0 ? 1 : 3;
-    g.add(box(0.22, 0.44, 0.25, 0, 0.95), UNI2, s * 0.14, 0.65, 0);
+    g.add(box(schwer ? 0.27 : 0.22, 0.44, schwer ? 0.3 : 0.25, 0, 0.95), hose, s * 0.14, 0.65, 0);
+    if (schwer) g.add(box(0.1, 0.24, 0.24, 0), PLATTE, s * 0.3, 0.68, 0);
     g.bone++;
-    g.add(box(0.17, 0.36, 0.19, 0, 1.15), UNI2, s * 0.14, 0.29, 0);
-    g.add(box(0.18, 0.13, 0.33, 0, 0.9), STIEFEL, s * 0.14, 0.065, 0.05);
+    g.add(box(0.17, 0.36, 0.19, 0, 1.15), hose, s * 0.14, 0.29, 0);
+    if (nass) { // Flossen: vorn breit, mit heller Kante
+      g.add(box(0.2, 0.08, 0.34, 0), NEOPREN2, s * 0.15, 0.05, 0.05); g.add(box(0.24, 0.04, 0.32, 0), { ...TEAM, c: '#a9a49c' }, s * 0.16, 0.04, 0.34);
+    } else g.add(box(0.18, 0.13, 0.33, 0, 0.9), STIEFEL, s * 0.14, 0.065, 0.05);
+    if (schwer) g.add(box(0.2, 0.16, 0.06, 0), PLATTE, s * 0.14, 0.44, 0.14);
   }
   g.bone = 0;
-  g.add(box(0.44, 0.18, 0.28, 0), UNI2, 0, 0.87, 0);
+  g.add(box(0.44, 0.18, 0.28, 0), hose, 0, 0.87, 0);
   g.bone = 5;
-  g.add(box(0.5, 0.52, 0.33, 0, 1.12, 1.0), weste, 0, 1.18, 0);
-  if (art !== 'rakete') g.add(box(0.44, 0.15, 0.1, 0), art === 'pionier' ? UNI : LACK2, 0, 1.05, 0.2);
+  g.add(schwer ? box(0.66, 0.6, 0.46, 0, 1.1, 0.95) : box(0.5, 0.52, 0.33, 0, 1.12, 1.0), weste, 0, 1.18, 0);
+  if (schwer) { // Splitterweste mit Kragen, breite Schulterstücke, Sprengtasche mit Zündschnur
+    g.add(box(0.5, 0.14, 0.42, 0, 0.9), PLATTE, 0, 1.5, 0);
+    for (const s of [-1, 1]) g.add(box(0.24, 0.12, 0.42, 0, 0.85), { ...AERMEL, team: 1 }, s * 0.43, 1.47, 0, 0, 0, -s * 0.22);
+    g.add(box(0.5, 0.44, 0.26, 0), { ...SACK, c: '#b08a4a' }, 0, 1.14, -0.34); g.add(box(0.14, 0.46, 0.28, 0), { c: '#7e2f22', metal: 0, flat: true }, 0, 1.14, -0.345);
+    for (const x of [-0.16, 0.16]) g.add(cyl(0.05, 0.05, 0.4, 5), { c: '#c9b28c', metal: 0 }, x, 1.4, -0.34, 0, 0, PI / 2);
+  } else if (art !== 'rakete' && !nass) g.add(box(0.44, 0.15, 0.1, 0), art === 'pionier' ? UNI : LACK2, 0, 1.05, 0.2);
   g.add(box(0.22, 0.24, 0.25, 0), HAUT, 0, 1.55, 0.035);
-  g.add(ball(0.225, 6, 3, PI / 2), art === 'pionier' ? { ...HELM, c: '#e0b04a', team: 0 } : HELM, 0, 1.6, -0.02, -0.12, 0, 0, 1, 0.95, 1.12);
+  if (nass) { // Haube, Maske, zwei Flaschen
+    g.add(ball(0.215, 7, 4), NEOPREN2, 0, 1.6, -0.03, 0, 0, 0, 1, 1.02, 1.05); g.add(box(0.3, 0.13, 0.08, 0), { ...GLAS, c: '#5f8a94' }, 0, 1.6, 0.18); g.add(box(0.34, 0.06, 0.3, 0), TEAM, 0, 1.67, 0.02);
+    for (const s of [-1, 1]) { g.add(cyl(0.12, 0.12, 0.52, 7), { c: '#c4c8bd', metal: 0.4 }, s * 0.13, 1.18, -0.29); g.add(cyl(0.125, 0.125, 0.14, 7), TEAM, s * 0.13, 1.24, -0.29); g.add(cyl(0.05, 0.12, 0.09, 7), STAHL, s * 0.13, 1.48, -0.29); }
+  } else if (art === 'scharf') { // Kapuze und Überwurf aus Netzstreifen, hinten lang
+    g.add(ball(0.27, 7, 4, PI * 0.62), NETZ, 0, 1.58, -0.04, -0.2, 0, 0, 1, 1.05, 1.1);
+    const rnd = rng(31);
+    for (let i = 0; i < 9; i++) { const a = PI * (0.62 + (i / 8) * 1.76), l = 0.52 + rnd() * 0.3; g.add(box(0.22, l, 0.05, 0, 0.55), i % 2 ? NETZ : NETZ2, Math.sin(a + PI) * -0.3, 1.46 - l / 2, Math.cos(a + PI) * -0.23 - 0.02, -Math.cos(a + PI) * -0.24, a, 0); }
+    for (let i = 0; i < 9; i++) g.add(box(0.13, 0.1, 0.16, 0), i % 3 ? NETZ2 : NETZ, (rnd() - 0.5) * 0.62, 1.2 + rnd() * 0.32, -0.16 - rnd() * 0.14, rnd(), rnd() * 3, rnd());
+    g.add(box(0.36, 0.12, 0.05, 0), TEAM, 0, 1.34, -0.34); g.add(box(0.12, 0.05, 0.3, 0), TEAM, 0, 1.86, -0.08);
+  } else g.add(ball(schwer ? 0.255 : 0.225, 6, 3, PI / 2), art === 'pionier' ? { ...HELM, c: '#e0b04a', team: 0, lack: false } : HELM, 0, 1.6, -0.02, -0.12, 0, 0, 1, 0.95, 1.12);
+  if (schwer) g.add(box(0.3, 0.11, 0.05, 0), { ...GLAS, c: '#3b525a' }, 0, 1.6, 0.21, -0.2);
   // Rucksack bzw. Schulterstück in Fraktionsfarbe: das sieht man von oben zuerst
   if (art === 'pionier') { g.add(box(0.46, 0.5, 0.24, 0, 0.9), PLANE, 0, 1.2, -0.27); g.add(box(0.07, 0.8, 0.05, 0), HOLZ, 0.17, 1.3, -0.42, 0, 0, 0.12); }
-  else g.add(box(0.42, 0.36, 0.2, 0, 0.9), PLANE, 0, 1.24, -0.25);
+  else if (art === 'schuetze' || art === 'rakete') g.add(box(0.42, 0.36, 0.2, 0, 0.9), PLANE, 0, 1.24, -0.25);
   g.bone = 6;
+  const oben = nass ? { ...AERMEL, c: '#a9a49c', team: 0.95 } : AERMEL;
   const arm = (s: number, ex: number, ey: number, ez: number, hx: number, hy: number, hz: number) => {
-    g.beam(AERMEL, s * 0.29, 1.41, 0, ex, ey, ez, 0.105, 0.09, 4);
-    g.beam(UNI, ex, ey, ez, hx, hy, hz, 0.085, 0.065, 4);
+    g.beam(oben, s * (schwer ? 0.33 : 0.29), 1.41, 0, ex, ey, ez, 0.105, 0.09, 4);
+    g.beam(aermel, ex, ey, ez, hx, hy, hz, 0.085, 0.065, 4);
   };
-  if (art === 'rakete') {
+  if (art === 'rakete') { // langes helles Rohr mit gelbem Kopf: aus der Ferne ein deutlicher Balken
     arm(-1, -0.3, 1.18, 0.3, 0.02, 1.36, 0.5); arm(1, 0.36, 1.12, 0.12, 0.2, 1.36, 0.3);
-    g.beam({ ...LACK2, c: '#4d5136' }, 0.22, 1.52, -0.62, 0.22, 1.52, 0.72, 0.1, 0.1, 6);
-    g.add(cyl(0.16, 0.1, 0.2, 6), DARK, 0.22, 1.52, -0.68, -PI / 2);
-    g.add(cyl(0.0, 0.14, 0.34, 6), { ...STAHL, c: '#8a8f5a' }, 0.22, 1.52, 0.86, PI / 2);
+    g.beam({ c: '#c9c39a', metal: 0.1, flat: true }, 0.22, 1.54, -0.78, 0.22, 1.54, 0.78, 0.135, 0.135, 6);
+    g.add(cyl(0.15, 0.15, 0.3, 6), TEAM, 0.22, 1.54, -0.3, PI / 2);
+    g.add(cyl(0.21, 0.13, 0.22, 6), DARK, 0.22, 1.54, -0.86, -PI / 2);
+    g.add(cyl(0.0, 0.19, 0.46, 6), { c: '#e2b23a', metal: 0.1 }, 0.22, 1.54, 0.99, PI / 2);
   } else if (art === 'pionier') {
     arm(-1, -0.36, 1.12, 0.1, -0.36, 0.9, 0.24); arm(1, 0.36, 1.14, 0.16, 0.26, 1.2, 0.42);
     g.add(box(0.2, 0.22, 0.4, 0), { ...STAHL, c: '#a8442e', flat: true }, -0.38, 0.76, 0.26);
     g.add(box(0.07, 0.07, 0.62, 0), STAHL, 0.24, 1.26, 0.6, -0.5); g.add(box(0.24, 0.1, 0.16, 0), STAHL, 0.24, 1.42, 0.88, -0.5);
+  } else if (art === 'scharf') { // langes Gewehr mit Zielfernrohr und Zweibein
+    arm(-1, -0.28, 1.14, 0.3, 0.04, 1.26, 0.66); arm(1, 0.36, 1.12, 0.1, 0.14, 1.24, 0.26);
+    g.add(box(0.1, 0.16, 0.72, 0, 1, 0.8), NETZ2, 0.1, 1.32, 0.3); g.beam(WAFFE, 0.1, 1.35, 0.6, 0.1, 1.35, 1.62, 0.035, 0.03, 5); g.add(cyl(0.055, 0.055, 0.16, 5), WAFFE, 0.1, 1.35, 1.66, PI / 2);
+    g.add(cyl(0.05, 0.05, 0.36, 6), WAFFE, 0.1, 1.47, 0.36, PI / 2); for (const s of [-1, 1]) g.beam(WAFFE, 0.1, 1.33, 1.0, 0.1 + s * 0.16, 1.14, 1.08, 0.02, 0.02, 3);
+  } else if (nass || schwer) { // kurze Waffe mit dickem Vorderschaft, beim Sturmtrupp mit Trommel
+    arm(-1, -0.3, 1.14, 0.26, 0.02, 1.24, 0.5); arm(1, 0.38, 1.12, 0.1, 0.14, 1.22, 0.26);
+    g.add(box(0.1, 0.17, 0.46, 0), WAFFE, 0.1, 1.31, 0.34); g.beam(WAFFE, 0.1, 1.34, 0.55, 0.1, 1.34, 0.86, 0.06, 0.06, 5);
+    if (schwer) g.add(cyl(0.13, 0.13, 0.1, 8), WAFFE, 0.1, 1.17, 0.42, 0, 0, PI / 2); else g.add(box(0.05, 0.2, 0.09, 0), WAFFE, 0.1, 1.16, 0.4);
   } else {
     arm(-1, -0.28, 1.14, 0.28, 0.04, 1.26, 0.56); arm(1, 0.36, 1.12, 0.1, 0.14, 1.24, 0.26);
     g.add(box(0.09, 0.15, 0.62, 0, 1, 0.85), WAFFE, 0.1, 1.32, 0.32);
@@ -82,10 +118,12 @@ function crew(g: Geo, x: number, y: number, z: number, reach = 0.4): void {
 }
 
 export type UnitPart = 'schuetze' | 'raketner' | 'pionier' | 'laster' | 'rad' | 'schaufel' | 'ladung' | 'spaeher' | 'mg'
-  | 'panzer' | 'panzerturm' | 'haubitze' | 'haubitzturm' | 'bastion' | 'bastionturm' | 'kette' | 'rohr' | 'panzerung' | 'schwimmer';
+  | 'panzer' | 'panzerturm' | 'haubitze' | 'haubitzturm' | 'bastion' | 'bastionturm' | 'kette' | 'rohr' | 'panzerung' | 'schwimmer'
+  | 'scharf' | 'stuermer' | 'taucher' | 'moerser' | 'gleiter' | 'propeller' | 'stoerer' | 'stoerant' | 'flieger' | 'kiste';
 
 export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): void {
   r.schuetze = soldat('schuetze'); r.raketner = soldat('rakete'); r.pionier = soldat('pionier');
+  r.scharf = soldat('scharf'); r.stuermer = soldat('sturm'); r.taucher = soldat('taucher');
 
   // ---- Fahrwerk: Rad (Achse x, Radius 0.5) und Gleiskette (Länge 4, Breite 0.5, Höhe 0.8)
   {
@@ -263,6 +301,89 @@ export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): 
     for (const s of [-1, 1]) { t.add(box(0.12, 0.46, 1.0, 0.03), LACK2, s * 1.32, 0.5, 0.2, 0, 0, s * 0.24); for (let i = 0; i < 4; i++) t.beam(DARK, s * 1.12, 0.72, 0.6 + i * 0.16, s * 1.38, 0.86, 0.7 + i * 0.16, 0.065, 0.065, 5); }
     t.beam(DARK, -1.0, 0.8, -1.5, -1.1, 3.1, -1.8, 0.03, 0.012, 3); t.beam(DARK, 1.0, 0.8, -1.5, 1.06, 2.6, -1.7, 0.03, 0.012, 3);
     r.bastionturm = t.build(0.1);
+  }
+
+  // ---- Mörserwagen: Pritschenwagen, hinten Drehkranz mit Bodenplatte und Zweibein (Rohr extra)
+  {
+    const g = new Geo();
+    g.add(box(1.0, 0.24, 3.7, 0.05), DARK, 0, 0.62, -0.05);
+    g.add(box(1.6, 0.42, 0.95, 0.1, 0.92, 0.94), LACK, 0, 0.94, 1.42); g.add(box(1.55, 0.86, 0.95, 0.12, 0.86, 0.8), LACK, 0, 1.2, 0.58);
+    g.add(box(1.3, 0.36, 0.05, 0), GLAS, 0, 1.38, 1.0, -0.32); for (const s of [-1, 1]) g.add(box(0.05, 0.3, 0.5, 0), GLAS, s * 0.73, 1.38, 0.56, 0, 0, s * 0.1);
+    g.add(box(1.0, 0.05, 0.56, 0), TEAM, 0, 1.65, 0.55); g.add(box(1.2, 0.2, 0.06, 0), DARK, 0, 0.86, 1.92);
+    // Pritsche mit Bordwänden, Boden, Munition
+    g.add(box(1.8, 0.1, 2.15, 0.02), HOLZ, 0, 0.86, -1.02);
+    for (const s of [-1, 1]) {
+      g.add(box(0.08, 0.34, 2.15, 0.02), LACK, s * 0.88, 1.06, -1.02); g.add(box(0.12, 0.08, 2.18, 0), TEAM, s * 0.89, 1.25, -1.02);
+      g.add(box(0.36, 0.1, 0.9, 0.03), LACK2, s * 0.78, 0.92, 1.3); g.add(box(0.16, 0.13, 0.05, 0), LAMPE, s * 0.55, 1.0, 1.91);
+    }
+    g.add(box(1.8, 0.34, 0.08, 0.02), LACK, 0, 1.06, 0.06);
+    g.add(cyl(0.62, 0.66, 0.1, 12), STAHL, 0, 0.95, -1.05); g.add(box(0.3, 0.16, 0.3, 0.03), DARK, 0, 1.05, -1.05);
+    for (let i = 0; i < 3; i++) { g.add(cyl(0.09, 0.09, 0.34, 6), { ...LACK2, c: '#6d7440' }, -0.62, 1.08, -0.3 - i * 0.24); g.add(cyl(0, 0.09, 0.14, 6), { c: '#d5a53a', metal: 0.1 }, -0.62, 1.32, -0.3 - i * 0.24); }
+    g.add(box(0.36, 0.28, 0.5, 0.02), HOLZ, 0.6, 1.05, -0.3);
+    crew(g, 0.6, 0.92, -1.75, 0.3);
+    g.beam(DARK, -0.66, 1.4, 0.2, -0.78, 2.7, 0.05, 0.022, 0.01, 3);
+    r.moerser = g.build(0.3);
+  }
+
+  // ---- Luftkissenboot: runde Schürze, Decksaufbau, Propellerring am Heck (Propeller und MG extra)
+  {
+    const g = new Geo(), SCH: Mat = { c: '#34363b', metal: 0.3, flat: true };
+    const oval = (w: number, h: number, l: number, t: number, m: Mat, y: number, seg = 14) => g.add(cyl(t, 1, h, seg), m, 0, y, 0, 0, PI / seg, 0, w / 2, 1, l / 2);
+    oval(2.5, 0.36, 4.1, 1.04, SCH, 0.2); oval(2.6, 0.2, 4.2, 0.86, SCH, 0.48);
+    for (let i = 0; i < 14; i++) { const a = (i / 14) * PI * 2; g.add(box(0.1, 0.42, 0.1, 0), GUMMI, Math.sin(a) * 1.26, 0.24, Math.cos(a) * 2.06, 0, a, 0); }
+    oval(2.2, 0.16, 3.7, 0.97, LACK, 0.66);
+    g.add(torus(1, 0.045, 18, PI * 2, 4), TEAM, 0, 0.74, 0, PI / 2, 0, 0, 1.05, 1.76, 1);
+    g.add(box(1.15, 0.55, 0.95, 0.12, 0.84, 0.76), LACK, 0, 1.0, -0.1); g.add(box(0.96, 0.24, 0.05, 0), GLAS, 0, 1.08, 0.36, -0.3); for (const s of [-1, 1]) g.add(box(0.05, 0.22, 0.5, 0), GLAS, s * 0.53, 1.06, -0.1, 0, 0, s * 0.16);
+    g.add(box(0.7, 0.04, 0.5, 0), TEAM, 0, 1.29, -0.14);
+    g.add(cyl(0.5, 0.54, 0.1, 12), DARK, 0, 0.78, 0.98);
+    // Motor und Mantelring mit Rudern
+    g.add(box(0.6, 0.5, 0.7, 0.08), LACK2, 0, 1.0, -0.98); g.add(cyl(0.06, 0.06, 0.5, 5), DARK, 0.2, 1.4, -0.9);
+    g.add(torus(0.72, 0.07, 16, PI * 2, 5), LACK, 0, 1.42, -1.52, 0, 0, 0, 1, 1, 2.6); g.add(torus(0.72, 0.075, 16, PI * 0.7, 5), TEAM, 0, 1.43, -1.52, 0, 0, PI * 0.15, 1, 1, 2.7);
+    for (const s of [-1, 1]) { g.beam(DARK, s * 0.62, 0.74, -1.5, s * 0.5, 1.0, -1.5, 0.07, 0.07, 4); g.add(box(0.05, 1.15, 0.3, 0), LACK2, s * 0.3, 1.42, -1.86); g.add(box(0.12, 0.16, 0.3, 0), LAMPE, s * 0.5, 0.82, 1.42); }
+    g.beam(DARK, -0.5, 1.2, -0.5, -0.56, 2.5, -0.7, 0.022, 0.01, 3);
+    r.gleiter = g.build(0.25);
+    const p = new Geo(); // Propeller, Nabe im Ursprung, dreht um z, Radius 0.62
+    p.add(ball(0.12, 6, 4), STAHL, 0, 0, 0.04); for (let i = 0; i < 4; i++) { const a = (i * PI) / 2; p.add(box(0.52, 0.13, 0.03, 0), { c: '#1c1c1a', metal: 0.1 }, Math.cos(a) * 0.34, Math.sin(a) * 0.34, 0, 0.5, 0, a); p.add(box(0.08, 0.13, 0.035, 0), { c: '#e2b23a', metal: 0 }, Math.cos(a) * 0.58, Math.sin(a) * 0.58, 0, 0.5, 0, a); }
+    r.propeller = p.build(0);
+  }
+
+  // ---- Störwagen: Dreiachser mit Koffer, zwei Teleskopmasten mit Querstrahlern (Drehantenne extra)
+  {
+    const g = new Geo();
+    g.add(box(0.9, 0.3, 4.3, 0.05), DARK, 0, 0.72, -0.15);
+    g.add(box(1.7, 1.05, 0.9, 0.12, 0.92, 0.84), LACK, 0, 1.42, 1.45); g.add(box(1.4, 0.4, 0.05, 0), GLAS, 0, 1.62, 1.87, -0.17); for (const s of [-1, 1]) g.add(box(0.05, 0.36, 0.5, 0), GLAS, s * 0.82, 1.6, 1.42, 0, 0, s * 0.08);
+    g.add(box(1.3, 0.06, 0.6, 0), TEAM, 0, 1.96, 1.42); g.add(box(1.7, 0.3, 0.12, 0.03), DARK, 0, 0.86, 1.96);
+    // Koffer mit Rippen, Lüftern und Türen
+    g.add(box(1.95, 1.35, 2.85, 0.06), LACK, 0, 1.68, -0.8); for (const s of [-1, 1]) for (let i = 0; i < 6; i++) g.add(box(0.06, 1.2, 0.07, 0), LACK2, s * 0.98, 1.68, -2.0 + i * 0.48);
+    for (const s of [-1, 1]) { g.add(box(0.04, 0.24, 2.86, 0), TEAM, s * 1.0, 2.2, -0.8); g.add(box(0.5, 0.12, 0.9, 0.03), LACK2, s * 0.86, 1.04, 1.5); g.add(box(0.2, 0.16, 0.06, 0), LAMPE, s * 0.6, 1.05, 1.92); }
+    g.add(box(0.8, 0.12, 0.7, 0.03), LACK2, -0.4, 2.42, -0.1); g.add(cyl(0.25, 0.25, 0.05, 8), LOCH, -0.4, 2.5, -0.1);
+    g.add(box(1.6, 0.03, 0.5, 0), { c: '#c79a35', metal: 0, flat: true }, 0, 2.37, -1.95);
+    for (const [x, z, h] of [[-0.72, -1.6, 4.5], [0.72, 0.2, 4.0]] as const) {
+      g.add(cyl(0.12, 0.14, 0.5, 6), DARK, x, 2.5, z); g.beam(STAHL, x, 2.4, z, x, 3.4, z, 0.07, 0.07, 5); g.beam(STAHL, x, 3.3, z, x, h, z, 0.045, 0.04, 5);
+      for (let i = 0; i < 3; i++) { const y = h - 0.1 - i * 0.36, l = 0.5 - i * 0.06; g.beam(WAFFE, x - l, y, z, x + l, y, z, 0.03, 0.03, 4); g.beam(WAFFE, x, y, z - l, x, y, z + l, 0.03, 0.03, 4); }
+      g.add(ball(0.08, 5, 3), { c: '#c08cff', glow: 1, metal: 0 }, x, h + 0.06, z);
+    }
+    r.stoerer = g.build(0.3);
+    const a = new Geo(); // Drehantenne: gewölbtes Gitter auf Sockel
+    a.add(cyl(0.14, 0.2, 0.3, 7), DARK, 0, 0.15, 0); for (let i = -3; i <= 3; i++) a.add(box(0.2, 0.62, 0.05, 0), i % 2 ? STAHL : { c: '#cfd3d6', metal: 0.3, flat: true }, i * 0.19, 0.62, Math.abs(i) * Math.abs(i) * 0.035, -0.12, -i * 0.2, 0);
+    a.beam(DARK, 0, 0.3, 0, 0, 0.62, 0.62, 0.03, 0.03, 4); a.add(box(0.14, 0.14, 0.16, 0), { c: '#c08cff', glow: 0.7, metal: 0 }, 0, 0.64, 0.64);
+    r.stoerant = a.build(0);
+  }
+
+  // ---- Aufklärungsflugzeug: Hochdecker mit Doppelrumpf, Spannweite 7 m (Propeller am Heck extra)
+  {
+    const g = new Geo(), W: Mat = { c: '#d4d3c6', metal: 0.12, flat: true, lack: true };
+    g.add(box(0.8, 0.8, 2.6, 0.2, 0.8, 0.9), W, 0, 0, 0.5); g.add(box(0.62, 0.36, 0.7, 0.1, 0.8, 0.7), GLAS, 0, 0.4, 1.2); g.add(cyl(0.16, 0.38, 0.5, 8), W, 0, -0.02, 1.98, PI / 2);
+    g.add(box(7.0, 0.12, 1.1, 0.05), W, 0, 0.46, 0.3); for (const s of [-1, 1]) {
+      g.add(box(0.8, 0.14, 1.14, 0.03), TEAM, s * 3.0, 0.465, 0.3); g.beam(W, s * 0.95, 0.4, 0.4, s * 0.95, 0.42, -2.7, 0.13, 0.07, 6); g.add(box(0.08, 0.8, 0.6, 0.02), TEAM, s * 0.95, 0.75, -2.7);
+      g.beam(STAHL, s * 0.36, -0.2, 0.4, s * 1.7, 0.42, 0.4, 0.035, 0.035, 4);
+    }
+    g.add(box(1.95, 0.08, 0.55, 0.02), W, 0, 1.08, -2.72); g.add(ball(0.22, 8, 5), LOCH, 0, -0.44, 1.2);
+    r.flieger = g.build(0);
+  }
+  { // Versorgungskiste mit Gurten, Kantenlänge 1
+    const g = new Geo(); g.add(box(1, 0.72, 0.8, 0.04), HOLZ, 0, 0.36, 0); for (const x of [-0.28, 0.28]) g.add(box(0.12, 0.76, 0.84, 0), TEAM, x, 0.37, 0); g.add(box(0.36, 0.03, 0.4, 0), { c: '#8fd070', glow: 0.3, metal: 0, flat: true }, 0, 0.75, 0);
+    r.kiste = g.build(0.2);
   }
 
   // ---- Anbauteile je Fraktion, Einheitsmaß: Breite 1 (±0.5), Länge 1 (±0.5), y in Metern

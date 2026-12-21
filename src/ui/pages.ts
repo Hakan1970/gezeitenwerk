@@ -1,13 +1,14 @@
-import { BUILDINGS, BUILD_ORDER, UNITS } from '../shared/data';
-import type { Kind, UnitKind } from '../shared/types';
+import { BUILDINGS, BUILD_ORDER } from '../shared/data';
 import { h } from './dom';
 import { icon, kindIcon } from './icons';
 import { TUTORIAL } from './menu';
+import { nationLex, nationPick } from './nation';
 import { edgeScroll, howTo, quality, speed, sure, volume } from './overlay';
 import { anyProgress, resetProgress } from './progress';
 import { SLOTS, slotList } from './saves';
-import { screen, type Nav } from './screen';
+import { screen, type Nav, type Route } from './screen';
 import { sicon } from './screen-icons';
+import { settings } from './settings';
 
 export function buildSettings(nav: Nav): HTMLElement {
   const touch = matchMedia('(pointer: coarse)').matches;
@@ -27,14 +28,20 @@ export function buildSaves(nav: Nav, note?: string): HTMLElement {
     h('p', { class: 'soft' }, 'Das Spiel sichert jede Minute und beim Verlassen automatisch. Die drei festen Plätze belegst du im Pausemenü. Alle Stände liegen nur in diesem Browser.')]);
 }
 
-export function buildGuide(nav: Nav): HTMLElement {
+export function buildGuide(nav: Nav, r: Extract<Route, { s: 'guide' }>): HTMLElement {
   const touch = matchMedia('(pointer: coarse)').matches;
-  const row = (k: Kind, d: { name: string; info: string; cost: number }) => h('li', {}, icon(kindIcon(k)), h('div', {}, h('b', {}, d.name), h('span', {}, d.info)), h('span', { class: 'cost' }, icon('salz'), String(d.cost)));
+  const units = h('section', { class: 'block' });
+  const draw = (focus = false) => {
+    const f = (r.faction ??= settings.player), pick = nationPick('Volk', f, n => { r.faction = n; draw(true); });
+    units.replaceChildren(h('h2', {}, 'Die Völker'), pick,
+      h('button', { type: 'button', class: 'btn quiet', click: () => nav.go({ s: 'tech', faction: f }) }, sicon('baum'), h('span', {}, 'Technikbaum ansehen')), ...nationLex(f));
+    if (focus) pick.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
+  };
+  draw();
   return screen(nav, 'Anleitung', 'guide', [
-    h('section', { class: 'block' }, h('h2', {}, 'So wird gespielt'), howTo(touch)),
-    h('section', { class: 'block' }, h('h2', {}, 'Gebäude'), h('ul', { class: 'lex' }, ...BUILD_ORDER.map(k => row(k, BUILDINGS[k]))),
-      ...(['kommando', 'kaserne', 'fabrik'] as const).flatMap(b => [h('h2', {}, `Einheiten aus dem Gebäude „${BUILDINGS[b].name}“`),
-        h('ul', { class: 'lex' }, ...(Object.keys(UNITS) as UnitKind[]).filter(k => UNITS[k].from === b).map(k => row(k, UNITS[k])))]))],
+    h('div', { class: 'col' }, h('section', { class: 'block' }, h('h2', {}, 'So wird gespielt'), howTo(touch)),
+      h('section', { class: 'block' }, h('h2', {}, 'Gebäude'), h('ul', { class: 'lex' }, ...BUILD_ORDER.map(k => { const d = BUILDINGS[k]; return h('li', {}, icon(kindIcon(k)), h('div', {}, h('b', {}, d.name), h('span', {}, d.info + (d.needs ? ` Braucht das Gebäude „${d.needs.map(n => BUILDINGS[n].name).join('“ und „')}“.` : ''))), h('span', { class: 'cost' }, icon('salz'), String(d.cost))); })))),
+    units],
   [h('button', { type: 'button', class: 'btn prime', click: () => nav.go({ s: 'game', mode: 'tutorial', opts: { ...TUTORIAL } }) }, sicon('lehre'), h('span', {}, 'Tutorial spielen'))]);
 }
 

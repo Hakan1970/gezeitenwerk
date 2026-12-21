@@ -4,7 +4,7 @@ import { DARK, GLAS, GUMMI, HOLZ, LACK, LACK2, LAMPE, LOCH, PLANE, SACK, SALZ, S
 
 const BETON: Mat = { c: '#9a9180', metal: 0.03, flat: true, lack: true };
 const BETON2: Mat = { c: '#7b7467', metal: 0.03, flat: true, lack: true };
-const PUTZ: Mat = { c: '#c4b28a', metal: 0.03, flat: true, lack: true };
+const PUTZ: Mat = { c: '#c4b28a', metal: 0.03, flat: true, wand: true };
 const BLECH: Mat = { c: '#8b8f88', metal: 0.3, flat: true, lack: true };
 const BLECH2: Mat = { c: '#6d716b', metal: 0.3, flat: true, lack: true };
 const DACH: Mat = { c: '#6f6352', metal: 0.05, flat: true, lack: true };
@@ -13,7 +13,7 @@ const WEISS: Mat = { c: '#ded8c8', metal: 0.03, flat: true };
 const GELB: Mat = { c: '#d09c2e', metal: 0.05, flat: true };
 const PI = Math.PI;
 
-export type BuildPart = 'kommando' | 'radar' | 'kraftwerk' | 'turbine' | 'salzwerk' | 'kaserne' | 'fabrik' | 'tor' | 'turm' | 'turmkopf';
+export type BuildPart = 'kommando' | 'radar' | 'kraftwerk' | 'turbine' | 'salzwerk' | 'kaserne' | 'fabrik' | 'tor' | 'turm' | 'turmkopf' | 'lage' | 'zierH' | 'zierV' | 'zierT';
 
 /** Sandsackreihe von a nach b, zwei Lagen */
 function saecke(g: Geo, ax: number, az: number, bx: number, bz: number, y = 0.5, lagen = 2): void {
@@ -161,6 +161,53 @@ export function buildBuildings(r: Partial<Record<BuildPart, THREE.BufferGeometry
     g.beam(HOLZ, -1.5, 0.35, 1.0, -1.5, 1.2, 1.0, 0.04, 0.04, 4); g.add(cyl(0.28, 0.28, 0.05, 10), WEISS, -1.5, 1.25, 1.02, PI / 2); g.add(cyl(0.14, 0.14, 0.06, 8), ROT, -1.5, 1.25, 1.03, PI / 2);
     fass(g, 1.75, 0.35, -1.6, LACK2); fass(g, 1.3, 0.35, -1.75, ROT); g.add(box(0.7, 0.45, 0.5, 0.03), HOLZ, 1.55, 0.58, -1.05, 0, 0.25);
     r.kaserne = g.build(0.35);
+  }
+
+  // ---- Lagezentrum: zwei Container über Eck, Zelt, Antennenwald (Schüssel ist das Radar der Zentrale)
+  {
+    const g = new Geo();
+    platte(g, 4.4, 4.4, 0.35);
+    const kasten = (x: number, z: number, w: number, d: number, y: number) => {
+      g.add(box(w, 1.25, d, 0.05), PUTZ, x, y + 0.63, z); g.add(box(w + 0.1, 0.14, d + 0.1, 0.03), TEAM, x, y + 1.3, z); g.add(box(w - 0.16, 0.06, d - 0.16, 0), DACH, x, y + 1.37, z);
+    };
+    kasten(-0.55, -1.25, 3.0, 1.5, 0.35); kasten(-1.35, 0.45, 1.4, 1.7, 0.35);
+    g.add(box(2.2, 0.36, 0.05, 0), GLAS, -0.3, 1.25, -0.48); g.add(box(0.05, 0.36, 1.1, 0), GLAS, -0.63, 1.25, 0.5); g.add(box(0.55, 0.95, 0.06, 0), LOCH, -1.35, 0.85, 1.32); g.add(box(0.8, 0.07, 0.45, 0), TEAM, -1.35, 1.42, 1.5);
+    // Kartentisch unter dem offenen Zelt
+    const zelt: Mat = { ...PLANE, c: '#a39b78', team: 0.18 };
+    dach(g, zelt, 1.0, 1.35, 0.95, 2.0, 0.6, 1.9); for (const a of [-0.92, 0.92]) for (const b of [0.1, 1.8]) g.beam(HOLZ, 1.0 + a, 0.35, b, 1.0 + a, 1.4, b, 0.045, 0.045, 4);
+    g.add(box(0.95, 0.07, 0.65, 0), HOLZ, 1.0, 0.85, 1.05); g.add(box(0.8, 0.03, 0.5, 0), { c: '#7fb3bd', glow: 0.35, metal: 0 }, 1.0, 0.9, 1.05); g.add(box(0.2, 0.5, 0.2, 0), DARK, 1.0, 0.6, 1.05);
+    // Antennenwald: Maste verschiedener Höhe mit Querstrahlern, Stäben und Kästen
+    const M: [number, number, number, number][] = [[1.75, -1.75, 5.6, 0], [1.2, -1.75, 4.4, 1], [1.8, -1.0, 4.7, 2], [1.25, -1.0, 3.5, 1], [1.8, -0.35, 3.8, 0], [0.55, -1.7, 4.9, 2]];
+    for (const [x, z, h, art] of M) {
+      g.beam(STAHL, x, 0.35, z, x, h, z, 0.055, 0.03, 5);
+      if (art === 0) for (let i = 0; i < 4; i++) { const l = 0.44 - i * 0.07, y = h - 0.15 - i * 0.3; g.beam(i % 2 ? WEISS : ROT, x - l, y, z, x + l, y, z, 0.032, 0.032, 4); g.beam(i % 2 ? WEISS : ROT, x, y, z - l, x, y, z + l, 0.032, 0.032, 4); }
+      else if (art === 1) { for (let i = 0; i < 3; i++) { const a = i * 2.09; g.add(box(0.12, 0.6, 0.1, 0.02), WEISS, x + Math.sin(a) * 0.17, h - 0.3, z + Math.cos(a) * 0.17, 0, a, 0); } }
+      else { g.add(torus(0.24, 0.03, 10, PI * 2, 4), WEISS, x, h + 0.2, z); g.beam(STAHL, x, h, z, x, h + 0.7, z, 0.02, 0.015, 3); }
+    }
+    g.add(ball(0.09, 6, 4), { ...LAMPE, c: '#ff5a3c', glow: 1 }, 1.75, 5.65, -1.75);
+    g.add(box(0.6, 0.7, 0.45, 0.04), LACK2, 0.35, 0.7, -0.1); g.beam(GUMMI, 0.35, 0.4, 0.1, 1.0, 0.4, 1.0, 0.05, 0.05, 4); g.beam(GUMMI, 0.6, 0.42, -0.1, 1.7, 0.42, -0.9, 0.05, 0.05, 4);
+    saecke(g, -0.5, 2.0, 0.1, 2.0, 0.35, 2);
+    r.lage = g.build(0.35);
+  }
+
+  // ---- Zierrat je Volk rund um die Platte. Kantenlänge 1 (±0.5), Höhe in Metern; wird auf die Grundfläche gezogen
+  {
+    const e = 0.485;
+    const h = new Geo(); // Halmark: weiße Randsteine in Reih und Glied, Laternen an den Ecken
+    for (let i = 0; i < 7; i++) { const q = -e + ((i + 0.5) * 2 * e) / 7; for (const s of [-1, 1]) h.add(box(0.034, 0.2, 0.085, 0), WEISS, s * e, 0.52, q); h.add(box(0.085, 0.2, 0.034, 0), WEISS, q, 0.52, -e); if (i < 2 || i > 4) h.add(box(0.085, 0.2, 0.034, 0), WEISS, q, 0.52, e); }
+    for (const [x, z] of [[-e, e], [e, e], [e, -e]] as const) { h.add(cyl(0.006, 0.009, 1.5, 5), WEISS, x, 1.2, z); h.add(box(0.035, 0.14, 0.035, 0), { ...LAMPE, glow: 0.8 }, x, 2.0, z); h.add(box(0.045, 0.05, 0.045, 0), TEAM, x, 2.1, z); }
+    r.zierH = h.build(0.2);
+    const v = new Geo(), rnd = rng(17); // Varnholt: Spundwand aus rostigem Stahl, gemauerter Schlot, Trägerstapel
+    const RO: Mat[] = [{ c: '#7a4327', metal: 0.15, flat: true }, { c: '#4d3f38', metal: 0.25, flat: true }, { c: '#91522c', metal: 0.12, flat: true }], ZG: Mat = { c: '#8a3e29', metal: 0, flat: true };
+    for (let i = 0; i < 9; i++) { const q = -0.44 + i * 0.11; for (const s of [-1, 1]) if (rnd() < 0.8) v.add(box(0.022, 0.75 + rnd() * 0.5, 0.108, 0), RO[Math.floor(rnd() * 3)]!, s * 0.497, 0.5, q, 0, 0, s * (rnd() - 0.5) * 0.02); v.add(box(0.108, 0.8 + rnd() * 0.5, 0.022, 0), RO[Math.floor(rnd() * 3)]!, q, 0.5, -0.497); }
+    v.add(cyl(0.05, 0.068, 4.3, 8), ZG, -0.42, 2.3, -0.42); for (const y of [1.6, 2.7, 3.8]) v.add(cyl(0.064, 0.066, 0.12, 8), RO[1]!, -0.42, y, -0.42); v.add(cyl(0.062, 0.056, 0.3, 8), DARK, -0.42, 4.55, -0.42);
+    for (let i = 0; i < 3; i++) v.add(box(0.03, 0.12, 0.32, 0), RO[i]!, 0.4 + (i % 2) * 0.03, 0.52 + i * 0.12, 0.3, 0, i * 0.12 - 0.1, 0);
+    r.zierV = v.build(0.2);
+    const t = new Geo(), GL: Mat = { c: '#2b323c', metal: 0.5, flat: true }, LI: Mat = { c: '#b48cff', team: 0.6, glow: 0.9, metal: 0 }; // Thalvor: glatte Blende mit Lichtband, Technikblock
+    for (const s of [-1, 1]) { t.add(box(0.03, 0.62, 0.98, 0), GL, s * 0.492, 0.36, 0); t.add(box(0.012, 0.07, 0.9, 0), LI, s * 0.508, 0.56, 0); }
+    t.add(box(0.98, 0.62, 0.03, 0), GL, 0, 0.36, -0.492); for (const s of [-1, 1]) { t.add(box(0.3, 0.62, 0.03, 0), GL, s * 0.34, 0.36, 0.492); t.add(box(0.28, 0.07, 0.012, 0), LI, s * 0.34, 0.56, 0.508); }
+    t.add(box(0.14, 1.5, 0.14, 0.01), GL, -0.42, 1.1, 0.42); t.add(box(0.145, 0.09, 0.145, 0), LI, -0.42, 1.55, 0.42); t.add(box(0.1, 0.06, 0.1, 0), DARK, -0.42, 1.87, 0.42);
+    r.zierT = t.build(0.2);
   }
 
   // ---- Fahrzeugwerk: große Halle mit Rolltor (eigenes Teil), Werkstattanbau, Brückenkran

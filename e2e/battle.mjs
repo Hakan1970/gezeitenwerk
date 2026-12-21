@@ -21,8 +21,11 @@ const goal = await page.evaluate(() => {
   const mine = [...s.entities.values()].filter((e) => e.side === 0), foe = [...s.entities.values()].find((e) => e.side === 1 && e.kind === 'kommando');
   const hq = mine.find((e) => e.kind === 'kommando');
   s.players[0].salt = 9000;
-  for (const [dx, dz] of [[10, 0], [0, -12], [12, -8], [-10, -8], [8, 10], [15, 2]]) if (g.command(0, { type: 'build', kind: 'fabrik', at: { x: hq.x + dx, z: hq.z + dz } }).ok) break;
-  for (let i = 0; i < 20 * 16; i++) g.step();
+  // Tech-Baum: erst die Kaserne, dann das Fahrzeugwerk
+  for (const kind of ['kaserne', 'fabrik']) {
+    out: for (let r = 8; r < 24; r += 2) for (let a = 0; a < 6.28; a += 0.4) if (g.command(0, { type: 'build', kind, at: { x: hq.x + Math.cos(a) * r, z: hq.z + Math.sin(a) * r } }).ok) break out;
+    for (let i = 0; i < 20 * 16; i++) g.step();
+  }
   const w = [...s.entities.values()].find((e) => e.side === 0 && e.kind === 'fabrik');
   for (let n = 0; n < 5; n++) { for (let q = 0; q < 5; q++) g.command(0, { type: 'train', buildingId: w.id, kind: 'panzer' }); for (let i = 0; i < 20 * 21; i++) g.step(); }
   const army = [...s.entities.values()].filter((e) => e.side === 0 && !e.isBuilding && e.kind !== 'laster');
@@ -84,6 +87,8 @@ const end = await page.evaluate(() => {
 await page.waitForTimeout(3000);
 check('Partie endet', end.winner !== null, JSON.stringify(end));
 await page.screenshot({ path: 'e2e/shots/ende.png' });
+check('Statistik mit Verlauf und Fähigkeiten', (await page.locator('.graph svg').count()) === 1 && (await page.locator('.end table').innerText()).includes('Fähigkeiten'));
+check('Statistik passt ins Bild', await page.evaluate(() => { const d = document.querySelector('.dlg'); return d.scrollWidth <= d.clientWidth + 1; }));
 console.log(errors.length ? errors : 'alles in Ordnung');
 await browser.close();
 process.exit(errors.length ? 1 : 0);

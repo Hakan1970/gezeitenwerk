@@ -5,14 +5,15 @@ import { h } from './dom';
 import { icon } from './icons';
 import { difficulty } from './overlay';
 import { screen, type Nav, type Route } from './screen';
-import { flag, sicon } from './screen-icons';
+import { sicon } from './screen-icons';
+import { NATIONS, nationCard, nationPick, nominative } from './nation';
 import { save, settings } from './settings';
 
 const MAX = 9999;
 const roll = (): number => 1 + Math.floor(Math.random() * MAX);
 
 /** Vorschau wie auf der Minikarte: trockener Grund hell, Flutsenken blau, Fels dunkel */
-function drawMap(cv: HTMLCanvasElement, w: World0, enemy: FactionId): void {
+function drawMap(cv: HTMLCanvasElement, w: World0, own: FactionId, enemy: FactionId): void {
   const g = cv.getContext('2d'); if (!g) return;
   const m = w.map, n = m.n, row = n + 1, k = 4, S = n * k, img = g.createImageData(S, S), px = img.data;
   cv.width = cv.height = S;
@@ -35,36 +36,43 @@ function drawMap(cv: HTMLCanvasElement, w: World0, enemy: FactionId): void {
   g.fillStyle = '#dcc8ff'; g.strokeStyle = '#3b2a63'; g.lineWidth = 1;
   for (const p of w.salts) { const x = p.x * s, y = p.z * s; g.beginPath(); g.moveTo(x, y - 4); g.lineTo(x + 3, y); g.lineTo(x, y + 4); g.lineTo(x - 3, y); g.closePath(); g.fill(); g.stroke(); }
   w.starts.forEach((p, i) => {
-    g.beginPath(); g.arc(p.x * s, p.z * s, 9, 0, 7); g.fillStyle = FACTIONS[i ? enemy : 'halmark'].color; g.fill(); g.lineWidth = 3; g.strokeStyle = '#f4efe2'; g.stroke();
+    g.beginPath(); g.arc(p.x * s, p.z * s, 9, 0, 7); g.fillStyle = FACTIONS[i ? enemy : own].color; g.fill(); g.lineWidth = 3; g.strokeStyle = '#f4efe2'; g.stroke();
   });
 }
 
 export function buildSkirmish(nav: Nav, r: Extract<Route, { s: 'skirmish' }>): HTMLElement {
   r.seed ??= roll();
-  const foes: FactionId[] = (Object.keys(FACTIONS) as FactionId[]).filter(f => f !== 'halmark');
-  if (!foes.includes(settings.enemy)) save({ enemy: foes[0]! });
-  const cv = h('canvas', { role: 'img', width: 256, height: 256 }), dot = h('i'), foeName = h('span');
+  const cv = h('canvas', { role: 'img', width: 256, height: 256 }), dots = [h('i'), h('i')] as const, names = [h('span'), h('span')] as const;
   const num = h('input', { type: 'text', inputmode: 'numeric', maxlength: 4, id: 'kartennummer', autocomplete: 'off', input: () => { num.value = num.value.replace(/\D/g, ''); const v = +num.value; if (v >= 1) { r.seed = v; later(); } }, change: () => { num.value = String(r.seed); } });
   let world: World0 | null = null, t = 0;
-  const paint = () => { if (world) drawMap(cv, world, settings.enemy); dot.style.background = FACTIONS[settings.enemy].color; foeName.textContent = FACTIONS[settings.enemy].name; };
+  const paint = () => {
+    if (world) drawMap(cv, world, settings.player, settings.enemy);
+    [settings.player, settings.enemy].forEach((f, i) => { dots[i]!.style.background = FACTIONS[f].color; names[i]!.textContent = i ? `Gegner: ${FACTIONS[f].name}` : `Du: ${FACTIONS[f].name}`; });
+  };
   const later = () => { clearTimeout(t); t = window.setTimeout(make, 120); };
   const make = () => { world = generateMap(r.seed!); cv.setAttribute('aria-label', `Vorschau der Karte ${r.seed}`); paint(); };
   num.value = String(r.seed);
-  const cards = foes.map(f => h('button', { type: 'button', role: 'radio', class: 'foe', click: () => choose(f), keydown: (e: KeyboardEvent) => {
-    const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0; if (!d) return;
-    e.preventDefault(); const i = (foes.indexOf(settings.enemy) + d + foes.length) % foes.length; choose(foes[i]!); cards[i]!.focus();
-  } }, flag(f), h('span', {}, h('b', {}, FACTIONS[f].name), h('span', {}, FACTIONS[f].info))));
-  const choose = (f: FactionId) => { save({ enemy: f }); cards.forEach((c, i) => { const on = foes[i] === f; c.setAttribute('aria-checked', String(on)); c.tabIndex = on ? 0 : -1; }); paint(); };
-  choose(settings.enemy); make();
-  const start = () => nav.go({ s: 'game', mode: 'gefecht', opts: { seed: r.seed!, difficulty: settings.difficulty, enemy: settings.enemy } });
+
+  const own = h('div', { class: 'field' }), foe = h('div', { class: 'field' }), more = h('div', { class: 'field' });
+  function choose(player: FactionId, enemy: FactionId, focus?: HTMLElement): void {
+    // Beide Seiten tragen die Farbe ihres Volks, darum tritt ein Volk nie gegen sich selbst an
+    save({ player, enemy: enemy === player ? (settings.player !== player ? settings.player : NATIONS.find(f => f !== player)!) : enemy });
+    own.replaceChildren(h('span', { class: 'lab' }, 'Dein Volk'), nationPick('Dein Volk', settings.player, f => choose(f, settings.enemy, own)));
+    more.replaceChildren(h('span', { class: 'lab' }, `Dein Volk im Überblick: ${FACTIONS[settings.player].name}`), nationCard(settings.player),
+      h('button', { type: 'button', class: 'btn quiet', click: () => nav.go({ s: 'tech', faction: settings.player }) }, sicon('baum'), h('span', {}, 'Technikbaum ansehen')));
+    foe.replaceChildren(h('span', { class: 'lab' }, 'Gegner'), nationPick('Gegner', settings.enemy, f => choose(settings.player, f, foe), { f: settings.player, why: 'Dein Volk' }), h('p', { class: 'soft' }, `${nominative(settings.enemy)}: ${FACTIONS[settings.enemy].style}`));
+    focus?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
+    paint();
+  }
+  choose(settings.player, settings.enemy); make();
+  const start = () => nav.go({ s: 'game', mode: 'gefecht', opts: { seed: r.seed!, difficulty: settings.difficulty, player: settings.player, enemy: settings.enemy } });
   return screen(nav, 'Gefecht', 'skirmish', [
     h('div', { class: 'skir' },
+      h('section', { class: 'block sk-o' }, own, foe, more),
       h('section', { class: 'block sk-m' }, h('div', { class: 'prev' }, cv),
-        h('ul', { class: 'key' }, h('li', {}, h('i', { style: `background:${FACTIONS.halmark.color}` }), 'Du'), h('li', {}, dot, foeName), h('li', {}, h('i', { class: 'k-salt' }), 'Salz'), h('li', {}, h('i', { class: 'k-tide' }), 'Bei Flut unter Wasser')),
+        h('ul', { class: 'key' }, ...dots.map((d, i) => h('li', {}, d, names[i]!)), h('li', {}, h('i', { class: 'k-salt' }), 'Salz'), h('li', {}, h('i', { class: 'k-tide' }), 'Bei Flut unter Wasser')),
         h('div', { class: 'seed' }, h('label', { class: 'lab', for: 'kartennummer' }, 'Kartennummer'), num,
-          h('button', { type: 'button', class: 'btn', click: () => { r.seed = roll(); num.value = String(r.seed); make(); } }, sicon('wuerfel'), h('span', {}, 'Würfeln')))),
-      h('section', { class: 'block sk-o' },
-        h('div', { class: 'field' }, h('span', { class: 'lab' }, 'Gegner'), h('div', { class: 'foes', role: 'radiogroup', 'aria-label': 'Gegner' }, ...cards)),
+          h('button', { type: 'button', class: 'btn', click: () => { r.seed = roll(); num.value = String(r.seed); make(); } }, sicon('wuerfel'), h('span', {}, 'Würfeln'))),
         h('p', { class: 'soft' }, 'Du gewinnst, wenn alle Gebäude des Gegners zerstört sind. Dieselbe Kartennummer ergibt immer dieselbe Karte.')))],
   [difficulty(() => {}), h('button', { type: 'button', class: 'btn prime big', click: start }, icon('play'), h('span', {}, 'Gefecht starten'))]);
 }

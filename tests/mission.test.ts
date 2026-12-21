@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, Condition, MissionDef, ObjectiveDef } from '../src/campaign/types';
 import { MISSIONS } from '../src/campaign/missions';
-import { TIDE_HIGH, UNITS } from '../src/shared/data';
+import { FACTIONS, TIDE_HIGH, UNITS } from '../src/shared/data';
 import type { Difficulty, GameEvent } from '../src/shared/types';
 import { flood, uv } from '../src/sim/map';
 import { World } from '../src/sim/world';
@@ -33,7 +33,7 @@ describe('Missionsstart', () => {
     expect(w.state.factions).toEqual(['halmark', 'thalvor']);
     expect(w.state.players[0].salt).toBe(123);
     expect([mine(w, 0, 'panzer').length, mine(w, 1, 'turm').length, w.buildings.length]).toEqual([3, 1, 1]);
-    expect(mine(w, 1, 'panzer')[0]!.maxHp).toBe(Math.round(UNITS.panzer.hp * 0.85));
+    expect(mine(w, 1, 'panzer')[0]!.maxHp).toBe(Math.round(UNITS.panzer.hp * FACTIONS.thalvor.hp));
     expect(mine(w, 0, 'panzer')[0]!.maxHp).toBe(UNITS.panzer.hp);
     expect(w.state.tide).toMatchObject({ high: 0.9, nextIn: 5 });
     run(w, 5.1);

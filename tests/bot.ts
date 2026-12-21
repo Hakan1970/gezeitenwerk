@@ -12,14 +12,14 @@
  *
  * Gebäude, deren Verlust (fail: dead) ein Pflichtziel scheitern lässt, deckt er mit Türmen und der Truppe.
  *
- * Er kennt keine einzelne Mission. Er baut und bildet nur aus, was allowed hergibt, und erfüllt Pflichtziele der Arten
+ * Er kennt keine einzelne Mission. Er baut und bildet nur aus, was Game.requirement zulässt, und erfüllt Pflichtziele der Arten
  * mined, have, dead, inZone, hold und time; optionale Ziele nur, soweit es sich ergibt. Damit er ein dead-Ziel
  * ohne Umweg findet, braucht es einen marker. Zu begleitende Einheiten (inZone mit tag) führt er nur als
  * Förderlaster hinter der Truppe her, andere laufen in der Truppe mit.
  */
 import type { Condition, MissionDef } from '../src/campaign/types';
 import { missionById } from '../src/campaign/missions';
-import { BUILDINGS, TICK, UNITS, isUnitKind } from '../src/shared/data';
+import { BUILDINGS, POWERS, TICK, UNITS, costOf, isUnitKind } from '../src/shared/data';
 import { tileIndex } from '../src/shared/terrain';
 import type { BuildingKind, Difficulty, Entity, Game, Kind, UnitKind, Vec2 } from '../src/shared/types';
 import { createGame } from '../src/sim';
@@ -107,7 +107,7 @@ export class Bot {
   }
 
   private economy(goals: ReturnType<Bot['openGoals']>): void {
-    const { g } = this, st = g.state, p = st.players[0], t = st.time, allowed = st.mission?.allowed ?? { buildings: Object.keys(BUILDINGS) as BuildingKind[], units: Object.keys(UNITS) as UnitKind[] };
+    const { g } = this, st = g.state, p = st.players[0], t = st.time, may = (k: Kind): boolean => g.requirement(0, k) === null, price = (k: UnitKind): number => costOf(st.factions[0], k);
     const n = (k: Kind): number => this.of(0, (e) => e.kind === k).length
       + this.of(0, (e) => e.isBuilding).reduce((s, b) => s + b.queue.filter((q) => q.kind === k).length, 0);
     const siege = goals.some((o) => !o.optional && o.conds.some((c) => c.type === 'time'));
@@ -127,10 +127,11 @@ export class Bot {
     if (n('turm') < posts.length * 2 || n('turm') < (siege ? 1 + Math.floor(t / 90) : t > 150 ? 1 : 0) && n('turm') < 5 + posts.length) plan.push('turm');
     if (t > 100 && n('salzwerk') < 2) plan.push('salzwerk');
     if (t > 240 && n('fabrik') < 2 && p.salt > 900) plan.push('fabrik');
+    if (t > 300 && !n('lage') && may('lage')) plan.push('lage');
     let saving = 0;
     for (let k of plan) {
       if (k !== 'kraftwerk' && power + BUILDINGS[k].power < 0) k = 'kraftwerk';
-      if (!allowed.buildings.includes(k)) continue;
+      if (!may(k)) continue;
       if (p.salt < BUILDINGS[k].cost) { saving = BUILDINGS[k].cost; break; }
       const at = this.site(k);
       if (at && g.command(0, { type: 'build', kind: k, at }).ok) break;
@@ -139,28 +140,32 @@ export class Bot {
     // Einheiten
     const lf = this.of(0, (e) => e.kind === 'kommando')[0];
     const haulers = Math.min(8, 3 + n('salzwerk') * 2);
-    if (lf && !lf.queue.length && n('laster') < haulers && allowed.units.includes('laster')) g.command(0, { type: 'train', buildingId: lf.id, kind: 'laster' });
+    if (lf && !lf.queue.length && n('laster') < haulers && may('laster')) g.command(0, { type: 'train', buildingId: lf.id, kind: 'laster' });
     const force = this.of(0, (e) => !e.isBuilding && armed(e)), fighters = force.length;
     const foot = cost(force.filter((e) => UNITS[e.kind as UnitKind].armor === 'trupp')), v = this.vehicles();
-    const wheels = allowed.units.some((k) => UNITS[k].from === 'fabrik' && UNITS[k].weapon) && n('fabrik') > 0;
+    const wheels = (Object.keys(UNITS) as UnitKind[]).some((k) => UNITS[k].from === 'fabrik' && UNITS[k].weapon && may(k)) && n('fabrik') > 0;
     const mixes: Record<'kaserne' | 'fabrik', UnitKind[]> = {
       kaserne: v > 0.7 ? ['raketen', 'raketen', 'schuetzen', 'pioniere'] : v < 0.35 ? ['schuetzen', 'schuetzen', 'raketen', 'pioniere'] : ['schuetzen', 'raketen', 'pioniere'],
       fabrik: v < 0.35 ? ['panzer', 'spaeher', 'spaeher', 'panzer', 'haubitze'] : ['panzer', 'panzer', 'spaeher', 'panzer', 'haubitze'],
     };
+    // Besonderheiten der Völker nur im freien Spiel, Missionen erlauben sie nicht
+    if (!this.def) { mixes.kaserne.push('scharf', 'sturm', 'taucher'); mixes.fabrik.push('moerser', 'gleiter', 'stoerer', 'bastion'); }
     for (const w of this.of(0, (e) => (e.kind === 'fabrik' || e.kind === 'kaserne') && e.progress >= 1)) {
       if (w.queue.length >= 2) continue;
       const from = w.kind as 'fabrik' | 'kaserne', mix = mixes[from];
       let kind: UnitKind | undefined;
-      for (const [k, c] of want) if (isUnitKind(k) && UNITS[k].from === from && allowed.units.includes(k) && n(k) < c) kind = k;
+      for (const [k, c] of want) if (isUnitKind(k) && UNITS[k].from === from && may(k) && n(k) < c) kind = k;
       // Trupps ergänzen die Fahrzeuge, solange es welche gibt
       if (!kind && from === 'kaserne' && wheels && fighters >= 4 && foot > cost(force) * 0.35 && n('pioniere')) continue;
       if (!kind) for (let i = 0; i < mix.length && !kind; i++) {
         const k = mix[(this.pickNo + i) % mix.length]!;
-        if (allowed.units.includes(k) && (k !== 'pioniere' || (fighters >= 3 && n('pioniere') < 1 + fighters / 8))) { kind = k; this.pickNo += i; }
+        if (may(k) && (k !== 'pioniere' || (fighters >= 3 && n('pioniere') < 1 + fighters / 8))) { kind = k; this.pickNo += i; }
       }
-      if (!kind || (saving && fighters >= 4 && p.salt < saving + UNITS[kind].cost)) continue;
+      if (!kind || (saving && fighters >= 4 && p.salt < saving + price(kind))) continue;
       if (g.command(0, { type: 'train', buildingId: w.id, kind }).ok) this.pickNo++;
     }
+    // Fähigkeiten: vor die eigene Truppe, sobald es sich ergibt
+    for (const o of p.powers) if (!o.locked && o.ready <= 0 && force.length && p.salt > POWERS[o.id].cost + 200) g.command(0, { type: 'power', power: o.id, at: mean(force) });
   }
 
   private site(kind: BuildingKind): Vec2 | null {

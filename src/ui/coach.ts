@@ -1,4 +1,4 @@
-import { BUILDINGS, UNITS } from '../shared/data';
+import { BUILDINGS, POWERS, UNITS } from '../shared/data';
 import type { BuildingKind, UnitKind } from '../shared/types';
 import type { Controller } from './controller';
 import { h, txt } from './dom';
@@ -6,7 +6,7 @@ import { icon } from './icons';
 import { button } from './overlay';
 import { save, settings } from './settings';
 
-interface Step { touch: string; mouse: string; /** hervorgehobenes Bedienelement */ hint?: string; needs?: BuildingKind | UnitKind; done(c: Controller): boolean }
+interface Step { touch: string | ((c: Controller) => string); mouse: string | ((c: Controller) => string); /** hervorgehobenes Bedienelement */ hint?: string; needs?: BuildingKind | UnitKind; /** zählt erst, wenn der Tipp an der Reihe ist */ live?: boolean; done(c: Controller): boolean }
 const mine = (c: Controller, k: BuildingKind) => c.own(e => e.kind === k).length;
 const L = UNITS.laster.name, K = BUILDINGS.kaserne.name, F = BUILDINGS.fabrik.name;
 
@@ -20,13 +20,23 @@ const order = (kind: UnitKind, from: string): Step => ({
   mouse: `Klicke das fertige Gebäude „${from}“ an und bestelle dort: ${UNITS[kind].name}.`,
   hint: kind, needs: kind, done: c => c.did.trained.has(kind),
 });
+/** erste Fähigkeit des eigenen Volks erklären; die Wartezeit steht dabei, damit niemand ratlos klickt */
+function power(c: Controller, touch: boolean): string {
+  const id = c.state.players[0].powers[0]?.id; if (!id) return '';
+  const p = POWERS[id], why = c.whyNotPower(id), name = `„${p.name}“`;
+  if (why && !c.aiming) return `Das Lagezentrum schaltet die Fähigkeit ${name} frei. ${why}`;
+  return `Die Fähigkeit ${name} ist bereit. ${touch ? 'Tippe auf den runden Knopf rechts' : 'Klicke auf den Knopf rechts unten oder drücke die Taste N'}${p.r ? `, setze den Kreis auf ein dunkles Gebiet und ${touch ? 'tippe auf „Auslösen“' : 'klicke dort'}.` : '.'}`;
+}
 const STEPS: Step[] = [
-  { touch: `Tippe unten auf „Laster“. Damit wählst du einen deiner ${L} aus.`, mouse: `Klicke unten auf „Laster“. Damit wählst du einen deiner ${L} aus.`, hint: 'idle', done: c => c.units().some(e => e.kind === 'laster') },
+  { touch: `Tippe unten auf „Laster“. Damit wählst du einen deiner ${L} aus.`, mouse: `Klicke unten auf „Laster“. Damit wählst du einen deiner ${L} aus.`, hint: 'idle', done: c => c.did.harvest || c.units().some(e => e.kind === 'laster') },
   { touch: 'Tippe jetzt auf Salzkristalle. Der Laster baut sie ab und bringt sie zur Basis.', mouse: 'Klicke jetzt mit rechts auf Salzkristalle. Der Laster baut sie ab und bringt sie zur Basis.', done: c => c.did.harvest },
   build('kaserne', 'Jetzt brauchst du Soldaten.'),
   order('schuetzen', K),
   build('fabrik', 'Nun fehlen noch Fahrzeuge.'),
   order('spaeher', F),
+  { ...build('kraftwerk', 'Die Basis wächst und braucht mehr Strom.'), needs: 'lage', live: true, done: c => c.state.players[0].powerMade - c.state.players[0].powerUsed >= -BUILDINGS.lage.power || mine(c, 'lage') > 0 },
+  build('lage', 'Schwere Einheiten und Kommandofähigkeiten brauchen ein Lagezentrum.'),
+  { touch: c => power(c, true), mouse: c => power(c, false), hint: 'power', needs: 'lage', done: c => c.did.power },
   { touch: 'Tippe auf „Armee“, dann auf „Angriff“ und danach ins Gelände. Deine Truppe rückt vor und sucht den Gegner.', mouse: 'Klicke auf „Armee“, drücke die Taste A und klicke ins Gelände. Deine Truppe rückt vor und sucht den Gegner.', hint: 'army', done: c => c.did.attack },
 ];
 
@@ -38,6 +48,7 @@ export function createCoach(ctl: Controller, slot: HTMLElement, hint: (id: strin
   if (!where || (where === 'mission' && settings.coachDone)) return { update() {} };
   const allowed = ctl.state.mission?.allowed;
   const steps = STEPS.filter(s => !(s.needs && s.needs in BUILDINGS && mine(ctl, s.needs as BuildingKind)) && (!s.needs || !allowed || [...allowed.buildings, ...allowed.units].includes(s.needs as never)));
+  const done = steps.map(() => false);
   let i = 0, over = false;
   const n = h('span', { class: 'coach-n' }), t = h('p'), body = h('div', {}, n, t);
   const end = () => { over = true; el.remove(); hint(null); save({ coachDone: true }); };
@@ -53,12 +64,13 @@ export function createCoach(ctl: Controller, slot: HTMLElement, hint: (id: strin
   return {
     update() {
       if (over) return;
-      let moved = false;
-      // Wer vorausspielt, überspringt die erledigten Tipps
-      for (let j = steps.length - 1; j >= i; j--) if (steps[j]!.done(ctl)) { i = j + 1; moved = true; break; }
+      // Wer vorausspielt, überspringt nur, was er schon getan hat
+      steps.forEach((s, j) => { done[j] ||= (!s.live || j === i) && s.done(ctl); });
+      const was = i; while (done[i]) i++;
+      const moved = i !== was;
       const s = steps[i];
       if (!s) { finish(); return; }
-      txt(n, `Tipp ${i + 1} von ${steps.length}`); txt(t, ctl.touch ? s.touch : s.mouse);
+      txt(n, `Tipp ${i + 1} von ${steps.length}`); const say = ctl.touch ? s.touch : s.mouse; txt(t, typeof say === 'string' ? say : say(ctl));
       hint(s.hint ?? null);
       if (moved) { el.classList.remove('step'); requestAnimationFrame(() => el.classList.add('step')); }
     },

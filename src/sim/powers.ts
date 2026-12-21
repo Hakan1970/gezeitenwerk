@@ -1,0 +1,102 @@
+import type { CommandResult, PowerId, PowerZone, Side, Vec2 } from '../shared/types';
+import { BUILDINGS, POWERS, TICK } from '../shared/data';
+import { SIZE } from './map';
+import { makeRng, type Rng } from './rng';
+import type { World } from './world';
+
+/** Sekunden zwischen Ankündigung und erstem Einschlag */
+const WARNING = 3;
+/** Trommelfeuer: Granaten je Sekunde und Wirkung einer Granate */
+const SHELLS = 4;
+const SHELL = { damage: 66, splash: 4, vsBuilding: 1.5, vsTruppe: 0.8 };
+/** Feldversorgung: Lebenspunkte je Sekunde und Einheit */
+const HEAL = 18;
+/** Trupps einer Mobilmachung */
+const LEVY = 3;
+
+const OK: CommandResult = { ok: true };
+const no = (reason: string): CommandResult => ({ ok: false, reason });
+
+/** Kommandofähigkeiten: Voraussetzungen, Wartezeiten und Wirkungsgebiete beider Seiten */
+export class Powers {
+  private rng: Rng;
+  private nextShell = new Map<number, number>();
+
+  constructor(private w: World, seed: number) { this.rng = makeRng(seed ^ 0x3c6f); }
+
+  /** Warum die Seite gerade gar keine Fähigkeiten nutzen kann, oder null */
+  private barrier(side: Side): string | null {
+    const { w } = this;
+    if (side === 0 && w.state.mission && !w.state.mission.allowed.buildings.includes('lage')) return 'Das steht dir in dieser Mission nicht zur Verfügung.';
+    return w.owns(side, 'lage') ? null : `Dafür brauchst du ein ${BUILDINGS.lage.name}.`;
+  }
+
+  step(): void {
+    const { w } = this, st = w.state;
+    for (const side of [0, 1] as const) {
+      const locked = this.barrier(side) !== null;
+      // ohne Lagezentrum steht auch die Wartezeit still
+      for (const p of st.players[side].powers) { p.locked = locked; if (!locked && p.ready > 0) p.ready = Math.max(0, p.ready - TICK); }
+    }
+    if (!st.zones.length) return;
+    for (const z of st.zones) if (st.time >= z.from) {
+      if (z.power === 'versorgung') this.supply(z);
+      else if (z.power === 'trommelfeuer') this.bombard(z);
+    }
+    if (st.zones.some((z) => st.time >= z.until)) {
+      st.zones = st.zones.filter((z) => st.time < z.until);
+      for (const id of this.nextShell.keys()) if (!st.zones.some((z) => z.id === id)) this.nextShell.delete(id);
+    }
+  }
+
+  /** Liegt der Punkt in einem laufenden Gebiet dieser Fähigkeit? */
+  covers(side: Side, power: PowerId, x: number, z: number, margin = 0): boolean {
+    for (const o of this.w.state.zones) if (o.side === side && o.power === power && Math.hypot(o.x - x, o.z - z) - margin <= o.r) return true;
+    return false;
+  }
+
+  use(side: Side, power: PowerId, at?: Vec2): CommandResult {
+    const { w } = this, st = w.state, p = st.players[side], slot = p.powers.find((o) => o.id === power), def = POWERS[power];
+    if (!slot) return no('Diese Fähigkeit hat dein Volk nicht.');
+    const why = this.barrier(side);
+    if (why) return no(why);
+    if (slot.ready > 0) return no(`${def.name}: erst in ${Math.ceil(slot.ready)} Sekunden wieder bereit.`);
+    if (def.r > 0 && (!at || !(at.x >= 0 && at.z >= 0 && at.x <= SIZE && at.z <= SIZE))) return no('Wähle ein Ziel auf der Karte.');
+    if (p.salt < def.cost) return no('Nicht genug Salz.');
+    const home = w.owns(side, 'kommando');
+    if (power === 'mobilmachung') {
+      if (!home) return no(`Dafür brauchst du eine ${BUILDINGS.kommando.name}.`);
+      if (w.crew(side) + LEVY > p.unitCap) return no('Einheitenlimit erreicht.');
+    }
+    p.salt -= def.cost;
+    slot.ready = def.cooldown;
+    const c = def.r > 0 ? at! : home ?? w.owns(side, 'lage')!;
+    if (power === 'mobilmachung') for (let i = 0; i < LEVY; i++) w.spawn(home!, 'schuetzen');
+    else if (power === 'flutwelle') w.surge(def.seconds);
+    else {
+      const from = st.time + (power === 'trommelfeuer' ? WARNING : 0);
+      st.zones.push({ id: w.newId(), power, side, x: c.x, z: c.z, r: def.r, from, until: from + def.seconds });
+      if (power === 'aufklaerung') w.refreshFog(side);
+    }
+    w.emit({ type: 'power', side, power, x: c.x, z: c.z });
+    return OK;
+  }
+
+  private supply(z: PowerZone): void {
+    for (const u of this.w.units) {
+      if (u.side === z.side && !u.dead && u.hp < u.maxHp && Math.hypot(u.x - z.x, u.z - z.z) <= z.r) u.hp = Math.min(u.maxHp, u.hp + HEAL * TICK);
+    }
+  }
+
+  /** Granaten gleichmäßig über die Fläche streuen; sie treffen beide Seiten */
+  private bombard(z: PowerZone): void {
+    const { w } = this;
+    let next = this.nextShell.get(z.id) ?? z.from;
+    while (next <= w.state.time && next < z.until) {
+      const a = this.rng() * Math.PI * 2, d = Math.sqrt(this.rng()) * z.r;
+      w.blast(z.side, z.x + Math.sin(a) * d, z.z + Math.cos(a) * d, SHELL);
+      next += 1 / SHELLS;
+    }
+    this.nextShell.set(z.id, next);
+  }
+}

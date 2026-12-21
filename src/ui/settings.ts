@@ -1,13 +1,15 @@
 import type { Difficulty, FactionId, Quality } from '../shared/types';
 
-export interface Settings { volume: number; quality: Quality; speed: number; edge: boolean; difficulty: Difficulty; coachDone: boolean; /** zuletzt gewählter Gegner im Gefecht */ enemy: FactionId }
+export interface Settings { volume: number; quality: Quality; speed: number; edge: boolean; difficulty: Difficulty; coachDone: boolean; /** zuletzt gewählte Völker im Gefecht, immer verschieden */ player: FactionId; enemy: FactionId }
+const NATIONS: FactionId[] = ['halmark', 'varnholt', 'thalvor'];
 const KEY = 'gezeitenwerk.v1';
 const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-const base: Settings = { volume: 0.6, quality: coarse ? 'mittel' : 'hoch', speed: 1, edge: true, difficulty: 'leicht', coachDone: false, enemy: 'varnholt' };
+const base: Settings = { volume: 0.6, quality: coarse ? 'mittel' : 'hoch', speed: 1, edge: true, difficulty: 'leicht', coachDone: false, player: 'halmark', enemy: 'varnholt' };
 
 function load(): Settings {
   try {
     const r = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
+    const player = NATIONS.find(f => f === r.player) ?? base.player;
     return {
       volume: typeof r.volume === 'number' && r.volume >= 0 && r.volume <= 1 ? r.volume : base.volume,
       quality: r.quality && ['niedrig', 'mittel', 'hoch'].includes(r.quality) ? r.quality : base.quality,
@@ -15,7 +17,7 @@ function load(): Settings {
       edge: r.edge !== false,
       difficulty: r.difficulty && ['leicht', 'normal', 'schwer'].includes(r.difficulty) ? r.difficulty : 'leicht',
       coachDone: r.coachDone === true,
-      enemy: r.enemy === 'thalvor' ? r.enemy : 'varnholt',
+      player, enemy: NATIONS.find(f => f === r.enemy && f !== player) ?? NATIONS.find(f => f === base.enemy && f !== player) ?? 'halmark',
     };
   } catch { return { ...base }; }
 }

@@ -1,8 +1,10 @@
-import { BUILDINGS, defOf } from '../shared/data';
+import { BUILDINGS, BUILD_ORDER, POWERS, defOf } from '../shared/data';
 import { MISSIONS } from '../campaign/missions';
-import type { Entity, GameEvent, UIContext } from '../shared/types';
+import { tileIndex } from '../shared/terrain';
+import type { BuildingKind, Entity, GameEvent, UIContext } from '../shared/types';
 import { speaker } from './briefing';
 import { Cam } from './camera';
+import { createChronicle } from './chronicle';
 import { createCoach } from './coach';
 import { Controller } from './controller';
 import { cls, attr, h, vibrate } from './dom';
@@ -10,6 +12,7 @@ import { ending } from './ending';
 import { createHud } from './hud';
 import { bindInput } from './input';
 import { createMinimap } from './minimap';
+import { nominative, techTree } from './nation';
 import { createObjectives } from './objectives';
 import { button, dialog, edgeScroll, howTo, quality, speed as tempo, sure, volume } from './overlay';
 import { recordWin } from './progress';
@@ -46,6 +49,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
   const jump = (p: { x: number; z: number }) => { sound.ui('click'); cam.goTo(p); };
   const coach = createCoach(ctl, hud.notes, hud.hint, ses.mode === 'tutorial' ? 'tutorial' : ctx.opts.mission && ctx.opts.mission === MISSIONS[0]?.id ? 'mission' : null, ctx.onCampaign);
   const goals = createObjectives(st, hud.notes, jump), radio = createRadio(hud.notes);
+  const chronicle = createChronicle(st);
   sound.setVolume(settings.volume); renderer.setQuality(settings.quality); hud.speed(speed);
 
   function resume(): void { over?.close(); over = null; sound.ui('click'); }
@@ -65,15 +69,21 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
       h('div', {},
         h('details', {}, h('summary', {}, 'Speichern und laden'), slotList(SLOTS, { save: ses.save, load: ses.load })),
         radio.log.length ? h('details', {}, h('summary', {}, 'Funksprüche nachlesen'), h('dl', { class: 'log' }, ...radio.log.flatMap(l => [h('dt', {}, speaker(l.speaker).name), h('dd', {}, l.text)]))) : null,
+        h('details', { class: 'tech-d' }, h('summary', {}, 'Technikbaum'), techTree(st.factions[0], tech())),
         h('details', {}, h('summary', {}, 'Steuerung'), howTo(ctl.touch))),
       h('div', { class: 'row stick' }, leaveNote, sure('Neu starten', 'Wirklich neu?', () => ctx.onRestart(ctx.opts)), leave, button('Weiter', 'prime', resume, 'play')));
+  }
+  /** In Missionen nur das Erlaubte */
+  function tech() {
+    const all = st.mission ? ctl.roster().filter(k => ctl.mayTrain(k)) : ctl.roster();
+    return { buildings: BUILD_ORDER.filter(b => ctl.mayBuild(b)), units: all, powers: st.players[0].powers.map(p => p.id), has: (b: BuildingKind) => ctl.standing(b) === 'fertig' };
   }
   function finish(won: boolean): void {
     if (ended) return;
     ended = true; over?.close(); over = null; ctl.cancelPlacing(); ctl.clear();
     // Sofort eintragen, falls die Seite vor dem Dialog geschlossen wird
     const got = won && ctx.opts.mission ? recordWin(ctx.opts.mission, st.time, st.mission) : null;
-    endTimer = window.setTimeout(() => { over = ending(ctx, ses, won, got); }, 1600);
+    endTimer = window.setTimeout(() => { over = ending(ctx, ses, won, got, chronicle); }, 1600);
   }
 
   const input = bindInput(ctl, cam, canvas, box, hold, {
@@ -81,7 +91,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
     escape() {
       if (ended) return;
       if (over) { resume(); return; }
-      if (ctl.view.ghost) ctl.cancelPlacing();
+      if (ctl.placing) ctl.cancelPlacing();
       else if (ctl.mode !== 'normal') ctl.setMode(ctl.mode);
       else if (hud.sheetOpen && !hud.wide) hud.toggleSheet(false);
       else if (ctl.selected.size) ctl.clear();
@@ -104,6 +114,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
     get speed() { return speed; },
     update(dt) {
       input.frame(dt);
+      chronicle.update();
       ctl.prune();
       tMap -= dt;
       if (tMap <= 0) { tMap = 0.16; map.draw(); } // vor cam.update: Projektion passt noch zur Kamera
@@ -113,8 +124,8 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
       if (tHud <= 0 || dirty.v) {
         if (tHud <= 0) { ctl.checkGhost(); hud.update(); tide.draw(st.tide); coach.update(); goals.update(); tHud = 0.125; } else hud.paint();
         dirty.v = false;
-        attr(root, 'data-input', ctl.touch ? 'touch' : 'mouse'); attr(root, 'data-mode', ctl.view.ghost ? 'place' : ctl.mode);
-        cls(root, 'bld-open', !!ctl.building() && !ctl.view.ghost);
+        attr(root, 'data-input', ctl.touch ? 'touch' : 'mouse'); attr(root, 'data-mode', ctl.placing ? 'place' : ctl.mode);
+        cls(root, 'bld-open', !!ctl.building() && !ctl.placing);
       }
       const t = st.tide, soon = t.phase === 'ebbe' && t.nextIn <= WARN_AT;
       if (soon && !warned) { hud.toast(`Flut in ${Math.ceil(t.nextIn)} Sekunden. Verlasse die Senken.`, 'warn'); vibrate(60); }
@@ -124,11 +135,19 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
     handleEvents(ev: GameEvent[]) {
       const now = performance.now();
       for (const e of ev) {
+        chronicle.event(e);
         if (e.type === 'underAttack' && e.side === 0) {
           ctl.lastAlert = { x: e.x, z: e.z };
           if (now - lastPulse > 1500) { lastPulse = now; map.pulse(e); }
           const c = renderer.camera, far = Math.hypot(c.x - e.x, c.z - e.z) > c.dist * 0.6;
           if (now - lastAlarm > 9000 && far) { lastAlarm = now; hud.toast('Du wirst angegriffen.', 'alarm', ctl.lastAlert); vibrate([40, 60, 40]); }
+        } else if (e.type === 'power' && e.side === 1) {
+          const p = POWERS[e.power], fire = e.power === 'trommelfeuer', at = { x: e.x, z: e.z };
+          // Wirkt sie ohne Zielgebiet oder im Verborgenen, verrät die Meldung den Ort nicht
+          const known = p.r > 0 && (fire || e.power === 'funkstoerung' || e.power === 'aufklaerung' || st.fog[tileIndex(st.map, e.x, e.z)] === 2);
+          if (known) { ctl.lastAlert = at; map.pulse(at); }
+          hud.toast(`${nominative(st.factions[1])} setzt ein: ${p.name}.`, fire ? 'alarm' : 'warn', known ? at : undefined);
+          if (fire) vibrate([60, 60, 60]);
         } else if (e.type === 'built' && e.side === 0 && st.time > 1) {
           hud.toast(`Fertig gebaut: ${BUILDINGS[e.kind].name}.`);
         } else if (e.type === 'radio') radio.push(e);

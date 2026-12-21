@@ -9,7 +9,7 @@ import { Bot } from './bot';
 const digest = (g: Game): string => {
   const w = g as World, s = g.state;
   return JSON.stringify([
-    s.time, s.tick, s.players, s.tide, s.winner, s.factions, s.mission, [...s.fog], [...s.salts.values()],
+    s.time, s.tick, s.players, s.zones, s.tide, s.winner, s.factions, s.mission, [...s.fog], [...s.salts.values()],
     [...w.units, ...w.buildings].map((e) => ({ ...e })), g.save(),
   ]);
 };
@@ -36,6 +36,21 @@ describe('Speichern und Laden', () => {
       expect(digest(b)).toBe(digest(a));
     }, 30000);
   }
+  it('freies Spiel mit Fähigkeiten und Tarnung lässt sich nachrechnen', () => {
+    const g = createGame({ seed: 3, difficulty: 'schwer', player: 'halmark', enemy: 'thalvor' }), bot = new Bot(g), used = new Set<string>();
+    let hidden = 0;
+    while (g.state.time < 640 && g.state.winner === null) {
+      g.step(); bot.step();
+      for (const e of g.drainEvents()) if (e.type === 'power') used.add(`${e.side}`);
+      for (const e of g.state.entities.values()) if (e.hidden) hidden++;
+    }
+    expect([...used].sort()).toEqual(['0', '1']);
+    expect(hidden).toBeGreaterThan(0);
+    const b = loadGame(copy(g.save()))!;
+    expect(digest(b)).toBe(digest(g));
+    for (let i = 0; i < 600; i++) { g.step(); b.step(); }
+    expect(digest(b)).toBe(digest(g));
+  }, 30000);
   it('Protokoll enthält nur angenommene Befehle des Menschen und ist vom Aufrufer unabhängig', () => {
     const g = createGame({ seed: 4, difficulty: 'schwer' });
     const ids = [...g.state.entities.values()].filter((e) => e.side === 0 && e.kind === 'spaeher').map((e) => e.id);

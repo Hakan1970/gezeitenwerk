@@ -1,4 +1,4 @@
-import type { NewGameOptions, Sound } from '../shared/types';
+import type { FactionId, NewGameOptions, Sound } from '../shared/types';
 import { h } from './dom';
 import type { Mode, SaveRecord, Slot } from './saves';
 import { medalList, type Medals } from './progress';
@@ -14,7 +14,8 @@ export type Route =
   | { s: 'skirmish'; seed?: number }
   | { s: 'saves'; note?: string }
   | { s: 'settings' }
-  | { s: 'guide' }
+  | { s: 'guide'; faction?: FactionId }
+  | { s: 'tech'; faction: FactionId }
   | { s: 'game'; mode: Mode; opts: NewGameOptions; from?: { rec: SaveRecord; slot: Slot | null } };
 
 /** Weg durch die Bildschirme; main.ts hält ihn mit der Zurück-Taste des Browsers im Gleichschritt */

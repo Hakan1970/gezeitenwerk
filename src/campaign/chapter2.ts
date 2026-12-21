@@ -128,14 +128,14 @@ export const CHAPTER2: MissionDef[] = [
       ] },
       { id: 'druck', when: { type: 'after', trigger: 'da', seconds: 40 }, actions: [
         funk('veit', 'Kampfpanzer von Südwesten. Raketentrupps in die erste Reihe.'),
-        { type: 'spawn', side: 1, units: { panzer: 3, raketen: 1 }, at: [-34, 66], order: 'angriff', to: [6, 88] },
+        { type: 'spawn', side: 1, units: { panzer: 2, raketen: 1 }, at: [-34, 66], order: 'angriff', to: [6, 88] },
       ] },
-      { id: 'druck2', when: { type: 'after', trigger: 'da', seconds: 66 }, actions: [{ type: 'spawn', side: 1, units: { panzer: 2, schuetzen: 3 }, at: [40, 60], order: 'angriff', to: [6, 88] }] },
+      { id: 'druck2', when: { type: 'after', trigger: 'da', seconds: 66 }, actions: [{ type: 'spawn', side: 1, units: { panzer: 2, schuetzen: 2 }, at: [40, 60], order: 'angriff', to: [6, 88] }] },
       { id: 'wendung', when: { type: 'objective', id: 'aufzug', status: 'erfuellt' }, actions: [
         { type: 'reveal', objective: 'heraus' },
         funk('veit', 'Der Rückweg ist dicht, hinter dir landen Amphibienfahrzeuge. Neuer Plan: nach Norden, zum alten Hubwerk.'),
         { type: 'spawn', side: 1, units: { spaeher: 3, panzer: 1 }, at: [-34, 70], order: 'angriff', to: [6, 88] },
-        { type: 'spawn', side: 1, units: { panzer: 3, schuetzen: 3 }, at: [56, 8], order: 'posten' },
+        { type: 'spawn', side: 1, units: { panzer: 2, schuetzen: 3 }, at: [56, 8], order: 'posten' },
         funk('grat', 'Das Hubwerk kenne ich. Es quietscht, aber es hebt. Ich warte oben.'),
       ] },
     ],

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BUILDINGS, START_SALT, TIDE_HIGH, TIDE_LOW, UNITS } from '../src/shared/data';
 import type { GameEvent } from '../src/shared/types';
-import { inner, make, mine, run, site, solidAt } from './helpers';
+import { grant, inner, make, mine, run, site, solidAt } from './helpers';
 
 const reason = (r: { ok: boolean; reason?: string }): string => r.reason ?? 'ok';
 
@@ -9,7 +9,7 @@ describe('Start und Wirtschaft', () => {
   it('beide Seiten starten gleich', () => {
     const w = make();
     for (const s of [0, 1] as const) {
-      expect(['kommando', 'kraftwerk', 'salzwerk', 'laster', 'spaeher'].map((k) => mine(w, s, k).length)).toEqual([1, 1, 1, 2, 2]);
+      expect(['kommando', 'kraftwerk', 'salzwerk', 'laster'].map((k) => mine(w, s, k).length)).toEqual([1, 1, 1, 2]);
       expect(w.state.players[s].salt).toBe(START_SALT);
     }
   });
@@ -78,7 +78,9 @@ describe('Bauen', () => {
     expect(reason(w.command(0, { type: 'sell', buildingId: mine(w, 0, 'kommando')[0]!.id }))).toContain('nicht verkauft');
   });
   it('schiebt Einheiten aus dem Bauplatz', () => {
-    const w = make(), at = site(w, 'fabrik');
+    const w = make();
+    grant(w, 0, 'kaserne');
+    const at = site(w, 'fabrik');
     const us = [0, 1, 2, 3].map((i) => inner(w).addUnit('panzer', 0, at.x + i - 1.5, at.z + 0.5));
     expect(w.command(0, { type: 'build', kind: 'fabrik', at }).ok).toBe(true);
     run(w, 1.5);

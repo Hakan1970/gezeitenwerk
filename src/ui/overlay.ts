@@ -1,5 +1,5 @@
 import type { Difficulty, Quality, Sound } from '../shared/types';
-import { BUILDINGS, UNITS } from '../shared/data';
+import { BUILDINGS } from '../shared/data';
 import { h } from './dom';
 import { icon, type IconName } from './icons';
 import { save, settings } from './settings';
@@ -71,13 +71,15 @@ export function dialog(host: HTMLElement, title: string, cls: string, ...kids: (
 }
 
 export function howTo(touch: boolean): HTMLElement {
+  // Tasten wie auf den Karten im Baumenü, siehe hud.ts
   const li = (a: string, b: string) => h('li', {}, h('b', {}, a), h('span', {}, b));
   const ctrl = touch
     ? [li('Tippen', 'Wählen, bewegen, angreifen und Salz abbauen'), li('Doppelt tippen', 'Alle gleichen Einheiten im Bild'), li('Halten und ziehen', 'Mehrere Einheiten einrahmen'), li('Ein Finger', 'Karte verschieben'), li('Zwei Finger', 'Näher heran oder weiter weg'), li('Karte halten', 'Eine Karte im Baumenü lange drücken zeigt ihre Werte')]
-    : [li('Linksklick', 'Wählen, ziehen rahmt ein'), li('Rechtsklick', 'Bewegen, angreifen und Salz abbauen'), li('A und S', 'Angriffsmarsch und Stopp'), li('B', 'Zwischen Gebäuden und Einheiten wechseln'), li('Q W E R, Y X C V', 'Einheiten bestellen, wie auf den Karten angegeben'), li('T Z U, G H', 'Gebäude bauen, wie auf den Karten angegeben'), li('Strg + 1 bis 9', 'Gruppe speichern, Zahl ruft sie auf (auch Umschalt + Zahl)'), li('Pfeile, Rand, Mausrad', 'Karte bewegen, näher heran oder weiter weg'), li('Leertaste', 'Zum letzten Alarm')];
+    : [li('Linksklick', 'Wählen, ziehen rahmt ein'), li('Rechtsklick', 'Bewegen, angreifen und Salz abbauen'), li('A und S', 'Angriffsmarsch und Stopp'), li('B', 'Zwischen Gebäuden und Einheiten wechseln'), li('Q W E R, Y X C V', 'Einheiten bestellen, wie auf den Karten angegeben'), li('T Z U, G H J', 'Gebäude bauen, wie auf den Karten angegeben'), li('N und M', 'Erste und zweite Kommandofähigkeit'), li('Strg + 1 bis 9', 'Gruppe speichern, Zahl ruft sie auf (auch Umschalt + Zahl)'), li('Pfeile, Rand, Mausrad', 'Karte bewegen, näher heran oder weiter weg'), li('Leertaste', 'Zum letzten Alarm')];
   return h('div', { class: 'how' },
     h('p', {}, 'Lass deine Laster Salz abbauen, erweitere die Basis und stelle eine Truppe auf. Im Gefecht gewinnst du, wenn alle Gebäude des Gegners zerstört sind. In der Kampagne zählen die Ziele der Mission.'),
     h('p', {}, `Trupps bildest du im Gebäude „${BUILDINGS.kaserne.name}“ aus, Fahrzeuge kommen aus dem Gebäude „${BUILDINGS.fabrik.name}“. Schützen halten Infanterie auf, Raketen stoppen Panzer.`),
-    h('p', {}, `Die Flut überspült regelmäßig die Senken. Wer im Wasser steht, kommt nur langsam voran. Eine Ausnahme ist die Einheit „${UNITS.spaeher.name}“. Der Pegelschreiber oben im Bild zeigt, wann das Wasser kommt.`),
+    h('p', {}, `Das Gebäude „${BUILDINGS.lage.name}“ schaltet schwere Einheiten und zwei Kommandofähigkeiten frei. Jede Fähigkeit kostet Salz und braucht danach Zeit, bis sie wieder bereit ist. ${touch ? 'Wenn sie ein Ziel braucht, ziehst du den Kreis an die richtige Stelle und bestätigst.' : 'Wenn sie ein Ziel braucht, klickst du an die richtige Stelle.'} Karten mit einem Schloss brauchen noch ein anderes Gebäude.`),
+    h('p', {}, `Die Flut überspült regelmäßig die Senken. Wer im Wasser steht, kommt nur langsam voran. Ausnahmen sind Spähwagen, Amphibienfahrzeuge und alle Truppen von Thalvor. Der Pegelschreiber oben im Bild zeigt, wann das Wasser kommt.`),
     h('ul', {}, ...ctrl));
 }

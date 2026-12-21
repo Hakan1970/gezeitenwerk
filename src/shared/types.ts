@@ -219,6 +219,8 @@ export interface ViewState {
   hoverId: number | null;
   /** Bauvorschau */
   ghost: { kind: BuildingKind; x: number; z: number; ok: boolean } | null;
+  /** Zielvorschau einer Fähigkeit: Ring am Boden, color als CSS-Farbe */
+  aim?: { x: number; z: number; r: number; color?: string } | null;
 }
 
 export interface CameraState {
