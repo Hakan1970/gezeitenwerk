@@ -169,7 +169,7 @@ export type GameEvent =
   /** Kamera soll dorthin schwenken */
   | { type: 'focus'; x: number; z: number };
 
-export type SpeakerId = 'brandt' | 'veit' | 'grat' | 'arn';
+export type SpeakerId = 'brandt' | 'veit' | 'grat' | 'hedda' | 'arn' | 'kolb';
 
 export interface Game {
   readonly state: GameState;
