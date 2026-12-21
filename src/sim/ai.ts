@@ -27,20 +27,22 @@ interface Config {
   turm: number[];
   queue: number;
   retreat: boolean;
+  /** ab wann er Kolosse baut */
+  koloss: number;
 }
 
 const CONFIG: Record<Difficulty, Config> = {
   leicht: {
     think: 2, first: 290, gap: 110, wave: 3, grow: 1, maxWave: 12, guard: 3, army: (t) => 4 + t / 60, haulers: 5,
-    salzwerk: [0], werft: [60], turm: [120, 400], queue: 1, retreat: false,
+    salzwerk: [0], werft: [60], turm: [120, 400], queue: 1, retreat: false, koloss: Infinity,
   },
   normal: {
     think: 1, first: 205, gap: 105, wave: 4, grow: 2, maxWave: 24, guard: 2, army: (t) => 5 + t / 32, haulers: 7,
-    salzwerk: [0, 170], werft: [20, 330], turm: [75, 170, 300, 480], queue: 2, retreat: true,
+    salzwerk: [0, 170], werft: [20, 330], turm: [75, 170, 300, 480], queue: 2, retreat: true, koloss: 600,
   },
   schwer: {
     think: 0.5, first: 150, gap: 75, wave: 6, grow: 4, maxWave: 36, guard: 3, army: (t) => 8 + t / 15, haulers: 12,
-    salzwerk: [0, 110, 360], werft: [5, 135, 330], turm: [70, 140, 240, 380, 540], queue: 2, retreat: true,
+    salzwerk: [0, 110, 360], werft: [5, 135, 330], turm: [70, 140, 240, 380, 540], queue: 2, retreat: true, koloss: 400,
   },
 };
 
@@ -76,13 +78,23 @@ export class Computer {
     this.front = this.toward(this.home, this.enemy, 19);
   }
 
+  /** Missionszeit, zu der er eingeschaltet wurde: Ausbau und Wellen zählen ab hier */
+  private since = 0;
+  private awake = false;
+  wake(t: number): void {
+    if (this.awake || t <= 0) return;
+    this.since = t;
+    this.nextWave += t; this.nextScout += t;
+  }
+
   step(): void {
     const t = this.w.state.time;
+    this.awake = true;
     if (t < this.next) return;
     this.next = t + this.cfg.think - TICK / 2;
     this.look();
-    this.build(t);
-    this.train(t);
+    this.build(t - this.since);
+    this.train(t - this.since);
     this.fight(t);
   }
 
@@ -171,8 +183,12 @@ export class Computer {
   }
 
   private pick: UnitKind | null = null;
-  private choose(t: number): UnitKind {
-    const r = this.rng();
+  private choose(t: number, army: number): UnitKind {
+    const { w, side } = this, r = this.rng();
+    const own = (kind: UnitKind): number => { let n = 0; for (const u of w.units) if (u.side === side && u.kind === kind && !u.script) n++; return n; };
+    // gelegentlich ein Flicker, spät ein Koloss; auf "leicht" keinen
+    if (t > 240 && r > 0.88 && army >= 5 && own('flicker') < 1 + Math.floor(army / 10)) return 'flicker';
+    if (t > this.cfg.koloss && r < 0.12 && army >= 8 && own('koloss') < 3) return 'koloss';
     if (t < 120) return r < 0.5 ? 'laeufer' : 'krabbe';
     return r < 0.3 ? 'laeufer' : r < 0.8 ? 'krabbe' : 'reiher';
   }
@@ -180,8 +196,8 @@ export class Computer {
   private train(t: number): void {
     const { w, side, cfg } = this, p = w.state.players[side];
     let haulers = 0, army = 0;
-    for (const u of w.units) if (u.side === side) { if (u.weapon) army++; else haulers++; }
-    for (const b of w.buildings) if (b.side === side) for (const q of b.queue) if (UNITS[q.kind].weapon) army++; else haulers++;
+    for (const u of w.units) if (u.side === side && !u.script) { if (u.kind === 'sammler') haulers++; else army++; }
+    for (const b of w.buildings) if (b.side === side) for (const q of b.queue) if (q.kind === 'sammler') haulers++; else army++;
     const want = Math.min(cfg.haulers, this.count('salzwerk') * 4, 2 + Math.floor(t / (cfg.retreat ? 22 : 40)));
     for (const b of w.buildings) {
       if (b.side !== side || b.progress < 1) continue;
@@ -194,7 +210,7 @@ export class Computer {
       const reserve = army < 3 ? 0 : this.saving + (cfg.retreat && haulers < want ? UNITS.sammler.cost : 0);
       while (b.queue.length < cfg.queue && army < cfg.army(t)) {
         // Wahl merken, sonst gewinnt beim Sparen immer die billigste Einheit
-        const kind = this.pick ??= this.choose(t);
+        const kind = this.pick ??= this.choose(t, army);
         if (p.salt < UNITS[kind].cost + reserve || !w.command(side, { type: 'train', buildingId: b.id, kind }).ok) break;
         this.pick = null;
         army++;
@@ -210,7 +226,7 @@ export class Computer {
     for (const a of this.active) for (const id of a.ids) { if (w.state.entities.has(id)) away.add(id); else a.ids.delete(id); }
     this.active = this.active.filter((a) => a.ids.size > 0);
     const home: Ent[] = [];
-    for (const u of w.units) if (u.side === side && u.weapon && !away.has(u.id) && u.id !== this.scout) home.push(u);
+    for (const u of w.units) if (u.side === side && u.kind !== 'sammler' && !u.script && !away.has(u.id) && u.id !== this.scout) home.push(u);
 
     this.sendScout(t, home);
 

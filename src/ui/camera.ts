@@ -18,6 +18,8 @@ export class Cam {
   private trail: { t: number; x: number; z: number }[] = [];
   /** -1..1 in Bildschirmrichtung, von Tasten und Rand gesetzt */
   drive = { x: 0, y: 0 };
+  /** Höhe der festen Leiste unten in CSS-Pixeln: angesprungene Orte landen in der Mitte des freien Felds */
+  inset = 0;
 
   constructor(private r: Renderer, private map: GameMap, start: Vec2, dist: number) {
     r.camera.x = start.x; r.camera.z = start.z; r.camera.dist = dist;
@@ -90,7 +92,17 @@ export class Cam {
   /** Überblick beim Bauen */
   atLeast(dist: number): void { if (this.zoomTo < dist) { this.zoomTo = dist; this.anchor = null; } }
 
-  goTo(p: Vec2): void { this.vel.x = this.vel.z = 0; this.glide = { x: p.x, z: p.z }; }
+  goTo(p: Vec2): void { this.vel.x = this.vel.z = 0; 
+    const m = this.inset ? this.rel(innerWidth / 2, (innerHeight - this.inset) / 2) : { x: 0, z: 0 }, lim = this.r.camera.dist * 0.5;
+    this.glide = { x: p.x - clamp(m.x, -lim, lim), z: p.z - clamp(m.z, -lim, lim) };
+  }
+  /** Richtung am Bildschirm von der Bildmitte zu einem Weltpunkt, auch wenn er weit außerhalb liegt */
+  toward(p: Vec2, sx: number, sy: number): Vec2 {
+    const o = this.rel(sx, sy), c = this.r.camera, a = this.rel(sx + 10, sy), b = this.rel(sx, sy + 10);
+    const dx = p.x - c.x - o.x, dz = p.z - c.z - o.z, ax = a.x - o.x, az = a.z - o.z, bx = b.x - o.x, bz = b.z - o.z, det = ax * bz - az * bx || 1e-6;
+    const x = (dx * bz - dz * bx) / det, z = (ax * dz - az * dx) / det, l = Math.hypot(x, z) || 1;
+    return { x: x / l, z: z / l };
+  }
 
   update(dt: number): void {
     const c = this.r.camera;

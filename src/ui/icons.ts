@@ -6,6 +6,8 @@ const ART = {
   laeufer: '<path d="M9 9l4-4h8l4 4-4 5h-8z"/><path class="s" d="M24 9h6M13 14l-6 6 5 8M20 14l6 5-4 9"/>',
   krabbe: '<path d="M7 20c0-6 4-9 9-9s9 3 9 9z"/><path class="s" d="M16 11V3M9 20l-4 7M14 21l-2 7M18 21l2 7M23 20l4 7M7 15l-4-4 1-5M25 15l4-4-1-5"/>',
   reiher: '<path d="M5 12l9-4 4 6-9 5z"/><path class="s" d="M14 11L30 3M10 18L5 29M12 17l8 12M11 18l1 7"/>',
+  flicker: '<path class="s" d="M4 28L16 16"/><path d="M29 8l-5 5-4-1-1-4 5-5c-5-1-10 2-10 7 0 5 4 8 8 8 5 0 8-5 7-10z"/><path class="l" d="M3 6h9v7H3z"/>',
+  koloss: '<path d="M5 18h22l3 5-3 6H5l-3-6z"/><path class="l" d="M8 8h13v9H8z"/><path class="s" d="M21 11h9M21 15h7"/><path d="M11 3h7v4h-7z"/>',
   leuchtfeuer: '<path d="M12 13h8l3 16H9z"/><path class="l" d="M12 7h8v5h-8z"/><path d="M10.500 6L16 2l5.500 4z"/><path class="s" d="M8 8L2 5M8 11l-6 3M24 8l6-3M24 11l6 3"/>',
   muehle: '<circle class="s" cx="16" cy="13" r="8"/><circle cx="16" cy="13" r="2.500"/><path class="s" d="M16 2v22M6.500 7.500l19 11M25.500 7.500l-19 11"/><path class="s l" d="M2 28c3-3 5-3 7 0s4 3 7 0 5-3 7 0 4 3 7 0"/>',
   salzwerk: '<path d="M2 29V14l8-5v5l8-5v20z"/><path class="l" d="M20 29l1-9 4-5 4 6 1 8z"/>',
@@ -18,6 +20,10 @@ const ART = {
   armee: '<path d="M6 11l5-7 5 7-5 5zM16 11l5-7 5 7-5 5z"/><path class="l" d="M11 22l5-7 5 7-5 6z"/>',
   basis: '<path d="M16 3l13 11h-4v14h-7v-8h-4v8H7V14H3z"/>',
   angriff: '<circle class="s" cx="16" cy="16" r="9"/><path class="s" d="M16 2v9M16 21v9M2 16h9M21 16h9"/>',
+  reparieren: '<path d="M29 9l-5 5-4-2-1-4 5-5c-6-1-10 3-10 8l-1 2L3 23c-2 2-1 4 0 5s4 1 5 0l10-10 2-1c5 0 10-3 9-8z"/>',
+  karte: '<path class="s" d="M3 7l8-3 10 4 8-3v20l-8 3-10-4-8 3zM11 4v20M21 8v20"/>',
+  ziel: '<path d="M16 3l5 5-5 5-5-5z"/><path class="s" d="M16 13v8"/><path class="s l" d="M6 20c-6 5 2 9 10 9s16-4 10-9"/>',
+  weiser: '<path d="M16 6l10 18-10-5-10 5z"/>',
   stopp: '<path d="M10 3h12l7 7v12l-7 7H10l-7-7V10z" class="l"/><path d="M10 14h12v4H10z"/>',
   sammelpunkt: '<path class="s" d="M8 30V4"/><path d="M9 4l17 6-17 7z"/>',
   verkaufen: '<path class="s" d="M4 28h24M16 3v15M9 12l7 7 7-7"/><path class="l" d="M4 23h24v3H4z"/>',
@@ -33,7 +39,7 @@ const ART = {
 export type IconName = keyof typeof ART & string;
 const _kinds: Record<Kind, IconName> = {
   sammler: 'sammler', laeufer: 'laeufer', krabbe: 'krabbe', reiher: 'reiher', leuchtfeuer: 'leuchtfeuer',
-  muehle: 'muehle', salzwerk: 'salzwerk', werft: 'werft', turm: 'turm', flicker: 'bauen', koloss: 'krabbe',
+  muehle: 'muehle', salzwerk: 'salzwerk', werft: 'werft', turm: 'turm', flicker: 'flicker', koloss: 'koloss',
 };
 export const kindIcon = (k: Kind): IconName => _kinds[k];
 

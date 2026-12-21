@@ -1,12 +1,18 @@
-import { BUILDINGS, UNITS, isUnitKind } from '../shared/data';
+import { BUILDINGS, UNITS } from '../shared/data';
 import { heightAt, tileIndex } from '../shared/terrain';
 import type { BuildingKind, Command, Entity, Kind, SaltNode, UIContext, UnitKind, Vec2, ViewState } from '../shared/types';
 import type { Cam } from './camera';
 import { clamp, vibrate } from './dom';
 
-export type Mode = 'normal' | 'attack' | 'rally';
+export type Mode = 'normal' | 'attack' | 'rally' | 'repair';
 export interface Pick { own: Entity | null; ownB: Entity | null; enemy: Entity | null; salt: SaltNode | null }
 export type Notify = (text: string, kind?: 'info' | 'warn' | 'alarm', at?: Vec2) => void;
+
+export const armed = (e: Entity): boolean => !!UNITS[e.kind as UnitKind]?.weapon;
+export const mender = (e: Entity): boolean => !!UNITS[e.kind as UnitKind]?.repair;
+export const damaged = (e: Entity): boolean => e.side === 0 && e.progress >= 1 && e.hp < e.maxHp - 0.5;
+/** Abstand, den unbewaffnete Begleiter beim gezielten Angriff halten */
+const ESCORT = 18;
 
 /** Auswahl, Befehle und Bauplatz. Kennt kein HUD, nur Rückrufe. */
 export class Controller {
@@ -110,8 +116,9 @@ export class Controller {
     return ids.length;
   }
   army(): void {
-    const a = this.own(e => isUnitKind(e.kind) && !!UNITS[e.kind].weapon);
-    if (!a.length) { this.notify('Noch keine Armee. Baue Maschinen in der Werft.'); return; }
+    // Flicker gehören dazu, aber allein sind sie keine Armee
+    const a = this.own(e => armed(e) || mender(e));
+    if (!a.some(armed)) { this.notify('Noch keine Kampftruppen.'); return; }
     const same = a.length === this.selected.size && a.every(e => this.selected.has(e.id));
     this.select(a.map(e => e.id));
     if (same) this.centre(a);
@@ -121,25 +128,37 @@ export class Controller {
     let l = this.idleHarvesters();
     const free = l.length > 0;
     if (!free) l = this.own(e => e.kind === 'sammler');
-    if (!l.length) { this.notify('Du hast keinen Sammler. Das Leuchtfeuer baut neue.'); return; }
+    if (!l.length) { this.notify(`${UNITS.sammler.name} fehlt. Produktion: ${BUILDINGS[UNITS.sammler.from].name}.`); return; }
     const e = l[this.idleAt++ % l.length]!;
     this.select([e.id]); this.cam.goTo(e);
     if (free) return;
-    this.notify('Alle Sammler arbeiten.');
+    this.notify(`${UNITS.sammler.name}: alle bei der Arbeit.`);
   }
   home(): void {
     const b = this.own(e => e.kind === 'leuchtfeuer')[0] ?? this.own(e => e.isBuilding)[0] ?? this.own(() => true)[0];
     if (b) this.cam.goTo(b);
   }
   centre(l: Entity[]): void { if (l.length) this.cam.goTo({ x: l.reduce((s, e) => s + e.x, 0) / l.length, z: l.reduce((s, e) => s + e.z, 0) / l.length }); }
+  /** lebende Einheiten der Gruppe n (1..9) */
+  group(n: number): Entity[] {
+    const ids = this.groups.get(n);
+    if (!ids) return [];
+    const out: Entity[] = [];
+    for (const id of ids) { const e = this.state.entities.get(id); if (e) out.push(e); }
+    if (!out.length) this.groups.delete(n); else if (out.length !== ids.length) this.groups.set(n, out.map(e => e.id));
+    return out;
+  }
   setGroup(n: number): void {
     const u = this.units().map(e => e.id);
-    if (!u.length) return;
-    this.groups.set(n, u); this.notify(`Gruppe ${n} gespeichert.`); this.ctx.sound.ui('click');
+    if (!u.length) { this.fail('Wähle zuerst Einheiten für die Gruppe.'); return; }
+    this.groups.set(n, u); this.notify(`Gruppe ${n} gespeichert.`); this.ctx.sound.ui('click'); this.changed();
   }
   recall(n: number): void {
-    const ids = (this.groups.get(n) ?? []).filter(id => this.state.entities.has(id));
-    if (!ids.length) return;
+    const ids = this.group(n).map(e => e.id);
+    if (!ids.length) {
+      if (this.touch) this.notify(`Gruppe ${n} ist leer. Einheiten wählen, dann hier lange drücken.`);
+      return;
+    }
     this.select(ids);
     const t = performance.now();
     if (this.lastGroup.n === n && t - this.lastGroup.t < 400) this.centre(this.list());
@@ -154,7 +173,7 @@ export class Controller {
     return true;
   }
   fail(reason: string): void { this.ctx.sound.ui('error'); this.notify(reason, 'warn'); if (this.touch) vibrate([20, 40, 20]); }
-  private ordered(at: Vec2, c: 'move' | 'attack' | 'harvest'): void { this.ctx.renderer.ping(at, c); this.ctx.sound.ui('order'); }
+  private ordered(at: Vec2, c: 'move' | 'attack' | 'harvest' | 'repair'): void { this.ctx.renderer.ping(at, c); this.ctx.sound.ui('order'); }
   setMode(m: Mode, sticky = false): void {
     this.mode = this.mode === m ? 'normal' : m; this.sticky = sticky && this.mode !== 'normal';
     this.ctx.sound.ui('click'); this.changed();
@@ -173,33 +192,96 @@ export class Controller {
     }
     const us = this.units();
     if (!us.length) return false;
-    const fighters = us.filter(e => e.kind !== 'sammler').map(e => e.id), carriers = us.filter(e => e.kind === 'sammler').map(e => e.id);
-    const am = this.mode === 'attack';
+    const ids = (l: Entity[]) => l.map(e => e.id);
+    const fighters = us.filter(armed), carriers = us.filter(e => e.kind === 'sammler');
+    const patient = this.patient(p, sx, sy), menders = patient ? us.filter(e => mender(e) && e.id !== patient.id) : [];
+    const am = this.mode === 'attack' && fighters.length > 0;
+    if (this.mode === 'repair') {
+      if (!patient) { this.fail('Hier ist nichts zu reparieren.'); return true; }
+      if (!menders.length) { this.fail('Eine Einheit kann sich nicht selbst reparieren.'); return true; }
+      if (this.send({ type: 'repair', ids: ids(menders), targetId: patient.id })) this.ordered(patient, 'repair');
+      this.mode = 'normal'; this.changed();
+      return true;
+    }
     let ok = false;
     if (p.enemy && fighters.length) {
-      ok = this.send({ type: 'attack', ids: fighters, targetId: p.enemy.id });
-      if (ok) { this.ordered(p.enemy, 'attack'); this.did.attack = true; }
+      ok = this.send({ type: 'attack', ids: ids(fighters), targetId: p.enemy.id });
+      if (ok) { this.escort(us.filter(mender), p.enemy); this.ordered(p.enemy, 'attack'); this.did.attack = true; }
+    } else if (patient && menders.length && !am) {
+      ok = this.send({ type: 'repair', ids: ids(menders), targetId: patient.id });
+      if (ok) this.ordered(patient, 'repair');
     } else if (p.salt && carriers.length && !am) {
-      ok = this.send({ type: 'harvest', ids: carriers, saltId: p.salt.id });
+      ok = this.send({ type: 'harvest', ids: ids(carriers), saltId: p.salt.id });
       if (ok) { this.ordered(p.salt, 'harvest'); this.did.harvest = true; }
-      if (fighters.length) this.send({ type: 'move', ids: fighters, to: { x: p.salt.x, z: p.salt.z } });
+      const rest = us.filter(e => e.kind !== 'sammler');
+      if (rest.length) this.send({ type: 'move', ids: ids(rest), to: { x: p.salt.x, z: p.salt.z } });
     } else if (g) {
-      ok = this.send({ type: 'move', ids: us.map(e => e.id), to: g, attackMove: am || undefined });
+      ok = this.send({ type: 'move', ids: ids(us), to: g, attackMove: am || undefined });
       if (ok) { this.ordered(g, am ? 'attack' : 'move'); if (am) this.did.attack = true; }
     }
     if (am && !this.sticky) { this.mode = 'normal'; this.changed(); }
     return true;
   }
 
+  /** beschädigtes eigenes Ziel unter dem Zeiger; Einheiten vor Gebäuden */
+  private patient(p: Pick, sx: number, sy: number): Entity | null {
+    if (p.own && damaged(p.own)) return p.own;
+    if (p.ownB && damaged(p.ownB)) return p.ownB;
+    if (this.mode !== 'repair') return null;
+    // Im Reparaturmodus darf auch eine gesunde Einheit davorstehen
+    let best: Entity | null = null, bd = 40;
+    for (const e of this.own(damaged)) { const q = this.project(e), d = Math.hypot(q.x - sx, q.y - sy) - q.r; if (q.visible && d < bd) { bd = d; best = e; } }
+    return best;
+  }
+  /** Hat die Auswahl unter dem Zeiger etwas zu reparieren? */
+  canRepair(p: Pick): boolean {
+    if (p.enemy) return false;
+    const t = p.own && damaged(p.own) ? p.own : p.ownB && damaged(p.ownB) ? p.ownB : null;
+    return !!t && this.units().some(e => mender(e) && e.id !== t.id);
+  }
+  /** Nur Flicker gewählt und das Ziel ist beschädigt: Antippen repariert, statt neu zu wählen */
+  wantsRepair(p: Pick): boolean {
+    const us = this.units(), t = p.own ?? p.ownB;
+    return us.length > 0 && us.every(mender) && !!t && damaged(t) && us.some(e => e.id !== t.id);
+  }
+  /** Unbewaffnete folgen den Angreifern mit Abstand */
+  private escort(us: Entity[], at: Vec2): void {
+    const far = us.filter(e => Math.hypot(e.x - at.x, e.z - at.z) > ESCORT + 4);
+    if (!far.length) return;
+    const x = far.reduce((s, e) => s + e.x, 0) / far.length - at.x, z = far.reduce((s, e) => s + e.z, 0) / far.length - at.z, l = Math.hypot(x, z) || 1;
+    this.ctx.game.command(0, { type: 'move', ids: far.map(e => e.id), to: { x: at.x + (x / l) * ESCORT, z: at.z + (z / l) * ESCORT } });
+  }
+
+  // ---- Mission -----------------------------------------------------------
+  mayBuild(k: BuildingKind): boolean { const m = this.state.mission; return !m || m.allowed.buildings.includes(k); }
+  mayTrain(k: UnitKind): boolean { const m = this.state.mission; return !m || m.allowed.units.includes(k); }
+
+  /** Warum diese Einheit gerade nicht ausgebildet werden kann; leer, wenn es geht */
+  whyNotTrain(kind: UnitKind, buildingId?: number): string {
+    const from = UNITS[kind].from, p = this.state.players[0];
+    let done = 0, open = 0, queued = 0, room = false;
+    for (const e of this.state.entities.values()) if (e.side === 0 && e.isBuilding) {
+      queued += e.queue.length;
+      if (e.kind !== from) continue;
+      if (e.progress >= 1) { done++; if (e.queue.length < 5 && (buildingId == null || e.id === buildingId)) room = true; } else open++;
+    }
+    if (!done) return open ? `${BUILDINGS[from].name} ist noch im Bau.` : `Dafür fehlt: ${BUILDINGS[from].name}.`;
+    if (p.unitCount + queued >= p.unitCap) return `Truppengrenze von ${p.unitCap} Einheiten erreicht.`;
+    if (!room) return 'Die Warteschlange ist voll.';
+    return p.salt < UNITS[kind].cost ? `Es fehlen ${Math.ceil(UNITS[kind].cost - p.salt)} Salz.` : '';
+  }
+  whyNotBuild(kind: BuildingKind): string {
+    const miss = BUILDINGS[kind].cost - this.state.players[0].salt;
+    return miss > 0 ? `Es fehlen ${Math.ceil(miss)} Salz.` : '';
+  }
+
   train(kind: UnitKind, buildingId?: number): void {
+    if (!this.mayTrain(kind)) return;
     const from = UNITS[kind].from;
     const b = buildingId != null ? this.state.entities.get(buildingId)
       : this.own(e => e.kind === from && e.progress >= 1).sort((a, z) => a.queue.length - z.queue.length)[0];
-    if (!b) {
-      const soon = this.own(e => e.kind === from).length > 0;
-      this.fail(soon ? `${BUILDINGS[from].name} ist noch im Bau.` : from === 'werft' ? 'Dafür brauchst du eine Werft.' : 'Dafür brauchst du ein Leuchtfeuer.');
-      return;
-    }
+    const why = this.whyNotTrain(kind, buildingId);
+    if (!b || why) { this.fail(why || 'Dieses Gebäude gibt es nicht mehr.'); return; }
     if (this.send({ type: 'train', buildingId: b.id, kind })) { this.did.train = true; this.ctx.sound.ui('click'); }
   }
 
@@ -210,8 +292,9 @@ export class Controller {
     return { x: s(p.x), z: s(p.z) };
   }
   startPlacing(kind: BuildingKind, at?: Vec2 | null): void {
-    const miss = BUILDINGS[kind].cost - this.state.players[0].salt;
-    if (miss > 0) { this.fail(`Zu wenig Salz. Es fehlen ${Math.ceil(miss)}.`); return; }
+    if (!this.mayBuild(kind)) return;
+    const why = this.whyNotBuild(kind);
+    if (why) { this.fail(why); return; }
     this.mode = 'normal';
     let p = at ?? this.ctx.renderer.screenToGround(innerWidth / 2, innerHeight * 0.45) ?? this.ctx.renderer.camera;
     if (this.touch) {

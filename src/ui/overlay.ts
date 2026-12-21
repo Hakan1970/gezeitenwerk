@@ -1,4 +1,5 @@
 import type { Difficulty, Quality, Sound } from '../shared/types';
+import { UNITS } from '../shared/data';
 import { h } from './dom';
 import { icon, type IconName } from './icons';
 import { save, settings } from './settings';
@@ -36,6 +37,11 @@ export const difficulty = (pick: (d: Difficulty) => void): HTMLElement =>
 export const quality = (pick: (q: Quality) => void): HTMLElement =>
   segment<Quality>('Grafik', [['niedrig', 'Niedrig'], ['mittel', 'Mittel'], ['hoch', 'Hoch']], settings.quality, q => { save({ quality: q }); pick(q); });
 
+export const speed = (pick: (v: number) => void): HTMLElement =>
+  segment<number>('Tempo', [[1, '1x'], [1.5, '1,5x'], [2, '2x']], settings.speed, v => { save({ speed: v }); pick(v); });
+export const edgeScroll = (): HTMLElement =>
+  h('label', { class: 'field check' }, h('span', { class: 'lab' }, 'Am Bildrand scrollen'), h('input', { type: 'checkbox', checked: settings.edge, change: (e: Event) => save({ edge: (e.target as HTMLInputElement).checked }) }));
+
 export const button = (label: string, cls: string, f: () => void, ic?: IconName): HTMLButtonElement =>
   h('button', { type: 'button', class: `btn ${cls}`, click: f }, ic ? icon(ic) : null, h('span', {}, label));
 
@@ -67,10 +73,10 @@ export function dialog(host: HTMLElement, title: string, cls: string, ...kids: (
 export function howTo(touch: boolean): HTMLElement {
   const li = (a: string, b: string) => h('li', {}, h('b', {}, a), h('span', {}, b));
   const ctrl = touch
-    ? [li('Tippen', 'Wählen, bewegen, angreifen, ernten'), li('Doppelt tippen', 'Alle gleichen Maschinen im Bild'), li('Halten und ziehen', 'Mehrere Maschinen einrahmen'), li('Ein Finger', 'Karte verschieben'), li('Zwei Finger', 'Zoomen')]
+    ? [li('Tippen', 'Wählen, bewegen, angreifen, ernten'), li('Doppelt tippen', 'Alle gleichen Einheiten im Bild'), li('Halten und ziehen', 'Mehrere Einheiten einrahmen'), li('Ein Finger', 'Karte verschieben'), li('Zwei Finger', 'Zoomen')]
     : [li('Linksklick', 'Wählen, ziehen rahmt ein'), li('Rechtsklick', 'Bewegen, angreifen, ernten'), li('A und S', 'Angriffsmarsch und Stopp'), li('B, dann Q W E R', 'Baumenü und Auswahl darin'), li('Strg + 1 bis 9', 'Gruppe speichern, Zahl ruft sie auf (auch Umschalt + Zahl)'), li('Pfeile, Rand, Mausrad', 'Karte bewegen und zoomen'), li('Leertaste', 'Zum letzten Alarm')];
   return h('div', { class: 'how' },
-    h('p', {}, 'Ernte Salz, baue Maschinen und zerstöre alle Gebäude des Rostbunds.'),
-    h('p', {}, 'Die Flut überspült regelmäßig die Senken. Im Wasser sind alle außer den Strandläufern langsam. Der Tidenschreiber oben zeigt, wann es so weit ist.'),
+    h('p', {}, 'Ernte Salz, baue eine Basis und stelle eine Truppe auf. Im Gefecht gewinnst du, wenn alle Gebäude des Gegners zerstört sind. In der Kampagne zählen die Ziele der Mission.'),
+    h('p', {}, `Die Flut überspült regelmäßig die Senken. Wer im Wasser steht, kommt nur langsam voran. Eine Ausnahme: ${UNITS.laeufer.name}. Der Tidenschreiber oben zeigt, wann es so weit ist.`),
     h('ul', {}, ...ctrl));
 }
