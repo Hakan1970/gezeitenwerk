@@ -99,7 +99,7 @@ for (const [fmt, opts] of formats) {
   const check = async (name, field = 0.3) => {
     await page.waitForTimeout(900);
     const r = await page.evaluate(measure, { min: finger ? 44 : 32, field });
-    await page.screenshot({ path: `${dir}/${fmt}-${name}.png` });
+    await page.screenshot({ path: `${dir}/${fmt}-${name}.png`, timeout: 120000 }); // Software-WebGL ist langsam
     failed += r.out.length;
     console.log(r.out.length ? 'FEHLT' : 'ok   ', `${fmt} ${name}: ${r.n} Bedienelemente, Spielfeld ${r.free} % frei`);
     for (const o of r.out) console.log('        ', o);
