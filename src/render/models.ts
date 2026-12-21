@@ -43,7 +43,7 @@ export function buildParts(): Record<PartName, THREE.BufferGeometry> {
     g.add(cyl(0.09, 0.12, 0.8, 6), BRASS, 0.82, 1.95, 0.25);
     g.add(cyl(0.15, 0.1, 0.16, 6), DARK, 0.82, 2.4, 0.25);
     for (const s of [-1, 1]) g.add(box(0.3, 0.34, 2.2, 0.1), TEAM, s * 1.02, 1.12, 0);
-    r.sammler = g.build();
+    r.laster = g.build();
 
     const w = new Geo();
     w.add(cyl(0.52, 0.52, 0.4, 12), TAR, 0, 0, 0, 0, 0, PI / 2);
@@ -96,7 +96,7 @@ export function buildParts(): Record<PartName, THREE.BufferGeometry> {
       g.beam(STEEL, s * 0.68, -0.02, 0.4, s * 0.68, -0.02, 1.25, 0.075);
       g.add(cyl(0.11, 0.11, 0.16, 6), BRASS, s * 0.68, -0.02, 1.22, PI / 2);
     }
-    r.laeufer = g.build(0.2);
+    r.spaeher = g.build(0.2);
   }
 
   // ---- Panzerkrabbe: breiter flacher Panzer, Scheren, Kanonenturm
@@ -116,7 +116,7 @@ export function buildParts(): Record<PartName, THREE.BufferGeometry> {
       g.add(box(0.16, 0.26, 0.6, 0, 0.6), CREAMF, s * 1.1, -0.18, 2.34, 0, s * 0.18);
       g.add(cyl(0.12, 0.15, 0.55, 6), BRASS, s * 0.75, 0.62, -1.05, -0.5);
     }
-    r.krabbe = g.build(0.2);
+    r.panzer = g.build(0.2);
 
     const t = new Geo();
     t.add(cyl(0.72, 0.86, 0.3, 10), BRASS, 0, 0.08, 0);
@@ -141,7 +141,7 @@ export function buildParts(): Record<PartName, THREE.BufferGeometry> {
     }
     g.add(box(0.12, 0.7, 1.7, 0.04, 1, 0.5), TEAMF, 0, 0.62, -1.2, -0.95);
     g.add(ball(0.24, 10, 6), EYE, 0, 0.0, 0.78, 0, 0, 0, 1.5, 0.75, 0.8);
-    r.reiher = g.build(0.15);
+    r.haubitze = g.build(0.15);
 
     const k = new Geo();
     k.add(cyl(0.4, 0.46, 0.3, 8), DARK, 0, 0, 0);
@@ -185,7 +185,7 @@ export function buildParts(): Record<PartName, THREE.BufferGeometry> {
       for (const y of [3.0, 4.2, 5.7]) g.add(box(0.3, 0.42, 0.12, 0.04), LAMP, s * 0.75, y, 1.72 - (y - 3) * 0.19);
       g.add(ball(0.16, 6, 4), LAMP, s * 1.15, 2.2, 3.35);
     }
-    r.leuchtfeuer = g.build(0.4);
+    r.kommando = g.build(0.4);
   }
 
   // ---- Gezeitenmühle: Rad (Achse z) + Turm
@@ -201,7 +201,7 @@ export function buildParts(): Record<PartName, THREE.BufferGeometry> {
       g.add(box(0.3, 0.35, 0.1, 0.03), LAMP, s * 0.6, 1.3, 0.12);
       
     }
-    r.muehle = g.build(0.35);
+    r.kraftwerk = g.build(0.35);
 
     const w = new Geo(); // Nabe im Ursprung, dreht um z
     w.add(cyl(0.5, 0.5, 0.7, 10), BRASS, 0, 0, 0, PI / 2);
@@ -259,7 +259,7 @@ export function buildParts(): Record<PartName, THREE.BufferGeometry> {
     g.add(new THREE_Cyl(2.46, 2.46, 2.4, 12, 1, true, PI / 2, PI), TEAMF, 0, 2.6, -1.72, PI / 2, 0, PI, 1, 1, 0.75);
     g.add(box(4.6, 2.2, 0.25, 0.08, 0.9), CREAM2, 0, 1.6, -2.85);
     g.add(cyl(0.2, 0.28, 1.6, 8), DARK, 2.5, 3.4, -2.3); g.add(cyl(0.3, 0.24, 0.3, 8), BRASS, 2.5, 4.2, -2.3);
-    r.werft = g.build(0.35);
+    r.fabrik = g.build(0.35);
 
     const k = new Geo(); // Portalkran, fährt auf z
     for (const s of [-1, 1]) {
@@ -348,17 +348,17 @@ export function buildParts(): Record<PartName, THREE.BufferGeometry> {
 
 
 export type PartName =
-  | 'sammler' | 'rad' | 'schaufel' | 'ladung' | 'oberbein' | 'unterbein' | 'laeufer' | 'krabbe' | 'krabbenturm' | 'reiher' | 'reiherrohr'
-  | 'leuchtfeuer' | 'muehle' | 'muehlrad' | 'salzwerk' | 'werft' | 'kran' | 'turm' | 'turmkopf'
+  | 'laster' | 'rad' | 'schaufel' | 'ladung' | 'oberbein' | 'unterbein' | 'spaeher' | 'panzer' | 'krabbenturm' | 'haubitze' | 'reiherrohr'
+  | 'kommando' | 'kraftwerk' | 'muehlrad' | 'salzwerk' | 'fabrik' | 'kran' | 'turm' | 'turmkopf'
   | 'geruest' | 'salz' | 'truemmer' | 'geschoss' | 'harpune' | 'flagge';
 
 /** Höhe und Grundfläche für Gerüst, Balken und Bauvorschau */
 export const DIM: Record<BuildingKind, { h: number; w: number }> = {
-  leuchtfeuer: { h: 9.6, w: 7.6 }, muehle: { h: 5.6, w: 4.4 }, salzwerk: { h: 4.4, w: 6.6 }, werft: { h: 5.6, w: 7 }, turm: { h: 3.8, w: 4.2 },
+  kommando: { h: 9.6, w: 7.6 }, kraftwerk: { h: 5.6, w: 4.4 }, salzwerk: { h: 4.4, w: 6.6 }, fabrik: { h: 5.6, w: 7 }, turm: { h: 3.8, w: 4.2 },
 };
 /** Zusatzteile der Gebäude in Ruhelage, für die Bauvorschau */
 export const EXTRA: Partial<Record<BuildingKind, [PartName, number, number, number]>> = {
-  muehle: ['muehlrad', 0, 3.4, 1.2], werft: ['kran', 0, 0, 1.4], turm: ['turmkopf', 0, 2.45, 0],
+  kraftwerk: ['muehlrad', 0, 3.4, 1.2], fabrik: ['kran', 0, 0, 1.4], turm: ['turmkopf', 0, 2.45, 0],
 };
 /** kelp, coral, shell, ribs, pebbles, anchor, basalt */
 export function buildProps(): Record<'kelp' | 'koralle' | 'muschel' | 'spanten' | 'kiesel' | 'basaltA' | 'basaltB' | 'basaltC', THREE.BufferGeometry> {

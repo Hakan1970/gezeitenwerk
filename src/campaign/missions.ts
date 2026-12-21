@@ -7,10 +7,10 @@ import type { MissionDef } from './types';
 export interface ChapterDef { id: string; title: string; intro: string; outro: string; missions: MissionDef[] }
 
 export const SPEAKERS: Record<SpeakerId, { name: string; role: string }> = {
-  lumen: { name: 'Lumen', role: 'Ältestes Leuchtfeuer der Lotsen' },
-  pricke: { name: 'Pricke', role: 'Strandläufer, Kundschaft' },
-  grat: { name: 'Grat', role: 'Vormann im Rostbund' },
-  chor: { name: 'Der Tiefenchor', role: 'Viele Stimmen, ein Wille' },
+  brandt: { name: 'Oberst Brandt', role: 'Kommando der Küstenwehr, Halmark' },
+  veit: { name: 'Leutnant Veit', role: 'Aufklärung der Küstenwehr, Halmark' },
+  grat: { name: 'Major Grat', role: 'Grenztruppen, Varnholt' },
+  arn: { name: 'Direktorin Arn', role: 'Leitung der Thalvor-Gruppe' },
 };
 
 export const CHAPTERS: ChapterDef[] = [

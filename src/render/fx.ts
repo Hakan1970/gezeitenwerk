@@ -160,7 +160,7 @@ interface Shot { on: boolean; kind: Kind; x0: number; y0: number; z0: number; x1
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), EU = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), D = new THREE.Vector3();
 const FWD = new THREE.Vector3(0, 0, 1);
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
-const BOLT: Record<string, [number, number, number]> = { laeufer: [0.7, 0.2, 0.02], krabbe: [0.7, 0.13, 0.015], reiher: [0.75, 0.2, 0.03], turm: [1, 0.6, 0.3] };
+const BOLT: Record<string, [number, number, number]> = { spaeher: [0.7, 0.2, 0.02], panzer: [0.7, 0.13, 0.015], haubitze: [0.75, 0.2, 0.03], turm: [1, 0.6, 0.3] };
 
 export class Effects {
   private readonly q: Quads;
@@ -191,7 +191,7 @@ export class Effects {
         gl_FragColor = vec4(gwFow(c, vWP), 1.); ${TAIL.replace('}', '')}
         gl_FragColor.rgb = mix(gl_FragColor.rgb, c, step(.2, vX.x));
         gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1. - vX.x)); }`, { ...sh }), 6);
-    for (let i = 0; i < SMAX; i++) this.shots.push({ on: false, kind: 'laeufer', x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, t: 0, dur: 1, arc: 0, boom: 0, trail: 0, seen: true });
+    for (let i = 0; i < SMAX; i++) this.shots.push({ on: false, kind: 'spaeher', x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, t: 0, dur: 1, arc: 0, boom: 0, trail: 0, seen: true });
   }
   get mesh(): THREE.Mesh { return this.q.mesh; }
 
@@ -252,13 +252,13 @@ export class Effects {
 
   shot(kind: Kind, x: number, y: number, z: number, tx: number, ty: number, tz: number, visible: boolean): void {
     const dist = Math.hypot(tx - x, tz - z) || 1, dx = (tx - x) / dist, dz = (tz - z) / dist;
-    const big = kind === 'reiher' ? 1.5 : kind === 'krabbe' ? 1.25 : kind === 'turm' ? 0.8 : 0.55;
+    const big = kind === 'haubitze' ? 1.5 : kind === 'panzer' ? 1.25 : kind === 'turm' ? 0.8 : 0.55;
     if (visible) {
       this.part(x, y, z, 0, 0, 0, 0.09, 1.5 * big, 0.8 * big, 1, 0.66, 0.28, 0.9, 1, 0);
       this.part(x + dx * 0.5 * big, y, z + dz * 0.5 * big, dx * 3, 0, dz * 3, 0.12, 0.8 * big, 0.3 * big, 1, 0.8, 0.45, 1, 0.7, 0);
       if (big > 1) for (let i = 0; i < 4; i++) this.part(x, y, z, dx * rand(1, 5), rand(0.2, 1.2), dz * rand(1, 5), rand(0.5, 0.9), 0.35 * big, 1.1 * big, 0.62, 0.54, 0.48, 0.45, 0, 0);
     }
-    const n = kind === 'laeufer' ? 2 : 1;
+    const n = kind === 'spaeher' ? 2 : 1;
     for (let k = 0; k < n; k++) {
       let s: Shot | null = null;
       for (let i = 0; i < SMAX; i++) if (!this.shots[i]!.on) { s = this.shots[i]!; break; }
@@ -267,8 +267,8 @@ export class Effects {
       s.on = true; s.kind = kind; s.seen = visible;
       s.x0 = x + dz * off; s.y0 = y; s.z0 = z - dx * off; s.x1 = tx + dz * off * 0.4; s.y1 = ty; s.z1 = tz - dx * off * 0.4;
       s.t = -k * 0.06; s.boom = 0; s.trail = 0;
-      s.arc = kind === 'reiher' ? 3 + dist * 0.2 : 0;
-      s.dur = kind === 'reiher' ? 0.35 + dist / 48 : dist / (kind === 'laeufer' ? 75 : kind === 'krabbe' ? 60 : 55);
+      s.arc = kind === 'haubitze' ? 3 + dist * 0.2 : 0;
+      s.dur = kind === 'haubitze' ? 0.35 + dist / 48 : dist / (kind === 'spaeher' ? 75 : kind === 'panzer' ? 60 : 55);
     }
   }
   /** Einschlag: läuft noch ein passendes Geschoss, knallt es erst bei dessen Ankunft */
@@ -276,7 +276,7 @@ export class Effects {
     const s = splash >= 3 ? 1.5 : splash > 0 ? 0.85 : 0;
     for (let i = 0; i < SMAX; i++) {
       const p = this.shots[i]!;
-      if (p.on && p.boom === 0 && p.t < p.dur * 0.6 && Math.abs(p.x1 - x) < 1.6 && Math.abs(p.z1 - z) < 1.6 && (splash === 0) !== (p.kind === 'reiher' || p.kind === 'krabbe')) { p.boom = s || -1; return; }
+      if (p.on && p.boom === 0 && p.t < p.dur * 0.6 && Math.abs(p.x1 - x) < 1.6 && Math.abs(p.z1 - z) < 1.6 && (splash === 0) !== (p.kind === 'haubitze' || p.kind === 'panzer')) { p.boom = s || -1; return; }
     }
     if (seen) this.impact(x, z, s, level);
   }
@@ -299,12 +299,12 @@ export class Effects {
       Q.setFromUnitVectors(FWD, D);
       if (s.kind === 'turm') harp.push(M.compose(P, Q, S.set(1.3, 1.3, 1.3)), tints[0]!, 1);
       else {
-        const w = s.kind === 'laeufer' ? 0.13 : s.kind === 'krabbe' ? 0.28 : 0.38;
-        bolt.push(M.compose(P, Q, S.set(w, w, s.kind === 'laeufer' ? 1.7 : s.kind === 'krabbe' ? 1.3 : 1.0)), BOLT[s.kind] ?? BOLT.laeufer!, 0.7);
+        const w = s.kind === 'spaeher' ? 0.13 : s.kind === 'panzer' ? 0.28 : 0.38;
+        bolt.push(M.compose(P, Q, S.set(w, w, s.kind === 'spaeher' ? 1.7 : s.kind === 'panzer' ? 1.3 : 1.0)), BOLT[s.kind] ?? BOLT.spaeher!, 0.7);
       }
-      if (s.kind === 'reiher' || s.kind === 'krabbe') {
+      if (s.kind === 'haubitze' || s.kind === 'panzer') {
         s.trail += dt;
-        if (s.trail > 0.025) { s.trail = 0; this.part(P.x, P.y, P.z, 0, 0.2, 0, s.kind === 'reiher' ? 0.8 : 0.3, 0.25, 0.7, 0.72, 0.64, 0.58, 0.4, 0, 0); }
+        if (s.trail > 0.025) { s.trail = 0; this.part(P.x, P.y, P.z, 0, 0.2, 0, s.kind === 'haubitze' ? 0.8 : 0.3, 0.25, 0.7, 0.72, 0.64, 0.58, 0.4, 0, 0); }
       }
     }
     for (let i = 0; i < this.pn; i++) {

@@ -116,7 +116,7 @@ export function createHud(ctl: Controller, tideEl: HTMLElement, mapEl: HTMLEleme
   const idleBadge = h('span', { class: 'badge', hidden: true });
   const bBuild = btn('bauen', 'Bauen', () => toggleSheet(), 'main');
   const bArmy = tip(btn('armee', 'Armee', () => ctl.army()), () => ({ t: 'Armee', d: 'Wählt alle Kampftruppen. Noch einmal springt hin.' }));
-  const bIdle = tip(btn('sammler', UNITS.sammler.name, () => ctl.nextIdle()), () => ({ t: UNITS.sammler.name, d: 'Springt zum nächsten ohne Arbeit.', rows: [['Ohne Arbeit', String(ctl.idleHarvesters().length)]] }));
+  const bIdle = tip(btn('laster', UNITS.laster.name, () => ctl.nextIdle()), () => ({ t: UNITS.laster.name, d: 'Springt zum nächsten ohne Arbeit.', rows: [['Ohne Arbeit', String(ctl.idleHarvesters().length)]] }));
   const bHome = tip(btn('basis', 'Basis', () => { ctl.ctx.sound.ui('click'); ctl.home(); }), () => ({ t: 'Basis', d: 'Springt zu deiner Basis.' }));
   bIdle.append(idleBadge);
   const dock = h('nav', { class: 'dock panel', 'aria-label': 'Schnellzugriff' }, bBuild, bArmy, bIdle, bHome);
@@ -287,7 +287,7 @@ export function createHud(ctl: Controller, tideEl: HTMLElement, mapEl: HTMLEleme
       let rally: HTMLElement | null = null;
       if (building && !enemy) {
         if (prod.length) { rally = tip(btn('sammelpunkt', 'Treff', () => ctl.setMode('rally')), () => ({ t: 'Treffpunkt', d: 'Neue Einheiten laufen dorthin. Rechtsklick ins Gelände geht auch direkt.' })); acts.append(rally); }
-        if (one.kind !== 'leuchtfeuer') acts.append(sell(one.id, one.kind));
+        if (one.kind !== 'kommando') acts.append(sell(one.id, one.kind));
       }
       shut();
       // In der Kommandoleiste stehen die Karten links fest, hier wären sie doppelt
@@ -305,7 +305,7 @@ export function createHud(ctl: Controller, tideEl: HTMLElement, mapEl: HTMLEleme
         const e = st.entities.get(one.id); if (!e) return;
         hp.set(e.hp / e.maxHp); txt(nums, `${num(Math.ceil(e.hp))} / ${num(e.maxHp)}`);
         txt(sub, enemy ? FACTIONS[st.factions[1]].name : building ? (e.progress < 1 ? `Im Bau, ${Math.floor(e.progress * 100)} %` : ctl.mode === 'rally' ? 'Wohin sollen neue Einheiten?' : !prod.length ? defOf(e.kind).info : e.queue.length ? `In Arbeit: ${UNITS[e.queue[0]!.kind].name}` : 'Bereit')
-          : ctl.mode === 'repair' ? 'Was soll repariert werden?' : `${STATE[e.state]}${e.kind === 'sammler' ? `, ${Math.floor(e.cargo)} von ${UNITS.sammler.capacity} Salz` : ''}${e.wading ? ', im Wasser' : ''}`);
+          : ctl.mode === 'repair' ? 'Was soll repariert werden?' : `${STATE[e.state]}${e.kind === 'laster' ? `, ${Math.floor(e.cargo)} von ${UNITS.laster.capacity} Salz` : ''}${e.wading ? ', im Wasser' : ''}`);
         modes(); if (rally) mode(rally, 'rally');
         for (const c of selCards) { const k = c.kind as UnitKind; c.set(ctl.whyNotTrain(k, one.id), e.queue.filter(x => x.kind === k).length, e.queue[0]?.kind === k ? clamp(e.queue[0].progress, 0, 1) : 0, ctl.touch ? '' : keyOf(k)); }
         slots.forEach((sl, i) => {
@@ -350,11 +350,11 @@ export function createHud(ctl: Controller, tideEl: HTMLElement, mapEl: HTMLEleme
     if (m) known = now;
     if (!m) return { build: true, train: true, eco: true, grid: true, gather: true };
     const build = BUILD_ORDER.some(k => ctl.mayBuild(k)), train = UNIT_KINDS.some(k => ctl.mayTrain(k));
-    let works = false, wired = false, gatherer = ctl.mayTrain('sammler');
+    let works = false, wired = false, gatherer = ctl.mayTrain('laster');
     for (const e of st.entities.values()) if (e.side === 0) {
       if (e.kind === 'salzwerk') works = true;
       if (e.isBuilding && !isUnitKind(e.kind) && BUILDINGS[e.kind].power < 0) wired = true;
-      if (e.kind === 'sammler') gatherer = true;
+      if (e.kind === 'laster') gatherer = true;
     }
     return { build, train, eco: build || train || works, grid: build || wired, gather: gatherer && (build || train || works) };
   }
@@ -371,7 +371,7 @@ export function createHud(ctl: Controller, tideEl: HTMLElement, mapEl: HTMLEleme
     txt(power, `${me.powerUsed}/${me.powerMade}`); attr(powerChip, 'aria-label', `Strom: ${me.powerUsed} von ${me.powerMade} verbraucht`);
     txt(units, `${me.unitCount}/${me.unitCap}`); attr(unitChip, 'aria-label', `Einheiten: ${me.unitCount} von ${me.unitCap}`);
     const low = me.powerUsed > me.powerMade; cls(powerChip, 'low', low);
-    if (low && !lowPower && ctl.mayBuild('muehle')) ctl.notify(`Strom ist knapp. Es fehlt: ${BUILDINGS.muehle.name}.`, 'warn');
+    if (low && !lowPower && ctl.mayBuild('kraftwerk')) ctl.notify(`Strom ist knapp. Es fehlt: ${BUILDINGS.kraftwerk.name}.`, 'warn');
     lowPower = low;
   }
 

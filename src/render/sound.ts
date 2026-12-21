@@ -77,14 +77,14 @@ export function createSound(): Sound {
 
   const shot = (kind: Kind, g: number, pan: number) => {
     const j = 0.92 + Math.random() * 0.16;
-    if (!ready('s' + kind, kind === 'laeufer' ? 0.06 : 0.09)) return;
-    if (kind === 'laeufer') { // trockenes Doppelticken
+    if (!ready('s' + kind, kind === 'spaeher' ? 0.06 : 0.09)) return;
+    if (kind === 'spaeher') { // trockenes Doppelticken
       const v = voice(g * 0.34, pan, 0.2); if (!v) return;
       for (const at of [0, 0.065]) { hiss(v, 'bandpass', 2600 * j, 900, 1.2, at, 0.07, 0.9); tone(v, 'square', 520 * j, 130, at, 0.06, 0.35); }
-    } else if (kind === 'krabbe') { // dumpfer Kanonenschlag
+    } else if (kind === 'panzer') { // dumpfer Kanonenschlag
       const v = voice(g * 0.6, pan, 0.5); if (!v) return;
       tone(v, 'sine', 170 * j, 42, 0, 0.32, 1); hiss(v, 'lowpass', 2400 * j, 200, 0.7, 0, 0.24, 0.9);
-    } else if (kind === 'reiher') { // weiter Knall mit Pfeifen
+    } else if (kind === 'haubitze') { // weiter Knall mit Pfeifen
       const v = voice(g * 0.7, pan, 1.1); if (!v) return;
       tone(v, 'sine', 120 * j, 32, 0, 0.55, 1); hiss(v, 'lowpass', 3800 * j, 160, 0.6, 0, 0.5, 1);
       tone(v, 'sine', 1500 * j, 620, 0.12, 0.8, 0.07, 0.15);
@@ -180,4 +180,4 @@ export function createSound(): Sound {
   };
 }
 
-const BIG = { leuchtfeuer: 1, muehle: 1, salzwerk: 1, werft: 1, turm: 1 };
+const BIG = { kommando: 1, kraftwerk: 1, salzwerk: 1, fabrik: 1, turm: 1 };

@@ -8,16 +8,16 @@ import { Batch, ghostMaterial } from './materials';
 import { DIM, EXTRA, buildParts, type PartName } from './models';
 
 const CAP: Record<PartName, number> = {
-  sammler: 60, rad: 240, schaufel: 60, ladung: 160, oberbein: 640, unterbein: 640, laeufer: 120, krabbe: 120, krabbenturm: 120, reiher: 120, reiherrohr: 120,
-  leuchtfeuer: 8, muehle: 40, muehlrad: 40, salzwerk: 24, werft: 24, kran: 24, turm: 48, turmkopf: 48,
+  laster: 60, rad: 240, schaufel: 60, ladung: 160, oberbein: 640, unterbein: 640, spaeher: 120, panzer: 120, krabbenturm: 120, haubitze: 120, reiherrohr: 120,
+  kommando: 8, kraftwerk: 40, muehlrad: 40, salzwerk: 24, fabrik: 24, kran: 24, turm: 48, turmkopf: 48,
   geruest: 24, salz: 80, truemmer: 90, geschoss: 72, harpune: 72, flagge: 12,
 };
 const NOSHADOW: PartName[] = ['geschoss', 'harpune', 'truemmer', 'ladung', 'rad'];
 /** so tief dürfen Einheiten höchstens eintauchen, danach treiben sie auf */
-const SINK: Record<UnitKind, number> = { sammler: 0.75, laeufer: 0.7, krabbe: 0.75, reiher: 1.9, flicker: 0.7, koloss: 1.6 };
-const TOP: Record<Kind, number> = { sammler: 3.0, laeufer: 2.9, krabbe: 3.1, reiher: 5.6, flicker: 2.8, koloss: 5.5, leuchtfeuer: 11.2, muehle: 6.4, salzwerk: 5.2, werft: 6.6, turm: 4.4 };
+const SINK: Record<UnitKind, number> = { laster: 0.75, spaeher: 0.7, panzer: 0.75, haubitze: 1.9, pioniere: 0.7, bastion: 1.6 };
+const TOP: Record<Kind, number> = { laster: 3.0, spaeher: 2.9, panzer: 3.1, haubitze: 5.6, pioniere: 2.8, bastion: 5.5, kommando: 11.2, kraftwerk: 6.4, salzwerk: 5.2, fabrik: 6.6, turm: 4.4 };
 /** Mündung: Vorlauf und Höhe über dem Boden */
-const MUZZLE: Partial<Record<Kind, [number, number]>> = { laeufer: [1.4, 1.5], krabbe: [2.3, 2.1], reiher: [4.5, 4.9], turm: [2.6, 3.4] };
+const MUZZLE: Partial<Record<Kind, [number, number]>> = { spaeher: [1.4, 1.5], panzer: [2.3, 2.1], haubitze: [4.5, 4.9], turm: [2.6, 3.4] };
 
 interface Vis {
   phase: number; speed: number; recoil: number; aim: number; nx: number; nz: number; y: number; stamp: number; spin: number; smoke: number; step: number; cargo: number; born: boolean; dead: boolean;
@@ -40,7 +40,7 @@ export class Army {
   blobs = false;
 
   constructor(mat: THREE.Material, private readonly dec: Decals, private readonly bars: Bars, private readonly fx: Effects, private readonly ground: Ground) {
-    this.tints = ['lotsen', 'rostbund'].map((f) => FACTIONS[f as 'lotsen'].color).map((c) => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; });
+    this.tints = ['halmark', 'varnholt'].map((f) => FACTIONS[f as 'halmark'].color).map((c) => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; });
     const geos = buildParts();
     for (const k of Object.keys(geos) as PartName[]) {
       this.parts[k] = new Batch(geos[k], mat, CAP[k], !NOSHADOW.includes(k));
@@ -50,7 +50,7 @@ export class Army {
       const g = new THREE.Group(); g.visible = false;
       g.add(new THREE.Mesh(this.ghostGeo(k), this.ghostMat));
       const x = EXTRA[k];
-      if (x) { const m = new THREE.Mesh(this.ghostGeo(x[0]), this.ghostMat); m.position.set(x[1], x[2], x[3]); if (k === 'muehle') m.rotation.x = -0.4; g.add(m); }
+      if (x) { const m = new THREE.Mesh(this.ghostGeo(x[0]), this.ghostMat); m.position.set(x[1], x[2], x[3]); if (k === 'kraftwerk') m.rotation.x = -0.4; g.add(m); }
       g.renderOrder = 4; this.ghosts[k] = g; this.group.add(g);
     }
     // Lichtkegel des Leuchtfeuers: zwei gegenüberliegende Fächer
@@ -124,7 +124,7 @@ export class Army {
       const v = this.getVis(e); v.stamp = stamp;
       const x = e.px + (e.x - e.px) * alpha, z = e.pz + (e.z - e.pz) * alpha;
       const fog = state.fog[tileIndex(map, x, z)]!;
-      v.recoil = Math.max(v.recoil - dt * (e.kind === 'reiher' ? 2 : 5), 0);
+      v.recoil = Math.max(v.recoil - dt * (e.kind === 'haubitze' ? 2 : 5), 0);
       if (e.side === 1 && (e.isBuilding ? fog < 1 : fog !== 2)) continue;
       const w = e.isBuilding ? 9 : 3;
       if (x < vx0 - w || x > vx1 + w || z < vz0 - w || z > vz1 + w) continue;
@@ -138,7 +138,7 @@ export class Army {
       if (e.isBuilding) y = this.building(e, v, x, z, gy, heading, tint, lack, dt, time, live);
       else y = this.unit(e, v, x, z, gy, heading, tint, dt, time, level, state);
       v.y = y;
-      if (e.kind === 'leuchtfeuer' && e.progress >= 1 && !lack && live && beams < 15) {
+      if (e.kind === 'kommando' && e.progress >= 1 && !lack && live && beams < 15) {
         for (let i = 0; i < 2; i++) this.beams.setMatrixAt(beams++, L.compose(P.set(x, y + 7.8, z), Q.setFromEuler(EU.set(0.12, time * 0.55 + i * Math.PI + e.id, 0, 'YXZ')), S.set(1, 1, 1)));
       }
       // Rauch und Feuer bei schweren Schäden
@@ -159,8 +159,8 @@ export class Army {
       const building = e.progress < 1;
       if (sel || hov || frac < 0.999 || building) {
         const q = e.queue[0];
-        const second = building ? e.progress : e.side === 0 && q ? q.progress : e.kind === 'sammler' && e.side === 0 && (sel || hov) ? e.cargo / UNITS.sammler.capacity! : -1;
-        this.bars.put(x, y + (building ? Math.max(TOP[e.kind] * 0.6, 3) : TOP[e.kind]), z, e.isBuilding ? 58 : e.kind === 'krabbe' ? 38 : 32, frac, second, e.isBuilding ? 8 : 4, e.side, e.kind === 'sammler');
+        const second = building ? e.progress : e.side === 0 && q ? q.progress : e.kind === 'laster' && e.side === 0 && (sel || hov) ? e.cargo / UNITS.laster.capacity! : -1;
+        this.bars.put(x, y + (building ? Math.max(TOP[e.kind] * 0.6, 3) : TOP[e.kind]), z, e.isBuilding ? 58 : e.kind === 'panzer' ? 38 : 32, frac, second, e.isBuilding ? 8 : 4, e.side, e.kind === 'laster');
       }
       if (sel && e.rally && e.side === 0) this.rally(e, x, z, state, time, tint);
       if (sel && e.kind === 'turm') this.circle(x, z, BUILDINGS.turm.weapon!.range, level, time, 0.55, 1, 0.86, 0.5);
@@ -189,7 +189,7 @@ export class Army {
     const bob = swim ? Math.sin(time * 1.7 + e.id) * 0.06 : 0, y = swim ? level - SINK[kind] + bob : gy;
     const raw = Math.min(Math.hypot(e.x - e.px, e.z - e.pz) / TICK, 16);
     v.speed += (raw - v.speed) * Math.min(dt * 10, 1);
-    const r = e.radius, tiltK = kind === 'sammler' ? 1 : kind === 'krabbe' ? 0.8 : 0.35;
+    const r = e.radius, tiltK = kind === 'laster' ? 1 : kind === 'panzer' ? 0.8 : 0.35;
     const gx = swim ? 0 : ((heightAt(map, x - r, z) - heightAt(map, x + r, z)) / (2 * r)) * tiltK, gz = swim ? 0 : ((heightAt(map, x, z - r) - heightAt(map, x, z + r)) / (2 * r)) * tiltK;
     const s = Math.min(dt * 8, 1); v.nx += (gx - v.nx) * s; v.nz += (gz - v.nz) * s;
     // Basis aus Bodennormale und Blickrichtung
@@ -203,43 +203,43 @@ export class Army {
     const moving = v.speed > 0.4, sp = v.speed, aim = wrap(v.aim - heading), rec = v.recoil * v.recoil;
     if (moving) {
       v.step += sp * dt;
-      const every = kind === 'laeufer' ? 1.6 : 1.1;
+      const every = kind === 'spaeher' ? 1.6 : 1.1;
       if (v.step > every) {
         v.step = 0;
         const bx = x - fx * r * 0.7 + (Math.random() - 0.5) * r, bz = z - fz * r * 0.7 + (Math.random() - 0.5) * r;
-        if (deep > 0.1) { this.fx.splash(bx, level + 0.05, bz, kind === 'laeufer' ? 0.7 : 1); this.dec.timed(SHAPE.wave, x, z, r * 0.6, r * 1.9, 0.9, 0.9, 0.95, 0.92, 0.35); }
+        if (deep > 0.1) { this.fx.splash(bx, level + 0.05, bz, kind === 'spaeher' ? 0.7 : 1); this.dec.timed(SHAPE.wave, x, z, r * 0.6, r * 1.9, 0.9, 0.9, 0.95, 0.92, 0.35); }
         else if (gy - level > 0.25) this.fx.dust(bx, gy, bz, r * 1.1);
       }
     } else if (deep > 0.15) { v.step += dt; if (v.step > 1.4) { v.step = 0; this.dec.timed(SHAPE.wave, x, z, r * 0.7, r * 1.7, 1.6, 0.9, 0.95, 0.92, 0.2); } }
 
-    if (kind === 'sammler') {
+    if (kind === 'laster') {
       const work = e.state === 'harvest' && !moving, dig = work ? Math.sin(time * 5 + e.id) : 0;
       const jig = moving ? Math.sin(time * 17 + e.id) * 0.025 : work ? dig * 0.03 : Math.sin(time * 2 + e.id) * 0.012;
-      this.put('sammler', tint, 1, 0, jig, 0, work ? 0.03 * dig : 0);
+      this.put('laster', tint, 1, 0, jig, 0, work ? 0.03 * dig : 0);
       this.put('schaufel', tint, 1, 0, 0.95 + jig, 1.05, work ? 0.25 + dig * 0.42 : e.cargo > 1 ? -0.35 : -0.1);
       v.spin += sp * dt / 0.54;
       for (const sx of [-1.02, 1.02]) for (const sz of [-0.78, 0.78]) this.put('rad', tint, 1, sx, 0.56, sz, v.spin);
       v.cargo += (e.cargo - v.cargo) * Math.min(dt * 4, 1);
-      const c = Math.min(v.cargo / UNITS.sammler.capacity!, 1);
+      const c = Math.min(v.cargo / UNITS.laster.capacity!, 1);
       if (c > 0.02) this.put('ladung', WHITE, 1, 0, 1.94 + jig, -0.5, 0, 0, 0, 0.5 + 0.4 * c, 0.15 + 0.85 * c);
       if (work && Math.random() < dt * 14) this.fx.part(x + fx * 1.9, y + 0.5, z + fz * 1.9, (Math.random() - 0.5) * 3, 2.5, (Math.random() - 0.5) * 3, 0.5, 0.16, 0.05, 0.85, 0.7, 1, 1, 0.6, -9);
       return y;
     }
     // Gangzyklus: im Standfall wandert der Fuß genau mit Bodengeschwindigkeit
-    const stride = kind === 'laeufer' ? 1.7 : kind === 'krabbe' ? 1.0 : 2.1, st = 0.58;
+    const stride = kind === 'spaeher' ? 1.7 : kind === 'panzer' ? 1.0 : 2.1, st = 0.58;
     if (moving) v.phase = (v.phase + (sp * dt * st) / stride) % 1;
     const amp = Math.min(sp / 2.5, 1), idle = Math.sin(time * 1.9 + e.id);
-    if (kind === 'laeufer') {
+    if (kind === 'spaeher') {
       const h = 1.32 + (moving ? Math.abs(Math.sin(v.phase * Math.PI * 3)) * 0.12 : idle * 0.03);
-      this.put('laeufer', tint, 1, 0, h, -rec * 0.18, moving ? 0.1 : 0.02 - rec * 0.08, moving ? 0 : aim, moving ? Math.sin(v.phase * 6.28) * 0.05 : 0);
+      this.put('spaeher', tint, 1, 0, h, -rec * 0.18, moving ? 0.1 : 0.02 - rec * 0.08, moving ? 0 : aim, moving ? Math.sin(v.phase * 6.28) * 0.05 : 0);
       for (let i = 0; i < 3; i++) {
         const sd = i === 0 ? -1 : i === 1 ? 1 : 0, hz = i === 2 ? -0.5 : 0.25;
         this.foot(v.phase + i / 3, st, stride, amp, 0.42);
         this.leg(tint, sd * 0.42, h - 0.22, hz, sd * 0.95, F.y + 0.04, hz * 1.9 + F.z, sd * 0.9, 1.4, i === 2 ? -1 : 0.4, 0.95, 1.15, 0.24, 0.26);
       }
-    } else if (kind === 'krabbe') {
+    } else if (kind === 'panzer') {
       const h = 1.12 + (moving ? Math.sin(v.phase * 12.56) * 0.04 : idle * 0.03);
-      this.put('krabbe', tint, 1, 0, h, 0, -rec * 0.03, 0, moving ? Math.sin(v.phase * 6.28) * 0.025 : 0);
+      this.put('panzer', tint, 1, 0, h, 0, -rec * 0.03, 0, moving ? Math.sin(v.phase * 6.28) * 0.025 : 0);
       this.put('krabbenturm', tint, 1, -Math.sin(aim) * rec * 0.3, h + 0.62, -Math.cos(aim) * rec * 0.3 - 0.15, -rec * 0.1, aim);
       for (let i = 0; i < 6; i++) {
         const sd = i % 2 ? 1 : -1, row = (i >> 1) - 1;
@@ -248,7 +248,7 @@ export class Army {
       }
     } else {
       const h = 3.35 + (moving ? -Math.abs(Math.cos(v.phase * 6.28)) * 0.12 : idle * 0.05), sway = moving ? Math.sin(v.phase * 6.28) * 0.12 : 0;
-      this.put('reiher', tint, 1, sway, h, -rec * 0.35, moving ? 0.05 : -rec * 0.12, 0, sway * 0.25);
+      this.put('haubitze', tint, 1, sway, h, -rec * 0.35, moving ? 0.05 : -rec * 0.12, 0, sway * 0.25);
       this.put('reiherrohr', tint, 1, sway - Math.sin(aim) * rec * 0.6, h + 0.68, -Math.cos(aim) * rec * 0.6, -rec * 0.12 - (e.state === 'attack' ? 0.18 : 0), aim);
       for (let i = 0; i < 2; i++) {
         const sd = i ? 1 : -1;
@@ -276,10 +276,10 @@ export class Army {
     } else if (v.born) v.born = false;
     E.makeRotationY(heading).setPosition(x, gy + rise, z);
     this.put(kind, tint, glow, 0, 0, 0);
-    if (kind === 'muehle') {
+    if (kind === 'kraftwerk') {
       v.spin += dt * (done ? 1.1 : 0);
       this.put('muehlrad', tint, glow, 0, 3.4, 1.2, -0.4, 0, v.spin);
-    } else if (kind === 'werft') {
+    } else if (kind === 'fabrik') {
       const busy = done && e.queue.length > 0 && !lack;
       if (busy) v.spin += dt;
       const cz = Math.sin(v.spin * 0.7) * 1.5 + 0.9;

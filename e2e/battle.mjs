@@ -16,14 +16,14 @@ const check = (name, ok, info = '') => { console.log(ok ? 'ok  ' : 'FEHLT', name
 // Testlage: große Armee neben der gegnerischen Basis, Flut ist da
 const goal = await page.evaluate(() => {
   const { game: g, renderer: r } = window.__gw, s = g.state;
-  const mine = [...s.entities.values()].filter((e) => e.side === 0), foe = [...s.entities.values()].find((e) => e.side === 1 && e.kind === 'leuchtfeuer');
-  const hq = mine.find((e) => e.kind === 'leuchtfeuer');
+  const mine = [...s.entities.values()].filter((e) => e.side === 0), foe = [...s.entities.values()].find((e) => e.side === 1 && e.kind === 'kommando');
+  const hq = mine.find((e) => e.kind === 'kommando');
   s.players[0].salt = 9000;
-  for (const [dx, dz] of [[10, 0], [0, -12], [12, -8], [-10, -8], [8, 10], [15, 2]]) if (g.command(0, { type: 'build', kind: 'werft', at: { x: hq.x + dx, z: hq.z + dz } }).ok) break;
+  for (const [dx, dz] of [[10, 0], [0, -12], [12, -8], [-10, -8], [8, 10], [15, 2]]) if (g.command(0, { type: 'build', kind: 'fabrik', at: { x: hq.x + dx, z: hq.z + dz } }).ok) break;
   for (let i = 0; i < 20 * 16; i++) g.step();
-  const w = [...s.entities.values()].find((e) => e.side === 0 && e.kind === 'werft');
-  for (let n = 0; n < 5; n++) { for (let q = 0; q < 5; q++) g.command(0, { type: 'train', buildingId: w.id, kind: 'krabbe' }); for (let i = 0; i < 20 * 21; i++) g.step(); }
-  const army = [...s.entities.values()].filter((e) => e.side === 0 && !e.isBuilding && e.kind !== 'sammler');
+  const w = [...s.entities.values()].find((e) => e.side === 0 && e.kind === 'fabrik');
+  for (let n = 0; n < 5; n++) { for (let q = 0; q < 5; q++) g.command(0, { type: 'train', buildingId: w.id, kind: 'panzer' }); for (let i = 0; i < 20 * 21; i++) g.step(); }
+  const army = [...s.entities.values()].filter((e) => e.side === 0 && !e.isBuilding && e.kind !== 'laster');
   g.command(0, { type: 'move', ids: army.map((e) => e.id), to: { x: foe.x - 22, z: foe.z + 22 }, attackMove: true });
   let i = 0; for (; i < 20 * 60; i++) { g.step(); if (army.some((e) => s.entities.has(e.id) && Math.hypot(e.x - foe.x, e.z - foe.z) < 24)) break; }
   r.camera.x = foe.x - 4; r.camera.z = foe.z + 6;
@@ -56,7 +56,7 @@ await page.screenshot({ path: 'e2e/shots/kampf-2.png' });
 await page.getByRole('button', { name: /abwählen/i }).first().tap();
 await page.getByRole('button', { name: /basis/i }).first().tap();
 await page.waitForTimeout(1500);
-const mill = await page.evaluate(() => { const { game: g, renderer: r } = window.__gw; const e = [...g.state.entities.values()].find((x) => x.side === 0 && x.kind === 'muehle'); return { id: e.id, ...r.worldToScreen(e.x, 1.5, e.z) }; });
+const mill = await page.evaluate(() => { const { game: g, renderer: r } = window.__gw; const e = [...g.state.entities.values()].find((x) => x.side === 0 && x.kind === 'kraftwerk'); return { id: e.id, ...r.worldToScreen(e.x, 1.5, e.z) }; });
 await page.touchscreen.tap(mill.x, mill.y);
 await page.waitForTimeout(500);
 await page.screenshot({ path: 'e2e/shots/auswahl.png' });
@@ -70,9 +70,9 @@ const end = await page.evaluate(() => {
   for (let i = 0; i < 20 * 600 && s.winner === null; i++) {
     if (i % 200 === 0) {
       s.players[0].salt = 9000;
-      const all = [...s.entities.values()], w = all.find((e) => e.side === 0 && e.kind === 'werft');
-      if (w) for (let q = 0; q < 5; q++) g.command(0, { type: 'train', buildingId: w.id, kind: 'krabbe' });
-      const foe = all.find((e) => e.side === 1 && e.isBuilding), army = all.filter((e) => e.side === 0 && !e.isBuilding && e.kind !== 'sammler');
+      const all = [...s.entities.values()], w = all.find((e) => e.side === 0 && e.kind === 'fabrik');
+      if (w) for (let q = 0; q < 5; q++) g.command(0, { type: 'train', buildingId: w.id, kind: 'panzer' });
+      const foe = all.find((e) => e.side === 1 && e.isBuilding), army = all.filter((e) => e.side === 0 && !e.isBuilding && e.kind !== 'laster');
       if (foe && army.length) g.command(0, { type: 'move', ids: army.map((e) => e.id), to: { x: foe.x, z: foe.z }, attackMove: true });
     }
     g.step();

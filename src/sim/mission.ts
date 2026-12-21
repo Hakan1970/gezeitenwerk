@@ -33,7 +33,7 @@ export class MissionRun {
     }));
     this.state = { id: def.id, objectives: [], allowed: { buildings: [...def.allowed.buildings], units: [...def.allowed.units] } };
 
-    for (const b of w.buildings) if (b.side === 1 && b.kind === 'leuchtfeuer') this.mark(HEART, b);
+    for (const b of w.buildings) if (b.side === 1 && b.kind === 'kommando') this.mark(HEART, b);
     // erst alle Gebäude, damit keine Einheit darunter landet
     for (const p of def.place) if (!isUnitKind(p.kind)) {
       for (let i = 0; i < (p.count ?? 1); i++) this.mark(p.tag, w.placeBuilding(p.kind, p.side, this.spot(p.at)));
@@ -283,7 +283,7 @@ export class MissionRun {
     for (const list of [this.w.buildings, this.w.units]) {
       for (const e of list) {
         if (e.side === side) continue;
-        const d = base && e.kind === 'leuchtfeuer' ? -1 : Math.hypot(e.x - from.x, e.z - from.z);
+        const d = base && e.kind === 'kommando' ? -1 : Math.hypot(e.x - from.x, e.z - from.z);
         if (d < bd) { bd = d; best = e; }
       }
       if (best) break;

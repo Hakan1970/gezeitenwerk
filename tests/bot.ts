@@ -72,16 +72,16 @@ export class Bot {
     let power = 0;
     for (const b of this.of(0, (e) => e.isBuilding)) power += BUILDINGS[b.kind as BuildingKind].power;
     const plan: BuildingKind[] = [];
-    if (power < 0) plan.push('muehle');
-    if (!n('werft')) plan.push('werft');
+    if (power < 0) plan.push('kraftwerk');
+    if (!n('fabrik')) plan.push('fabrik');
     if (!n('salzwerk')) plan.push('salzwerk');
     for (const [k, c] of want) if (!isUnitKind(k) && n(k) < c) plan.push(k);
     if (n('turm') < (siege ? 1 + Math.floor(t / 90) : t > 150 ? 1 : 0) && n('turm') < 5) plan.push('turm');
     if (t > 100 && n('salzwerk') < 2) plan.push('salzwerk');
-    if (t > 240 && n('werft') < 2 && p.salt > 900) plan.push('werft');
+    if (t > 240 && n('fabrik') < 2 && p.salt > 900) plan.push('fabrik');
     let saving = 0;
     for (let k of plan) {
-      if (k !== 'muehle' && power + BUILDINGS[k].power < 0) k = 'muehle';
+      if (k !== 'kraftwerk' && power + BUILDINGS[k].power < 0) k = 'kraftwerk';
       if (!allowed.buildings.includes(k)) continue;
       if (p.salt < BUILDINGS[k].cost) { saving = BUILDINGS[k].cost; break; }
       const at = this.site(k);
@@ -89,18 +89,18 @@ export class Bot {
     }
 
     // Einheiten
-    const lf = this.of(0, (e) => e.kind === 'leuchtfeuer')[0];
+    const lf = this.of(0, (e) => e.kind === 'kommando')[0];
     const haulers = Math.min(8, 3 + n('salzwerk') * 2);
-    if (lf && !lf.queue.length && n('sammler') < haulers && allowed.units.includes('sammler')) g.command(0, { type: 'train', buildingId: lf.id, kind: 'sammler' });
+    if (lf && !lf.queue.length && n('laster') < haulers && allowed.units.includes('laster')) g.command(0, { type: 'train', buildingId: lf.id, kind: 'laster' });
     const fighters = this.of(0, (e) => !e.isBuilding && armed(e)).length;
-    for (const w of this.of(0, (e) => e.kind === 'werft' && e.progress >= 1)) {
+    for (const w of this.of(0, (e) => e.kind === 'fabrik' && e.progress >= 1)) {
       if (w.queue.length >= 2) continue;
       let kind: UnitKind | undefined;
-      for (const [k, c] of want) if (isUnitKind(k) && UNITS[k].from === 'werft' && n(k) < c) kind = k;
-      const mix: UnitKind[] = ['krabbe', 'krabbe', 'laeufer', 'krabbe', 'reiher', 'flicker'];
+      for (const [k, c] of want) if (isUnitKind(k) && UNITS[k].from === 'fabrik' && n(k) < c) kind = k;
+      const mix: UnitKind[] = ['panzer', 'panzer', 'spaeher', 'panzer', 'haubitze', 'pioniere'];
       if (!kind) for (let i = 0; i < mix.length && !kind; i++) {
         const k = mix[(this.pickNo + i) % mix.length]!;
-        if (allowed.units.includes(k) && (k !== 'flicker' || n('flicker') < 1 + fighters / 8)) { kind = k; this.pickNo += i; }
+        if (allowed.units.includes(k) && (k !== 'pioniere' || n('pioniere') < 1 + fighters / 8)) { kind = k; this.pickNo += i; }
       }
       if (!kind || (saving && fighters >= 4 && p.salt < saving + UNITS[kind].cost)) continue;
       if (g.command(0, { type: 'train', buildingId: w.id, kind }).ok) this.pickNo++;
@@ -109,7 +109,7 @@ export class Bot {
 
   private site(kind: BuildingKind): Vec2 | null {
     const { g } = this, map = g.state.map, own = this.of(0, (e) => e.isBuilding);
-    const home = own.find((b) => b.kind === 'leuchtfeuer') ?? own[0]!, mid = { x: map.size / 2, z: map.size / 2 };
+    const home = own.find((b) => b.kind === 'kommando') ?? own[0]!, mid = { x: map.size / 2, z: map.size / 2 };
     const salts = [...g.state.salts.values()].filter((s) => s.amount > 200 && g.state.fog[tileIndex(map, s.x, s.z)]);
     let best: Vec2 | null = null, bs = Infinity;
     for (let z = map.tile; z < map.size; z += map.tile) for (let x = map.tile; x < map.size; x += map.tile) {
@@ -145,8 +145,8 @@ export class Bot {
 
   private army(goals: ReturnType<Bot['openGoals']>): void {
     const { g } = this, st = g.state;
-    const men = this.of(0, (e) => !e.isBuilding && e.kind !== 'sammler'), own = this.of(0, (e) => e.isBuilding);
-    const fighters = men.filter(armed), haulers = this.of(0, (e) => e.kind === 'sammler');
+    const men = this.of(0, (e) => !e.isBuilding && e.kind !== 'laster'), own = this.of(0, (e) => e.isBuilding);
+    const fighters = men.filter(armed), haulers = this.of(0, (e) => e.kind === 'laster');
     const foes = this.of(1, (e) => !e.isBuilding && armed(e) && this.visible(e));
     if (!fighters.length) {
       // letzter Ausweg ohne Kämpfer: mit dem Rest zum Ziel laufen
@@ -167,7 +167,7 @@ export class Bot {
       return;
     }
 
-    const front = own.length ? this.toward(own.find((b) => b.kind === 'leuchtfeuer') ?? own[0]!, { x: st.map.size / 2, z: st.map.size / 2 }, 20) : c;
+    const front = own.length ? this.toward(own.find((b) => b.kind === 'kommando') ?? own[0]!, { x: st.map.size / 2, z: st.map.size / 2 }, 20) : c;
     const might = cost(fighters);
     if (own.length && goal) {
       const guess = cost(foes.filter((f) => dist(f, goal.at) < 30)) * 1.6;
@@ -207,7 +207,7 @@ export class Bot {
     }
     if (!goal.carry) return;
     const cargo = haulers.filter((h) => h.kind === goal.carry);
-    if (goal.carry !== 'sammler') return;
+    if (goal.carry !== 'laster') return;
     if (foes.some((f) => cargo.some((h) => dist(h, f) < 22))) return;
     const arrived = dist(c, goal.at) < 14 && !busy;
     const to = arrived ? goal.at : this.along(this.stage, mean(cargo), 16);

@@ -38,7 +38,7 @@ describe('Speichern und Laden', () => {
   }
   it('Protokoll enthält nur angenommene Befehle des Menschen und ist vom Aufrufer unabhängig', () => {
     const g = createGame({ seed: 4, difficulty: 'schwer' });
-    const ids = [...g.state.entities.values()].filter((e) => e.side === 0 && e.kind === 'laeufer').map((e) => e.id);
+    const ids = [...g.state.entities.values()].filter((e) => e.side === 0 && e.kind === 'spaeher').map((e) => e.id);
     g.command(0, { type: 'attack', ids, targetId: 99999 });
     g.command(0, { type: 'move', ids, to: { x: 60, z: 90 } });
     ids.length = 0;
@@ -56,7 +56,7 @@ describe('Speichern und Laden', () => {
   }, 30000);
   it('lehnt falsche Version und kaputte Daten ab', () => {
     const g = createGame({ seed: 2, difficulty: 'leicht', mission: 'erste-ebbe' });
-    const id = [...g.state.entities.values()].find((e) => e.side === 0 && e.kind === 'laeufer')!.id;
+    const id = [...g.state.entities.values()].find((e) => e.side === 0 && e.kind === 'spaeher')!.id;
     for (let i = 0; i < 100; i++) g.step();
     g.command(0, { type: 'stop', ids: [id] });
     const good = copy(g.save());

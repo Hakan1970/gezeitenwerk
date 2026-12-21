@@ -7,11 +7,11 @@
  *  - Koordinaten: x/z in Weltmetern, 0..map.size; y ist Höhe. 1 Kachel = map.tile Meter.
  */
 export type Side = 0 | 1; // 0 = Mensch, 1 = Computer. Welches Volk dahintersteht, sagt GameState.factions
-export type FactionId = 'lotsen' | 'rostbund' | 'tiefenchor';
+export type FactionId = 'halmark' | 'varnholt' | 'thalvor';
 export type Difficulty = 'leicht' | 'normal' | 'schwer';
 
-export type UnitKind = 'sammler' | 'laeufer' | 'krabbe' | 'reiher' | 'flicker' | 'koloss';
-export type BuildingKind = 'leuchtfeuer' | 'muehle' | 'salzwerk' | 'werft' | 'turm';
+export type UnitKind = 'laster' | 'schuetzen' | 'raketen' | 'spaeher' | 'panzer' | 'haubitze' | 'pioniere' | 'bastion';
+export type BuildingKind = 'kommando' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'turm';
 export type Kind = UnitKind | BuildingKind;
 
 export interface Vec2 { x: number; z: number }
@@ -150,7 +150,7 @@ export type GameEvent =
   /** Kamera soll dorthin schwenken */
   | { type: 'focus'; x: number; z: number };
 
-export type SpeakerId = 'lumen' | 'pricke' | 'grat' | 'chor';
+export type SpeakerId = 'brandt' | 'veit' | 'grat' | 'arn';
 
 export interface Game {
   readonly state: GameState;

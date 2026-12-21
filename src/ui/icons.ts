@@ -2,16 +2,16 @@ import type { Kind } from '../shared/types';
 
 /** Eigene Zeichnungen, 32er Raster. .s = Linie, .l = leichter Ton, sonst Fläche. */
 const ART = {
-  sammler: '<path d="M3 20h18l3-6h5l-1 7-3 3H3z"/><path class="l" d="M5 9h13l-3 9H8z"/><circle cx="8" cy="26" r="3"/><circle cx="15.500" cy="26" r="3"/><circle cx="23" cy="26" r="3"/>',
-  laeufer: '<path d="M9 9l4-4h8l4 4-4 5h-8z"/><path class="s" d="M24 9h6M13 14l-6 6 5 8M20 14l6 5-4 9"/>',
-  krabbe: '<path d="M7 20c0-6 4-9 9-9s9 3 9 9z"/><path class="s" d="M16 11V3M9 20l-4 7M14 21l-2 7M18 21l2 7M23 20l4 7M7 15l-4-4 1-5M25 15l4-4-1-5"/>',
-  reiher: '<path d="M5 12l9-4 4 6-9 5z"/><path class="s" d="M14 11L30 3M10 18L5 29M12 17l8 12M11 18l1 7"/>',
-  flicker: '<path class="s" d="M4 28L16 16"/><path d="M29 8l-5 5-4-1-1-4 5-5c-5-1-10 2-10 7 0 5 4 8 8 8 5 0 8-5 7-10z"/><path class="l" d="M3 6h9v7H3z"/>',
-  koloss: '<path d="M5 18h22l3 5-3 6H5l-3-6z"/><path class="l" d="M8 8h13v9H8z"/><path class="s" d="M21 11h9M21 15h7"/><path d="M11 3h7v4h-7z"/>',
-  leuchtfeuer: '<path d="M12 13h8l3 16H9z"/><path class="l" d="M12 7h8v5h-8z"/><path d="M10.500 6L16 2l5.500 4z"/><path class="s" d="M8 8L2 5M8 11l-6 3M24 8l6-3M24 11l6 3"/>',
-  muehle: '<circle class="s" cx="16" cy="13" r="8"/><circle cx="16" cy="13" r="2.500"/><path class="s" d="M16 2v22M6.500 7.500l19 11M25.500 7.500l-19 11"/><path class="s l" d="M2 28c3-3 5-3 7 0s4 3 7 0 5-3 7 0 4 3 7 0"/>',
+  laster: '<path d="M3 20h18l3-6h5l-1 7-3 3H3z"/><path class="l" d="M5 9h13l-3 9H8z"/><circle cx="8" cy="26" r="3"/><circle cx="15.500" cy="26" r="3"/><circle cx="23" cy="26" r="3"/>',
+  spaeher: '<path d="M9 9l4-4h8l4 4-4 5h-8z"/><path class="s" d="M24 9h6M13 14l-6 6 5 8M20 14l6 5-4 9"/>',
+  panzer: '<path d="M7 20c0-6 4-9 9-9s9 3 9 9z"/><path class="s" d="M16 11V3M9 20l-4 7M14 21l-2 7M18 21l2 7M23 20l4 7M7 15l-4-4 1-5M25 15l4-4-1-5"/>',
+  haubitze: '<path d="M5 12l9-4 4 6-9 5z"/><path class="s" d="M14 11L30 3M10 18L5 29M12 17l8 12M11 18l1 7"/>',
+  pioniere: '<path class="s" d="M4 28L16 16"/><path d="M29 8l-5 5-4-1-1-4 5-5c-5-1-10 2-10 7 0 5 4 8 8 8 5 0 8-5 7-10z"/><path class="l" d="M3 6h9v7H3z"/>',
+  bastion: '<path d="M5 18h22l3 5-3 6H5l-3-6z"/><path class="l" d="M8 8h13v9H8z"/><path class="s" d="M21 11h9M21 15h7"/><path d="M11 3h7v4h-7z"/>',
+  kommando: '<path d="M12 13h8l3 16H9z"/><path class="l" d="M12 7h8v5h-8z"/><path d="M10.500 6L16 2l5.500 4z"/><path class="s" d="M8 8L2 5M8 11l-6 3M24 8l6-3M24 11l6 3"/>',
+  kraftwerk: '<circle class="s" cx="16" cy="13" r="8"/><circle cx="16" cy="13" r="2.500"/><path class="s" d="M16 2v22M6.500 7.500l19 11M25.500 7.500l-19 11"/><path class="s l" d="M2 28c3-3 5-3 7 0s4 3 7 0 5-3 7 0 4 3 7 0"/>',
   salzwerk: '<path d="M2 29V14l8-5v5l8-5v20z"/><path class="l" d="M20 29l1-9 4-5 4 6 1 8z"/>',
-  werft: '<path d="M3 29V7h26v22h-4V11H7v18z"/><path class="s" d="M16 11v6"/><path class="l" d="M9 19h14l-3 7h-8z"/>',
+  fabrik: '<path d="M3 29V7h26v22h-4V11H7v18z"/><path class="s" d="M16 11v6"/><path class="l" d="M9 19h14l-3 7h-8z"/>',
   turm: '<path d="M8 29l3-10h9l3 10z"/><path class="l" d="M8 13h13v5H8z"/><path class="s" d="M14 13L28 4M22 4h6l-2 6"/>',
   salz: '<path d="M12 3l6 7-2 19H7L4 13z"/><path class="l" d="M22 12l6 6-2 11h-8l1-13z"/>',
   strom: '<path d="M18 2L6 18h8l-2 12 14-17h-9z"/>',
@@ -38,8 +38,8 @@ const ART = {
 };
 export type IconName = keyof typeof ART & string;
 const _kinds: Record<Kind, IconName> = {
-  sammler: 'sammler', laeufer: 'laeufer', krabbe: 'krabbe', reiher: 'reiher', leuchtfeuer: 'leuchtfeuer',
-  muehle: 'muehle', salzwerk: 'salzwerk', werft: 'werft', turm: 'turm', flicker: 'flicker', koloss: 'koloss',
+  laster: 'laster', spaeher: 'spaeher', panzer: 'panzer', haubitze: 'haubitze', kommando: 'kommando',
+  kraftwerk: 'kraftwerk', salzwerk: 'salzwerk', fabrik: 'fabrik', turm: 'turm', pioniere: 'pioniere', bastion: 'bastion',
 };
 export const kindIcon = (k: Kind): IconName => _kinds[k];
 

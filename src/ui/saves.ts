@@ -36,7 +36,7 @@ const LEVEL: Record<Difficulty, string> = { leicht: 'Leicht', normal: 'Normal', 
 export function saveTitle(r: SaveRecord): string {
   const o = r.save.opts;
   if (o.mission) return missionById(o.mission)?.title ?? 'Unbekannte Mission';
-  return r.mode === 'tutorial' ? 'Tutorial' : `Gefecht gegen ${FACTIONS[o.enemy ?? 'rostbund']?.accusative ?? 'Unbekannt'}`;
+  return r.mode === 'tutorial' ? 'Tutorial' : `Gefecht gegen ${FACTIONS[o.enemy ?? 'varnholt']?.accusative ?? 'Unbekannt'}`;
 }
 export const saveInfo = (r: SaveRecord): string => `${r.mode === 'kampagne' ? 'Kampagne, ' : ''}${LEVEL[r.save.opts.difficulty] ?? ''}, Spielzeit ${mmss(r.time)}`;
 export function when(at: number): string {

@@ -101,14 +101,14 @@ for (const [fmt, opts] of formats) {
 
   // Alles bauen, dann eine gemischte Truppe
   await page.evaluate(() => {
-    const g = window.__gw.game, s = g.state, me = s.players[0], hq = [...s.entities.values()].find((e) => e.side === 0 && e.kind === 'leuchtfeuer');
+    const g = window.__gw.game, s = g.state, me = s.players[0], hq = [...s.entities.values()].find((e) => e.side === 0 && e.kind === 'kommando');
     const run = (sec) => { for (let i = 0; i < sec * 20; i++) g.step(); };
     me.salt = 60000;
-    for (const kind of ['muehle', 'muehle', 'werft']) out: for (let r = 6; r < 22; r += 2) for (let a = 0; a < 6.28; a += 0.4) if (g.command(0, { type: 'build', kind, at: { x: hq.x + Math.cos(a) * r, z: hq.z + Math.sin(a) * r } }).ok) break out;
+    for (const kind of ['kraftwerk', 'kraftwerk', 'fabrik']) out: for (let r = 6; r < 22; r += 2) for (let a = 0; a < 6.28; a += 0.4) if (g.command(0, { type: 'build', kind, at: { x: hq.x + Math.cos(a) * r, z: hq.z + Math.sin(a) * r } }).ok) break out;
     run(16);
-    const w = [...s.entities.values()].find((e) => e.side === 0 && e.kind === 'werft');
-    for (const list of [['laeufer', 'krabbe', 'reiher', 'flicker', 'koloss']]) { for (const kind of list) g.command(0, { type: 'train', buildingId: w.id, kind }); run(75); }
-    for (const kind of ['laeufer', 'krabbe', 'reiher', 'flicker', 'koloss']) g.command(0, { type: 'train', buildingId: w.id, kind });
+    const w = [...s.entities.values()].find((e) => e.side === 0 && e.kind === 'fabrik');
+    for (const list of [['spaeher', 'panzer', 'haubitze', 'pioniere', 'bastion']]) { for (const kind of list) g.command(0, { type: 'train', buildingId: w.id, kind }); run(75); }
+    for (const kind of ['spaeher', 'panzer', 'haubitze', 'pioniere', 'bastion']) g.command(0, { type: 'train', buildingId: w.id, kind });
     me.salt = 12345;
   });
   await press('.dock button:nth-child(2)');
@@ -118,11 +118,11 @@ for (const [fmt, opts] of formats) {
   else for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) await page.keyboard.press(`Shift+Digit${n}`);
   await check('gruppen');
   await press('.sel .unit:nth-child(4)');
-  await check('flicker');
+  await check('pioniere');
   await press('.sel .mini');
   if (finger) { await press('.group:nth-child(1)'); const n = await page.locator('.unit').count(); if (n < 5) { failed++; console.log(`FEHLT ${fmt} Gruppe 1 holt nur ${n} Arten zurück`); } await press('.sel .mini'); }
-  await poke('werft');
-  await check('werft', 0.15);
+  await poke('fabrik');
+  await check('fabrik', 0.15);
   if (!(await page.locator('.slot:not(.free)').count())) { failed++; console.log(`FEHLT ${fmt} Warteschlange der Werft nicht zu sehen`); }
   await press('.sel .mini');
 
@@ -142,11 +142,11 @@ for (const [fmt, opts] of formats) {
     const { game, ui } = window.__gw, s = game.state, m = s.map.size, c = window.__gw.renderer.camera;
     const o = (id, text, x, z, optional = false) => ({ id, text, optional, status: 'offen', progress: { now: 1, goal: 4 }, timeLeft: id === 'a' ? 95 : null, marker: { x, z, r: 9 } });
     s.mission = {
-      id: 'erstes-licht', allowed: { buildings: ['muehle', 'salzwerk', 'werft', 'turm'], units: ['sammler', 'laeufer', 'krabbe', 'reiher', 'flicker', 'koloss'] },
+      id: 'erstes-licht', allowed: { buildings: ['kraftwerk', 'salzwerk', 'fabrik', 'turm'], units: ['laster', 'spaeher', 'panzer', 'haubitze', 'pioniere', 'bastion'] },
       objectives: [o('a', 'Halte das alte Leuchtfeuer bis zur nächsten Flut', 12, 12), o('b', 'Zerstöre den Vorposten', m - 12, 14), o('c', 'Bringe zwei Sammler zum Sammelplatz', m - 14, m - 14, true), { ...o('d', 'Verliere keinen Sammler', 0, 0, true), marker: null }],
     };
     c.x = m / 2; c.z = m / 2;
-    ui.handleEvents([{ type: 'radio', speaker: 'lumen', text: 'Das Wasser kommt. Warte die Flut auf hohem Grund ab, dann marschierst du trocken weiter.' }, { type: 'underAttack', side: 0, x: 20, z: 20 }]);
+    ui.handleEvents([{ type: 'radio', speaker: 'brandt', text: 'Das Wasser kommt. Warte die Flut auf hohem Grund ab, dann marschierst du trocken weiter.' }, { type: 'underAttack', side: 0, x: 20, z: 20 }]);
   });
   await press('.dock button:nth-child(2)');
   await check('mission', 0.25);

@@ -108,7 +108,7 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
     if (ctl.wantsRepair(p)) { ctl.order(x, y, p); return; }
     if (p.own) { last.id = p.own.id; ctl.select([p.own.id]); return; }
     if (units.length) {
-      if ((p.enemy && units.some(armed)) || (p.salt && units.some(e => e.kind === 'sammler'))) { ctl.order(x, y, p); return; }
+      if ((p.enemy && units.some(armed)) || (p.salt && units.some(e => e.kind === 'laster'))) { ctl.order(x, y, p); return; }
       if (p.ownB) { ctl.select([p.ownB.id]); return; }
       ctl.order(x, y, p); return;
     }
@@ -242,7 +242,7 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
       ctl.view.hoverId = o?.id ?? null;
       const us = ctl.units(), fight = us.some(armed);
       css(canvas, 'cursor', mid ? 'grabbing' : ctl.view.ghost ? 'copy' : ctl.mode === 'repair' || (ctl.mode === 'normal' && us.some(mender) && ctl.canRepair(p)) ? 'cell' : ctl.mode !== 'normal' || (p.enemy && fight) ? 'crosshair'
-        : o || (p.salt && us.some(e => e.kind === 'sammler')) ? 'pointer' : 'default');
+        : o || (p.salt && us.some(e => e.kind === 'laster')) ? 'pointer' : 'default');
     },
     dispose() { stopTimer(); ac.abort(); },
   };

@@ -29,18 +29,18 @@ await Promise.all(Object.entries(formats).map(async ([name, opts]) => {
   const t = await page.evaluate(() => {
     const g = window.__gw.game, s = g.state;
     const mine = [...s.entities.values()].filter((e) => e.side === 0);
-    const hq = mine.find((e) => e.kind === 'leuchtfeuer');
+    const hq = mine.find((e) => e.kind === 'kommando');
     s.players[0].salt = 6000;
     const built = {};
-    for (const kind of ['muehle', 'muehle', 'werft', 'turm']) {
+    for (const kind of ['kraftwerk', 'kraftwerk', 'fabrik', 'turm']) {
       out: for (let r = 6; r < 22; r += 2) for (let a = 0; a < 6.28; a += 0.4) {
         const at = { x: hq.x + Math.cos(a) * r, z: hq.z + Math.sin(a) * r };
         if (g.canPlace(0, kind, at).ok) { built[kind] = g.command(0, { type: 'build', kind, at }).ok; break out; }
       }
     }
     for (let i = 0; i < 20 * 30; i++) g.step();
-    const w = [...s.entities.values()].find((e) => e.side === 0 && e.kind === 'werft');
-    for (const k of ['krabbe', 'reiher', 'laeufer', 'krabbe', 'laeufer']) g.command(0, { type: 'train', buildingId: w.id, kind: k });
+    const w = [...s.entities.values()].find((e) => e.side === 0 && e.kind === 'fabrik');
+    for (const k of ['panzer', 'haubitze', 'spaeher', 'panzer', 'spaeher']) g.command(0, { type: 'train', buildingId: w.id, kind: k });
     for (let i = 0; i < 20 * 48; i++) g.step();
     return { built, time: s.time, tide: s.tide, units: s.players[0].unitCount, stats: s.players[0].stats };
   });

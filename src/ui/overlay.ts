@@ -77,6 +77,6 @@ export function howTo(touch: boolean): HTMLElement {
     : [li('Linksklick', 'Wählen, ziehen rahmt ein'), li('Rechtsklick', 'Bewegen, angreifen, ernten'), li('A und S', 'Angriffsmarsch und Stopp'), li('B, dann Q W E R', 'Baumenü und Auswahl darin'), li('Strg + 1 bis 9', 'Gruppe speichern, Zahl ruft sie auf (auch Umschalt + Zahl)'), li('Pfeile, Rand, Mausrad', 'Karte bewegen und zoomen'), li('Leertaste', 'Zum letzten Alarm')];
   return h('div', { class: 'how' },
     h('p', {}, 'Ernte Salz, baue eine Basis und stelle eine Truppe auf. Im Gefecht gewinnst du, wenn alle Gebäude des Gegners zerstört sind. In der Kampagne zählen die Ziele der Mission.'),
-    h('p', {}, `Die Flut überspült regelmäßig die Senken. Wer im Wasser steht, kommt nur langsam voran. Eine Ausnahme: ${UNITS.laeufer.name}. Der Tidenschreiber oben zeigt, wann es so weit ist.`),
+    h('p', {}, `Die Flut überspült regelmäßig die Senken. Wer im Wasser steht, kommt nur langsam voran. Eine Ausnahme: ${UNITS.spaeher.name}. Der Tidenschreiber oben zeigt, wann es so weit ist.`),
     h('ul', {}, ...ctrl));
 }

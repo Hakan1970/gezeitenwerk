@@ -31,10 +31,10 @@ export const sicon = (name: ScreenIcon, cls = ''): SVGSVGElement => svg(ART[name
 
 /** Siegel der Sprecher. Bewusst Zeichen statt Gesichter, damit sie zu jeder Figur passen. */
 const SEALS: Record<string, { color: string; art: string }> = {
-  lumen: { color: FACTIONS.lotsen.color, art: '<path d="M13 14h6l2 11H11z"/><circle cx="16" cy="10" r="2.600"/><path class="s" d="M11 9L5 6M11 12l-6 3M21 9l6-3M21 12l6 3"/>' },
-  pricke: { color: '#e9b95a', art: '<path class="s" d="M16 27V9M16 17l-7-9M16 17l7-9M16 21l-8-6M16 21l8-6M9 27h14"/>' },
-  grat: { color: FACTIONS.rostbund.color, art: '<path d="M4 24l7-13 4 6 4-10 9 17z"/><path class="s" d="M4 27h24"/>' },
-  chor: { color: FACTIONS.tiefenchor.color, art: '<circle cx="16" cy="16" r="2.500"/><circle class="s" cx="16" cy="16" r="6.500"/><path class="s" d="M5 16a11 11 0 0 1 22 0M8 23a11 11 0 0 0 16 0"/>' },
+  brandt: { color: FACTIONS.halmark.color, art: '<path d="M13 14h6l2 11H11z"/><circle cx="16" cy="10" r="2.600"/><path class="s" d="M11 9L5 6M11 12l-6 3M21 9l6-3M21 12l6 3"/>' },
+  veit: { color: '#e9b95a', art: '<path class="s" d="M16 27V9M16 17l-7-9M16 17l7-9M16 21l-8-6M16 21l8-6M9 27h14"/>' },
+  grat: { color: FACTIONS.varnholt.color, art: '<path d="M4 24l7-13 4 6 4-10 9 17z"/><path class="s" d="M4 27h24"/>' },
+  arn: { color: FACTIONS.thalvor.color, art: '<circle cx="16" cy="16" r="2.500"/><circle class="s" cx="16" cy="16" r="6.500"/><path class="s" d="M5 16a11 11 0 0 1 22 0M8 23a11 11 0 0 0 16 0"/>' },
 };
 export function seal(id: string): HTMLElement {
   const s = SEALS[id], el = document.createElement('span');
@@ -46,8 +46,8 @@ export function seal(id: string): HTMLElement {
 
 /** Flaggenzeichen der Völker */
 const FLAGS: Record<FactionId, string> = {
-  lotsen: '<path d="M4 6h24v7H4z"/><path class="l" d="M4 15h24v11H4z"/>',
-  rostbund: '<path d="M4 6h24L4 26z"/><path class="l" d="M28 8v18H7z"/>',
-  tiefenchor: '<path d="M4 6h24v4c-4 4-8-3-12 0s-8 4-12 0z"/><path class="l" d="M4 14c4 4 8 3 12 0s8-4 12 0v12H4z"/>',
+  halmark: '<path d="M4 6h24v7H4z"/><path class="l" d="M4 15h24v11H4z"/>',
+  varnholt: '<path d="M4 6h24L4 26z"/><path class="l" d="M28 8v18H7z"/>',
+  thalvor: '<path d="M4 6h24v4c-4 4-8-3-12 0s-8 4-12 0z"/><path class="l" d="M4 14c4 4 8 3 12 0s8-4 12 0v12H4z"/>',
 };
 export const flag = (f: FactionId): SVGSVGElement => { const s = svg(FLAGS[f], 'ic flag'); s.style.color = FACTIONS[f].color; return s; };

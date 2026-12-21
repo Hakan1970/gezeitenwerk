@@ -123,19 +123,19 @@ export class Controller {
     this.select(a.map(e => e.id));
     if (same) this.centre(a);
   }
-  idleHarvesters(): Entity[] { return this.own(e => e.kind === 'sammler' && e.state === 'idle'); }
+  idleHarvesters(): Entity[] { return this.own(e => e.kind === 'laster' && e.state === 'idle'); }
   nextIdle(): void {
     let l = this.idleHarvesters();
     const free = l.length > 0;
-    if (!free) l = this.own(e => e.kind === 'sammler');
-    if (!l.length) { this.notify(`${UNITS.sammler.name} fehlt. Produktion: ${BUILDINGS[UNITS.sammler.from].name}.`); return; }
+    if (!free) l = this.own(e => e.kind === 'laster');
+    if (!l.length) { this.notify(`${UNITS.laster.name} fehlt. Produktion: ${BUILDINGS[UNITS.laster.from].name}.`); return; }
     const e = l[this.idleAt++ % l.length]!;
     this.select([e.id]); this.cam.goTo(e);
     if (free) return;
-    this.notify(`${UNITS.sammler.name}: alle bei der Arbeit.`);
+    this.notify(`${UNITS.laster.name}: alle bei der Arbeit.`);
   }
   home(): void {
-    const b = this.own(e => e.kind === 'leuchtfeuer')[0] ?? this.own(e => e.isBuilding)[0] ?? this.own(() => true)[0];
+    const b = this.own(e => e.kind === 'kommando')[0] ?? this.own(e => e.isBuilding)[0] ?? this.own(() => true)[0];
     if (b) this.cam.goTo(b);
   }
   centre(l: Entity[]): void { if (l.length) this.cam.goTo({ x: l.reduce((s, e) => s + e.x, 0) / l.length, z: l.reduce((s, e) => s + e.z, 0) / l.length }); }
@@ -193,7 +193,7 @@ export class Controller {
     const us = this.units();
     if (!us.length) return false;
     const ids = (l: Entity[]) => l.map(e => e.id);
-    const fighters = us.filter(armed), carriers = us.filter(e => e.kind === 'sammler');
+    const fighters = us.filter(armed), carriers = us.filter(e => e.kind === 'laster');
     const patient = this.patient(p, sx, sy), menders = patient ? us.filter(e => mender(e) && e.id !== patient.id) : [];
     const am = this.mode === 'attack' && fighters.length > 0;
     if (this.mode === 'repair') {
@@ -213,7 +213,7 @@ export class Controller {
     } else if (p.salt && carriers.length && !am) {
       ok = this.send({ type: 'harvest', ids: ids(carriers), saltId: p.salt.id });
       if (ok) { this.ordered(p.salt, 'harvest'); this.did.harvest = true; }
-      const rest = us.filter(e => e.kind !== 'sammler');
+      const rest = us.filter(e => e.kind !== 'laster');
       if (rest.length) this.send({ type: 'move', ids: ids(rest), to: { x: p.salt.x, z: p.salt.z } });
     } else if (g) {
       ok = this.send({ type: 'move', ids: ids(us), to: g, attackMove: am || undefined });

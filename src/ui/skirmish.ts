@@ -35,13 +35,13 @@ function drawMap(cv: HTMLCanvasElement, w: World0, enemy: FactionId): void {
   g.fillStyle = '#dcc8ff'; g.strokeStyle = '#3b2a63'; g.lineWidth = 1;
   for (const p of w.salts) { const x = p.x * s, y = p.z * s; g.beginPath(); g.moveTo(x, y - 4); g.lineTo(x + 3, y); g.lineTo(x, y + 4); g.lineTo(x - 3, y); g.closePath(); g.fill(); g.stroke(); }
   w.starts.forEach((p, i) => {
-    g.beginPath(); g.arc(p.x * s, p.z * s, 9, 0, 7); g.fillStyle = FACTIONS[i ? enemy : 'lotsen'].color; g.fill(); g.lineWidth = 3; g.strokeStyle = '#f4efe2'; g.stroke();
+    g.beginPath(); g.arc(p.x * s, p.z * s, 9, 0, 7); g.fillStyle = FACTIONS[i ? enemy : 'halmark'].color; g.fill(); g.lineWidth = 3; g.strokeStyle = '#f4efe2'; g.stroke();
   });
 }
 
 export function buildSkirmish(nav: Nav, r: Extract<Route, { s: 'skirmish' }>): HTMLElement {
   r.seed ??= roll();
-  const foes: FactionId[] = (Object.keys(FACTIONS) as FactionId[]).filter(f => f !== 'lotsen');
+  const foes: FactionId[] = (Object.keys(FACTIONS) as FactionId[]).filter(f => f !== 'halmark');
   if (!foes.includes(settings.enemy)) save({ enemy: foes[0]! });
   const cv = h('canvas', { role: 'img', width: 256, height: 256 }), dot = h('i'), foeName = h('span');
   const num = h('input', { type: 'text', inputmode: 'numeric', maxlength: 4, id: 'kartennummer', autocomplete: 'off', input: () => { num.value = num.value.replace(/\D/g, ''); const v = +num.value; if (v >= 1) { r.seed = v; later(); } }, change: () => { num.value = String(r.seed); } });
@@ -60,7 +60,7 @@ export function buildSkirmish(nav: Nav, r: Extract<Route, { s: 'skirmish' }>): H
   return screen(nav, 'Gefecht', 'skirmish', [
     h('div', { class: 'skir' },
       h('section', { class: 'block sk-m' }, h('div', { class: 'prev' }, cv),
-        h('ul', { class: 'key' }, h('li', {}, h('i', { style: `background:${FACTIONS.lotsen.color}` }), 'Du'), h('li', {}, dot, foeName), h('li', {}, h('i', { class: 'k-salt' }), 'Salz'), h('li', {}, h('i', { class: 'k-tide' }), 'Bei Flut unter Wasser')),
+        h('ul', { class: 'key' }, h('li', {}, h('i', { style: `background:${FACTIONS.halmark.color}` }), 'Du'), h('li', {}, dot, foeName), h('li', {}, h('i', { class: 'k-salt' }), 'Salz'), h('li', {}, h('i', { class: 'k-tide' }), 'Bei Flut unter Wasser')),
         h('div', { class: 'seed' }, h('label', { class: 'lab', for: 'kartennummer' }, 'Kartennummer'), num,
           h('button', { type: 'button', class: 'btn', click: () => { r.seed = roll(); num.value = String(r.seed); make(); } }, sicon('wuerfel'), h('span', {}, 'Würfeln')))),
       h('section', { class: 'block sk-o' },

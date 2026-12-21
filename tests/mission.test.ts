@@ -13,8 +13,8 @@ function mission(part: Partial<MissionDef>, difficulty: 'leicht' | 'schwer' = 'l
   const id = `test${count++}`;
   MISSIONS.push({
     id, title: '', region: '', mapPos: { x: 0, y: 0 }, teaser: '', briefing: [], tips: [], debriefing: [], par: 1,
-    seed: 11, enemy: 'rostbund', start: { player: 'keine', enemy: 'keine' }, salt: 500, ai: { on: false },
-    allowed: { buildings: [], units: [] }, place: [{ side: 0, kind: 'laeufer', at: [-60, 0], tag: 'held' }],
+    seed: 11, enemy: 'varnholt', start: { player: 'keine', enemy: 'keine' }, salt: 500, ai: { on: false },
+    allowed: { buildings: [], units: [] }, place: [{ side: 0, kind: 'spaeher', at: [-60, 0], tag: 'held' }],
     objectives: [{ id: 'nie', text: '', done: { type: 'time', at: 1e6 } }], triggers: [], ...part,
   });
   return new World({ seed: 999, difficulty, mission: id });
@@ -27,14 +27,14 @@ const NEVER: ObjectiveDef = { id: 'nie', text: '', done: { type: 'time', at: 1e6
 
 describe('Missionsstart', () => {
   it('übernimmt Karte, Gegner, Salz und Aufstellung aus der Beschreibung', () => {
-    const w = mission({ enemy: 'tiefenchor', salt: 123, tide: { high: 0.9, seconds: { ebbe: 5 } }, place: [
-      { side: 0, kind: 'krabbe', at: [-60, 0], count: 3 }, { side: 1, kind: 'turm', at: [30, 0] }, { side: 1, kind: 'krabbe', at: [36, 0], order: 'posten' },
+    const w = mission({ enemy: 'thalvor', salt: 123, tide: { high: 0.9, seconds: { ebbe: 5 } }, place: [
+      { side: 0, kind: 'panzer', at: [-60, 0], count: 3 }, { side: 1, kind: 'turm', at: [30, 0] }, { side: 1, kind: 'panzer', at: [36, 0], order: 'posten' },
     ] });
-    expect(w.state.factions).toEqual(['lotsen', 'tiefenchor']);
+    expect(w.state.factions).toEqual(['halmark', 'thalvor']);
     expect(w.state.players[0].salt).toBe(123);
-    expect([mine(w, 0, 'krabbe').length, mine(w, 1, 'turm').length, w.buildings.length]).toEqual([3, 1, 1]);
-    expect(mine(w, 1, 'krabbe')[0]!.maxHp).toBe(Math.round(UNITS.krabbe.hp * 0.85));
-    expect(mine(w, 0, 'krabbe')[0]!.maxHp).toBe(UNITS.krabbe.hp);
+    expect([mine(w, 0, 'panzer').length, mine(w, 1, 'turm').length, w.buildings.length]).toEqual([3, 1, 1]);
+    expect(mine(w, 1, 'panzer')[0]!.maxHp).toBe(Math.round(UNITS.panzer.hp * 0.85));
+    expect(mine(w, 0, 'panzer')[0]!.maxHp).toBe(UNITS.panzer.hp);
     expect(w.state.tide).toMatchObject({ high: 0.9, nextIn: 5 });
     run(w, 5.1);
     expect(w.state.tide.phase).toBe('steigt');
@@ -52,19 +52,19 @@ describe('Missionsstart', () => {
     for (const w of [a, b]) { expect(steps(w).at(-1)).toEqual({ type: 'gameOver', winner: 1 }); expect(w.state.winner).toBe(1); }
   });
   it('nur Erlaubtes ist baubar', () => {
-    const w = mission({ start: { player: 'basis', enemy: 'keine' }, salt: 5000, allowed: { buildings: ['muehle'], units: [] } });
-    const lf = mine(w, 0, 'leuchtfeuer')[0]!, at = w.starts[0];
-    const train = w.command(0, { type: 'train', buildingId: lf.id, kind: 'sammler' });
-    const build = w.command(0, { type: 'build', kind: 'turm', at }), mill = w.command(0, { type: 'build', kind: 'muehle', at });
+    const w = mission({ start: { player: 'basis', enemy: 'keine' }, salt: 5000, allowed: { buildings: ['kraftwerk'], units: [] } });
+    const lf = mine(w, 0, 'kommando')[0]!, at = w.starts[0];
+    const train = w.command(0, { type: 'train', buildingId: lf.id, kind: 'laster' });
+    const build = w.command(0, { type: 'build', kind: 'turm', at }), mill = w.command(0, { type: 'build', kind: 'kraftwerk', at });
     expect([train.ok, build.ok, mill.ok]).toEqual([false, false, false]);
     if (!build.ok && !mill.ok) expect(build.reason).not.toBe(mill.reason); // Mühle scheitert nur am Platz
     expect(w.state.players[0].salt).toBe(5000);
   });
   it('Sammler ohne Basis bleiben stehen', () => {
-    const w = mission({ place: [{ side: 0, kind: 'sammler', at: [-60, 0], count: 2 }] }), [u] = mine(w, 0, 'sammler');
+    const w = mission({ place: [{ side: 0, kind: 'laster', at: [-60, 0], count: 2 }] }), [u] = mine(w, 0, 'laster');
     w.command(0, { type: 'move', ids: [u!.id], to: { x: u!.x + 5, z: u!.z } });
     run(w, 30);
-    for (const s of mine(w, 0, 'sammler')) expect(s.state).toBe('idle');
+    for (const s of mine(w, 0, 'laster')) expect(s.state).toBe('idle');
   });
 });
 
@@ -94,27 +94,27 @@ describe('Bedingungen', () => {
     expect(w.state.mission!.objectives[0]!.progress).toEqual({ now: 100, goal: 100 });
   });
   it('have zählt nur Fertiges der gefragten Seite', () => {
-    const w = mission({ objectives: [goal({ type: 'have', kind: 'krabbe', count: 2 }), goal({ type: 'have', kind: 'krabbe', count: 1, side: 1 }, { id: 'fremd' }), goal({ type: 'have', kind: 'muehle', count: 1 }, { id: 'bau' }), NEVER] });
+    const w = mission({ objectives: [goal({ type: 'have', kind: 'panzer', count: 2 }), goal({ type: 'have', kind: 'panzer', count: 1, side: 1 }, { id: 'fremd' }), goal({ type: 'have', kind: 'kraftwerk', count: 1 }, { id: 'bau' }), NEVER] });
     const at = uv(-60, 0);
-    w.addUnit('krabbe', 0, at.x + 5, at.z);
-    const m = w.placeBuilding('muehle', 0, at);
+    w.addUnit('panzer', 0, at.x + 5, at.z);
+    const m = w.placeBuilding('kraftwerk', 0, at);
     m.progress = 0.5;
     steps(w);
     expect([status(w), status(w, 'fremd'), status(w, 'bau')]).toEqual(['offen', 'offen', 'offen']);
     expect(w.state.mission!.objectives[0]!.progress).toEqual({ now: 1, goal: 2 });
-    w.addUnit('krabbe', 0, at.x + 10, at.z);
-    w.addUnit('krabbe', 1, 130, 40);
+    w.addUnit('panzer', 0, at.x + 10, at.z);
+    w.addUnit('panzer', 1, 130, 40);
     m.progress = 1;
     steps(w);
     expect([status(w), status(w, 'fremd'), status(w, 'bau')]).toEqual(['erfuellt', 'erfuellt', 'erfuellt']);
   });
   it('dead: teilweise, alle, und erst wenn es die Marke gab', () => {
     const w = mission({
-      place: [{ side: 0, kind: 'laeufer', at: [-60, 0] }, { side: 1, kind: 'sammler', at: [60, 0], count: 3, tag: 'x' }],
+      place: [{ side: 0, kind: 'spaeher', at: [-60, 0] }, { side: 1, kind: 'laster', at: [60, 0], count: 3, tag: 'x' }],
       objectives: [goal({ type: 'dead', tag: 'x', count: 2 }), goal({ type: 'dead', tag: 'x' }, { id: 'alle' }), goal({ type: 'dead', tag: 'spaeter' }, { id: 'spaeter' }), NEVER],
-      triggers: on({ type: 'time', at: 1 }, { type: 'spawn', side: 1, units: { sammler: 1 }, at: [50, 0], tag: 'spaeter' }),
+      triggers: on({ type: 'time', at: 1 }, { type: 'spawn', side: 1, units: { laster: 1 }, at: [50, 0], tag: 'spaeter' }),
     });
-    const x = mine(w, 1, 'sammler');
+    const x = mine(w, 1, 'laster');
     steps(w);
     expect([status(w), status(w, 'spaeter')]).toEqual(['offen', 'offen']);
     w.kill(x[0]!, 0); w.kill(x[1]!, 0);
@@ -123,18 +123,18 @@ describe('Bedingungen', () => {
     w.kill(x[2]!, 0);
     run(w, 1.1);
     expect([status(w, 'alle'), status(w, 'spaeter')]).toEqual(['erfuellt', 'offen']);
-    w.kill(mine(w, 1, 'sammler')[0]!, 0);
+    w.kill(mine(w, 1, 'laster')[0]!, 0);
     steps(w);
     expect(status(w, 'spaeter')).toBe('erfuellt');
   });
   it('inZone mit und ohne Marke', () => {
     const w = mission({
-      place: [{ side: 0, kind: 'laeufer', at: [-60, 0] }, { side: 0, kind: 'krabbe', at: [0, -40], tag: 'held' }],
+      place: [{ side: 0, kind: 'spaeher', at: [-60, 0] }, { side: 0, kind: 'panzer', at: [0, -40], tag: 'held' }],
       objectives: [goal({ type: 'inZone', at: [-60, 0], r: 6, count: 1, tag: 'held' }), goal({ type: 'inZone', at: [-60, 0], r: 6, count: 1 }, { id: 'egal' }), NEVER],
     });
     steps(w);
     expect([status(w), status(w, 'egal')]).toEqual(['offen', 'erfuellt']);
-    const h = mine(w, 0, 'krabbe')[0]!, at = uv(-60, 0);
+    const h = mine(w, 0, 'panzer')[0]!, at = uv(-60, 0);
     h.x = at.x; h.z = at.z + 2;
     steps(w);
     expect(status(w)).toBe('erfuellt');
@@ -144,7 +144,7 @@ describe('Bedingungen', () => {
     const at = uv(-60, 0);
     run(w, 3);
     expect(w.state.mission!.objectives[1]!.progress).toEqual({ now: 3, goal: 4 });
-    const foe = w.addUnit('krabbe', 1, at.x, at.z + 8);
+    const foe = w.addUnit('panzer', 1, at.x, at.z + 8);
     foe.maxHp = foe.hp = 1e6;
     for (const u of w.units) if (u.side === 0) u.maxHp = u.hp = 1e6;
     steps(w);
@@ -178,14 +178,14 @@ describe('Aktionen', () => {
   it('radio, focus, salt, unlock und reveal melden sich', () => {
     const w = mission({
       objectives: [goal({ type: 'time', at: 0 }, { hidden: true }), NEVER],
-      triggers: on({ type: 'time', at: 1 }, { type: 'radio', speaker: 'lumen', text: 'x' }, { type: 'focus', at: [0, -40] }, { type: 'unlock', kinds: ['turm', 'koloss', 'turm'] }, { type: 'reveal', objective: 'ziel' }),
+      triggers: on({ type: 'time', at: 1 }, { type: 'radio', speaker: 'brandt', text: 'x' }, { type: 'focus', at: [0, -40] }, { type: 'unlock', kinds: ['turm', 'bastion', 'turm'] }, { type: 'reveal', objective: 'ziel' }),
     });
     run(w, 0.9);
     expect(status(w)).toBeUndefined();
     const ev = steps(w, 5), at = w.state.mission!.allowed;
-    expect(ev).toContainEqual({ type: 'radio', speaker: 'lumen', text: 'x' });
-    expect(ev.filter((e) => e.type === 'unlock')).toEqual([{ type: 'unlock', kind: 'turm' }, { type: 'unlock', kind: 'koloss' }]);
-    expect([at.buildings, at.units]).toEqual([['turm'], ['koloss']]);
+    expect(ev).toContainEqual({ type: 'radio', speaker: 'brandt', text: 'x' });
+    expect(ev.filter((e) => e.type === 'unlock')).toEqual([{ type: 'unlock', kind: 'turm' }, { type: 'unlock', kind: 'bastion' }]);
+    expect([at.buildings, at.units]).toEqual([['turm'], ['bastion']]);
     expect(ev.filter((e) => e.type === 'objective')).toEqual([{ type: 'objective', id: 'ziel', status: 'neu' }, { type: 'objective', id: 'ziel', status: 'erfuellt' }]);
     expect(w.state.mission!.objectives.map((o) => o.id)).toEqual(['ziel', 'nie']);
     const f = ev.find((e) => e.type === 'focus')!;
@@ -198,23 +198,23 @@ describe('Aktionen', () => {
   });
   it('spawn: posten bleibt in der Nähe, angriff findet den Menschen, to wird gehalten', () => {
     const w = mission({
-      place: [{ side: 0, kind: 'krabbe', at: [-66, 0], count: 6 }],
+      place: [{ side: 0, kind: 'panzer', at: [-66, 0], count: 6 }],
       triggers: [
-        { id: 'p', when: now, actions: [{ type: 'spawn', side: 1, units: { krabbe: 2 }, at: [40, 0], order: 'posten' }] },
-        { id: 'z', when: now, actions: [{ type: 'spawn', side: 1, units: { laeufer: 2 }, at: [60, 0], order: 'angriff', to: [0, -40] }] },
-        { id: 'a', when: now, actions: [{ type: 'spawn', side: 1, units: { reiher: 2 }, at: [66, 0], order: 'angriff' }] },
+        { id: 'p', when: now, actions: [{ type: 'spawn', side: 1, units: { panzer: 2 }, at: [40, 0], order: 'posten' }] },
+        { id: 'z', when: now, actions: [{ type: 'spawn', side: 1, units: { spaeher: 2 }, at: [60, 0], order: 'angriff', to: [0, -40] }] },
+        { id: 'a', when: now, actions: [{ type: 'spawn', side: 1, units: { haubitze: 2 }, at: [66, 0], order: 'angriff' }] },
       ],
     });
-    const me = mine(w, 0, 'krabbe');
+    const me = mine(w, 0, 'panzer');
     for (const u of me) u.maxHp = u.hp = 1e6;
     steps(w);
-    const posts = mine(w, 1, 'krabbe'), from = posts.map((u) => ({ x: u.x, z: u.z })), to = uv(0, -40);
+    const posts = mine(w, 1, 'panzer'), from = posts.map((u) => ({ x: u.x, z: u.z })), to = uv(0, -40);
     run(w, 40);
     posts.forEach((u, i) => expect(Math.hypot(u.x - from[i]!.x, u.z - from[i]!.z)).toBeLessThan(3));
-    for (const u of mine(w, 1, 'laeufer')) expect(Math.hypot(u.x - to.x, u.z - to.z)).toBeLessThan(12);
-    expect(me.some((u) => u.hp < u.maxHp) || mine(w, 1, 'reiher').length < 2).toBe(true);
+    for (const u of mine(w, 1, 'spaeher')) expect(Math.hypot(u.x - to.x, u.z - to.z)).toBeLessThan(12);
+    expect(me.some((u) => u.hp < u.maxHp) || mine(w, 1, 'haubitze').length < 2).toBe(true);
     // Der Posten wehrt sich, läuft aber nicht hinterher
-    const lure = w.addUnit('laeufer', 0, from[0]!.x - 12, from[0]!.z + 12);
+    const lure = w.addUnit('spaeher', 0, from[0]!.x - 12, from[0]!.z + 12);
     lure.maxHp = lure.hp = 1e6;
     run(w, 3);
     w.command(0, { type: 'move', ids: [lure.id], to: uv(-60, 0) });
@@ -224,7 +224,7 @@ describe('Aktionen', () => {
     expect(far).toBeLessThan(20);
   });
   it('angriff jagt weiter, wenn das erste Ziel weg ist', () => {
-    const w = mission({ place: [{ side: 0, kind: 'laeufer', at: [-66, 0] }, { side: 0, kind: 'sammler', at: [0, 88] }], triggers: on(now, { type: 'spawn', side: 1, units: { krabbe: 4 }, at: [-40, 0], order: 'angriff' }) });
+    const w = mission({ place: [{ side: 0, kind: 'spaeher', at: [-66, 0] }, { side: 0, kind: 'laster', at: [0, 88] }], triggers: on(now, { type: 'spawn', side: 1, units: { panzer: 4 }, at: [-40, 0], order: 'angriff' }) });
     run(w, 90);
     expect(w.state.winner).toBe(1);
   });
@@ -276,10 +276,10 @@ describe('Ausgang', () => {
   });
   it('gescheitertes Pflichtziel verliert, optionales nicht', () => {
     const fail: Condition = { type: 'dead', tag: 'opfer' };
-    const place: MissionDef['place'] = [{ side: 0, kind: 'laeufer', at: [-60, 0] }, { side: 0, kind: 'laeufer', at: [-50, 0], tag: 'opfer' }];
+    const place: MissionDef['place'] = [{ side: 0, kind: 'spaeher', at: [-60, 0] }, { side: 0, kind: 'spaeher', at: [-50, 0], tag: 'opfer' }];
     const hard = mission({ place, objectives: [goal({ type: 'time', at: 2 }, { fail })] });
     const soft = mission({ place, objectives: [goal({ type: 'time', at: 2 }, { fail, optional: true }), goal({ type: 'time', at: 3 }, { id: 'muss' })] });
-    for (const w of [hard, soft]) { w.kill(mine(w, 0, 'laeufer')[1]!, 1); steps(w); expect(status(w)).toBe('gescheitert'); }
+    for (const w of [hard, soft]) { w.kill(mine(w, 0, 'spaeher')[1]!, 1); steps(w); expect(status(w)).toBe('gescheitert'); }
     expect(hard.state.winner).toBe(1);
     expect(soft.state.winner).toBeNull();
     run(soft, 4);
@@ -301,7 +301,7 @@ describe('Ausgang', () => {
     const w = mission({ start: { player: 'keine', enemy: 'basis' }, objectives: [goal({ type: 'dead', tag: 'herz' })] });
     steps(w);
     expect(w.state.winner).toBeNull();
-    w.kill(mine(w, 1, 'leuchtfeuer')[0]!, 0);
+    w.kill(mine(w, 1, 'kommando')[0]!, 0);
     steps(w);
     expect(w.state.winner).toBe(0);
   });
@@ -313,7 +313,7 @@ describe('Orte', () => {
     let at: [number, number] | null = null;
     for (let v = -50; v <= 50 && !at; v += 2) for (let u = -40; u <= 40; u += 2) { const p = uv(u, v); if (blocked[Math.floor(p.z / 2.5) * 64 + Math.floor(p.x / 2.5)]) { at = [u, v]; break; } }
     const w = mission({ objectives: [goal({ type: 'hold', at: at!, r: 2, seconds: 1 }, { marker: { at: [at![0], at![1]], r: 2 } }), NEVER] });
-    const m = w.state.mission!.objectives[0]!.marker!, u = mine(w, 0, 'laeufer')[0]!;
+    const m = w.state.mission!.objectives[0]!.marker!, u = mine(w, 0, 'spaeher')[0]!;
     expect(solidAt(w, m)).toBe(false);
     u.x = m.x; u.z = m.z;
     run(w, 1.1);
@@ -322,7 +322,7 @@ describe('Orte', () => {
   it('Außenposten stehen überall trocken auf gültigem Grund und schneiden nichts ab', () => {
     for (let k = 0; k < 24; k++) {
       const at: [number, number] = [-60 + (k % 6) * 24, -75 + Math.floor(k / 6) * 50];
-      const w = mission({ seed: 20 + k, place: [{ side: 0, kind: 'laeufer', at: [-60, 0] }, { side: 1, kind: 'werft', at }, { side: 1, kind: 'turm', at }] });
+      const w = mission({ seed: 20 + k, place: [{ side: 0, kind: 'spaeher', at: [-60, 0] }, { side: 1, kind: 'fabrik', at }, { side: 1, kind: 'turm', at }] });
       const start = Math.floor(w.starts[0].z / 2.5) * 64 + Math.floor(w.starts[0].x / 2.5), reach = flood(w.nav.solid, start);
       let free = 0, seen = 0;
       for (let i = 0; i < 4096; i++) { if (!w.nav.solid[i]) free++; if (reach[i]) seen++; }

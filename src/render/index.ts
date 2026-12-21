@@ -43,7 +43,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
 
   // Startblick: eigene Basis
   const camera: CameraState = { x: map.size / 2, z: map.size / 2, dist: 48 };
-  for (const e of state.entities.values()) if (e.side === 0 && e.kind === 'leuchtfeuer') { camera.x = e.x; camera.z = e.z; break; }
+  for (const e of state.entities.values()) if (e.side === 0 && e.kind === 'kommando') { camera.x = e.x; camera.z = e.z; break; }
 
   let quality: Quality = coarse ? 'mittel' : 'hoch', trim = 1, lost = false, disposed = false;
   let time = 0, lastClock = -1, wet = state.tide.level, fps = 60, slow = 0, grace = 4, shadowR = 0;
@@ -224,4 +224,4 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   };
 }
 
-const DEATH: Partial<Record<string, number>> = { sammler: 1.4, laeufer: 0.95, krabbe: 1.6, reiher: 1.3, leuchtfeuer: 3.4, muehle: 2.3, salzwerk: 2.8, werft: 2.9, turm: 2.1 };
+const DEATH: Partial<Record<string, number>> = { laster: 1.4, spaeher: 0.95, panzer: 1.6, haubitze: 1.3, kommando: 3.4, kraftwerk: 2.3, salzwerk: 2.8, fabrik: 2.9, turm: 2.1 };
