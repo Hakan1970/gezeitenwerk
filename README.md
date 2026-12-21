@@ -4,6 +4,8 @@ Ein eigenes Echtzeit-Strategiespiel für Browser und Handy. Zwei Maschinenvölke
 
 Alle Modelle, Klänge, Icons und Texte entstehen im Code dieses Projekts. Es werden keine Dateien oder Inhalte anderer Spiele verwendet.
 
+**[Jetzt im Browser spielen](https://hakan1970.github.io/gezeitenwerk/)**, am PC oder am Handy.
+
 ## Starten
 
 ```bash
