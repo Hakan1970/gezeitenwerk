@@ -1,4 +1,4 @@
-import { SIDE_COLORS, TIDE_HIGH, TIDE_LOW } from '../shared/data';
+import { FACTIONS, TIDE_HIGH, TIDE_LOW } from '../shared/data';
 import { tileIndex } from '../shared/terrain';
 import type { GameState, Vec2 } from '../shared/types';
 import type { Cam } from './camera';
@@ -65,7 +65,7 @@ export function createMinimap(ctl: Controller, cam: Cam): { el: HTMLElement; dra
       if (!ctl.seen(e)) continue;
       const r = e.isBuilding ? Math.max(e.radius * s * 1.1, 2.6) : 1.8;
       g.fillStyle = '#0a1c26'; g.fillRect(e.x * s - r - 0.8, e.z * s - r - 0.8, r * 2 + 1.6, r * 2 + 1.6);
-      g.fillStyle = ctl.selected.has(e.id) ? '#fff' : SIDE_COLORS[e.side];
+      g.fillStyle = ctl.selected.has(e.id) ? '#fff' : FACTIONS[st.factions[e.side]].color;
       g.fillRect(e.x * s - r, e.z * s - r, r * 2, r * 2);
     }
     // Sichtrahmen aus den Bildecken

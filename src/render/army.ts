@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BUILDINGS, SIDE_COLORS, TICK, UNITS } from '../shared/data';
+import { BUILDINGS, FACTIONS, TICK, UNITS } from '../shared/data';
 import { heightAt, tileIndex } from '../shared/terrain';
 import type { BuildingKind, Entity, GameState, Kind, UnitKind, ViewState } from '../shared/types';
 import { SHAPE, type Bars, type Decals, type Effects } from './fx';
@@ -14,8 +14,8 @@ const CAP: Record<PartName, number> = {
 };
 const NOSHADOW: PartName[] = ['geschoss', 'harpune', 'truemmer', 'ladung', 'rad'];
 /** so tief dürfen Einheiten höchstens eintauchen, danach treiben sie auf */
-const SINK: Record<UnitKind, number> = { sammler: 0.75, laeufer: 0.7, krabbe: 0.75, reiher: 1.9 };
-const TOP: Record<Kind, number> = { sammler: 3.0, laeufer: 2.9, krabbe: 3.1, reiher: 5.6, leuchtfeuer: 11.2, muehle: 6.4, salzwerk: 5.2, werft: 6.6, turm: 4.4 };
+const SINK: Record<UnitKind, number> = { sammler: 0.75, laeufer: 0.7, krabbe: 0.75, reiher: 1.9, flicker: 0.7, koloss: 1.6 };
+const TOP: Record<Kind, number> = { sammler: 3.0, laeufer: 2.9, krabbe: 3.1, reiher: 5.6, flicker: 2.8, koloss: 5.5, leuchtfeuer: 11.2, muehle: 6.4, salzwerk: 5.2, werft: 6.6, turm: 4.4 };
 /** Mündung: Vorlauf und Höhe über dem Boden */
 const MUZZLE: Partial<Record<Kind, [number, number]>> = { laeufer: [1.4, 1.5], krabbe: [2.3, 2.1], reiher: [4.5, 4.9], turm: [2.6, 3.4] };
 
@@ -40,7 +40,7 @@ export class Army {
   blobs = false;
 
   constructor(mat: THREE.Material, private readonly dec: Decals, private readonly bars: Bars, private readonly fx: Effects, private readonly ground: Ground) {
-    this.tints = SIDE_COLORS.map((c) => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; });
+    this.tints = ['lotsen', 'rostbund'].map((f) => FACTIONS[f as 'lotsen'].color).map((c) => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; });
     const geos = buildParts();
     for (const k of Object.keys(geos) as PartName[]) {
       this.parts[k] = new Batch(geos[k], mat, CAP[k], !NOSHADOW.includes(k));

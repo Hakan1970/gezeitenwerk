@@ -21,7 +21,7 @@ function start(opts: NewGameOptions): void {
 
   const game: Game = createGame(opts);
   const renderer: Renderer = createRenderer(canvas, game.state);
-  const ui: UI = createUI({ root, canvas, game, renderer, sound, onRestart: start, onMenu: menu });
+  const ui: UI = createUI({ root, canvas, game, renderer, sound, opts, onRestart: start, onLoad: () => {}, onMenu: menu, onCampaign: menu });
   const onResize = () => renderer.resize();
   addEventListener('resize', onResize);
 

@@ -33,7 +33,7 @@ const ART = {
 export type IconName = keyof typeof ART & string;
 const _kinds: Record<Kind, IconName> = {
   sammler: 'sammler', laeufer: 'laeufer', krabbe: 'krabbe', reiher: 'reiher', leuchtfeuer: 'leuchtfeuer',
-  muehle: 'muehle', salzwerk: 'salzwerk', werft: 'werft', turm: 'turm',
+  muehle: 'muehle', salzwerk: 'salzwerk', werft: 'werft', turm: 'turm', flicker: 'bauen', koloss: 'krabbe',
 };
 export const kindIcon = (k: Kind): IconName => _kinds[k];
 

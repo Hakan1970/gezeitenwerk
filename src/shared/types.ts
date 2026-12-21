@@ -6,10 +6,11 @@
  *    Änderungen laufen nur über Game.command().
  *  - Koordinaten: x/z in Weltmetern, 0..map.size; y ist Höhe. 1 Kachel = map.tile Meter.
  */
-export type Side = 0 | 1; // 0 = Mensch (Lotsen, Türkis), 1 = Computer (Rostbund, Rot)
+export type Side = 0 | 1; // 0 = Mensch, 1 = Computer. Welches Volk dahintersteht, sagt GameState.factions
+export type FactionId = 'lotsen' | 'rostbund' | 'tiefenchor';
 export type Difficulty = 'leicht' | 'normal' | 'schwer';
 
-export type UnitKind = 'sammler' | 'laeufer' | 'krabbe' | 'reiher';
+export type UnitKind = 'sammler' | 'laeufer' | 'krabbe' | 'reiher' | 'flicker' | 'koloss';
 export type BuildingKind = 'leuchtfeuer' | 'muehle' | 'salzwerk' | 'werft' | 'turm';
 export type Kind = UnitKind | BuildingKind;
 
@@ -31,7 +32,7 @@ export interface Entity {
   radius: number;
   /** 0..1, Gebäude unter 1 sind im Bau und inaktiv */
   progress: number;
-  state: 'idle' | 'move' | 'attack' | 'harvest' | 'return' | 'build';
+  state: 'idle' | 'move' | 'attack' | 'harvest' | 'return' | 'build' | 'repair';
   /** getragenes Salz (nur Sammler) */
   cargo: number;
   targetId: number | null;
@@ -75,6 +76,9 @@ export interface TideState {
   level: number;
   /** Sekunden bis zur nächsten Phase */
   nextIn: number;
+  /** Wasserstand bei Ebbe und bei der nächsten bzw. laufenden Flut; Missionen können ihn ändern */
+  low: number;
+  high: number;
 }
 
 export interface GameState {
@@ -88,12 +92,37 @@ export interface GameState {
   /** Nebel für Seite 0: n*n; 0 = unbekannt, 1 = erkundet, 2 = sichtbar */
   fog: Uint8Array;
   winner: Side | null;
+  factions: [FactionId, FactionId];
+  /** nur in der Kampagne gesetzt */
+  mission: MissionState | null;
+}
+
+export interface ObjectiveState {
+  id: string;
+  text: string;
+  optional: boolean;
+  status: 'offen' | 'erfuellt' | 'gescheitert';
+  /** Zähler, z. B. 2 von 4 */
+  progress: { now: number; goal: number } | null;
+  /** Restzeit in Sekunden, wenn das Ziel eine Uhr hat */
+  timeLeft: number | null;
+  /** Zielgebiet in Weltmetern, für Minikarte und Bodenmarkierung */
+  marker: { x: number; z: number; r: number } | null;
+}
+export interface MissionState {
+  id: string;
+  /** nur bereits bekannte Ziele, in Anzeigereihenfolge */
+  objectives: ObjectiveState[];
+  /** was in dieser Mission gebaut werden darf; kann im Verlauf wachsen */
+  allowed: { buildings: BuildingKind[]; units: UnitKind[] };
 }
 
 export type Command =
   | { type: 'move'; ids: number[]; to: Vec2; attackMove?: boolean }
   | { type: 'attack'; ids: number[]; targetId: number }
   | { type: 'harvest'; ids: number[]; saltId: number }
+  /** nur Flicker; Ziel ist eine eigene beschädigte Maschine oder ein eigenes Gebäude */
+  | { type: 'repair'; ids: number[]; targetId: number }
   | { type: 'stop'; ids: number[] }
   | { type: 'build'; kind: BuildingKind; at: Vec2 }
   | { type: 'train'; buildingId: number; kind: UnitKind }
@@ -112,7 +141,16 @@ export type GameEvent =
   | { type: 'deposit'; side: Side; amount: number; x: number; z: number }
   | { type: 'underAttack'; side: Side; x: number; z: number }
   | { type: 'tide'; phase: TidePhase }
-  | { type: 'gameOver'; winner: Side };
+  | { type: 'gameOver'; winner: Side }
+  /** etwa zweimal je Sekunde, solange repariert wird */
+  | { type: 'repair'; from: number; to: number; x: number; z: number; tx: number; tz: number }
+  | { type: 'radio'; speaker: SpeakerId; text: string }
+  | { type: 'objective'; id: string; status: 'neu' | 'erfuellt' | 'gescheitert' }
+  | { type: 'unlock'; kind: Kind }
+  /** Kamera soll dorthin schwenken */
+  | { type: 'focus'; x: number; z: number };
+
+export type SpeakerId = 'lumen' | 'pricke' | 'grat' | 'chor';
 
 export interface Game {
   readonly state: GameState;
@@ -123,9 +161,30 @@ export interface Game {
   canPlace(side: Side, kind: BuildingKind, at: Vec2): CommandResult;
   /** Ereignisse seit dem letzten Aufruf holen und leeren */
   drainEvents(): GameEvent[];
+  /** Spielstand zum Speichern; JSON-tauglich. Siehe loadGame() in src/sim */
+  save(): SaveGame;
 }
 
-export interface NewGameOptions { seed: number; difficulty: Difficulty }
+/**
+ * Die Simulation ist deterministisch, darum genügt das Befehlsprotokoll:
+ * loadGame() rechnet die Partie bis tick nach.
+ */
+export interface SaveGame {
+  /** SAVE_VERSION aus src/shared/data.ts; passt sie nicht, ist der Stand ungültig */
+  version: number;
+  opts: NewGameOptions;
+  tick: number;
+  log: { tick: number; side: Side; cmd: Command }[];
+}
+
+export interface NewGameOptions {
+  seed: number;
+  difficulty: Difficulty;
+  /** Gegner im freien Spiel, sonst Rostbund. In Missionen zählt die Missionsbeschreibung. */
+  enemy?: FactionId;
+  /** Id aus src/campaign/missions.ts; Karte und Regeln kommen dann von dort */
+  mission?: string;
+}
 
 /** Was die Bedienung der Darstellung pro Bild mitgibt */
 export interface ViewState {
@@ -153,7 +212,7 @@ export interface Renderer {
   /** Effekte anstoßen (Mündungsfeuer, Explosionen, Kameraruckeln) */
   handleEvents(events: GameEvent[], state: GameState): void;
   /** Befehlsmarkierung am Boden */
-  ping(at: Vec2, color: 'move' | 'attack' | 'harvest'): void;
+  ping(at: Vec2, color: 'move' | 'attack' | 'harvest' | 'repair'): void;
   /** Bildschirm (CSS-Pixel, clientX/Y) -> Boden; null wenn daneben */
   screenToGround(sx: number, sy: number): Vec2 | null;
   worldToScreen(x: number, y: number, z: number): { x: number; y: number; visible: boolean };
@@ -185,5 +244,10 @@ export interface UIContext {
   renderer: Renderer;
   sound: Sound;
   onRestart(opts: NewGameOptions): void;
+  /** gespeicherten Stand laden */
+  onLoad(save: SaveGame): void;
   onMenu(): void;
+  opts: NewGameOptions;
+  /** Kampagnenkarte öffnen */
+  onCampaign(): void;
 }

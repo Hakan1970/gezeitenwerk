@@ -1,6 +1,6 @@
 import type {
   BuildingKind, Command, CommandResult, Difficulty, Entity, Game, GameEvent, GameState, Kind,
-  NewGameOptions, PlayerState, SaltNode, Side, TidePhase, UnitKind, Vec2,
+  NewGameOptions, PlayerState, SaltNode, SaveGame, Side, TidePhase, UnitKind, Vec2,
 } from '../shared/types';
 import {
   BUILDINGS, BUILD_RANGE, START_SALT, TICK, TIDE_HIGH, TIDE_LOW, TIDE_SECONDS, UNITS, UNIT_CAP, WADE_FACTOR,
@@ -144,7 +144,8 @@ export class World implements Game {
     this.fogs = [new Uint8Array(N * N), new Uint8Array(N * N)];
     this.state = {
       time: 0, tick: 0, map: w.map, entities: new Map(), salts: new Map(), players: [player(), player()],
-      tide: { phase: 'ebbe', level: TIDE_LOW, nextIn: TIDE_SECONDS.ebbe }, fog: this.fogs[0], winner: null,
+      tide: { phase: 'ebbe', level: TIDE_LOW, nextIn: TIDE_SECONDS.ebbe, low: TIDE_LOW, high: TIDE_HIGH }, fog: this.fogs[0], winner: null,
+      factions: ['lotsen', opts.enemy ?? 'rostbund'], mission: null,
     };
     this.nav.solid.set(w.map.blocked);
     for (let t = 0; t < N * N; t++) {
@@ -203,6 +204,8 @@ export class World implements Game {
     this.ai.step();
     this.checkWin();
   }
+
+  save(): SaveGame { throw new Error('Noch nicht gebaut'); }
 
   drainEvents(): GameEvent[] {
     if (!this.events.length) return [];
@@ -1100,6 +1103,7 @@ export class World implements Game {
         }
         return OK;
       }
+      case 'repair': return no('Das geht noch nicht.');
       case 'stop': {
         const us = this.own(side, cmd.ids);
         if (!us.length) return no('Keine Einheiten ausgewählt.');

@@ -6,7 +6,7 @@ import { icon, kindIcon, type IconName } from './icons';
 
 export interface HudHooks { pause(): void; jump(p: Vec2): void }
 const num = (n: number): string => Math.floor(n).toLocaleString('de-DE');
-const STATE: Record<Entity['state'], string> = { idle: 'Wartet', move: 'Unterwegs', attack: 'Greift an', harvest: 'Erntet', return: 'Bringt Salz', build: 'Baut' };
+const STATE: Record<Entity['state'], string> = { idle: 'Wartet', move: 'Unterwegs', attack: 'Greift an', harvest: 'Erntet', return: 'Bringt Salz', build: 'Baut', repair: 'Repariert' };
 const KEYS = ['Q', 'W', 'E', 'R'];
 const noFocus = (e: Event) => e.preventDefault(); // Mausklick soll Leertaste nicht kapern
 
