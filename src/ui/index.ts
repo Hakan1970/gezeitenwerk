@@ -1,7 +1,7 @@
 import { AUSBAU, BUILDINGS, BUILD_ORDER, CHEFS, POWERS, SIEGE_FROM, TECHS, defOf, isSuper, techStep, isSonderbau } from '../shared/data';
 import { CHAPTERS } from '../campaign/missions';
 import { tileIndex } from '../shared/terrain';
-import type { BuildingKind, ChefId, Entity, GameEvent, TechId, UIContext } from '../shared/types';
+import type { BuildingKind, ChefId, Entity, GameEvent, TechId, UIContext, ViewState } from '../shared/types';
 import { speaker } from './briefing';
 import { Cam } from './camera';
 import { createChronicle } from './chronicle';
@@ -10,17 +10,21 @@ import { chefLine } from './chefs';
 import { Controller } from './controller';
 import { attr, h, vibrate } from './dom';
 import { ending } from './ending';
+import { createFrage } from './frage';
 import { createHud } from './hud';
 import { bindInput } from './input';
+import { createWache, ohneKarte } from './lauern';
 import { createMinimap } from './minimap';
 import { nominative, techTree } from './nation';
 import { createObjectives } from './objectives';
 import { button, dialog, edgeScroll, howTo, quality, speed as tempo, sure, music, volume } from './overlay';
 import { recordWin } from './progress';
-import { createRadio } from './radio';
+import { createRadio, glockeZeichen } from './radio';
 import { SLOTS, slotList } from './saves';
 import type { GameUI, Session } from './session';
 import { settings } from './settings';
+import { createSzene } from './szene';
+import { createGlocke } from '../render/glocke';
 import { punktMeldung, verlustMeldung, wetterMeldung } from './umwelt';
 
 /** Startblick: Basis, sonst die eigene Truppe, sonst die Kartenmitte */
@@ -31,6 +35,9 @@ function lookAt(ctx: UIContext): { x: number; z: number } {
   const mid = { x: own.reduce((s, e) => s + e.x, 0) / own.length, z: own.reduce((s, e) => s + e.z, 0) / own.length };
   return own.reduce((a, b) => (Math.hypot(b.x - mid.x, b.z - mid.z) < Math.hypot(a.x - mid.x, a.z - mid.z) ? b : a));
 }
+
+/** Während einer Zwischensequenz: keine Auswahlringe, keine Bauvorschau */
+const LEER: ViewState = { selected: new Set(), hoverId: null, ghost: null };
 
 export function createUI(ctx: UIContext, ses: Session): GameUI {
   const { root, canvas, game, renderer, sound } = ctx, st = game.state;
@@ -51,7 +58,18 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
   /** Bauwerk der gegnerischen oder eigenen Superwaffe */
   const site = (side: 0 | 1) => { for (const e of st.entities.values()) if (e.side === side && e.isBuilding && isSonderbau(e.kind)) return { x: e.x, z: e.z }; return undefined; };
   const coach = createCoach(ctl, hud.notes, hud.hint, ses.mode === 'tutorial' ? 'tutorial' : CHAPTERS.some(c => c.missions[0]?.id === ctx.opts.mission) ? 'mission' : null, ctx.onCampaign);
-  const goals = createObjectives(st, hud.notes, jump), radio = createRadio(hud.notes);
+  const goals = createObjectives(st, hud.notes, jump), glocke = createGlocke(), radio = createRadio(hud.notes, () => glocke.laeuten());
+  const wache = createWache(st, hud.notes), peilung = ohneKarte(st, map.el);
+  const weiter = () => { if (!over && game.command(0, { type: 'weiter' }).ok) sound.ui('click'); };
+  const szene = createSzene(st, root, cam, renderer.camera, { weiter, falsch: () => glocke.laeuten() });
+  const frage = createFrage(st, root, wahl => { if (!over && game.command(0, { type: 'antwort', wahl }).ok) { sound.ui('order'); dirty.v = true; } });
+  /** Tasten für Szene und Entscheidung kommen vor allen anderen */
+  const onKey = (e: KeyboardEvent) => {
+    if (over || ended || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const nimm = st.mission?.szene ? (['Escape', 'Space', 'Enter', 'NumpadEnter'].includes(e.code) ? (weiter(), true) : false) : frage.taste(e.code);
+    if (nimm) { e.preventDefault(); e.stopImmediatePropagation(); }
+  };
+  addEventListener('keydown', onKey, { capture: true });
   const chronicle = createChronicle(st);
   sound.setVolume(settings.volume); renderer.setQuality(settings.quality); hud.speed(speed);
 
@@ -75,7 +93,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
         tempo(v => { speed = v; hud.speed(v); sound.ui('click'); }), ctl.touch ? null : edgeScroll()),
       h('div', {}, st.chefs[0] || st.chefs[1] ? chefLine(st) : null,
         h('details', {}, h('summary', {}, 'Speichern und laden'), slotList(SLOTS, { save: ses.save, load: ses.load })),
-        radio.log.length ? h('details', {}, h('summary', {}, 'Funksprüche nachlesen'), h('dl', { class: 'log' }, ...radio.log.flatMap(l => [h('dt', {}, speaker(l.speaker).name), h('dd', {}, l.text)]))) : null,
+        radio.log.length ? h('details', {}, h('summary', {}, 'Funksprüche nachlesen'), h('dl', { class: 'log' }, ...radio.log.flatMap(l => [h('dt', {}, speaker(l.speaker).name, l.falsch ? glockeZeichen() : null), h('dd', {}, l.text)]))) : null,
         h('details', { class: 'tech-d' }, h('summary', {}, 'Technikbaum'), techTree(st.factions[0], tech())),
         h('details', {}, h('summary', {}, 'Steuerung'), howTo(ctl.touch))),
       h('div', { class: 'row stick' }, leaveNote, sure('Neu starten', 'Wirklich neu?', () => ctx.onRestart(ctx.opts)), leave, button('Weiter', 'prime', resume, 'play')));
@@ -89,12 +107,12 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
     if (ended) return;
     ended = true; over?.close(); over = null; ctl.cancelPlacing(); ctl.clear();
     // Sofort eintragen, falls die Seite vor dem Dialog geschlossen wird
-    const got = won && ctx.opts.mission ? recordWin(ctx.opts.mission, st.time, st.mission) : null;
+    const got = won && ctx.opts.mission ? recordWin(ctx.opts.mission, st.mission?.uhr ?? st.time, st.mission) : null;
     endTimer = window.setTimeout(() => { over = ending(ctx, ses, won, got, chronicle); }, 1600);
   }
 
   const input = bindInput(ctl, cam, canvas, box, hold, {
-    blocked: () => !!over || ended,
+    blocked: () => !!over || ended || szene.an,
     escape() {
       if (ended) return;
       if (over) { resume(); return; }
@@ -117,10 +135,13 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
   const haul = { n: 0, salt: 0, t: 0 };
   let siege = false, tHud = 0, tMap = 0, lastAlarm = -1e9, lastPulse = -1e9;
   return {
-    view: ctl.view,
+    get view() { return szene.an ? LEER : ctl.view; },
     get paused() { return !!over; },
-    get speed() { return speed; },
+    get speed() { return st.mission?.szene ? 1 : speed; },
     update(dt) {
+      szene.update(dt);
+      glocke.takt(st.winner === null ? st.mission?.rauschen ?? 0 : 0, settings.volume, !!over || document.hidden);
+      if (szene.an) { frage.update(false); if (st.winner !== null) finish(st.winner === 0); return; }
       input.frame(dt);
       chronicle.update();
       ctl.prune();
@@ -132,7 +153,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
       if (!over) radio.update(dt);
       tHud -= dt;
       if (tHud <= 0 || dirty.v) {
-        if (tHud <= 0) { ctl.checkGhost(); hud.update(); coach.update(); goals.update(); tHud = 0.125; } else hud.paint();
+        if (tHud <= 0) { ctl.checkGhost(); hud.update(); coach.update(); goals.update(); wache.update(); peilung.update(); frage.update(!over && !ended); tHud = 0.125; } else hud.paint();
         dirty.v = false;
         attr(root, 'data-input', ctl.touch ? 'touch' : 'mouse'); attr(root, 'data-mode', ctl.placing ? 'place' : ctl.mode);
               }
@@ -191,7 +212,12 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
         } else if (e.type === 'punkt') {
           // Was der Gegner im Verborgenen einnimmt, bleibt geheim
           if (e.side === 0 || st.fog[tileIndex(st.map, e.x, e.z)] === 2) hud.toast(punktMeldung(e.art, e.side), 'info', { x: e.x, z: e.z });
-        } else if (e.type === 'radio') radio.push(e);
+        } else if (e.type === 'lawine' || e.type === 'alarm') {
+          const at = e.type === 'alarm' ? { x: e.x, z: e.z } : { x: (e.x + e.tx) / 2, z: (e.z + e.tz) / 2 };
+          ctl.lastAlert = at; map.pulse(at); vibrate(e.type === 'alarm' ? [60, 60, 60] : [200, 80, 300]);
+          hud.toast(e.type === 'alarm' ? 'Alarm! Die Wachen haben euch bemerkt.' : 'Lawine! Weg vom Hang!', 'alarm', at);
+        } else if (e.type === 'entgleist') hud.toast('Der Zug ist entgleist.', 'alarm', { x: e.x, z: e.z });
+        else if (e.type === 'radio') radio.push(e);
         else if (e.type === 'focus') cam.goTo(e);
         else if (e.type === 'unlock') hud.toast(`Ab jetzt verfügbar: ${defOf(e.kind).name}.`);
         else if (e.type === 'objective') {
@@ -207,7 +233,8 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
     },
     notify: t => hud.toast(t, 'warn'),
     dispose() {
-      clearTimeout(endTimer); clearTimeout(haul.t); input.dispose(); hud.dispose(); map.dispose();
+      clearTimeout(endTimer); clearTimeout(haul.t); input.dispose(); hud.dispose(); map.dispose(); glocke.dispose();
+      removeEventListener('keydown', onKey, { capture: true });
       document.removeEventListener('visibilitychange', onHide);
       removeEventListener('pointerdown', unlock); removeEventListener('keydown', unlock);
       root.replaceChildren(); root.classList.remove('hud');

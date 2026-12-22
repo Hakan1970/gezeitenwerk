@@ -1,4 +1,5 @@
 import { isUnitKind, UNITS, FACTIONS, ROHSTOFFE, schneeAuf } from '../shared/data';
+import { ortAuf, WAGEN, wagenOrt, zugStrecke } from '../shared/gleise';
 import { LANE, LANE_HALF, drillAt } from '../shared/superwaffen';
 import { tileIndex } from '../shared/terrain';
 import type { GameMap, GameState, MapKind, Rohstoff, Vec2 } from '../shared/types';
@@ -107,6 +108,10 @@ export function createMinimap(ctl: Controller, cam: Cam): { el: HTMLElement; dra
     g.imageSmoothingEnabled = true;
     g.drawImage(off, 0, 0, size, size);
     drawRail(g, map.rail ?? [], s, size > 260 ? 2.6 : 1.5);
+    for (const o of map.gleise ?? []) drawRail(g, o.punkte, s, size > 260 ? 2.1 : 1.2);
+    for (const l of st.lawinen) if (st.time >= l.ab) { // Schneemassen: ein breiter weißer Strich vom Hang ins Tal
+      g.beginPath(); g.moveTo(l.x * s, l.z * s); g.lineTo(l.tx * s, l.tz * s); g.lineCap = 'round'; g.lineWidth = l.r * 2 * s + 2; g.strokeStyle = 'rgba(20, 30, 40, .75)'; g.stroke(); g.lineWidth = l.r * 2 * s; g.strokeStyle = '#f2f6fa'; g.stroke(); g.lineCap = 'butt';
+    }
     for (const o of st.houses.values()) if (fog[tileIndex(map, o.x, o.z)]) drawHouse(g, o, s, o.ruine);
     g.fillStyle = '#dcc8ff'; g.strokeStyle = 'rgba(48, 34, 84, .8)'; g.lineWidth = 0.8;
     for (const n2 of st.salts.values()) {
@@ -118,9 +123,19 @@ export function createMinimap(ctl: Controller, cam: Cam): { el: HTMLElement; dra
       if (!ctl.seen(e)) continue;
       const r = e.isBuilding ? Math.max(e.radius * s * 1.1, 2.6) : 1.8 * big;
       g.fillStyle = '#0a1c26'; const luft = isUnitKind(e.kind) && UNITS[e.kind].armor === 'luft'; if (!luft) g.fillRect(e.x * s - r - 0.8, e.z * s - r - 0.8, r * 2 + 1.6, r * 2 + 1.6);
-      g.fillStyle = ctl.selected.has(e.id) ? '#fff' : FACTIONS[st.factions[e.side]].color;
+      g.fillStyle = ctl.selected.has(e.id) ? '#fff' : FACTIONS[st.factions[e.look ?? e.side]].color;
       if (luft) { const q = r * 1.7; g.beginPath(); g.moveTo(e.x * s, e.z * s - q); g.lineTo(e.x * s + q, e.z * s + q); g.lineTo(e.x * s - q, e.z * s + q); g.fill(); }
       else g.fillRect(e.x * s - r, e.z * s - r, r * 2, r * 2);
+    }
+    // Züge fahren nach Fahrplan, man sieht sie deshalb überall; die Spitze ist hell
+    for (const z of st.zuege) {
+      const line = zugStrecke(map, z), b = Math.max(2.6 * big, 3 * s);
+      for (const [w, col] of [[b + 2, '#0a1c26'], [b, z.kaputt ? '#7d726a' : '#ffcf6e']] as const) {
+        g.beginPath();
+        for (let i = 0; i <= z.wagen.length; i++) { const p = ortAuf(line, z.s - WAGEN * i); if (i) g.lineTo(p.x * s, p.z * s); else g.moveTo(p.x * s, p.z * s); }
+        g.setLineDash([]); g.lineWidth = w; g.strokeStyle = col; g.stroke();
+      }
+      const k = wagenOrt(line, z.s, 0); g.fillStyle = z.kaputt ? '#c9beb4' : '#fff'; g.beginPath(); g.arc(k.x * s, k.z * s, b * 0.62, 0, 7); g.fill();
     }
     for (const p of st.points) { const o = ctl.owner(p); drawPoint(g, p.x * s, p.z * s, 4.4 * big, p.art, o === null ? null : FACTIONS[st.factions[o]].color); }
     // Missionsziele: Gebiet gestrichelt, Mitte als Raute

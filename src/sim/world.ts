@@ -1,12 +1,13 @@
 import type {
   Blocker, BuildingKind, ChefId, Command, CommandResult, Difficulty, FactionId, Entity, Game, GameEvent, GameState, House, Kind,
-  NewGameOptions, PlayerState, SaltNode, SaveGame, Side, TechId, UnitKind, Vec2, Wreck,
+  NewGameOptions, PlayerState, SaltNode, SaveGame, SuperId, Side, TechId, UnitKind, Vec2, Wreck,
 } from '../shared/types';
 import {
   AIR_REPAIR, FIRE_FAHRZEUG, FIRE_GEBAEUDE, FIRE_SECONDS, FIRE_TRUPP, MARK_BONUS, MINES, MINE_REACH, MINE_SHELL, SIEGE_FROM, SIEGE_MAX, SIEGE_STEP, STOER_DAMAGE, AUSBAU, dirAngle, BUILDINGS, EIGEN, CAPTURE_CREW, CAPTURE_TIME, EXTRA_BUILDER, FACTIONS, POWERS, HARD_YIELD, PADS, RELOAD, JETS, isJet, FLUG_SALZ, FLUG_PAUSE, WERFER_SALVE, WERFER_PAUSE, CHEFS, unitsOf, madeAt, SEATS, GARRISON_HIT, SALT_REGROW, SAVE_VERSION, START_BUILDERS, START_SALT, STEALTH_SIGHT, TICK, UNITS, UNIT_CAP, WRECK_SECONDS, WRECK_SHARE,
   RANK_AT, RANK_BONUS, RICH, RANK_REGEN, TECHS, TECH_COST, TECH_IDS, TECH_TIME, boostOf, costOf, defOf, isUnitKind, techOf, buildsKind, isSonderbau, type Boost, type UnitDef, type WeaponDef,
 } from '../shared/data';
 import { missionById } from '../campaign/missions';
+import { Bahn, legeGleise } from './bahn';
 import { tileIndex } from '../shared/terrain';
 import { BIG, generateMap, lineDist, RAIL_CLEAR, SMALL, TILE } from './map';
 import { createNav, type Nav } from './nav';
@@ -35,6 +36,8 @@ export class Ent implements Entity {
   /** paid: bezahlter Preis, den es beim Abbrechen zurückgibt */
   queue: { kind: UnitKind; progress: number; paid: number }[] = [];
   rally: Vec2 | null = null;
+  schutz = false;
+  look: Side | null = null;
   hidden = false;
   jammed = false;
   dir = 0;
@@ -55,8 +58,11 @@ export class Ent implements Entity {
   /** Stollen: Trupps, die an anderen Eingängen desselben Netzes warten */
   drueben = 0;
   readonly repair: UnitDef['repair'];
-  /** von der Mission geführt: Stellung halten bzw. angreifen; der Computergegner lässt solche Einheiten in Ruhe */
-  script: 'posten' | 'angriff' | null = null;
+  /** von der Mission geführt: Stellung halten, angreifen oder Streife laufen; der Computergegner lässt solche Einheiten in Ruhe */
+  script: 'posten' | 'angriff' | 'streife' | null = null;
+  /** Streife: Punkte der Reihe nach */
+  route: Vec2[] = [];
+  station = 0;
   /** festes Ziel eines Missionsangriffs */
   scriptTo: Vec2 | null = null;
   /** Soldaten zu Fuß; Waffen wirken gegen sie mit vsTruppe */
@@ -262,7 +268,13 @@ export class World implements Game {
   private readonly grund: Uint8Array;
   /** Zuschlag auf jede Ladung, siehe HARD_YIELD */
   readonly bonus: [number, number] = [1, 1];
+  get folgen(): readonly string[] { return this.opts.folgen ?? []; }
   private mission: MissionRun | null = null;
+  readonly bahn = new Bahn(this);
+  /** Waffenruhe oder Zwischensequenz: niemand schießt */
+  get ruhe(): boolean { const m = this.state.mission; return m !== null && (m.ruhe || m.szene !== null); }
+  /** Schleichen: vor dem Alarm feuert nur, wer den Befehl dazu hat */
+  private get leise(): boolean { const k = this.state.mission?.wache; return !!k && !k.alarm; }
   private powers: Powers;
   private log: SaveGame['log'] = [];
   /** dauerhaft aufgedeckte Gebiete des Menschen */
@@ -287,7 +299,8 @@ export class World implements Game {
     const def = opts.mission === undefined ? null : missionById(opts.mission);
     if (def === undefined) throw new Error(`Unbekannte Mission: ${opts.mission}`);
     const seed = def ? def.seed : opts.seed, level = def?.ai.level?.[opts.difficulty] ?? opts.difficulty;
-    const w = generateMap(seed, def ? 'paesse' : opts.map, !def && opts.big ? BIG : SMALL, def ? null : RICH[opts.difficulty]);
+    const w = generateMap(seed, def ? def.karte ?? 'paesse' : opts.map, !def && opts.big ? BIG : SMALL, def ? null : RICH[opts.difficulty]);
+    if (def?.gleise) legeGleise(w.map, def.gleise, w.salts);
     this.n = w.map.n; this.size = w.map.size; this.cells = Math.ceil(this.size / CELL);
     this.nav = createNav(this.n);
     this.head = new Int32Array(this.cells * this.cells);
@@ -310,8 +323,8 @@ export class World implements Game {
     this.state = {
       time: 0, tick: 0, map: w.map, entities: new Map(), salts: new Map(), wrecks: new Map(),
       players: [player(0, def ? def.salt : START_SALT), player(1, START_SALT)],
-      fog: this.fogs[0], winner: null, zones: [], fires: [], factions, chefs, mission: null, points: [], houses: new Map(),
-      umwelt: umweltAus(opts, w.map.kind),
+      fog: this.fogs[0], winner: null, zones: [], fires: [], factions, chefs, mission: null, points: [], houses: new Map(), zuege: [], lawinen: [],
+      umwelt: umweltAus(def ?? opts, w.map.kind),
     };
     this.wetter = new Wetter(this, seed); this.punkte = new Punkte(this); this.haeuser = new Haeuser(this);
     this.grund = w.map.blocked.slice();
@@ -324,7 +337,7 @@ export class World implements Game {
       this.saltList.push(node);
       this.nav.salt[tileIndex(w.map, s.x, s.z)] = 1;
     }
-    if (w.map.rail.length) for (let t = 0; t < this.n * this.n; t++) if (lineDist(w.map.rail, this.nav.centerX(t), this.nav.centerZ(t)) < RAIL_CLEAR) this.track[t] = 1;
+    if (w.map.rail.length) for (const line of [w.map.rail, ...(w.map.gleise ?? []).map((g) => g.punkte)]) for (let t = 0; t < this.n * this.n; t++) if (lineDist(line, this.nav.centerX(t), this.nav.centerZ(t)) < RAIL_CLEAR) this.track[t] = 1;
     this.nav.rebuild();
 
     for (const side of [0, 1] as const) {
@@ -356,6 +369,7 @@ export class World implements Game {
     }
     // zuletzt, damit die übrigen ids bleiben, wie sie sind
     this.punkte.setzen(); this.haeuser.setzen();
+    this.mission?.begin();
     this.recount();
     this.updateFog(0);
     this.updateFog(1);
@@ -396,7 +410,8 @@ export class World implements Game {
     this.releasePlans();
     if (st.tick % 5 === 0) this.updateFog(0);
     else if (st.tick % 5 === 2) this.updateFog(1);
-    if (this.aiOn) this.ai.step();
+    if (this.mission) this.bahn.step();
+    if (this.aiOn && !this.state.mission?.szene) this.ai.step();
     if (this.mission) this.mission.step();
     else this.checkWin();
   }
@@ -614,6 +629,32 @@ export class World implements Game {
     }
   }
 
+  /** Lawine: alle Kacheln, für die drin gilt, sind ab jetzt unpassierbar */
+  verschuette(drin: (x: number, z: number) => boolean): void {
+    for (let t = 0; t < this.n * this.n; t++) if (!this.grund[t] && drin(this.nav.centerX(t), this.nav.centerZ(t))) this.grund[t] = this.nav.solid[t] = this.state.map.blocked[t] = 1;
+    this.nav.rebuild();
+    for (const u of this.units) {
+      if (u.air) continue;
+      if (this.nav.isSolid(u.x, u.z)) u.eject = true;
+      if (u.walking && !u.wantPath && !this.pathClear(u)) this.requestPath(u);
+    }
+  }
+
+  /** Mission: Einheit oder Gebäude läuft zur anderen Seite über */
+  ueberlaufen(e: Ent, side: Side): void {
+    if (e.dead || e.side === side) return;
+    if (e.isBuilding) { this.handOver(e); return; }
+    e.side = side; e.script = null; e.scriptTo = null; e.hold = false;
+    this.finish(e);
+    for (const u of this.units) if (u.targetId === e.id) { if (u.order === Order.Attack || u.order === Order.Repair || u.order === Order.Enter) this.finish(u); else u.targetId = null; }
+    for (const o of this.buildings) if (o.targetId === e.id) o.targetId = null;
+    this.refit(e);
+    this.recount();
+  }
+
+  /** Mission: Superwaffe schlägt ein, ohne dass ihr Bauwerk auf der Karte steht */
+  schlag(side: Side, power: SuperId, von: Vec2, at: Vec2): void { this.powers.schlag(side, power, von, at); }
+
   private pathClear(u: Ent): boolean {
     let x = u.x, z = u.z;
     for (let i = u.pi; i < u.path.length; i += 2) {
@@ -787,6 +828,8 @@ export class World implements Game {
     // Bauwerke der Superwaffen sind so groß und laut, dass der Gegner immer weiß, wo sie stehen
     for (const b of this.buildings) if (b.side !== side && !b.dead && b.progress >= 1 && isSonderbau(b.kind)) this.reveal(fog, b.x, b.z, 7);
     if (side === 0) for (const s of this.scouts) this.reveal(fog, s.x, s.z, s.r);
+    const k = side === 0 ? this.state.mission?.szene : null;
+    if (k) this.reveal(fog, k.x, k.z, 32);
   }
 
   private reveal(fog: Uint8Array, x: number, z: number, r: number): void {
@@ -1800,7 +1843,7 @@ export class World implements Game {
 
   private aimAndFire(u: Ent, t: Ent | undefined, wpn: WeaponDef): void {
     const rate = (u.isBuilding ? 5 : u.kind === 'belagerer' ? 1.6 : u.kind === 'haubitze' || u.kind === 'bastion' || u.kind === 'werfer' ? 3 : 7) * TICK;
-    if (!t) { if (!u.isBuilding) u.aim = turnTo(u.aim, u.heading, rate * 0.6); return; }
+    if (!t || t.schutz || this.ruhe) { if (!u.isBuilding) u.aim = turnTo(u.aim, u.heading, rate * 0.6); return; }
     const want = Math.atan2(t.x - u.x, t.z - u.z);
     u.aim = turnTo(u.aim, want, rate);
     if (u.kind === 'jaeger' || u.kind === 'bohrer') u.aim = u.heading + Math.max(-0.22, Math.min(0.22, wrap(u.aim - u.heading))); // ohne Turm: nur nach vorn
@@ -1837,6 +1880,7 @@ export class World implements Game {
   }
 
   private acquire(u: Ent, range: number, wpn: WeaponDef): Ent | undefined {
+    if (this.leise || this.ruhe) return undefined;
     let best: Ent | undefined, bs = Infinity;
     const { head, next, units } = this;
     const x0 = Math.max(((u.x - range) / CELL) | 0, 0), x1 = Math.min(((u.x + range) / CELL) | 0, this.cells - 1);
@@ -1844,7 +1888,7 @@ export class World implements Game {
     for (let gz = z0; gz <= z1; gz++) for (let gx = x0; gx <= x1; gx++) {
       for (let j = head[gz * this.cells + gx]!; j >= 0; j = next[j]!) {
         const t = units[j]!;
-        if (t.side === u.side || t.dead || (t.flying && !wpn.air)) continue;
+        if (t.side === u.side || t.dead || t.schutz || (t.flying && !wpn.air)) continue;
         const d = this.edgeDist(u, t);
         if (d > range || (wpn.minRange && d < wpn.minRange) || !this.visible(u.side, t)) continue;
         const s = d + (t.weapon ? 0 : 8) + this.mismatch(t, wpn);
@@ -1854,7 +1898,7 @@ export class World implements Game {
     const bp = wpn.vsBuilding > 1 ? 4 : wpn.vsBuilding < 1 ? 16 : 12;
     for (let i = 0; i < this.buildings.length; i++) {
       const t = this.buildings[i]!;
-      if (t.side === u.side || t.dead || (t.kind === 'minen' && u.kind === 'sprenger')) continue;
+      if (t.side === u.side || t.dead || t.schutz || (t.kind === 'minen' && u.kind === 'sprenger')) continue;
       const d = this.edgeDist(u, t);
       if (d > range || (wpn.minRange && d < wpn.minRange) || !this.visible(u.side, t)) continue;
       const s = d + ((t.weapon && t.progress >= 1) || t.kind === 'haus' ? (wpn.vsBuilding > 1 ? -6 : 1) : t.kind === 'kommando' ? bp + 6 : bp);
@@ -1909,6 +1953,7 @@ export class World implements Game {
   }
 
   private damage(t: Ent, dmg: number, s: Shot): void {
+    if (t.schutz || this.ruhe) return;
     const now = this.state.time;
     const dug = t.isBuilding || t.walking ? 1 : this.boosts[t.side][techOf(t.kind)].dug;
     const lage = (this.drohnen.length && t.side !== s.side && this.gemerkt(t) ? MARK_BONUS + this.boosts[s.side].spezial.sign : 1) * (this.masten.length && s.by && this.gestoert(s.by) ? STOER_DAMAGE : 1);
@@ -1932,7 +1977,7 @@ export class World implements Game {
   }
 
   private provoke(u: Ent, by: Ent): void {
-    if (!u.weapon || isJet(u.kind) || (by.flying && !u.weapon.air) || u.hold || (u.order !== Order.None && u.order !== Order.AttackMove)) return;
+    if (!u.weapon || by.schutz || isJet(u.kind) || (by.flying && !u.weapon.air) || u.hold || (u.order !== Order.None && u.order !== Order.AttackMove)) return;
     const cur = this.ent(u.targetId);
     if (cur && !cur.dead && cur.weapon) return;
     u.targetId = by.id;
@@ -2297,6 +2342,7 @@ export class World implements Game {
 
   command(side: Side, cmd: Command): CommandResult {
     if (this.state.winner !== null) return no('Die Partie ist vorbei.');
+    if (side === 0 && this.state.mission?.szene && cmd.type !== 'weiter') return no('Gleich geht es weiter.');
     const r = this.execute(side, cmd);
     // Der Computer rechnet beim Laden von selbst dasselbe, nur der Mensch muss ins Protokoll
     if (cmd.type === 'move' || cmd.type === 'stop' || cmd.type === 'construct') this.releasePlans();
@@ -2307,6 +2353,8 @@ export class World implements Game {
   private execute(side: Side, cmd: Command): CommandResult {
     const p = this.state.players[side];
     switch (cmd.type) {
+      case 'antwort': return this.mission?.antworten(cmd.wahl) ? OK : no('Gerade gibt es nichts zu entscheiden.');
+      case 'weiter': return this.mission?.weiter() ? OK : no('Gerade läuft keine Zwischensequenz.');
       case 'move': {
         const us = this.own(side, cmd.ids);
         if (!us.length) return no('Keine Einheiten ausgewählt.');
@@ -2319,6 +2367,7 @@ export class World implements Game {
         if (!us.length) return no('Diese Einheiten sind unbewaffnet.');
         if (!t || t.dead) return no('Das Ziel gibt es nicht mehr.');
         if (t.side === side) return no('Das ist eine eigene Einheit.');
+        if (t.schutz) return no('Auf diese Leute wird nicht geschossen.');
         if (!t.isBuilding && !this.visible(side, t)) return no('Das Ziel ist nicht in Sicht.');
         if (t.flying) for (let i = us.length - 1; i >= 0; i--) if (!us[i]!.weapon!.air) us.splice(i, 1);
         if (!us.length) return no('Diese Einheiten erreichen keine Ziele in der Luft.');

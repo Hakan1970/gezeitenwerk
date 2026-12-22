@@ -343,6 +343,8 @@ export class Controller {
 
   /** Kontextbefehl an einem Bildschirmpunkt. Wahr, wenn etwas befohlen wurde. */
   order(sx: number, sy: number, p: Pick): boolean {
+    // Auf Geschützte schießt niemand: Der Befehl gilt dann dem Boden darunter
+    if (p.enemy?.schutz) p = { ...p, enemy: null };
     const g = this.ctx.renderer.screenToGround(sx, sy);
     const prod = this.producer();
     if (prod) {
@@ -458,7 +460,7 @@ export class Controller {
     else if (this.units().some(foot)) this.setMode('enter');
   }
   /** Nur Unbewaffnete gewählt, darunter Pioniere, und unter dem Zeiger steht ein fertiges gegnerisches Gebäude */
-  canCapture(p: Pick): boolean { const us = this.units(); return !!p.enemy?.isBuilding && p.enemy.kind !== 'haus' && p.enemy.progress >= 1 && us.some(pionier) && (this.mode === 'repair' || !us.some(armed)); }
+  canCapture(p: Pick): boolean { const us = this.units(); return !!p.enemy?.isBuilding && !p.enemy.schutz && p.enemy.kind !== 'haus' && p.enemy.progress >= 1 && us.some(pionier) && (this.mode === 'repair' || !us.some(armed)); }
   /** Nur Pioniere gewählt und das Ziel ist beschädigt: Antippen repariert, statt neu zu wählen */
   wantsRepair(p: Pick): boolean {
     const us = this.units(), t = p.own ?? p.ownB;

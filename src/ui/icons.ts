@@ -85,6 +85,7 @@ const ART = {
   pause: '<path d="M8 5h6v22H8zM18 5h6v22h-6z"/>',
   play: '<path d="M8 4l19 12L8 28z"/>',
   alarm: '<path class="s" d="M16 4L3 27h26z"/><path class="s" d="M16 12v7M16 23v.5"/>',
+  glocke: '<path d="M16 4a8 8 0 0 0-8 8v7l-3 5h22l-3-5v-7a8 8 0 0 0-8-8z"/><path class="s" d="M13 27.500q3 2.500 6 0"/>',
   bahn: '<path class="s" d="M11 3L6 29M21 3l5 26M9.500 9h13M8.500 16h15M7 24h18"/>',
   ton: '<path d="M3 11h6l8-7v24l-8-7H3z"/><path class="s" d="M21 11c3 3 3 7 0 10M25 7c5 5 5 13 0 18"/>',
   buch: '<path class="s" d="M16 7C12 4 7 4 3 5v21c4-1 9-1 13 2 4-3 9-3 13-2V5c-4-1-9-1-13 2zM16 7v20"/>',

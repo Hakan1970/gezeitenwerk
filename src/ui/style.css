@@ -403,3 +403,45 @@ table { border-collapse: collapse; width: 100%; font-size: 15px; } th, td { padd
 @media (max-width: 460px) { .lab-c { --cols: 3; } .lab-c:not(:has(> :nth-child(5))) { --cols: 2; } .tech-c { min-height: 70px; } }
 /* Meldungen mit Sprungziel sind am Tablet auch im breiten Aufbau Tippflächen */
 .hud[data-input="touch"] .toast { min-height: 44px; }
+
+/* Zwischensequenz: Die Bedienung tritt ab, es bleiben Bild, Balken und Untertitel */
+.hud[data-szene="an"] > :not(.szene, .over) { display: none !important; }
+.szene { position: absolute; inset: 0; pointer-events: none; z-index: 9; display: flex; flex-direction: column; justify-content: space-between; }
+.sz-o, .sz-u { position: relative; background: rgb(5 7 10 / .985); /* nicht ganz deckend: sonst schneidet Chromium das Spielbild oben ab */ animation: sz-o .5s ease-out both; } .sz-u { animation-name: sz-u; }
+@keyframes sz-o { from { transform: translateY(-100%) } } @keyframes sz-u { from { transform: translateY(100%) } }
+.sz-o { height: calc(max(9vh, 60px) + var(--st)); padding: var(--st) calc(16px + var(--sr)) 0; display: flex; align-items: center; justify-content: flex-end; }
+.sz-o::after { content: ""; position: absolute; left: 0; bottom: 0; width: 100%; height: 2px; background: var(--brass); opacity: .5; transform: scaleX(var(--zeit, 0)); transform-origin: 0 0; }
+.sz-x { pointer-events: auto; min-height: 48px; background: transparent; color: var(--dim); } .sz-x .ic { width: 18px; height: 18px; }
+@media (hover: hover) { .sz-x:hover { color: var(--chalk); background: var(--panel2); } }
+.sz-u { min-height: calc(max(17vh, 116px) + var(--sb)); padding: 14px calc(20px + var(--sr)) calc(14px + var(--sb)) calc(20px + var(--sl)); display: grid; place-items: center; }
+.sz-l { width: min(760px, 100%); display: grid; gap: 6px; } .sz-w { display: flex; align-items: center; gap: 10px; font: 700 15px/1.2 var(--head); color: var(--brass); }
+.sz-w .face { width: 40px; height: 40px; } .sz-w b { display: flex; align-items: center; gap: 6px; } .sz-t { font-size: 19px; line-height: 1.35; text-wrap: balance; }
+.sz-b { position: absolute; inset: 0; background: #05070a; opacity: 0; } .sz-b.zu { animation: sz-b .45s ease-out; } @keyframes sz-b { from { opacity: 1 } }
+@media (max-width: 699px) { .sz-t { font-size: 17px; } .sz-u { align-items: start; min-height: calc(170px + var(--sb)); } }
+@media (max-height: 499px) { .sz-o { height: calc(48px + var(--st)); } .sz-u { min-height: 92px; padding-block: 8px calc(8px + var(--sb)); } .sz-l { grid-template-columns: auto 1fr; gap: 16px; align-items: center; } .sz-t { font-size: 16px; } }
+@media (prefers-reduced-motion: reduce) { .sz-o, .sz-u { animation: none; } }
+
+/* Zeichen neben manchen Funksprüchen */
+.glocke { display: inline-grid; } .glocke .ic, .radio .glocke .ic { width: 13px; height: 13px; color: var(--dim); opacity: .8; transform-origin: 50% 10%; animation: glocke 1.9s ease-in-out 4; }
+@keyframes glocke { 0%, 55%, 100% { transform: none } 62% { transform: rotate(16deg) } 70% { transform: rotate(-13deg) } 78% { transform: rotate(8deg) } 86% { transform: rotate(-4deg) } }
+.radio-t > b, .log dt { display: flex; align-items: center; gap: 6px; } @media (prefers-reduced-motion: reduce) { .glocke .ic { animation: none !important; } }
+
+/* Entscheidung */
+.hud > .frage { position: absolute; left: 0; top: 0; z-index: 4; width: 460px; max-width: calc(100vw - 16px); overflow: hidden; padding: 16px 14px 14px; display: grid; gap: 12px; background: var(--deep); border-color: var(--brass); }
+.fr-z { position: absolute; inset: 0 0 auto; height: 5px; background: var(--panel2); } .fr-z i { display: block; height: 100%; background: var(--brass); transform-origin: 0 0; } .frage[data-eilt="ja"] .fr-z i { background: #ff7a57; }
+.fr-t { font: 600 17px/1.3 var(--text); text-wrap: pretty; } .fr-k { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.frage .btn { position: relative; min-height: 54px; padding: 6px 10px; background: var(--panel2); font: 700 16px/1.15 var(--head); justify-content: center; text-align: center; white-space: normal; } .frage .btn kbd { position: absolute; left: 8px; top: 5px; } .hud[data-input="touch"] .frage kbd { display: none; }
+@media (hover: hover) { .frage .btn:hover { background: var(--brass); color: var(--ink); } .frage .btn:hover kbd { color: var(--ink); } } .frage .btn:active { background: var(--brass); color: var(--ink); }
+@media (max-height: 499px) { .hud > .frage { padding: 12px 10px 10px; gap: 8px; } .fr-t { font-size: 15px; } .frage .btn { min-height: 48px; font-size: 15px; } }
+
+/* Ziele, die Sekunden zählen, und Schleichen */
+.objs .obj-h, .obj-u li > * { position: relative; }
+.obj-b { position: absolute; left: 10px; right: 10px; bottom: 1px; height: 3px; border-radius: 2px; overflow: hidden; background: var(--panel2); } .obj-b::after { content: ""; position: absolute; inset: 0; background: var(--brass); transform: scaleX(var(--v, 0)); transform-origin: 0 0; transition: transform .13s linear; }
+.wache { position: relative; display: flex; align-items: center; gap: 9px; flex: none !important; min-height: 38px !important; padding: 6px 14px 8px 11px; font: 600 15px/1.2 var(--head); overflow: hidden !important; }
+.wa-a { width: 9px; height: 9px; border-radius: 50%; background: var(--teal); } .wache[data-lage="warn"] .wa-a { background: var(--brass); } .wache[data-lage="alarm"] { background: var(--rustbg); } .wache[data-lage="alarm"] .wa-a { background: #fff; } .wache[data-lage="ruhig"] .obj-b { visibility: hidden; }
+
+/* Ohne Kartenbild: Pegel des Störsenders an der Stelle der Minikarte */
+.map[data-karte="aus"] canvas { display: none; }
+.peil { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 4px; text-align: center; font: 600 13px/1.15 var(--head); color: var(--dim); border-radius: 6px; background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .035) 0 1px, transparent 1px 4px); } .peil b { color: var(--chalk); }
+.peil-b { display: flex; align-items: flex-end; gap: 4px; height: 26px; } .peil-b i { width: 7px; background: rgba(255, 255, 255, .16); border-radius: 2px; } .peil-b i:nth-child(1) { height: 8px; } .peil-b i:nth-child(2) { height: 12px; } .peil-b i:nth-child(3) { height: 17px; } .peil-b i:nth-child(4) { height: 21px; } .peil-b i:nth-child(5) { height: 26px; } .peil-b i[data-an="ja"] { background: var(--brass); }
+@media (min-width: 780px) and (min-height: 500px) { .peil { font-size: 15px; } }

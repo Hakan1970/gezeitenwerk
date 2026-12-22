@@ -14,13 +14,17 @@ export const SPEAKERS: Record<SpeakerId, { name: string; role: string }> = {
   hedda: { name: 'Obersteigerin Hedda Rusk', role: 'Pioniere der Gruben, Varnholt' },
   arn: { name: 'Direktorin Arn', role: 'Leitung der Thalvor-Gruppe' },
   kolb: { name: 'Konvoiführer Kolb', role: 'Werkschutz der Thalvor-Gruppe' },
+  marrek: { name: 'Generalin Marrek', role: 'Zweite Brigade, Halmark' },
+  weller: { name: 'Kommissar Weller', role: 'Grubenaufsicht, Varnholt' },
+  losch: { name: 'Silvan Losch', role: 'Leiter der Revision, Thalvor-Gruppe' },
+  jaro: { name: 'Jaro Rusk', role: 'Lokführer von Zug 904, Varnholt' },
 };
 
 export const CHAPTERS: ChapterDef[] = [
   {
     id: 'halmark', player: 'halmark', title: 'Die Wacht am Kaltjoch', missions: HALMARK,
-    intro: 'Der Staatenbund der drei Täler ist zerbrochen. Geblieben ist eine Bahnlinie, die einzige durch das Gebirge, und jeder braucht sie. Halmark hält die Pässe darüber. Oberst Brandt hat den Auftrag, niemanden durchzulassen. Dann bleibt an einem Abend mitten auf der Weißen Pfanne ein Zug stehen, und niemand kann sagen, warum.',
-    outro: 'Vier Wochen später hält am Haltepunkt 47 wieder ein Zug. Diesmal steht er im Fahrplan. Oberst Brandt ist versetzt worden, auf einen Posten ohne Telefon, und hat sich nicht beschwert. Das Kaltjoch bleibt besetzt. Nur an der Schranke steht jetzt ein Funkgerät, und Leutnant Veit prüft es jede Stunde. Es antwortet immer jemand.',
+    intro: 'Der Staatenbund der drei Täler ist zerbrochen. Geblieben ist eine Bahnlinie, die einzige durch das Gebirge, und jeder braucht sie. Halmark hält die Pässe darüber. Oberst Brandt hat noch nie einen Befehl verweigert. Dann bleibt an einem Abend ein Zug zwischen den Fronten stehen, und bald darauf gibt es Befehle mit seiner Stimme, die er nie gegeben hat.',
+    outro: 'Generalin Marrek sagt vor Gericht, sie habe nur auf einen Befehl gewartet, und man spielt ihr das Band vor. Es läutet eine Glocke. Oberst Brandt verliert sein Kommando und bekommt dafür Post aus Dreital, jeden Tag einen ganzen Sack. Nur eines weiß in Halmark niemand: wo Wagen 13 geblieben ist. Und wer darin sitzt.',
   },
   {
     id: 'varnholt', player: 'varnholt', title: 'Grubenluft', missions: VARNHOLT,

@@ -7,7 +7,7 @@ import { h, mmss } from './dom';
 import { handText, handWidth, ring } from './hand';
 import { icon } from './icons';
 import { difficulty } from './overlay';
-import { chapterOf, hasExtras, medals } from './progress';
+import { chapterOf, folgenVor, hasExtras, medals } from './progress';
 import { medalRow, screen, type Nav } from './screen';
 import { portrait } from './portraits';
 import { flag, sicon } from './screen-icons';
@@ -61,7 +61,8 @@ function sketch(m: MissionDef): HTMLElement {
 
 export function buildBriefing(nav: Nav, id: string): HTMLElement {
   const m = missionById(id) ?? MISSIONS[0]!;
-  const start = () => nav.go({ s: 'game', mode: 'kampagne', opts: { seed: m.seed, difficulty: settings.difficulty, player: m.player, enemy: m.enemy, mission: m.id } });
+  const folgen = folgenVor(m.id);
+  const start = () => nav.go({ s: 'game', mode: 'kampagne', opts: { seed: m.seed, difficulty: settings.difficulty, player: m.player, enemy: m.enemy, mission: m.id, ...(folgen.length ? { folgen } : {}) } });
   return screen(nav, m.title, 'briefing', [
     h('div', { class: 'brief' },
       h('div', { class: 'brief-s' }, talk(m.briefing), sketch(m)),

@@ -205,6 +205,8 @@ export class Bars {
     }), 9);
   }
   get mesh(): THREE.Mesh { return this.q.mesh; }
+  /** alles bisher Eingereihte verwerfen */
+  leeren(): void { this.q.n = 0; }
   /** second < 0: keine zweite Zeile; salt: Ladung statt Fortschritt */
   put(x: number, y: number, z: number, w: number, hp: number, second: number, segs: number, side: number, salt: boolean): void {
     const q = this.q; if (q.n >= q.cap) return;

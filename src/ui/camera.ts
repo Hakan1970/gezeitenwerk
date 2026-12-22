@@ -104,6 +104,14 @@ export class Cam {
     return { x: x / l, z: z / l };
   }
 
+  /** Nach einer Zwischensequenz: ohne Schwenk dorthin zurück */
+  setze(p: Vec2, dist: number): void {
+    const c = this.r.camera;
+    this.grab(); this.keyVel.x = this.keyVel.z = 0; this.anchor = null;
+    c.x = p.x; c.z = p.z; c.dist = this.zoomTo = dist; this.inv = null;
+    this.clampCam();
+  }
+
   update(dt: number): void {
     const c = this.r.camera;
     this.ensure();

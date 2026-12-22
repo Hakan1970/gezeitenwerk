@@ -17,6 +17,7 @@ const GUNS: Partial<Record<string, number>> = { flak: 0.55, raketen: 0.18, turm:
 /** Superwaffen beider Seiten: Aufladen am Bauwerk, Auslösen und Wirkung */
 export class Superwaffen {
   private rng: Rng;
+  private frei = new Set<number>();
   /** Steinschlag: je Zone die Treffer "Block:Ziel" und die Zahl zerstörter Gebäude je Block */
   private rolled = new Map<number, { hit: Set<string>; smashed: number[] }>();
   private swarms = new Map<number, { next: number; sent: number; shot: number; guns: number }>();
@@ -49,13 +50,18 @@ export class Superwaffen {
     }
   }
 
-  launch(side: Side, power: SuperId, at: Vec2): void {
-    const { w } = this, b = w.owns(side, POWERS[power].site!)!, now = w.state.time, def = POWERS[power];
-    const dist = Math.hypot(at.x - b.x, at.z - b.z), heading = dist > 0.1 ? Math.atan2(at.x - b.x, at.z - b.z) : b.heading;
+  launch(side: Side, power: SuperId, at: Vec2): void { const b = this.w.owns(side, POWERS[power].site!)!; this.los(side, power, b, at, b.heading); }
+  /** Mission: Schlag ohne Bauwerk auf der Karte; er lässt sich nicht mehr abbrechen */
+  schlag(side: Side, power: SuperId, von: Vec2, at: Vec2): void { this.frei.add(this.los(side, power, von, at, 0)); }
+
+  private los(side: Side, power: SuperId, b: Vec2, at: Vec2, sonst: number): number {
+    const { w } = this, now = w.state.time, def = POWERS[power], id = w.newId();
+    const dist = Math.hypot(at.x - b.x, at.z - b.z), heading = dist > 0.1 ? Math.atan2(at.x - b.x, at.z - b.z) : sonst;
     const wait = power === 'steinschlag' ? BLOCK_FLIGHT : power === 'grubenbruch' ? Math.max(DRILL_MIN, dist / DRILL_SPEED) : SWARM_FLIGHT, from = now + wait;
     const reach: number[] = [];
     if (power === 'steinschlag') for (let i = 0; i < BLOCKS; i++) reach.push(this.clearRun(at, heading, i));
-    w.state.zones.push({ id: w.newId(), power, side, x: at.x, z: at.z, r: def.r, from, until: from + def.seconds, strike: { start: now, ox: b.x, oz: b.z, heading, reach } });
+    w.state.zones.push({ id, power, side, x: at.x, z: at.z, r: def.r, from, until: from + def.seconds, strike: { start: now, ox: b.x, oz: b.z, heading, reach } });
+    return id;
   }
 
   /** So weit rollt ein Block, bis Fels ihn aufhält. Fels vor dem Aufschlagpunkt zählt nicht, der Block kommt von oben. */
@@ -115,6 +121,7 @@ export class Superwaffen {
     const { w } = this, now = w.state.time;
     if (now < z.from) {
       const b = w.owns(z.side, 'grubenkopf');
+      if (this.frei.has(z.id)) return;
       if (b && !b.jammed) return;
       z.until = now;
       w.emit({ type: 'aborted', side: z.side, power: 'grubenbruch', x: z.x, z: z.z });

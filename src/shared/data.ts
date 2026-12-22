@@ -426,4 +426,4 @@ export const costOf = (f: FactionId, k: UnitKind, rabatt = 1, chef: ChefId | nul
 };
 
 /** Bei jeder Änderung an Regeln, Werten, Karten oder Missionen erhöhen: alte Spielstände passen dann nicht mehr. */
-export const SAVE_VERSION = 17;
+export const SAVE_VERSION = 18;

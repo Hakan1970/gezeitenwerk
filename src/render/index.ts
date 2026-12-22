@@ -11,6 +11,7 @@ import { Punkte } from './punkte';
 import { Stadt } from './stadt';
 import { Wetter } from './wetter';
 import { Zonen } from './zones';
+import { Zuege } from './zug';
 
 const rad = Math.PI / 180;
 const trupp = (k: Kind) => isUnitKind(k) && UNITS[k].armor === 'trupp';
@@ -45,7 +46,8 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   fx.druck = (x, z, s) => army.stoss(x, z, s);
   const hart = (k?: Kind): boolean => !!k && !trupp(k);
   const stadt = new Stadt(map, sh, state), punkte = new Punkte(map, sh, state, army, dec, fx), wetter = new Wetter(sh, map.kind, fx.mesh.material as THREE.ShaderMaterial);
-  scene.add(stadt.group, punkte.group, ground.group, army.group, dec.mesh, fx.mesh, wetter.mesh, bars.mesh);
+  const zuege = new Zuege(mat, sh, dec, fx, map);
+  scene.add(zuege.group, stadt.group, punkte.group, ground.group, army.group, dec.mesh, fx.mesh, wetter.mesh, bars.mesh);
 
   for (const s of state.salts.values()) ground.clear(s.x, s.z, 2.2);
 
@@ -56,7 +58,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   const takt = new Takt();
   let quality: Quality = coarse ? 'mittel' : 'hoch', stufe: number = START[quality], bild = 0, lost = false, disposed = false;
   let time = 0, lastClock = -1, shadowR = 0;
-  let schattenR = -1;
+  let schattenR = -1, letzter = -1;
   let cssW = 1, cssH = 1, left = 0, top = 0;
 
   const applyQuality = () => {
@@ -87,8 +89,12 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
     const f = camera.szene;
     if (f) {
       const a = f.neigung * rad, b = f.drehung * rad, h = Math.cos(a) * camera.dist;
-      cam3.fov = f.winkel; cam3.position.set(camera.x + Math.sin(b) * h, gy + Math.sin(a) * camera.dist, camera.z + Math.cos(b) * h); cam3.rotation.set(-a, b, 0, 'YXZ');
+      // Im Hochformat weiter aufziehen; über Hängen nie im Boden stecken
+      cam3.fov = Math.min(f.winkel * (1 + 0.4 * t), 75);
+      const x = camera.x + Math.sin(b) * h, z = camera.z + Math.cos(b) * h, grund = heightAt(map, Math.min(Math.max(x, 0), map.size), Math.min(Math.max(z, 0), map.size));
+      cam3.position.set(x + ox, Math.max(gy + Math.sin(a) * camera.dist, grund + 1.6) + oy, z + oz); cam3.rotation.set(-a, b, 0, 'YXZ');
     }
+    cam3.near = f ? 1 : 4;
     cam3.updateProjectionMatrix(); cam3.updateMatrixWorld();
   };
 
@@ -99,7 +105,8 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
     vx0 = vz0 = 1e9; vx1 = vz1 = -1e9; O.setFromMatrixPosition(cam3.matrixWorld);
     for (let i = 0; i < 4; i++) {
       V.set(i & 1 ? 1 : -1, i & 2 ? 1 : -1, 0.5).unproject(cam3).sub(O);
-      const t = V.y < -0.01 ? Math.min(-O.y / V.y, 1e4) : 1e4, x = O.x + V.x * t, z = O.z + V.z * t;
+      // Flache Kamera: Strahlen über den Horizont enden in der Ferne statt im Unendlichen
+      const weit = camera.szene ? 150 / Math.hypot(V.x, V.z) : 1e4, t = V.y < -0.01 ? Math.min(-O.y / V.y, weit) : weit, x = O.x + V.x * t, z = O.z + V.z * t;
       vx0 = Math.min(vx0, x); vx1 = Math.max(vx1, x); vz0 = Math.min(vz0, z); vz1 = Math.max(vz1, z);
     }
     vz1 += 5; // hohe Modelle am unteren Rand
@@ -117,8 +124,10 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   };
   beleuchten(state, 0);
   const aimSun = () => {
-    const cx = (vx0 + vx1) / 2, cz = (vz0 + vz1) / 2;
-    const need = Math.min(Math.ceil((Math.hypot(vx1 - vx0, vz1 - vz0) * 0.5 + 2) / 6) * 6, 78);
+    const f = camera.szene, tief = f ? camera.dist * 1.7 + 16 : 0;
+    // Szene: Schatten nur rund um das Motiv und dahinter, sonst reicht die Auflösung nicht
+    const cx = f ? camera.x - Math.sin(f.drehung * rad) * tief * 0.45 : (vx0 + vx1) / 2, cz = f ? camera.z - Math.cos(f.drehung * rad) * tief * 0.45 : (vz0 + vz1) / 2;
+    const need = Math.min(Math.ceil((f ? tief : Math.hypot(vx1 - vx0, vz1 - vz0) * 0.5 + 2) / 6) * 6, 78);
     if (need !== shadowR) {
       shadowR = need; const c = sun.shadow.camera; c.left = c.bottom = -need; c.right = c.top = need; c.updateProjectionMatrix();
     }
@@ -139,7 +148,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
     const neu = Math.min(Math.max(stufe + takt.schritt(dt), START[quality]), STUFEN.length - 1);
     if (neu !== stufe) { stufe = neu; applyQuality(); }
   };
-  const seen = (x: number, z: number) => state.fog[tileIndex(map, x, z)] === 2;
+  const seen = (x: number, z: number) => state.fog[tileIndex(map, x, z)] === 2 || (!!state.mission?.szene && Math.hypot(x - camera.x, z - camera.z) < 70);
 
   /** Lichtkegel vor Fahrzeugen: drei wachsende Scheine auf dem Boden, keine echten Lichter */
   const scheinwerfer = (st: GameState, alpha: number) => {
@@ -167,7 +176,8 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       // Spielzeit seit dem letzten Bild: steht bei Pause, läuft bei 2x doppelt
       const sim = lastClock < 0 ? 0 : Math.min(Math.max((clock - lastClock) * TICK, 0), 0.25);
       lastClock = clock; time += sim; sh.uTime.value = (sh.uTime.value + dt) % 3600;
-      fow.update(st.fog, st.tick, dt); beleuchten(st, dt);
+      const sz = st.mission?.szene, schnitt = sz ? sz.schnitt : -1;
+      fow.update(st.fog, st.tick, dt, sz ? { x: camera.x / map.size, z: camera.z / map.size, r: 70 / map.size, hart: schnitt !== letzter } : null); letzter = schnitt; beleuchten(st, dt);
 
       let ox = 0, oy = 0, oz = 0;
       if (fx.shake > 0.004 && !calm?.matches) { const t = sh.uTime.value; ox = Math.sin(t * 71) * fx.shake * 0.5; oy = Math.sin(t * 93 + 1) * fx.shake * 0.45; oz = Math.cos(t * 64) * fx.shake * 0.4; }
@@ -182,6 +192,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       army.fein(STUFEN[stufe]!.fein / meter);
       zonen.draw(st, sim, time, vx0, vx1, vz0, vz1);
       stadt.draw(st, dt, time, vx0, vx1, vz0, vz1); punkte.draw(st, sim, time, vx0, vx1, vz0, vz1);
+      zuege.draw(st, alpha, sim, time, wetter.licht.lampen, vx0, vx1, vz0, vz1);
       army.draw(st, view, alpha, sim, dt, time, vx0, vx1, vz0, vz1);
       // Bei wenig Licht fällt der Schein der Fenster auf den Boden
       if (sh.uFenster.value > 0.3) for (const b of st.entities.values()) if (b.isBuilding && b.progress >= 1 && b.kind !== 'turm' && b.kind !== 'minen' && b.kind !== 'bunker' && b.x > vx0 - 6 && b.x < vx1 + 6 && b.z > vz0 - 6 && b.z < vz1 + 6 && seen(b.x, b.z)) dec.onGround(SHAPE.glow, b.x, b.z + b.radius * 0.7, b.radius * 1.9, 0, 1, 0.5, 0.17, 0.3 * sh.uFenster.value);
@@ -198,7 +209,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       state = st;
       for (const e of events) {
         switch (e.type) {
-          case 'shot': { const u = st.entities.get(e.from), a = seen(e.x, e.z) && !(u?.side === 1 && u.hidden); if (a || seen(e.tx, e.tz)) army.shotFrom(e.from, e.kind, e.x, e.z, e.tx, e.tz, st, a, liftOf(st.entities.get(e.to) ?? {}), hart(st.entities.get(e.to)?.kind)); break; }
+          case 'shot': { const u = st.entities.get(e.from), a = seen(e.x, e.z) && !(u?.side === 1 && u.hidden); if (a || seen(e.tx, e.tz)) army.shotFrom(e.from, e.kind, e.x, e.z, e.tx, e.tz, st, a, liftOf(st.entities.get(e.to) ?? {}), e.to < 0 || hart(st.entities.get(e.to)?.kind)); break; }
           case 'hit': { const a = seen(e.x, e.z); if (!zonen.einschlag(st, e.x, e.z, e.splash, a)) fx.hit(e.x, e.z, e.splash, a); break; }
           case 'power': zonen.power(e, st, seen(e.x, e.z)); break;
           case 'drone': zonen.drone(e, st); break;
@@ -225,6 +236,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
             dec.timed(SHAPE.wave, b.x, b.z, b.radius, b.radius * 2.3, 0.8, 1, 0.9, 0.7, 0.7);
             break;
           }
+          case 'entgleist': zuege.entgleist(e.x, e.z); break;
           case 'absprung': army.absprung(e.ids); break;
           case 'trained': {
             const u = st.entities.get(e.id); if (!u || !seen(u.x, u.z)) break;
@@ -288,7 +300,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       if (disposed) return;
       disposed = true;
       canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onBack);
-      stadt.dispose(); punkte.dispose(); wetter.dispose(); army.dispose(); ground.dispose(); dec.dispose(); bars.dispose(); fx.dispose(); mat.dispose(); soldat.dispose(); noise.dispose(); fow.tex.dispose();
+      zuege.dispose(); stadt.dispose(); punkte.dispose(); wetter.dispose(); army.dispose(); ground.dispose(); dec.dispose(); bars.dispose(); fx.dispose(); mat.dispose(); soldat.dispose(); noise.dispose(); fow.tex.dispose();
       sun.shadow.dispose(); sun.dispose(); scene.clear(); gl.dispose(); gl.forceContextLoss();
     },
   };

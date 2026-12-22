@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { heightAt } from '../shared/terrain';
 import type { GameMap, Jahreszeit, MapKind, SaltNode } from '../shared/types';
-import { ausfahrten, buildBahn, einschnitt, gleisAbstand, type Ausfahrt } from './bahn';
+import { ausfahrten, buildBahn, einschnitt, gleisAbstand, schienenAbstand, type Ausfahrt } from './bahn';
 import { rng } from './geo';
 import { bodenShader } from './bodenfarben';
 import { NEU, angleichen, baueDeko, baueWasser, dekoMaterial, mitSchnee, wegeTextur, type Deko } from './landschaft';
@@ -75,6 +75,7 @@ export class Fow {
   private readonly data: Uint8Array;
   private tick = -999;
   private busy = true;
+  private szene = false;
   constructor(private readonly n: number) {
     this.cur = new Float32Array(n * n); this.goal = new Float32Array(n * n); this.tmp = new Float32Array(n * n);
     this.data = new Uint8Array(n * n);
@@ -82,16 +83,22 @@ export class Fow {
     this.tex.minFilter = this.tex.magFilter = THREE.LinearFilter;
     this.tex.unpackAlignment = 1; this.tex.needsUpdate = true;
   }
-  update(fog: Uint8Array, tick: number, dt: number): void {
+  /** blick: Kamera einer Zwischensequenz; ihr Umkreis ist hell, bei hart sofort */
+  update(fog: Uint8Array, tick: number, dt: number, blick: { x: number; z: number; r: number; hart: boolean } | null = null): void {
     const n = this.n, { cur, goal, tmp, data } = this;
-    if (tick - this.tick >= 3 || tick < this.tick) {
-      const first = this.tick < 0;
+    if (!blick !== !this.szene || blick?.hart) { this.szene = !!blick; this.tick = -9; }
+    if (blick || tick - this.tick >= 3 || tick < this.tick) {
+      const first = this.tick === -999;
       this.tick = tick; this.busy = true;
       for (let z = 0; z < n; z++) for (let x = 0, i = z * n; x < n; x++, i++)
         tmp[i] = fog[x ? i - 1 : i]! + 2 * fog[i]! + fog[x < n - 1 ? i + 1 : i]!;
       for (let z = 0; z < n; z++) for (let x = 0, i = z * n; x < n; x++, i++)
         goal[i] = (tmp[z ? i - n : i]! + 2 * tmp[i]! + tmp[z < n - 1 ? i + n : i]!) / 32;
-      if (first) cur.set(goal);
+      if (blick) for (let z = 0; z < n; z++) for (let x = 0, i = z * n; x < n; x++, i++) {
+        const d = Math.hypot(x + 0.5 - blick.x * n, z + 0.5 - blick.z * n) / (blick.r * n), k = Math.min(Math.max((1.5 - d) * 2, 0), 1);
+        goal[i] = Math.max(goal[i]!, 0.45 + 0.55 * k);
+      }
+      if (first || blick?.hart) cur.set(goal);
     }
     if (!this.busy) return;
     const k = Math.min(dt * 4, 1);
@@ -164,7 +171,7 @@ export class Ground {
       info[o * 4 + 1] = b;
       // Salzpfannen: rund um die Vorkommen und in den tiefsten flachen Senken, nie auf dem Bahndamm
       let s = 1e9; for (const f of felder) s = Math.min(s, Math.hypot(f.x - x, f.z - z));
-      const flach = 1 - glatt((1 - nor[o * 3 + 1]!) * 30), senke = neu ? 0 : glatt((tief + 0.12 - h) / 0.5) * glatt((gleisAbstand(map.rail, x, z) - 4) / 5);
+      const flach = 1 - glatt((1 - nor[o * 3 + 1]!) * 30), senke = neu ? 0 : glatt((tief + 0.12 - h) / 0.5) * glatt((schienenAbstand(map, x, z) - 4) / 5);
       info[o * 4 + 2] = Math.max(1 - glatt((s - 3.5) / 7.5), senke) * flach * (1 - b);
     }
     const idx = new Uint32Array((w - 1) * (w - 1) * 6);
@@ -218,7 +225,7 @@ export class Ground {
     const tries = Math.min(Math.floor((map.size * map.size) / 9), 3200), salz = (x: number, z: number) => felder.reduce((d, f) => Math.min(d, Math.hypot(f.x - x, f.z - z)), 1e9);
     for (let i = 0; i < tries; i++) {
       const x = -12 + rnd() * (map.size + 24), z = -12 + rnd() * (map.size + 24);
-      if (gleisAbstand(map.rail, x, z) < 2.7 || einschnitt(aus, x, z) < 5) continue;
+      if (schienenAbstand(map, x, z) < 2.7 || einschnitt(aus, x, z) < 5) continue;
       // Gras steht in Horsten beieinander, Büsche gern am Fuß der Felsen, auf dem Salz wächst fast nichts
       const horst = Math.sin(x * 0.17 + 2 + Math.sin(z * 0.09)) + Math.cos(z * 0.15 + x * 0.06) + rnd() * 1.3, fels = blocked(x + 3, z) || blocked(x - 3, z) || blocked(x, z + 3) || blocked(x, z - 3);
       if (salz(x, z) < 8) continue;
@@ -282,7 +289,7 @@ function platz(map: GameMap, felder: SaltNode[]): (x: number, z: number, r: numb
     || map.houses.some((h) => Math.abs(h.x - x) < h.w / 2 + 0.5 + r && Math.abs(h.z - z) < h.d / 2 + 0.5 + r)
     || map.water.some((w) => Math.hypot(w.x - x, w.z - z) < w.r * 1.3 && heightAt(map, x, z) < w.y + 0.06)
     || felder.some((f) => Math.hypot(f.x - x, f.z - z) < 3 + r)
-    || gleisAbstand(map.rail, x, z) < 2.4 + r
+    || schienenAbstand(map, x, z) < 2.4 + r
     || map.roads.some((w) => gleisAbstand(w, x, z) < strasse + r));
 }
 
