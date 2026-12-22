@@ -71,7 +71,7 @@ SPRUECHE = {
     'bau_wahl': ['Baufahrzeug hier.', 'Wo soll es hin?'], 'bau_los': ['Wird gebaut.', 'Fahren zur Baustelle.'],
     'laster_wahl': ['Laster hier.', 'Fahrer bereit.'], 'laster_los': ['Holen die nächste Ladung.', 'Bin unterwegs.'],
     'pionier_wahl': ['Pioniere bereit.', 'Was ist kaputt?'], 'pionier_los': ['Das kriegen wir hin.', 'Werkzeug ist dabei.'],
-    'lage_fertig': ['Gebäude fertiggestellt.'], 'lage_einheit': ['Verstärkung eingetroffen.'], 'lage_angriff': ['Wir werden angegriffen!'], 'lage_basis': ['Unsere Basis wird angegriffen!'],
+    'lage_fertig': ['Gebäude fertiggestellt.'], 'lage_forschung': ['Forschung abgeschlossen.'], 'lage_einheit': ['Verstärkung eingetroffen.'], 'lage_angriff': ['Wir werden angegriffen!'], 'lage_basis': ['Unsere Basis wird angegriffen!'],
     'lage_verloren': ['Gebäude verloren.'], 'lage_sieg': ['Auftrag erfüllt. Gute Arbeit.'], 'lage_niederlage': ['Wir haben die Stellung verloren.'],
 }
 

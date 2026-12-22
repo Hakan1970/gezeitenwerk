@@ -1,6 +1,6 @@
-import { BUILDINGS, FACTIONS, POWERS, UNITS, costOf, defOf, isUnitKind } from '../shared/data';
+import { BUILDINGS, FACTIONS, POWERS, TECH_COST, UNITS, boostOf, costOf, defOf, isUnitKind } from '../shared/data';
 import { heightAt, tileIndex } from '../shared/terrain';
-import type { BuildingKind, Command, Entity, FactionId, Kind, PowerId, SaltNode, UIContext, UnitKind, Vec2, Wreck } from '../shared/types';
+import type { BuildingKind, Command, Entity, FactionId, Kind, PowerId, SaltNode, TechId, UIContext, UnitKind, Vec2, Wreck } from '../shared/types';
 import type { Cam } from './camera';
 import { clamp, mmss, vibrate } from './dom';
 
@@ -382,6 +382,18 @@ export class Controller {
     return { why: '', need: null };
   }
 
+  // ---- Forschung ----------------------------------------------------------
+  whyNotResearch(t: TechId): string {
+    const p = this.state.players[0], why = this.ctx.game.researchBlock(0, t);
+    return why ?? (p.salt < TECH_COST[p.tech[t]]! ? `Es fehlen ${Math.ceil(TECH_COST[p.tech[t]]! - p.salt)} Salz.` : '');
+  }
+  /** nächste Stufe beginnen; auf die laufende Forschung getippt bricht sie ab */
+  research(t: TechId): void {
+    const run = this.state.players[0].research;
+    if (this.send(run?.tech === t ? { type: 'cancelResearch' } : { type: 'research', tech: t })) this.ctx.sound.ui('click');
+    this.changed();
+  }
+
   // ---- Kommandofähigkeiten -------------------------------------------------
   power(id: PowerId) { return this.state.players[0].powers.find(p => p.id === id); }
   /** Warum die Fähigkeit gerade nicht geht; leer, wenn sie bereit ist */
@@ -395,7 +407,7 @@ export class Controller {
   /** Fähigkeit auslösen oder, wenn sie ein Gebiet braucht, das Ziel wählen lassen */
   usePower(id: PowerId): void {
     if (this.aiming === id) { this.cancelPlacing(); return; }
-    const why = this.whyNotPower(id), r = POWERS[id].r;
+    const why = this.whyNotPower(id), r = POWERS[id].r * boostOf('versorgung', this.state.players[0].tech.versorgung, this.faction).area;
     if (why) { this.fail(why); return; }
     if (!r) { if (this.send({ type: 'power', power: id })) this.fired(id); return; }
     this.view.ghost = null; this.mode = 'normal'; this.sticky = false;

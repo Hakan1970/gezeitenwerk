@@ -68,12 +68,13 @@ export class Powers {
     }
     if (power === 'bergung' && ![...st.wrecks.values()].some((k) => Math.hypot(k.x - at!.x, k.z - at!.z) <= def.r && w.tileSeen(side, k.x, k.z))) return no('Dort liegen keine Wracks.');
     p.salt -= def.cost;
-    slot.ready = def.cooldown;
+    const boost = w.boosts[side].versorgung;
+    slot.ready = def.cooldown * boost.cooldown;
     let c = def.r > 0 ? at! : home ?? w.owns(side, 'lage')!;
     if (power === 'konvoi') c = w.convoy(side);
     else {
       const from = st.time + (power === 'trommelfeuer' ? WARNING : 0);
-      st.zones.push({ id: w.newId(), power, side, x: c.x, z: c.z, r: def.r, from, until: from + def.seconds });
+      st.zones.push({ id: w.newId(), power, side, x: c.x, z: c.z, r: def.r * boost.area, from, until: from + def.seconds });
       if (power === 'aufklaerung') w.refreshFog(side);
     }
     w.emit({ type: 'power', side, power, x: c.x, z: c.z });

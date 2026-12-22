@@ -1,10 +1,10 @@
 import type {
   Blocker, BuildingKind, Command, CommandResult, Difficulty, FactionId, Entity, Game, GameEvent, GameState, Kind,
-  NewGameOptions, PlayerState, SaltNode, SaveGame, Side, UnitKind, Vec2, Wreck,
+  NewGameOptions, PlayerState, SaltNode, SaveGame, Side, TechId, UnitKind, Vec2, Wreck,
 } from '../shared/types';
 import {
   BUILDINGS, EXTRA_BUILDER, FACTIONS, POWERS, SALT_REGROW, SAVE_VERSION, START_BUILDERS, START_SALT, STEALTH_SIGHT, TICK, UNITS, UNIT_CAP, WRECK_SECONDS, WRECK_SHARE,
-  costOf, defOf, isUnitKind, type UnitDef, type WeaponDef,
+  RANK_AT, RANK_BONUS, RANK_REGEN, TECHS, TECH_COST, TECH_IDS, TECH_TIME, boostOf, costOf, defOf, isUnitKind, techOf, type Boost, type UnitDef, type WeaponDef,
 } from '../shared/data';
 import { missionById } from '../campaign/missions';
 import { tileIndex } from '../shared/terrain';
@@ -33,6 +33,10 @@ export class Ent implements Entity {
   rally: Vec2 | null = null;
   hidden = false;
   jammed = false;
+  rank = 0;
+  tier = 0;
+  /** Wert der bisherigen Abschüsse in Salz */
+  xp = 0;
 
   weapon: WeaponDef | undefined;
   readonly stealth: UnitDef['stealth'];
@@ -49,6 +53,8 @@ export class Ent implements Entity {
   readonly turn: number;
   /** halbe Kantenlänge der Grundfläche */
   readonly half: number;
+  /** Werte ohne Forschung und Dienstgrad, siehe World.refit */
+  base: { hp: number; speed: number; weapon: WeaponDef | undefined } | null = null;
   dead = false;
   order: Order = Order.None;
   /** Ziel des Bewegungsbefehls bzw. Platz, an den die Einheit gehört */
@@ -202,6 +208,8 @@ export class World implements Game {
   private scrap = new Map<number, number>();
   private spans = new Map<number, Int32Array>();
   private income: [number, number];
+  /** Wirkung der erforschten Stufen je Seite */
+  readonly boosts: [Record<TechId, Boost>, Record<TechId, Boost>];
 
   constructor(private readonly opts: NewGameOptions) {
     const def = opts.mission === undefined ? null : missionById(opts.mission);
@@ -216,7 +224,10 @@ export class World implements Game {
       salt, powerMade: 0, powerUsed: 0, unitCount: 0, unitCap: UNIT_CAP,
       powers: FACTIONS[factions[side]].powers.map((id) => ({ id, ready: POWERS[id].cooldown / 2, locked: true })),
       stats: { built: 0, killed: 0, lost: 0, mined: 0 },
+      tech: { trupps: 0, fahrzeuge: 0, gebaeude: 0, versorgung: 0 }, research: null,
     });
+    const none = (f: FactionId) => Object.fromEntries(TECH_IDS.map((t) => [t, boostOf(t, 0, f)])) as Record<TechId, Boost>;
+    this.boosts = [none(factions[0]), none(factions[1])];
     this.fogs = [new Uint8Array(N * N), new Uint8Array(N * N)];
     this.state = {
       time: 0, tick: 0, map: w.map, entities: new Map(), salts: new Map(), wrecks: new Map(),
@@ -282,6 +293,7 @@ export class World implements Game {
     this.buildHash();
     this.powers.step();
     this.updateJamming();
+    for (const side of [0, 1] as const) this.stepResearch(side);
     for (let i = 0; i < this.buildings.length; i++) this.updateBuilding(this.buildings[i]!);
     const us = this.units;
     for (let i = 0; i < us.length; i++) this.updateUnit(us[i]!);
@@ -328,8 +340,9 @@ export class World implements Game {
   /** Wrack ausschlachten und sein Salz gutschreiben */
   collect(side: Side, k: Wreck): void {
     this.dropWreck(k.id);
-    this.state.players[side].salt += k.salt;
-    this.emit({ type: 'salvage', side, amount: k.salt, x: k.x, z: k.z });
+    const amount = Math.round(k.salt * this.boosts[side].versorgung.salvage);
+    this.state.players[side].salt += amount;
+    this.emit({ type: 'salvage', side, amount, x: k.x, z: k.z });
   }
 
   /** Mission: Computergegner ein- oder ausschalten */
@@ -354,6 +367,7 @@ export class World implements Game {
     const d = UNITS[kind], fac = FACTIONS[this.state.factions[side]], hp = Math.round(d.hp * (d.armor === 'fahrzeug' && !d.builder && !d.capacity ? fac.fahrzeugHp : 1));
     const e = new Ent(this.nextId++, side, kind, false, x, z, side === 0 ? Math.PI * 0.75 : -Math.PI * 0.25, hp, hp, d.radius);
     e.speed *= fac.speed;
+    this.refit(e);
     if (this.nav.isSolid(x, z)) {
       const t = this.nav.nearestFree(x, z);
       e.x = e.px = e.ox = this.nav.centerX(t); e.z = e.pz = e.oz = this.nav.centerZ(t);
@@ -413,12 +427,65 @@ export class World implements Game {
     const e = new Ent(this.nextId++, side, kind, true, p.x, p.z, side === 0 ? Math.PI * 0.75 : -Math.PI * 0.25, done ? d.hp : d.hp * 0.1, d.hp, d.radius);
     const reach = kind === 'turm' ? FACTIONS[this.state.factions[side]].turmRange : 1;
     if (e.weapon && reach !== 1) e.weapon = { ...e.weapon, range: e.weapon.range * reach };
+    this.refit(e);
     e.progress = done ? 1 : 0;
     e.state = done ? 'idle' : 'build';
     this.state.entities.set(e.id, e);
     this.buildings.push(e);
     this.occupy(e, 1);
     return e;
+  }
+
+  /** Werte einer Einheit oder eines Gebäudes aus Grundwert, Forschung und Dienstgrad; der Anteil der Lebenspunkte bleibt */
+  private refit(e: Ent): void {
+    const base = (e.base ??= { hp: e.maxHp, speed: e.speed, weapon: e.weapon }), t = techOf(e.kind), b = this.boosts[e.side][t], r = 1 + e.rank * RANK_BONUS;
+    const max = Math.round(base.hp * b.hp * r), w = base.weapon;
+    e.hp *= max / e.maxHp; e.maxHp = max;
+    e.speed = base.speed * b.speed;
+    if (w) e.weapon = { ...w, damage: w.damage * b.damage * r, range: w.range * b.range, cooldown: w.cooldown / b.rate };
+    e.tier = this.state.players[e.side].tech[t];
+  }
+
+  private stepResearch(side: Side): void {
+    const p = this.state.players[side], r = p.research, b = this.boosts[side].versorgung;
+    if (b.income) p.salt += b.income * TICK;
+    const lab = r && this.owns(side, 'lage');
+    if (!r || !lab || lab.jammed) return;
+    r.progress = Math.min(1, r.progress + (TICK / TECH_TIME[p.tech[r.tech]]!) * (this.starved(side) ? 0.5 : 1));
+    if (r.progress < 1 - 1e-9) return;
+    const tier = ++p.tech[r.tech];
+    p.research = null;
+    this.boosts[side][r.tech] = boostOf(r.tech, tier, this.state.factions[side]);
+    for (const list of [this.units, this.buildings]) for (const e of list) if (e.side === side && !e.dead) this.refit(e);
+    this.recount();
+    this.emit({ type: 'researched', side, tech: r.tech, tier });
+  }
+
+  /** Warum die nächste Stufe gerade nicht erforscht werden kann, oder null; Salz prüft erst der Befehl */
+  researchBlock(side: Side, tech: TechId): Blocker {
+    const p = this.state.players[side];
+    if (side === 0 && this.mission && !this.mission.allows('lage')) return 'Das steht dir in dieser Mission nicht zur Verfügung.';
+    if (p.tech[tech] >= 4) return 'Alle vier Stufen sind erforscht.';
+    if (!this.owns(side, 'lage')) return `Dafür brauchst du ein ${BUILDINGS.lage.name}.`;
+    return p.research ? `Es läuft schon eine Forschung: ${TECHS[p.research.tech].name}.` : null;
+  }
+
+  /** Abschuss gutschreiben */
+  private credit(by: Ent, victim: Ent): void {
+    if (by.dead || by.isBuilding || by.rank >= 3) return;
+    const own = costOf(this.state.factions[by.side], by.kind as UnitKind);
+    by.xp += isUnitKind(victim.kind) ? costOf(this.state.factions[victim.side], victim.kind) : BUILDINGS[victim.kind].cost * 0.5;
+    const before = by.rank;
+    while (by.rank < 3 && by.xp >= own * RANK_AT[by.rank + 1]!) by.rank++;
+    if (by.rank === before) return;
+    this.refit(by);
+    this.emit({ type: 'promoted', id: by.id, side: by.side, rank: by.rank, x: by.x, z: by.z });
+  }
+
+  /** Selbstreparatur durch Forschung oder höchsten Dienstgrad, nur außerhalb des Kampfes */
+  private recover(e: Ent): void {
+    const rate = this.boosts[e.side][techOf(e.kind)].regen + (e.rank >= 3 ? RANK_REGEN : 0);
+    if (rate && e.hp < e.maxHp && this.state.time - e.lastHit > 5) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * rate * TICK);
   }
 
   private occupy(b: Ent, v: 0 | 1): void {
@@ -483,7 +550,7 @@ export class World implements Game {
     }
     for (const b of this.buildings) if (b.progress >= 1) {
       const pw = BUILDINGS[b.kind as BuildingKind].power, p = this.state.players[b.side];
-      if (pw > 0) p.powerMade += pw; else p.powerUsed -= pw;
+      if (pw > 0) p.powerMade += b.kind === 'kraftwerk' ? pw * this.boosts[b.side].versorgung.power : pw; else p.powerUsed -= pw;
     }
     for (const u of this.units) this.state.players[u.side].unitCount++;
   }
@@ -492,6 +559,9 @@ export class World implements Game {
     const p = this.state.players[side];
     return p.powerUsed > p.powerMade;
   }
+
+  /** Strommangel, der wirklich bremst */
+  private starved(side: Side): boolean { return this.lowPower(side) && !this.boosts[side].gebaeude.emergency; }
 
   private checkWin(): void {
     // Verloren hat, wer kein Gebäude und kein Baufahrzeug mehr hat
@@ -744,6 +814,7 @@ export class World implements Game {
     if (u.cool > 0) u.cool -= TICK;
     if (u.repath > 0) u.repath -= TICK;
     if (u.walking || u.eject) u.movedAt = this.state.time;
+    this.recover(u);
     if (u.stealth) u.hidden = this.concealed(u);
     if (u.eject) { this.pushOut(u); return; }
     if (u.kind === 'laster') this.updateHauler(u);
@@ -1245,7 +1316,8 @@ export class World implements Game {
 
   private damage(t: Ent, dmg: number, s: Shot): void {
     const now = this.state.time;
-    t.hp -= dmg * (t.isBuilding ? s.vsB : t.trupp ? s.vsT : 1);
+    const dug = t.isBuilding || t.walking ? 1 : this.boosts[t.side][techOf(t.kind)].dug;
+    t.hp -= dmg * dug * (t.isBuilding ? s.vsB : t.trupp ? s.vsT : 1);
     t.lastHit = now;
     if (t.side === s.side) { if (t.hp <= 0) this.kill(t, s.side); return; }
     const al = this.alarm[t.side];
@@ -1254,7 +1326,7 @@ export class World implements Game {
       this.lastWarn[t.side] = now;
       this.emit({ type: 'underAttack', side: t.side, x: t.x, z: t.z });
     }
-    if (t.hp <= 0) { this.kill(t, s.side); return; }
+    if (t.hp <= 0) { if (!t.dead && s.by) this.credit(s.by, t); this.kill(t, s.side); return; }
     if (!s.by || s.by.dead) return;
     // Zurückschießen, Nachbarn helfen mit
     if (!t.isBuilding) this.provoke(t, s.by);
@@ -1435,9 +1507,10 @@ export class World implements Game {
       }
       return;
     }
+    this.recover(b);
     if (b.weapon) {
       if (b.cool > 0) b.cool -= TICK;
-      const off = b.jammed || this.lowPower(b.side);
+      const off = b.jammed || this.starved(b.side);
       let t = off ? undefined : this.ent(b.targetId);
       if (t && (t.dead || this.edgeDist(b, t) > b.weapon.range || !this.visible(b.side, t))) t = undefined;
       if (!t && (this.state.tick + b.id) % 6 === 0 && !off) t = this.acquire(b, b.weapon.range, b.weapon);
@@ -1448,7 +1521,7 @@ export class World implements Game {
     }
     const q = b.queue[0];
     if (!q || b.jammed) return;
-    q.progress = Math.min(1, q.progress + (TICK / UNITS[q.kind].time) * (this.lowPower(b.side) ? 0.5 : 1));
+    q.progress = Math.min(1, q.progress + (TICK / UNITS[q.kind].time) * this.boosts[b.side].gebaeude.production * (this.starved(b.side) ? 0.5 : 1));
     if (q.progress >= 1 - 1e-9) { b.queue.shift(); this.spawn(b, q.kind); }
   }
 
@@ -1728,6 +1801,22 @@ export class World implements Game {
         for (const q of b.queue) p.salt += costOf(this.state.factions[side], q.kind);
         this.kill(b, null);
         this.sweep();
+        return OK;
+      }
+      case 'research': {
+        if (!TECHS[cmd.tech]) return no('Diese Forschung gibt es nicht.');
+        const why = this.researchBlock(side, cmd.tech);
+        if (why) return no(why);
+        const cost = TECH_COST[p.tech[cmd.tech]]!;
+        if (p.salt < cost) return no('Nicht genug Salz.');
+        p.salt -= cost;
+        p.research = { tech: cmd.tech, progress: 0 };
+        return OK;
+      }
+      case 'cancelResearch': {
+        if (!p.research) return no('Es läuft keine Forschung.');
+        p.salt += TECH_COST[p.tech[p.research.tech]]!;
+        p.research = null;
         return OK;
       }
       case 'power': return this.powers.use(side, cmd.power, cmd.at);

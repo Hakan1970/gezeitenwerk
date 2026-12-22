@@ -157,6 +157,12 @@ for (const [fmt, opts] of formats) {
   // Alles bauen, dann eine gemischte Truppe
   const built = await erect(page, ['kraftwerk', 'kraftwerk', 'kaserne', 'fabrik', 'lage']);
   if (Object.values(built).some((v) => !v)) { failed++; console.log(`FEHLT ${fmt} Basis: ${JSON.stringify(built)}`); }
+  // Forschung im Lagezentrum, bevor Truppen davorstehen
+  await page.evaluate(() => { const g = window.__gw.game, p = g.state.players[0], t = p.tech; p.salt = 9000; g.command(0, { type: 'research', tech: 'versorgung' }); t.gebaeude = 2; t.fahrzeuge = 4; });
+  await poke('lage');
+  await check('forschung', 0.15);
+  if ((await page.locator('.tech-c').count()) !== 4) { failed++; console.log(`FEHLT ${fmt} Forschungskarten`); }
+  await press('.sel .mini');
   await page.evaluate(() => {
     const g = window.__gw.game, s = g.state, me = s.players[0];
     const run = (sec) => { for (let i = 0; i < sec * 20; i++) g.step(); };

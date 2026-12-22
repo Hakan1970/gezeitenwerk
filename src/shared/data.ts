@@ -1,4 +1,4 @@
-import type { BuildingKind, FactionId, Kind, MapKind, PowerId, UnitKind } from './types';
+import type { BuildingKind, FactionId, Kind, MapKind, PowerId, TechId, UnitKind } from './types';
 
 export const TICK = 1 / 20;
 export const MIN_ZOOM = 22;
@@ -81,7 +81,7 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   salzwerk: { name: 'Salzwerk', info: 'Nimmt Salz an. Ein Förderlaster ist inklusive.', cost: 600, time: 15, hp: 1900, radius: 3.2, sight: 16, power: -15, footprint: 3 },
   kaserne: { name: 'Kaserne', info: 'Bildet Trupps aus.', cost: 300, time: 10, hp: 1500, radius: 2.4, sight: 16, power: -10, footprint: 2 },
   fabrik: { name: 'Fahrzeugwerk', info: 'Baut Kampffahrzeuge.', cost: 500, time: 14, hp: 2100, radius: 3.4, sight: 16, power: -20, footprint: 3, needs: ['kaserne'] },
-  lage: { name: 'Lagezentrum', info: 'Schaltet schwere Einheiten und die Kommandofähigkeiten frei.', cost: 800, time: 20, hp: 1400, radius: 2.4, sight: 20, power: -20, footprint: 2, needs: ['fabrik'] },
+  lage: { name: 'Lagezentrum', info: 'Schaltet schwere Einheiten und die Kommandofähigkeiten frei. Hier wird geforscht.', cost: 800, time: 20, hp: 1400, radius: 2.4, sight: 20, power: -20, footprint: 2, needs: ['fabrik'] },
   turm: { name: 'Geschützturm', info: 'Verteidigt die Umgebung. Braucht Strom.', cost: 350, time: 10, hp: 1100, radius: 1.8, sight: 24, power: -15, footprint: 2, weapon: { damage: 42, range: 21, cooldown: 1.2, vsBuilding: 1 } },
 };
 
@@ -144,6 +144,72 @@ export const POWERS: Record<PowerId, PowerDef> = {
   funkstoerung: { name: 'Funkstörung', info: 'Legt gegnerische Gebäude in einem Gebiet lahm.', cost: 300, cooldown: 130, r: 13, seconds: 15 },
 };
 
+/** Wirkung aller erforschten Stufen zusammen; Faktoren außer regen (Anteil der Lebenspunkte je Sekunde) und income (Salz je Sekunde) */
+export interface Boost {
+  damage: number; hp: number; range: number; speed: number; rate: number; regen: number;
+  /** Schaden, den stehende Einheiten abbekommen */ dug: number;
+  production: number; /** Türme und Fertigung laufen auch ohne genug Strom */ emergency: boolean;
+  haul: number; power: number; cooldown: number; area: number; salvage: number; income: number;
+}
+export interface TechStep { name: string; info: string; add: Partial<Boost> }
+export interface TechDef { name: string; info: string; steps: [TechStep, TechStep, TechStep]; /** Stufe 4 gehört jedem Volk allein */ last: Record<FactionId, TechStep> }
+export const TECH_IDS: TechId[] = ['trupps', 'fahrzeuge', 'gebaeude', 'versorgung'];
+/** Preis und Forschungszeit in Sekunden je Stufe */
+export const TECH_COST = [200, 350, 550, 900], TECH_TIME = [25, 35, 45, 60];
+export const TECHS: Record<TechId, TechDef> = {
+  trupps: { name: 'Soldaten', info: 'Alle Trupps, auch die im Feld.', steps: [
+    { name: 'Bessere Munition', info: '15 % mehr Schaden.', add: { damage: 1.15 } },
+    { name: 'Schutzwesten', info: '20 % mehr Lebenspunkte.', add: { hp: 1.2 } },
+    { name: 'Zielfernrohre', info: '10 % mehr Reichweite.', add: { range: 1.1 } }],
+    last: {
+      halmark: { name: 'Feldbefestigung', info: 'Stehende Trupps erleiden 30 % weniger Schaden.', add: { dug: 0.7 } },
+      varnholt: { name: 'Grubenwehr', info: 'Weitere 30 % mehr Lebenspunkte.', add: { hp: 1.3 } },
+      thalvor: { name: 'Werksdrill', info: 'Trupps laufen und schießen 15 % schneller.', add: { speed: 1.15, rate: 1.15 } },
+    } },
+  fahrzeuge: { name: 'Fahrzeuge', info: 'Alle Fahrzeuge, auch die im Feld.', steps: [
+    { name: 'Wuchtgeschosse', info: '12 % mehr Schaden.', add: { damage: 1.12 } },
+    { name: 'Zusatzpanzerung', info: '15 % mehr Lebenspunkte.', add: { hp: 1.15 } },
+    { name: 'Starke Motoren', info: '10 % mehr Tempo.', add: { speed: 1.1 } }],
+    last: {
+      halmark: { name: 'Feuerleitrechner', info: '12 % mehr Reichweite.', add: { range: 1.12 } },
+      varnholt: { name: 'Bordwerkstatt', info: 'Fahrzeuge reparieren sich außerhalb des Kampfes selbst.', add: { regen: 0.015 } },
+      thalvor: { name: 'Schnelllader', info: 'Fahrzeuge schießen 18 % schneller.', add: { rate: 1.18 } },
+    } },
+  gebaeude: { name: 'Gebäude', info: 'Alle Gebäude, auch die schon stehenden.', steps: [
+    { name: 'Stahlbeton', info: '25 % mehr Lebenspunkte.', add: { hp: 1.25 } },
+    { name: 'Schichtbetrieb', info: 'Kaserne, Fahrzeugwerk und Kommandozentrale arbeiten 20 % schneller.', add: { production: 1.2 } },
+    { name: 'Schwere Geschütze', info: 'Geschütztürme richten 25 % mehr Schaden an.', add: { damage: 1.25 } }],
+    last: {
+      halmark: { name: 'Höhenradar', info: 'Geschütztürme schießen 15 % weiter.', add: { range: 1.15 } },
+      varnholt: { name: 'Grubenstrom', info: 'Türme und Fertigung laufen auch bei Strommangel weiter.', add: { emergency: true } },
+      thalvor: { name: 'Wartungsvertrag', info: 'Gebäude reparieren sich außerhalb des Kampfes selbst.', add: { regen: 0.01 } },
+    } },
+  versorgung: { name: 'Versorgung', info: 'Salz, Strom und Kommandofähigkeiten.', steps: [
+    { name: 'Größere Kipper', info: 'Jede Ladung bringt 15 % mehr Salz.', add: { haul: 1.15 } },
+    { name: 'Neue Turbinen', info: 'Kraftwerke liefern 25 % mehr Strom.', add: { power: 1.25 } },
+    { name: 'Eingespielter Stab', info: 'Fähigkeiten sind 20 % schneller wieder bereit.', add: { cooldown: 0.8 } }],
+    last: {
+      halmark: { name: 'Vorgeschobene Beobachter', info: 'Fähigkeiten wirken in einem 25 % größeren Umkreis.', add: { area: 1.25 } },
+      varnholt: { name: 'Schmelzöfen', info: 'Geborgene Wracks bringen 60 % mehr Salz.', add: { salvage: 1.6 } },
+      thalvor: { name: 'Frachtverträge', info: 'Der Konzern überweist jede Sekunde 2 Salz.', add: { income: 2 } },
+    } },
+};
+export const techStep = (t: TechId, tier: number, f: FactionId): TechStep => (tier >= 4 ? TECHS[t].last[f] : TECHS[t].steps[tier - 1]!);
+export const boostOf = (t: TechId, tier: number, f: FactionId): Boost => {
+  const b: Boost = { damage: 1, hp: 1, range: 1, speed: 1, rate: 1, regen: 0, dug: 1, production: 1, emergency: false, haul: 1, power: 1, cooldown: 1, area: 1, salvage: 1, income: 0 };
+  for (let i = 1; i <= tier; i++) {
+    const { regen = 0, income = 0, emergency = false, ...mul } = techStep(t, i, f).add;
+    b.regen += regen; b.income += income; b.emergency ||= emergency;
+    for (const k of Object.keys(mul) as (keyof typeof mul)[]) b[k] *= mul[k]!;
+  }
+  return b;
+};
+export const techOf = (k: Kind): TechId => (!isUnitKind(k) ? 'gebaeude' : UNITS[k].armor === 'trupp' ? 'trupps' : 'fahrzeuge');
+
+/** Dienstgrade: nötiger Wert der Abschüsse als Vielfaches des eigenen Preises; je Grad mehr Schaden und Lebenspunkte, der höchste heilt sich */
+export const RANKS = ['', 'Erfahren', 'Veteran', 'Elite'];
+export const RANK_AT = [0, 1, 2.5, 5], RANK_BONUS = 0.1, RANK_REGEN = 0.01;
+
 /** Preis einer Einheit für ein Volk */
 export const costOf = (f: FactionId, k: UnitKind): number => {
   const d = UNITS[k];
@@ -152,4 +218,4 @@ export const costOf = (f: FactionId, k: UnitKind): number => {
 };
 
 /** Bei jeder Änderung an Regeln, Werten, Karten oder Missionen erhöhen: alte Spielstände passen dann nicht mehr. */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;

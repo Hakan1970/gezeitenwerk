@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BUILDINGS, FACTIONS, TICK, UNITS, WRECK_SECONDS } from '../shared/data';
+import { BUILDINGS, FACTIONS, TICK, UNITS, WRECK_SECONDS, boostOf } from '../shared/data';
 import { heightAt, tileIndex } from '../shared/terrain';
 import type { BuildingKind, Entity, FactionId, GameState, Kind, UnitKind, ViewState, Wreck } from '../shared/types';
 import { SHAPE, type Bars, type Decals, type Effects } from './fx';
@@ -9,12 +9,12 @@ import { DIM, EXTRA, buildParts, type PartName } from './models';
 
 const CAP: Record<PartName, number> = {
   schuetze: 600, raketner: 280, pionier: 400, laster: 60, rad: 1040, schaufel: 60, ladung: 160, spaeher: 130, mg: 130,
-  panzer: 130, panzerturm: 130, haubitze: 130, haubitzturm: 130, bastion: 60, bastionturm: 60, kette: 520, rohr: 320, panzerung: 200, verkleidung: 200,
+  panzer: 130, panzerturm: 130, haubitze: 130, haubitzturm: 130, bastion: 60, bastionturm: 60, kette: 520, rohr: 320, panzerung: 200, verkleidung: 200, zusatz: 130, abzeichen: 900, mast: 160, schutz: 90,
   kommando: 8, radar: 8, kraftwerk: 40, salzwerk: 24, kaserne: 24, fabrik: 24, turm: 48, turmkopf: 48, lage: 16, zierH: 90, zierV: 90, zierT: 90,
   scharf: 260, stuermer: 640, saboteur: 390, moerser: 130, geleit: 130, geleitturm: 130, bauwagen: 60, ausleger: 60, propeller: 4, stoerer: 130, stoerant: 130, flieger: 4, kiste: 64,
   geruest: 24, salz: 80, truemmer: 90, geschoss: 128, rakete: 128, flagge: 48,
 };
-const NOSHADOW: PartName[] = ['geschoss', 'rakete', 'truemmer', 'ladung', 'rad', 'schaufel', 'mg', 'radar', 'flagge', 'panzerung', 'verkleidung', 'propeller', 'geleitturm', 'kette', 'stoerant', 'flieger', 'kiste', 'zierH', 'zierV', 'zierT'];
+const NOSHADOW: PartName[] = ['geschoss', 'rakete', 'truemmer', 'ladung', 'rad', 'schaufel', 'mg', 'radar', 'flagge', 'panzerung', 'verkleidung', 'zusatz', 'abzeichen', 'mast', 'schutz', 'propeller', 'geleitturm', 'kette', 'stoerant', 'flieger', 'kiste', 'zierH', 'zierV', 'zierT'];
 const SOLDATEN: PartName[] = ['schuetze', 'raketner', 'pionier', 'scharf', 'stuermer', 'saboteur'];
 /** Gebäude, die im Bau auf ihre Bauhöhe gekappt werden, auch im Schatten */
 const ROHBAU: PartName[] = ['kommando', 'kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'turm', 'lage'];
@@ -208,6 +208,7 @@ export class Army {
         this.dec.put(SHAPE.ring, x, gy + (e.isBuilding ? 0.35 : 0.1), z, r, time * 0.25, e.isBuilding ? 0 : v.nx, e.isBuilding ? 0 : v.nz, k ? 0.55 : 1, k ? 1 : 0.25, k ? 0.86 : 0.12, a);
       }
       const building = e.progress < 1;
+      if (e.rank) this.bars.rank(x, y + TOP[e.kind], z, e.kind === 'bastion' ? 54 : e.kind in TRUPP ? 28 : 36, e.rank);
       if (sel || hov || frac < 0.999 || building) {
         const q = e.queue[0];
         const second = building ? e.progress : e.side === 0 && q ? q.progress : e.kind === 'laster' && e.side === 0 && (sel || hov) ? e.cargo / UNITS.laster.capacity! : -1;
@@ -215,7 +216,7 @@ export class Army {
       }
       if (sel && e.rally && e.side === 0) this.rally(e, x, z, state, time, tint);
       if (sel && e.kind === 'stoerer') this.circle(x, z, UNITS.stoerer.jam!, time, 0.72, 0.5, 1, 0.55);
-      if (sel && e.kind === 'turm') this.circle(x, z, BUILDINGS.turm.weapon!.range * FACTIONS[this.volk[e.side]!].turmRange, time, 0.55, 1, 0.86, 0.5);
+      if (sel && e.kind === 'turm') this.circle(x, z, BUILDINGS.turm.weapon!.range * FACTIONS[this.volk[e.side]!].turmRange * boostOf('gebaeude', e.tier, this.volk[e.side]!).range, time, 0.55, 1, 0.86, 0.5);
     }
     for (const [id, v] of this.vis) if (v.stamp !== stamp) this.vis.delete(id);
     this.drawFallen(dt, map);
@@ -259,6 +260,12 @@ export class Army {
     const jig = Math.sin(time * 31 + e.id) * (moving ? 0.012 : 0.004);
     const extra = ANBAU[kind], volk = this.volk[e.side];
     if (extra && volk !== 'halmark') this.put(volk === 'thalvor' ? 'verkleidung' : 'panzerung', tint, 1, 0, extra[2] + jig, 0, v.nick, 0, 0, extra[0], 1, extra[1]);
+
+    if (extra && e.tier) {
+      if (e.tier > 1) this.put('zusatz', tint, 1, 0, extra[2] + jig, 0, v.nick, 0, 0, extra[0], 1, extra[1]);
+      this.stufen(e.tier, tint, 0, extra[2] + 0.42 + jig, -extra[1] * 0.52);
+      if (e.tier > 3) this.put('mast', tint, 1, extra[0] * 0.38, extra[2] + 0.2 + jig, -extra[1] * 0.42, -0.12 - v.nick * 3, 0, 0, 0.8, 0.8, 0.8);
+    }
 
     const w = WAGEN[kind];
     if (w) {
@@ -334,6 +341,11 @@ export class Army {
     const lenk = clamp(dh / Math.max(dt, 0.01) * 0.25, -0.45, 0.45); v.open += (lenk - v.open) * s;
     for (const sx of LR) { this.put('rad', tint, 1, sx * 0.72, 0.42, 0.98, v.spin / 0.43, v.open, 0, 0.8, 0.86, 0.86); this.put('rad', tint, 1, sx * 0.72, 0.42, -0.98, v.spin / 0.43, 0, 0, 0.8, 0.86, 0.86); }
     return y;
+  }
+
+  /** Ein Leuchtstrich je erforschter Stufe, nebeneinander */
+  private stufen(n: number, tint: number[], x: number, y: number, z: number, k = 1): void {
+    for (let i = 0; i < n; i++) this.put('abzeichen', tint, 1, x + (i - (n - 1) / 2) * 0.36 * k, y, z, 0, 0, 0, k, k, k);
   }
 
   /** Grundmatrix E aus Bodenneigung und Blickrichtung; liefert Vorwärts- und Seitenrichtung am Boden */
@@ -433,6 +445,7 @@ export class Army {
       // Pioniere hämmern; sonst atmet die Haltung nur leicht
       const arms = lie > 0.3 ? 1.45 * lie : fix ? -0.35 + Math.max(Math.sin(time * 7 + i * 2), -0.4) * 0.6 : t.arms * (1 - Math.max(v.up, scharf ? v.kneel : 0)) + Math.sin(time * 1.6 + own * 5) * 0.03;
       const part = this.parts[t.wer[i]!];
+      if (e.tier && lie <= 0) { E.makeRotationY(yaw).setPosition(mx, g, mz); this.stufen(e.tier, tint, 0, (1.36 - kn * 0.35) * M1, -0.3 * M1, 0.3); }
       if (part.push(L, tint, e.hidden ? 2 : 1)) part.setPose((v.phase + i * 0.29) % 1, lie > 0.3 ? 0 : amp, kn, arms, lie > 0 ? 0 : twist, kick, moving || lie > 0 ? 0 : 0.05 + 0.1 * v.up * (1 - kn) + (fix ? 0.25 : 0));
     }
   }
@@ -459,6 +472,12 @@ export class Army {
     }
     this.put(kind, tint, kind === 'kraftwerk' ? 10 + v.spin : kind === 'fabrik' ? 10 + v.open : glow, 0, 0, 0); // Lüfter und Rolltor bewegen sich im Shader
     if (kind !== 'turm') this.put(ZIER[this.volk[e.side]!], tint, glow, 0, FLACH[kind] ?? 0, 0, 0, 0, 0, dim.w * (kind === 'kommando' ? 1.02 : 1), 1, dim.w);
+    if (e.tier) {
+      const turm = kind === 'turm', w = dim.w * (kind === 'kommando' ? 1.02 : 1);
+      if (e.tier > 1) this.put('schutz', tint, glow, 0, FLACH[kind] ?? 0, 0, 0, 0, 0, w, turm ? 0.8 : 1, w);
+      this.stufen(e.tier, tint, 0, 0.66 + (FLACH[kind] ?? 0), w * 0.55, 1.7);
+      if (e.tier > 3) this.put('mast', tint, glow, w * 0.47, 0.4, -w * 0.47, 0, 0, 0, 1.5, 1.9, 1.5);
+    }
     const a = EXTRA[kind][0], q = e.queue[0];
     if (kind === 'kommando') {
       if (!lack) v.spin = (v.spin + dt * 0.9) % 6.2832;

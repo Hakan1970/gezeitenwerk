@@ -124,9 +124,17 @@ export class Bars {
       vertexShader: /* glsl */ `attribute vec4 aP, aD, aC; uniform vec2 uPx; varying vec2 vQ; varying vec4 vD, vC; varying vec2 vSz;
         void main(){ vec4 c = projectionMatrix * viewMatrix * vec4(aP.xyz, 1.); float two = step(0., aD.y);
           vSz = aD.w > .5 ? vec2(aP.w) : vec2(aP.w, 7. + two * 5.); vD = aD; vC = aC; vQ = (position.xy * .5 + .5) * vSz;
+          if (aD.w > 2.5) c.xy += vec2(aC.x, 0.) * 2. / uPx * c.w;
           c.xy += position.xy * vSz / uPx * c.w; gl_Position = c; }`,
       fragmentShader: /* glsl */ `varying vec2 vQ; varying vec4 vD, vC; varying vec2 vSz;
         void main(){
+          if (vD.w > 2.5) { // Dienstgrad: ein bis drei Winkel
+            vec2 q = vQ / vSz * 2. - 1.; float m = 0., o = 0.;
+            for (int i = 0; i < 3; i++) if (float(i) < vD.y - .5) { float d = abs(q.y + .75 - float(i) * .55 - (.75 - abs(q.x)) * .5); m = max(m, step(d, .15) * step(abs(q.x), .72)); o = max(o, step(d, .32) * step(abs(q.x), .95)); }
+            if (o < .5) discard;
+            gl_FragColor = vec4(mix(vec3(.02,.02,.015), vD.y > 2.5 ? vec3(1.,.72,.12) : vec3(.95,.93,.85), m), vD.x);
+            #include <colorspace_fragment>
+            return; }
           if (vD.w > 1.5) { // Bau ruht: Warndreieck mit Bagger wäre zu klein, darum zwei Balken im gelben Rautenschild
             vec2 q = vQ / vSz * 2. - 1.; float m = abs(q.x) + abs(q.y), e = 2.4 / vSz.x; if (m > 1.) discard;
             vec3 c = mix(vec3(1.,.55,.05), vec3(.03,.02,.01), max(step(1. - e * 1.3, m), step(abs(abs(q.x) - .2), .1) * step(abs(q.y), .36)));
@@ -170,6 +178,11 @@ export class Bars {
   sign(x: number, y: number, z: number, w: number, a: number, art = 1): void {
     const q = this.q; if (q.n >= q.cap) return;
     const i = q.n++; q.set(0, i, x, y, z, w * this.scale); q.set(1, i, a, -1, 0, art); q.set(2, i, 1, 1, 1, 0);
+  }
+  /** Winkel links neben dem Lebensbalken; w = dessen Breite */
+  rank(x: number, y: number, z: number, w: number, rank: number): void {
+    const q = this.q; if (q.n >= q.cap) return;
+    const i = q.n++; q.set(0, i, x, y, z, 15 * this.scale); q.set(1, i, 1, rank, 0, 3); q.set(2, i, -(w / 2 + 9) * this.scale, 0, 0, 0);
   }
   flush(): void { this.q.flush(); }
   dispose(): void { this.q.dispose(); }
