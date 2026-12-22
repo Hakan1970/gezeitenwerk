@@ -1,26 +1,15 @@
 // Umgebungsklänge im echten Browser: Landschaft, Tageszeit und Wetter umstellen und prüfen, was wirklich läuft.
-// node e2e/umgebung.mjs
+// Die Orte sind hier vorgetäuscht, mit echten Partien prüft umgebung-karten.mjs. node e2e/umgebung.mjs
 import { launch, ready, url } from './helfer.mjs';
-import { readFileSync } from 'node:fs';
+import { hoerbar, laenge, lauschen } from './lauscher.mjs';
 
-const laenge = JSON.parse(readFileSync(new URL('../src/render/ton/umgebung/laenge.json', import.meta.url)));
 const browser = await launch();
 const page = await (await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true })).newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => (m.type() === 'error' || /Umgebung/.test(m.text())) && errors.push(m.text()));
 const check = (name, ok, info = '') => { console.log(ok ? 'ok  ' : 'FEHLT', name, info); if (!ok) errors.push(name); };
-await page.addInitScript((namen) => {
-  const log = window.__umg = { laeuft: {}, puffer: {}, rufe: 0, bytes: 0 };
-  const f0 = window.fetch; window.fetch = async (...a) => {
-    const r = await f0(...a), n = /\/(\w+)-[\w-]{8}\.mp3/.exec(String(a[0]))?.[1]; if (!namen.includes(n) && n !== 'rufe') return r;
-    const lies = r.arrayBuffer.bind(r); r.arrayBuffer = async () => { const b = await lies(); b.__n = n; log.bytes += b.byteLength; return b; }; return r;
-  };
-  const d0 = BaseAudioContext.prototype.decodeAudioData; BaseAudioContext.prototype.decodeAudioData = function (b, ok, no) { const n = b.__n; return d0.call(this, b, (x) => { x.__n = n; if (n) log.puffer[n] = x; ok(x); }, no); };
-  const v0 = AudioNode.prototype.connect; AudioNode.prototype.connect = function (z, ...r) { if (z instanceof AudioNode) this.__z = z; return v0.call(this, z, ...r); };
-  const s0 = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...r) { const n = this.buffer?.__n; if (n === 'rufe') log.rufe++; else if (n) log.laeuft[n] = this.__z.gain; return s0.call(this, ...r); };
-  const e0 = AudioBufferSourceNode.prototype.stop; AudioBufferSourceNode.prototype.stop = function (...r) { const n = this.buffer?.__n; if (n && n !== 'rufe') delete log.laeuft[n]; return e0.call(this, ...r); };
-}, Object.keys(laenge));
+await lauschen(page);
 await page.goto(url);
 await page.getByRole('button', { name: /^Gefecht/ }).tap();
 await page.getByRole('button', { name: 'Gefecht starten' }).tap();
@@ -29,7 +18,7 @@ await ready(page);
 const ort = async (karte, umwelt, extra = {}) => {
   await page.evaluate(([k, u, x]) => { const s = window.__gw.game.state; s.map.kind = k; s.umwelt = { tageszeit: 'mittag', jahreszeit: 'sommer', wetter: 'klar', staerke: 0, sicht: 1, ...u }; s.map.water = x.water ?? []; s.points = x.points ?? []; }, [karte, umwelt, extra]);
   await page.waitForTimeout(4000);
-  return page.evaluate(() => Object.fromEntries(Object.entries(window.__umg.laeuft).map(([n, g]) => [n, +g.value.toFixed(3)]).filter(([, v]) => v > 0.004)));
+  return hoerbar(page);
 };
 const pruefe = async (name, soll, karte, umwelt, extra) => { const da = await ort(karte, umwelt, extra); check(name, soll.every((n) => da[n]) && Object.keys(da).every((n) => soll.includes(n)), JSON.stringify(da)); return da; };
 const basis = await page.evaluate(() => { const b = [...window.__gw.game.state.entities.values()].find((e) => e.side === 0 && e.isBuilding); return { x: b.x, z: b.z }; });
