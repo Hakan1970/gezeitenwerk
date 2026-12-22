@@ -38,6 +38,9 @@ export class Ent implements Entity {
   rally: Vec2 | null = null;
   schutz = false;
   look: Side | null = null;
+  last: Entity['last'] = null;
+  /** Mission: Förderlaster fährt Fracht und sucht kein Salz */
+  fuhre = false;
   hidden = false;
   jammed = false;
   dir = 0;
@@ -1998,7 +2001,7 @@ export class World implements Game {
       u.state = 'idle';
       u.idle += TICK;
       // ohne Abgabestelle (Missionen ohne Basis) bleibt er stehen
-      if (!u.hold && u.idle > 8 && this.depotFor(u.side, u.x, u.z)) { u.order = Order.Harvest; u.haul = Haul.Seek; u.timer = 0; }
+      if (!u.hold && !u.fuhre && u.idle > 8 && this.depotFor(u.side, u.x, u.z)) { u.order = Order.Harvest; u.haul = Haul.Seek; u.timer = 0; }
       return;
     }
     const cap = UNITS.laster.capacity!;
@@ -2354,6 +2357,7 @@ export class World implements Game {
     const p = this.state.players[side];
     switch (cmd.type) {
       case 'antwort': return this.mission?.antworten(cmd.wahl) ? OK : no('Gerade gibt es nichts zu entscheiden.');
+      case 'schacht': return this.mission?.schalte(cmd.nr) ? OK : no('Dieser Schacht braucht keinen Strom.');
       case 'weiter': return this.mission?.weiter() ? OK : no('Gerade läuft keine Zwischensequenz.');
       case 'move': {
         const us = this.own(side, cmd.ids);
@@ -2381,7 +2385,7 @@ export class World implements Game {
         return OK;
       }
       case 'harvest': {
-        const us = this.own(side, cmd.ids).filter((u) => u.kind === 'laster'), n = this.state.salts.get(cmd.saltId);
+        const us = this.own(side, cmd.ids).filter((u) => u.kind === 'laster' && !u.fuhre), n = this.state.salts.get(cmd.saltId);
         if (!us.length) return no(`Nur ${UNITS.laster.name} können Salz abbauen.`);
         if (!n) return no('Hier gibt es kein Salz.');
         if (n.amount < 1) return no('Dieses Salz ist abgebaut. Es wächst langsam nach.');

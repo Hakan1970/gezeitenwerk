@@ -37,6 +37,9 @@ export type TechId = 'trupps' | 'fahrzeuge' | 'gebaeude' | 'versorgung' | 'spezi
 
 export interface Vec2 { x: number; z: number }
 
+/** Fracht auf der Ladefläche; Verwundetenwagen tragen eine weiße Lampe */
+export type Last = 'luefter' | 'verwundete' | 'geld';
+
 export interface Entity {
   id: number;
   side: Side;
@@ -67,6 +70,8 @@ export interface Entity {
   schutz: boolean;
   /** Mission: trägt Farbe und Bauart dieser Seite, obwohl sie der anderen gehört */
   look: Side | null;
+  /** Mission: womit dieser Förderlaster statt Salz beladen ist */
+  last: Last | null;
   /** Störfunk: Waffe und Produktion eines Gebäudes stehen still */
   jammed: boolean;
   /** Dienstgrad durch Abschüsse, 0..3 */
@@ -253,6 +258,21 @@ export interface ObjectiveState {
   /** Zielgebiet in Weltmetern, für Minikarte und Bodenmarkierung */
   marker: { x: number; z: number; r: number } | null;
 }
+/** Schacht der Grube: hebt Bergleute, solange er Strom hat; ohne Strom geht ihm die Luft aus */
+export interface Schacht {
+  name: string;
+  /** Gebäude, das den Schacht darstellt */
+  id: number;
+  /** Bergleute, die noch unten sind */
+  rest: number; von: number;
+  an: boolean;
+  /** 0..1; bei 0 fällt der Schacht aus, seine Leute gehen unter Tage zu den anderen */
+  luft: number;
+  aus: boolean;
+}
+/** Kaputtes Stück Gleis; ab = Anteil der Bahnlinie in Vorwärtsrichtung */
+export interface Gleisbruch { id: string; ab: number; heil: boolean }
+
 export interface MissionState {
   id: string;
   /** nur bereits bekannte Ziele, in Anzeigereihenfolge */
@@ -271,6 +291,13 @@ export interface MissionState {
   rauschen: number | null;
   /** Mission ohne Minikarte */
   ohneKarte: boolean;
+  /** Fracht, die einzeln vom Zug nach Hause gebracht wird: angekommene Stücke und Stücke, die noch auf dem Zug stehen */
+  fracht: { heim: number; rest: number } | null;
+  /** Rettung aus der Grube: höchstens zugleich viele Schächte haben Strom; strom ist aus, solange der Gegner das Umspannwerk hat */
+  grube: { schaechte: Schacht[]; zugleich: number; strom: boolean; gerettet: number; gesamt: number } | null;
+  /** Dieser Zug versorgt und repariert eigene Einheiten im Umkreis r um seine Wagen */
+  zugbasis: { zug: string; r: number } | null;
+  gleisbruch: Gleisbruch[];
   /** Waffenruhe: niemand schießt */
   ruhe: boolean;
   /** Ergebnisse, die spätere Missionen kennen sollen; bei Sieg speichern und dort als NewGameOptions.folgen mitgeben */
@@ -320,6 +347,8 @@ export type Command =
   | { type: 'power'; power: PowerId; at?: Vec2 }
   /** Entscheidung der Mission: Nummer der Option */
   | { type: 'antwort'; wahl: number }
+  /** Strom auf diesen Schacht legen (Nummer in grube.schaechte); sind schon genug an, geht der mit der meisten Luft aus */
+  | { type: 'schacht'; nr: number }
   /** laufende Zwischensequenz überspringen */
   | { type: 'weiter' };
 
