@@ -32,7 +32,7 @@ Alle Aufnahmen stammen von Freesound, bezogen über den Datensatz FSD50K, und st
 
 ## Funksprüche
 
-Eigene Texte, gesprochen von der Sprachsynthese [Piper](https://github.com/OHF-Voice/piper1-gpl) mit der Stimme `de_DE-thorsten_emotional-medium`. Die Stimme beruht auf dem Datensatz [Thorsten-Voice](https://github.com/thorstenMueller/Thorsten-Voice) (CC0).
+Eigene Texte, gesprochen von der Sprachsynthese [Piper](https://github.com/OHF-Voice/piper1-gpl) mit den Stimmen `de_DE-thorsten_emotional-medium` und `de_DE-kerstin-low`, je Truppenart in eigener Tonlage. Die Stimme beruht auf dem Datensatz [Thorsten-Voice](https://github.com/thorstenMueller/Thorsten-Voice) (CC0), Kerstin auf dem Datensatz [dataset-voice-kerstin](https://github.com/rhasspy/dataset-voice-kerstin) (CC0).
 
 ## Musik
 

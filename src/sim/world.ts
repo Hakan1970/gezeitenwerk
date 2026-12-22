@@ -3,13 +3,13 @@ import type {
   NewGameOptions, PlayerState, SaltNode, SaveGame, Side, TechId, UnitKind, Vec2, Wreck,
 } from '../shared/types';
 import {
-  BUILDINGS, EXTRA_BUILDER, FACTIONS, POWERS, SALT_REGROW, SAVE_VERSION, START_BUILDERS, START_SALT, STEALTH_SIGHT, TICK, UNITS, UNIT_CAP, WRECK_SECONDS, WRECK_SHARE,
-  RANK_AT, RANK_BONUS, RANK_REGEN, TECHS, TECH_COST, TECH_IDS, TECH_TIME, boostOf, costOf, defOf, isUnitKind, techOf, type Boost, type UnitDef, type WeaponDef,
+  BUILDINGS, EXTRA_BUILDER, FACTIONS, POWERS, HARD_YIELD, SALT_REGROW, SAVE_VERSION, START_BUILDERS, START_SALT, STEALTH_SIGHT, TICK, UNITS, UNIT_CAP, WRECK_SECONDS, WRECK_SHARE,
+  RANK_AT, RANK_BONUS, RICH, RANK_REGEN, TECHS, TECH_COST, TECH_IDS, TECH_TIME, boostOf, costOf, defOf, isUnitKind, techOf, type Boost, type UnitDef, type WeaponDef,
 } from '../shared/data';
 import { missionById } from '../campaign/missions';
 import { tileIndex } from '../shared/terrain';
-import { generateMap, lineDist, N, RAIL_CLEAR, SIZE, TILE } from './map';
-import { Nav } from './nav';
+import { BIG, generateMap, lineDist, RAIL_CLEAR, SMALL, TILE } from './map';
+import { createNav, type Nav } from './nav';
 import { Computer, INCOME } from './ai';
 import { MissionRun } from './mission';
 import { Powers } from './powers';
@@ -129,7 +129,7 @@ const OK: CommandResult = { ok: true };
 const no = (reason: string): CommandResult => ({ ok: false, reason });
 const NEVER = -99;
 const SHOT_SPEED: Partial<Record<Kind, number>> = { schuetzen: 90, raketen: 38, scharf: 140, sturm: 45, saboteure: 45, moerser: 24, geleit: 90, spaeher: 90, panzer: 60, haubitze: 30, bastion: 45, turm: 55 };
-const CELL = 8, CELLS = Math.ceil(SIZE / CELL);
+const CELL = 8;
 const HARVEST_RATE = 5, SLOTS = 8;
 /** so weit laufen Pioniere von selbst zu Beschädigten */
 const MEND_WALK = 15;
@@ -168,7 +168,6 @@ const turnTo = (from: number, to: number, max: number): number => {
   const d = wrap(to - from);
   return wrap(from + (d > max ? max : d < -max ? -max : d));
 };
-const clampMap = (v: number): number => Math.min(Math.max(v, TILE * 1.2), SIZE - TILE * 1.2);
 
 /** Raster-Mittelpunkt: gerade Grundflächen auf Kachelecken, ungerade auf Kachelmitten */
 export function snapBuild(kind: BuildingKind, at: Vec2): Vec2 {
@@ -180,7 +179,11 @@ export class World implements Game {
   readonly state: GameState;
   readonly units: Ent[] = [];
   readonly buildings: Ent[] = [];
-  readonly nav = new Nav();
+  readonly nav: Nav;
+  /** Kacheln je Kante, Kantenlänge in Metern, Suchzellen je Kante */
+  readonly n: number;
+  readonly size: number;
+  private readonly cells: number;
   readonly starts: [Vec2, Vec2];
   /** Sicht je Seite; [0] ist state.fog */
   readonly fogs: [Uint8Array, Uint8Array];
@@ -193,6 +196,8 @@ export class World implements Game {
   private nextId = 1;
   private ai: Computer;
   private aiOn = true;
+  /** Zuschlag auf jede Ladung, siehe HARD_YIELD */
+  readonly bonus: [number, number] = [1, 1];
   private mission: MissionRun | null = null;
   private powers: Powers;
   private log: SaveGame['log'] = [];
@@ -201,12 +206,12 @@ export class World implements Game {
   private saltList: SaltNode[] = [];
   private pathQueue: Ent[] = [];
   private shots: Shot[] = [];
-  private head = new Int32Array(CELLS * CELLS);
+  private readonly head: Int32Array;
   private next = new Int32Array(256);
   /** offene Bauaufträge beider Seiten */
   private plans: Plan[] = [];
   /** 1 = Kachel gehört zum Bahndamm */
-  private track = new Uint8Array(N * N);
+  private readonly track: Uint8Array;
   /** Arbeitssekunden, die ein Wrack noch braucht */
   private scrap = new Map<number, number>();
   private spans = new Map<number, Int32Array>();
@@ -218,7 +223,11 @@ export class World implements Game {
     const def = opts.mission === undefined ? null : missionById(opts.mission);
     if (def === undefined) throw new Error(`Unbekannte Mission: ${opts.mission}`);
     const seed = def ? def.seed : opts.seed, level = def?.ai.level?.[opts.difficulty] ?? opts.difficulty;
-    const w = generateMap(seed, def ? 'paesse' : opts.map);
+    const w = generateMap(seed, def ? 'paesse' : opts.map, !def && opts.big ? BIG : SMALL, def ? null : RICH[opts.difficulty]);
+    this.n = w.map.n; this.size = w.map.size; this.cells = Math.ceil(this.size / CELL);
+    this.nav = createNav(this.n);
+    this.head = new Int32Array(this.cells * this.cells);
+    this.track = new Uint8Array(this.n * this.n);
     this.difficulty = opts.difficulty;
     this.income = [1, INCOME[level]];
     this.starts = w.starts;
@@ -231,7 +240,7 @@ export class World implements Game {
     });
     const none = (f: FactionId) => Object.fromEntries(TECH_IDS.map((t) => [t, boostOf(t, 0, f)])) as Record<TechId, Boost>;
     this.boosts = [none(factions[0]), none(factions[1])];
-    this.fogs = [new Uint8Array(N * N), new Uint8Array(N * N)];
+    this.fogs = [new Uint8Array(this.n * this.n), new Uint8Array(this.n * this.n)];
     this.state = {
       time: 0, tick: 0, map: w.map, entities: new Map(), salts: new Map(), wrecks: new Map(),
       players: [player(0, def ? def.salt : START_SALT), player(1, START_SALT)],
@@ -245,7 +254,7 @@ export class World implements Game {
       this.saltList.push(node);
       this.nav.salt[tileIndex(w.map, s.x, s.z)] = 1;
     }
-    if (w.map.rail.length) for (let t = 0; t < N * N; t++) if (lineDist(w.map.rail, this.nav.centerX(t), this.nav.centerZ(t)) < RAIL_CLEAR) this.track[t] = 1;
+    if (w.map.rail.length) for (let t = 0; t < this.n * this.n; t++) if (lineDist(w.map.rail, this.nav.centerX(t), this.nav.centerZ(t)) < RAIL_CLEAR) this.track[t] = 1;
     this.nav.rebuild();
 
     for (const side of [0, 1] as const) {
@@ -268,6 +277,7 @@ export class World implements Game {
         this.addUnit(kind, side, lf.x + out * (14 + k * 2), lf.z - out * (14 - k * 2));
       });
     }
+    if (!def && level === 'schwer') this.bonus[1] = HARD_YIELD;
     this.ai = new Computer(this, 1, level, makeRng(seed ^ 0x77e1));
     if (def) {
       this.aiOn = def.ai.on;
@@ -278,6 +288,8 @@ export class World implements Game {
     this.updateFog(0);
     this.updateFog(1);
   }
+
+  private clamp(v: number): number { return Math.min(Math.max(v, TILE * 1.2), this.size - TILE * 1.2); }
 
   // ------------------------------------------------------------------ Takt
 
@@ -386,7 +398,7 @@ export class World implements Game {
     const main = this.nav.mainComp(), r = UNITS[kind].radius;
     for (let k = 0; k < 300; k++) {
       const a = k * 2.399963, d = Math.sqrt(k) * 1.2;
-      const px = clampMap(x + Math.sin(a) * d), pz = clampMap(z + Math.cos(a) * d), t = tileIndex(this.state.map, px, pz);
+      const px = this.clamp(x + Math.sin(a) * d), pz = this.clamp(z + Math.cos(a) * d), t = tileIndex(this.state.map, px, pz);
       if (this.nav.solid[t] || this.nav.comp[t] !== main) continue;
       if (this.units.some((o) => !o.dead && Math.hypot(o.x - px, o.z - pz) < o.radius + r + 0.25)) continue;
       return this.addUnit(kind, side, px, pz);
@@ -398,7 +410,7 @@ export class World implements Game {
   /** Mission: fertiges Gebäude auf den nächsten gültigen Bauplatz setzen, der niemandem den Weg abschneidet */
   placeBuilding(kind: BuildingKind, side: Side, at: Vec2): Ent {
     const f = BUILDINGS[kind].footprint, o = (f % 2) * 0.5, sites: { p: Vec2; d: number }[] = [];
-    for (let iz = 1; iz < N; iz++) for (let ix = 1; ix < N; ix++) {
+    for (let iz = 1; iz < this.n; iz++) for (let ix = 1; ix < this.n; ix++) {
       const p = { x: (ix + o) * TILE, z: (iz + o) * TILE };
       sites.push({ p, d: Math.hypot(p.x - at.x, p.z - at.z) });
     }
@@ -494,7 +506,7 @@ export class World implements Game {
   private occupy(b: Ent, v: 0 | 1): void {
     const x0 = Math.round((b.x - b.half) / TILE), z0 = Math.round((b.z - b.half) / TILE), f = Math.round((b.half * 2) / TILE);
     for (let z = z0; z < z0 + f; z++) for (let x = x0; x < x0 + f; x++) {
-      const t = z * N + x;
+      const t = z * this.n + x;
       this.nav.solid[t] = v || this.state.map.blocked[t]!;
     }
     this.nav.rebuild();
@@ -622,10 +634,10 @@ export class World implements Game {
     const m = (sp.length - 1) / 2, ix = (x / TILE) | 0, iz = (z / TILE) | 0;
     for (let d = -m; d <= m; d++) {
       const zz = iz + d;
-      if (zz < 0 || zz >= N) continue;
+      if (zz < 0 || zz >= this.n) continue;
       const w = sp[d + m]!;
       // von Hand statt fill(): bei so kurzen Stücken deutlich schneller
-      for (let i = zz * N + Math.max(ix - w, 0), end = zz * N + Math.min(ix + w, N - 1); i <= end; i++) fog[i] = 2;
+      for (let i = zz * this.n + Math.max(ix - w, 0), end = zz * this.n + Math.min(ix + w, this.n - 1); i <= end; i++) fog[i] = 2;
     }
   }
 
@@ -646,9 +658,9 @@ export class World implements Game {
     if (now - u.movedAt < STILL) return false;
     if (now - u.shotAt < FLASH || this.powers.covers(u.side === 0 ? 1 : 0, 'aufklaerung', u.x, u.z)) return false;
     const { head, next, units } = this, r = STEALTH_SIGHT;
-    const x0 = Math.max(((u.x - r) / CELL) | 0, 0), x1 = Math.min(((u.x + r) / CELL) | 0, CELLS - 1);
-    const z0 = Math.max(((u.z - r) / CELL) | 0, 0), z1 = Math.min(((u.z + r) / CELL) | 0, CELLS - 1);
-    for (let gz = z0; gz <= z1; gz++) for (let gx = x0; gx <= x1; gx++) for (let j = head[gz * CELLS + gx]!; j >= 0; j = next[j]!) {
+    const x0 = Math.max(((u.x - r) / CELL) | 0, 0), x1 = Math.min(((u.x + r) / CELL) | 0, this.cells - 1);
+    const z0 = Math.max(((u.z - r) / CELL) | 0, 0), z1 = Math.min(((u.z + r) / CELL) | 0, this.cells - 1);
+    for (let gz = z0; gz <= z1; gz++) for (let gx = x0; gx <= x1; gx++) for (let j = head[gz * this.cells + gx]!; j >= 0; j = next[j]!) {
       const o = units[j]!;
       if (o.side !== u.side && !o.dead && Math.hypot(o.x - u.x, o.z - u.z) < r) return false;
     }
@@ -742,7 +754,7 @@ export class World implements Game {
 
   /** Verschieben ohne je eine blockierte Kachel zu betreten; gleitet an Kanten entlang */
   private shift(u: Ent, dx: number, dz: number): void {
-    const x = clampMap(u.x + dx), z = clampMap(u.z + dz);
+    const x = this.clamp(u.x + dx), z = this.clamp(u.z + dz);
     if (!this.nav.isSolid(x, z)) { u.x = x; u.z = z; }
     else if (!this.nav.isSolid(x, u.z)) u.x = x;
     else if (!this.nav.isSolid(u.x, z)) u.z = z;
@@ -755,7 +767,7 @@ export class World implements Game {
     for (let i = 0; i < units.length; i++) {
       const u = units[i]!;
       u.px = u.x; u.pz = u.z; u.pheading = u.heading;
-      const c = ((u.z / CELL) | 0) * CELLS + ((u.x / CELL) | 0);
+      const c = ((u.z / CELL) | 0) * this.cells + ((u.x / CELL) | 0);
       this.next[i] = head[c]!;
       head[c] = i;
     }
@@ -767,9 +779,9 @@ export class World implements Game {
     for (let i = 0; i < units.length; i++) {
       const a = units[i]!;
       const cx = (a.x / CELL) | 0, cz = (a.z / CELL) | 0;
-      for (let gz = Math.max(cz - 1, 0); gz <= Math.min(cz + 1, CELLS - 1); gz++)
-        for (let gx = Math.max(cx - 1, 0); gx <= Math.min(cx + 1, CELLS - 1); gx++)
-          for (let j = head[gz * CELLS + gx]!; j >= 0; j = next[j]!) {
+      for (let gz = Math.max(cz - 1, 0); gz <= Math.min(cz + 1, this.cells - 1); gz++)
+        for (let gx = Math.max(cx - 1, 0); gx <= Math.min(cx + 1, this.cells - 1); gx++)
+          for (let j = head[gz * this.cells + gx]!; j >= 0; j = next[j]!) {
             if (j <= i || j >= units.length) continue;
             const b = units[j]!;
             const r = a.radius + b.radius;
@@ -979,7 +991,7 @@ export class World implements Game {
     // mehrere verteilen sich entlang der Seite
     const mates = this.units.filter((o) => o.id < u.id && o.jobs[0] === p).length, off = (mates % 2 ? 1 : -1) * Math.ceil(mates / 2) * 3.2;
     if (Math.abs(x - p.x) >= Math.abs(z - p.z)) z = Math.min(Math.max(z + off, p.z - h), p.z + h); else x = Math.min(Math.max(x + off, p.x - h), p.x + h);
-    this.walk(u, clampMap(x), clampMap(z));
+    this.walk(u, this.clamp(x), this.clamp(z));
   }
 
   /** Auftrag anhängen; wer frei ist, fährt gleich los */
@@ -1005,7 +1017,7 @@ export class World implements Game {
     if (u.jobs.length) { this.halt(u); this.startJob(u); return; }
     this.finish(u);
     if (!last?.site || this.boxDist(last, u.x, u.z) > BUILD_REACH + 1) return;
-    const dx = u.x - last.x, dz = u.z - last.z, l = Math.hypot(dx, dz) || 1, s = this.freeSpot(clampMap(u.x + (dx / l) * 4.5), clampMap(u.z + (dz / l) * 4.5), u, []);
+    const dx = u.x - last.x, dz = u.z - last.z, l = Math.hypot(dx, dz) || 1, s = this.freeSpot(this.clamp(u.x + (dx / l) * 4.5), this.clamp(u.z + (dz / l) * 4.5), u, []);
     u.order = Order.Move; u.state = 'move'; u.ox = s.x; u.oz = s.z;
     this.walk(u, s.x, s.z);
   }
@@ -1213,7 +1225,7 @@ export class World implements Game {
       if (u.repath <= 0) {
         u.repath = 1.5;
         const l = Math.hypot(t.x - u.x, t.z - u.z) || 1;
-        this.walk(u, clampMap(u.x - ((t.x - u.x) / l) * 9), clampMap(u.z - ((t.z - u.z) / l) * 9));
+        this.walk(u, this.clamp(u.x - ((t.x - u.x) / l) * 9), this.clamp(u.z - ((t.z - u.z) / l) * 9));
       }
       u.firing = false;
       this.aimAndFire(u, undefined, wpn);
@@ -1272,10 +1284,10 @@ export class World implements Game {
   private acquire(u: Ent, range: number, wpn: WeaponDef): Ent | undefined {
     let best: Ent | undefined, bs = Infinity;
     const { head, next, units } = this;
-    const x0 = Math.max(((u.x - range) / CELL) | 0, 0), x1 = Math.min(((u.x + range) / CELL) | 0, CELLS - 1);
-    const z0 = Math.max(((u.z - range) / CELL) | 0, 0), z1 = Math.min(((u.z + range) / CELL) | 0, CELLS - 1);
+    const x0 = Math.max(((u.x - range) / CELL) | 0, 0), x1 = Math.min(((u.x + range) / CELL) | 0, this.cells - 1);
+    const z0 = Math.max(((u.z - range) / CELL) | 0, 0), z1 = Math.min(((u.z + range) / CELL) | 0, this.cells - 1);
     for (let gz = z0; gz <= z1; gz++) for (let gx = x0; gx <= x1; gx++) {
-      for (let j = head[gz * CELLS + gx]!; j >= 0; j = next[j]!) {
+      for (let j = head[gz * this.cells + gx]!; j >= 0; j = next[j]!) {
         const t = units[j]!;
         if (t.side === u.side || t.dead) continue;
         const d = this.edgeDist(u, t);
@@ -1433,7 +1445,7 @@ export class World implements Game {
         u.heading = turnTo(u.heading, Math.atan2(depot.x - u.x, depot.z - u.z), u.turn * TICK);
         u.timer -= TICK;
         if (u.timer > 0) return;
-        const amount = Math.round(u.cargo * this.income[u.side]);
+        const amount = Math.round(u.cargo * this.income[u.side] * this.bonus[u.side]);
         const p = this.state.players[u.side];
         p.salt += amount; p.stats.mined += amount;
         u.cargo = 0; u.haul = Haul.Seek; u.timer = 0;
@@ -1542,7 +1554,7 @@ export class World implements Game {
   spawn(b: Ent, kind: UnitKind): void {
     // Ausfahrt Richtung Sammelpunkt, sonst Richtung Kartenmitte
     const node = b.rally ? this.saltNear(b.rally.x, b.rally.z, 5) : undefined;
-    const to = b.rally ?? { x: SIZE / 2, z: SIZE / 2 };
+    const to = b.rally ?? { x: this.size / 2, z: this.size / 2 };
     const dx = to.x - b.x, dz = to.z - b.z, l = Math.hypot(dx, dz) || 1, h = b.half + 1.4;
     const k = h / Math.max(Math.abs(dx / l), Math.abs(dz / l));
     const t = this.nav.nearestFree(b.x + (dx / l) * k, b.z + (dz / l) * k);
@@ -1566,7 +1578,7 @@ export class World implements Game {
   /** Konvoi: fährt am Ende der Bahnlinie auf die Karte und von dort zur Basis; gibt den Einfahrtsort zurück */
   convoy(side: Side): Vec2 {
     const home = this.owns(side, 'kommando') ?? this.owns(side, 'lage')!, { rail } = this.state.map;
-    const ends = rail.length ? [rail[0]!, rail[rail.length - 1]!] : [{ x: home.x, z: side === 0 ? SIZE : 0 }];
+    const ends = rail.length ? [rail[0]!, rail[rail.length - 1]!] : [{ x: home.x, z: side === 0 ? this.size : 0 }];
     const gate = ends.reduce((a, b) => (Math.hypot(a.x - home.x, a.z - home.z) <= Math.hypot(b.x - home.x, b.z - home.z) ? a : b));
     const comp = this.nav.comp[this.nav.nearestFree(home.x, home.z)]!, t = this.nav.nearestFree(gate.x, gate.z, comp), x = this.nav.centerX(t), z = this.nav.centerZ(t);
     const us = CONVOY.map((kind) => {
@@ -1581,8 +1593,8 @@ export class World implements Game {
     cargo.cargo = UNITS.laster.capacity!; cargo.order = Order.Harvest;
     this.headHome(cargo);
     const guards = us.filter((u) => u !== cargo), depot = this.ent(cargo.depotId) ?? home;
-    const l = Math.hypot(SIZE / 2 - depot.x, SIZE / 2 - depot.z) || 1;
-    this.moveGroup(guards, depot.x + ((SIZE / 2 - depot.x) / l) * 14, depot.z + ((SIZE / 2 - depot.z) / l) * 14, true);
+    const l = Math.hypot(this.size / 2 - depot.x, this.size / 2 - depot.z) || 1;
+    this.moveGroup(guards, depot.x + ((this.size / 2 - depot.x) / l) * 14, depot.z + ((this.size / 2 - depot.z) / l) * 14, true);
     for (const u of guards) u.pace = cargo.speed;
     return { x, z };
   }
@@ -1598,7 +1610,7 @@ export class World implements Game {
     const comp = this.nav.comp[this.nav.nearestFree(u.x, u.z)]!;
     for (let k = 0, n = u.radius > 2 ? 240 : 90; k < n; k++) {
       const a = k * 2.399963, d = Math.sqrt(k) * 1.35;
-      const px = clampMap(x + Math.sin(a) * d), pz = clampMap(z + Math.cos(a) * d);
+      const px = this.clamp(x + Math.sin(a) * d), pz = this.clamp(z + Math.cos(a) * d);
       const t = tileIndex(this.state.map, px, pz);
       if (this.nav.solid[t] || this.nav.comp[t] !== comp) continue;
       let ok = true;
@@ -1641,15 +1653,15 @@ export class World implements Game {
   private siteCheck(side: Side, kind: BuildingKind, p: Vec2, player: boolean): CommandResult {
     const map = this.state.map, f = BUILDINGS[kind].footprint, half = (f * TILE) / 2;
     const x0 = Math.round((p.x - half) / TILE), z0 = Math.round((p.z - half) / TILE);
-    if (x0 < 0 || z0 < 0 || x0 + f > N || z0 + f > N) return no('Außerhalb der Karte.');
+    if (x0 < 0 || z0 < 0 || x0 + f > this.n || z0 + f > this.n) return no('Außerhalb der Karte.');
     if (player) {
-      for (let z = z0; z < z0 + f; z++) for (let x = x0; x < x0 + f; x++) if (!this.fogs[side][z * N + x]) return no('Dieses Gebiet ist noch nicht erkundet.');
+      for (let z = z0; z < z0 + f; z++) for (let x = x0; x < x0 + f; x++) if (!this.fogs[side][z * this.n + x]) return no('Dieses Gebiet ist noch nicht erkundet.');
     }
     let low = Infinity, high = -Infinity;
-    for (let z = z0; z < z0 + f; z++) for (let x = x0; x < x0 + f; x++) if (map.blocked[z * N + x]) return no('Hier ist Fels im Weg.');
-    for (let z = z0; z < z0 + f; z++) for (let x = x0; x < x0 + f; x++) if (this.track[z * N + x]) return no('Hier verläuft die Bahnlinie.');
+    for (let z = z0; z < z0 + f; z++) for (let x = x0; x < x0 + f; x++) if (map.blocked[z * this.n + x]) return no('Hier ist Fels im Weg.');
+    for (let z = z0; z < z0 + f; z++) for (let x = x0; x < x0 + f; x++) if (this.track[z * this.n + x]) return no('Hier verläuft die Bahnlinie.');
     for (let z = z0; z <= z0 + f; z++) for (let x = x0; x <= x0 + f; x++) {
-      const h = map.heights[z * (N + 1) + x]!;
+      const h = map.heights[z * (this.n + 1) + x]!;
       if (h < low) low = h;
       if (h > high) high = h;
     }
@@ -1695,7 +1707,7 @@ export class World implements Game {
         const us = this.own(side, cmd.ids);
         if (!us.length) return no('Keine Einheiten ausgewählt.');
         if (!Number.isFinite(cmd.to.x) || !Number.isFinite(cmd.to.z)) return no('Dorthin geht es nicht.');
-        this.moveGroup(us, clampMap(cmd.to.x), clampMap(cmd.to.z), cmd.attackMove === true);
+        this.moveGroup(us, this.clamp(cmd.to.x), this.clamp(cmd.to.z), cmd.attackMove === true);
         return OK;
       }
       case 'attack': {
@@ -1803,8 +1815,8 @@ export class World implements Game {
         const b = this.ownBuilding(side, cmd.buildingId);
         if (!b || !PRODUCERS.has(b.kind)) return no('Dieses Gebäude hat keinen Sammelpunkt.');
         if (!Number.isFinite(cmd.to.x) || !Number.isFinite(cmd.to.z)) return no('Dorthin geht es nicht.');
-        const t = this.nav.nearestFree(clampMap(cmd.to.x), clampMap(cmd.to.z));
-        b.rally = this.nav.isSolid(cmd.to.x, cmd.to.z) ? { x: this.nav.centerX(t), z: this.nav.centerZ(t) } : { x: clampMap(cmd.to.x), z: clampMap(cmd.to.z) };
+        const t = this.nav.nearestFree(this.clamp(cmd.to.x), this.clamp(cmd.to.z));
+        b.rally = this.nav.isSolid(cmd.to.x, cmd.to.z) ? { x: this.nav.centerX(t), z: this.nav.centerZ(t) } : { x: this.clamp(cmd.to.x), z: this.clamp(cmd.to.z) };
         return OK;
       }
       case 'sell': {

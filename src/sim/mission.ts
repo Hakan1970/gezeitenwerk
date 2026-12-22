@@ -1,7 +1,7 @@
 import type { BuildingKind, Difficulty, Kind, MissionState, ObjectiveState, Side, UnitKind, Vec2 } from '../shared/types';
 import { TICK, isUnitKind } from '../shared/data';
 import type { Action, Condition, MissionDef, ObjectiveDef, Spot } from '../campaign/types';
-import { N, TILE, uv } from './map';
+import { SMALL, TILE, uv } from './map';
 import type { Ent, World } from './world';
 
 /** Marke, die die gegnerische Kommandozentrale von selbst bekommt */
@@ -77,14 +77,14 @@ export class MissionRun {
     let p = this.spots.get(key);
     if (!p) {
       p = uv(at[0], at[1]);
-      const { blocked } = this.w.state.map, max = N * TILE - TILE / 2;
+      const { blocked } = this.w.state.map, max = SMALL * TILE - TILE / 2;
       p.x = Math.min(Math.max(p.x, TILE / 2), max); p.z = Math.min(Math.max(p.z, TILE / 2), max);
       // Alles, was nicht Fels ist, hängt zusammen (siehe map.ts). Gebäude zählen nicht: sie kommen und gehen.
-      if (blocked[Math.floor(p.z / TILE) * N + Math.floor(p.x / TILE)]) {
+      if (blocked[Math.floor(p.z / TILE) * SMALL + Math.floor(p.x / TILE)]) {
         let bd = Infinity;
         const o = p;
-        for (let i = 0; i < N * N; i++) if (!blocked[i]) {
-          const x = (i % N + 0.5) * TILE, z = (Math.floor(i / N) + 0.5) * TILE, d = Math.hypot(x - o.x, z - o.z);
+        for (let i = 0; i < SMALL * SMALL; i++) if (!blocked[i]) {
+          const x = (i % SMALL + 0.5) * TILE, z = (Math.floor(i / SMALL) + 0.5) * TILE, d = Math.hypot(x - o.x, z - o.z);
           if (d < bd) { bd = d; p = { x, z }; }
         }
       }

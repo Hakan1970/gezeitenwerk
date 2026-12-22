@@ -1,6 +1,6 @@
 import { BUILDINGS, FACTIONS, POWERS, TECH_COST, UNITS, boostOf, costOf, defOf, isUnitKind } from '../shared/data';
 import { heightAt, tileIndex } from '../shared/terrain';
-import type { BuildingKind, Command, Entity, FactionId, Kind, PowerId, SaltNode, TechId, UIContext, UnitKind, Vec2, Wreck } from '../shared/types';
+import type { Funk, BuildingKind, Command, Entity, FactionId, Kind, PowerId, SaltNode, TechId, UIContext, UnitKind, Vec2, Wreck } from '../shared/types';
 import type { Cam } from './camera';
 import { clamp, mmss, vibrate } from './dom';
 
@@ -160,7 +160,7 @@ export class Controller {
     const crew = this.sendable(site), ids = crew.map(e => e.id);
     if (!ids.length) { this.fail(this.whyNoBuilder()); return false; }
     if (!this.send({ type: 'construct', ids, targetId: site.id })) return false;
-    this.ordered(site, 'repair'); return true;
+    this.ordered(site, 'repair', 'bau'); return true;
   }
   /** Springt reihum zu den untätigen Baufahrzeugen, sonst zu irgendeinem */
   nextBuilder(): void {
@@ -263,9 +263,12 @@ export class Controller {
     return true;
   }
   fail(reason: string): void { this.ctx.sound.ui('error'); this.notify(reason, 'warn'); if (this.touch) vibrate([20, 40, 20]); }
-  private ordered(at: Vec2, c: 'move' | 'attack' | 'harvest' | 'repair'): void { this.ctx.renderer.ping(at, c); this.ctx.sound.ui('order'); this.say(c === 'attack' ? 'feuer' : 'los'); }
+  private ordered(at: Vec2, c: 'move' | 'attack' | 'harvest' | 'repair', funk?: Funk): void {
+    this.ctx.renderer.ping(at, c); this.ctx.sound.ui('order');
+    this.say(funk ?? (c === 'attack' ? 'feuer' : c === 'harvest' ? 'salz' : c === 'repair' ? 'werkzeug' : 'los'));
+  }
   /** Die häufigste eigene Truppenart der Auswahl meldet sich am Funk */
-  private say(what: 'wahl' | 'los' | 'feuer'): void {
+  private say(what: Funk): void {
     const n = new Map<UnitKind, number>(); for (const e of this.units()) n.set(e.kind as UnitKind, (n.get(e.kind as UnitKind) ?? 0) + 1);
     const k = [...n].sort((a, b) => b[1] - a[1])[0]?.[0]; if (k) this.ctx.sound.say(what, k, this.state.factions[0]);
   }
@@ -310,13 +313,13 @@ export class Controller {
       if (ok) this.ordered(patient, 'repair');
     } else if (site && crew.length && !am) {
       ok = this.send({ type: 'construct', ids: ids(crew), targetId: site.id });
-      if (ok) this.ordered(site, 'repair');
+      if (ok) this.ordered(site, 'repair', 'bau');
       const rest = us.filter(e => !builder(e));
       if (rest.length) this.send({ type: 'move', ids: ids(rest), to: { x: site.x, z: site.z } });
     } else if (p.wreck && salvors.length && !am) {
       const w = p.wreck;
       ok = this.send({ type: 'salvage', ids: ids(salvors), wreckId: w.id });
-      if (ok) { this.ordered(w, 'harvest'); if (this.touch) this.notify(`Pioniere bergen: ${defOf(w.kind).name}, ${Math.round(w.salt)} Salz.`); }
+      if (ok) { this.ordered(w, 'harvest', 'bergen'); if (this.touch) this.notify(`Pioniere bergen: ${defOf(w.kind).name}, ${Math.round(w.salt)} Salz.`); }
       const rest = us.filter(e => !mender(e));
       if (rest.length) this.send({ type: 'move', ids: ids(rest), to: { x: w.x, z: w.z } });
     } else if (p.salt && carriers.length && !am) {
@@ -533,7 +536,7 @@ export class Controller {
     const team = this.sendable(g), crew = team.map(e => e.id), later = team.length > 0 && team.every(e => e.state === 'build');
     if (!crew.length) { this.fail(this.whyNoBuilder()); return false; }
     if (!this.send({ type: 'build', ids: crew, kind: g.kind, at: { x: g.x, z: g.z } })) return false;
-    this.ctx.sound.ui('place'); this.ctx.sound.say('los', 'bauwagen', this.state.factions[0]); if (this.touch) vibrate(25);
+    this.ctx.sound.ui('place'); this.ctx.sound.say('bau', 'bauwagen', this.state.factions[0]); if (this.touch) vibrate(25);
     this.plans.push({ kind: g.kind, x: g.x, z: g.z });
     if (later && !again) this.notify(`Vorgemerkt: ${BUILDINGS[g.kind].name}. Das Baufahrzeug macht erst seinen Bau fertig.`);
     if (again && this.state.players[0].salt >= BUILDINGS[g.kind].cost) this.checkGhost(); else this.cancelPlacing();

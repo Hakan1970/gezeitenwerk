@@ -44,7 +44,7 @@ describe('Speichern und Laden', () => {
     }, 30000);
   }
   it('freies Spiel mit Fähigkeiten und Tarnung lässt sich nachrechnen', () => {
-    const g = createGame({ seed: 3, difficulty: 'schwer', player: 'halmark', enemy: 'thalvor' }), bot = rival(g as World, 'schwer'), used = new Set<string>();
+    const g = createGame({ seed: 3, difficulty: 'schwer', player: 'halmark', enemy: 'thalvor', big: true }), bot = rival(g as World, 'schwer'), used = new Set<string>();
     let hidden = 0;
     while (g.state.time < 640 && g.state.winner === null) {
       g.step(); bot.step();
@@ -93,7 +93,7 @@ describe('Speichern und Laden', () => {
     for (const b of bad) expect(loadGame(b as SaveGame)).toBeNull();
   });
   it('rund 20 Minuten Spielzeit laden in vertretbarer Zeit', () => {
-    const g = play({ seed: 4, difficulty: 'normal' }, 1200), s = copy(g.save());
+    const g = play({ seed: 4, difficulty: 'normal', big: true }, 1200), s = copy(g.save());
     expect(g.state.time).toBeGreaterThan(1000); // je nach Balance fällt die Entscheidung kurz vor dem Ende
     let l!: Game, ms = Infinity;
     // zweimal messen: die Testdateien laufen parallel und stören einander

@@ -226,7 +226,7 @@ export class Army {
     for (const s of state.salts.values()) {
       if (s.amount <= 0 || state.fog[tileIndex(map, s.x, s.z)]! < 1) continue;
       if (s.x < vx0 - 4 || s.x > vx1 + 4 || s.z < vz0 - 4 || s.z > vz1 + 4) continue;
-      const k = 0.5 + 0.55 * Math.sqrt(s.amount / s.max), y = heightAt(map, s.x, s.z), pulse = 0.85 + 0.15 * Math.sin(time * 1.6 + s.id);
+      const k = (0.38 + 0.5 * Math.sqrt(s.amount / s.max)) * Math.min(1.1, 0.55 + s.max / 2200), y = heightAt(map, s.x, s.z), pulse = 0.85 + 0.15 * Math.sin(time * 1.6 + s.id);
       L.compose(P.set(s.x, y - 0.05, s.z), Q.setFromEuler(EU.set(0, s.id * 2.4, 0, 'YXZ')), S.set(k, k, k));
       this.parts.salz.push(L, WHITE, pulse);
       const lit = state.fog[tileIndex(map, s.x, s.z)] === 2;

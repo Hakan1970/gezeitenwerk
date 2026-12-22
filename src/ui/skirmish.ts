@@ -1,10 +1,10 @@
 import { FACTIONS, MAPS } from '../shared/data';
 import type { FactionId, MapKind } from '../shared/types';
-import { generateMap, type World0 } from '../sim/map';
+import { BIG, generateMap, SMALL, type World0 } from '../sim/map';
 import { h } from './dom';
 import { icon } from './icons';
 import { drawRail, groundTone, ROCK } from './minimap';
-import { difficulty } from './overlay';
+import { difficulty, mapSize } from './overlay';
 import { screen, type Nav, type Route } from './screen';
 import { sicon } from './screen-icons';
 import { NATIONS, nationCard, nationPick, nominative } from './nation';
@@ -49,7 +49,7 @@ export function buildSkirmish(nav: Nav, r: Extract<Route, { s: 'skirmish' }>): H
     [settings.player, settings.enemy].forEach((f, i) => { dots[i]!.style.background = FACTIONS[f].color; names[i]!.textContent = i ? `Gegner: ${FACTIONS[f].name}` : `Du: ${FACTIONS[f].name}`; });
   };
   const later = () => { clearTimeout(t); t = window.setTimeout(make, 120); };
-  const make = () => { world = generateMap(r.seed!, settings.map); cv.setAttribute('aria-label', `Vorschau: ${MAPS[settings.map].name}, Karte ${r.seed}`); paint(); };
+  const make = () => { world = generateMap(r.seed!, settings.map, settings.big ? BIG : SMALL); cv.setAttribute('aria-label', `Vorschau: ${MAPS[settings.map].name}, Karte ${r.seed}`); paint(); };
   num.value = String(r.seed);
 
   const own = h('div', { class: 'field' }), foe = h('div', { class: 'field' }), more = h('div', { class: 'field' });
@@ -76,14 +76,14 @@ export function buildSkirmish(nav: Nav, r: Extract<Route, { s: 'skirmish' }>): H
     make();
   }
   choose(settings.player, settings.enemy); terrain(settings.map);
-  const start = () => nav.go({ s: 'game', mode: 'gefecht', opts: { seed: r.seed!, difficulty: settings.difficulty, player: settings.player, enemy: settings.enemy, map: settings.map } });
+  const start = () => nav.go({ s: 'game', mode: 'gefecht', opts: { seed: r.seed!, difficulty: settings.difficulty, player: settings.player, enemy: settings.enemy, map: settings.map, big: settings.big } });
   return screen(nav, 'Gefecht', 'skirmish', [
     h('div', { class: 'skir' },
       h('section', { class: 'block sk-o' }, own, foe, more),
-      h('section', { class: 'block sk-m' }, land, h('div', { class: 'prev' }, cv),
+      h('section', { class: 'block sk-m' }, land, mapSize(() => make()), h('div', { class: 'prev' }, cv),
         h('ul', { class: 'key' }, ...dots.map((d, i) => h('li', {}, d, names[i]!)), h('li', {}, h('i', { class: 'k-salt' }), 'Salz'), h('li', {}, h('i', { class: 'k-rail' }), 'Bahnlinie')),
         h('div', { class: 'seed' }, h('label', { class: 'lab', for: 'kartennummer' }, 'Kartennummer'), num,
           h('button', { type: 'button', class: 'btn', click: () => { r.seed = roll(); num.value = String(r.seed); make(); } }, sicon('wuerfel'), h('span', {}, 'Würfeln'))),
-        h('p', { class: 'soft' }, 'Du gewinnst, wenn alle Gebäude des Gegners zerstört sind. Gelände und Kartennummer ergeben zusammen immer dieselbe Karte.')))],
+        h('p', { class: 'soft' }, 'Du gewinnst, wenn alle Gebäude des Gegners zerstört sind. Gelände, Größe und Kartennummer ergeben zusammen immer dieselbe Karte. Wie viel Salz darauf liegt, hängt von der Schwierigkeit ab: Leicht reichlich, Mittel weniger, Schwer knapp.')))],
   [difficulty(() => {}), h('button', { type: 'button', class: 'btn prime big', click: start }, icon('play'), h('span', {}, 'Gefecht starten'))]);
 }

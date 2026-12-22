@@ -1,6 +1,6 @@
 import type { BuildingKind, Difficulty, FactionId, PowerId, Side, TechId, UnitKind, Vec2 } from '../shared/types';
 import { BUILDINGS, FACTIONS, POWERS, TECH_COST, TICK, UNITS, costOf } from '../shared/data';
-import { N, SIZE, TILE } from './map';
+import { TILE } from './map';
 import type { Rng } from './rng';
 import { CONVOY, type Ent, type World } from './world';
 
@@ -88,7 +88,11 @@ export class Computer {
   /** gesehene bewaffnete Einheiten des Menschen, mit Zeitpunkt */
   private foes = new Map<number, { t: number; kind: UnitKind }>();
   /** wann jede 16-m-Zelle zuletzt gesehen wurde */
-  private seen = new Float32Array(100).fill(-1);
+  private seen: Float32Array;
+  /** 16-m-Zellen je Kante */
+  private readonly k: number;
+  /** Weg zum Gegner gegenüber der kleinen Karte: Wellen sind auf großen Karten stärker und sammeln weiter vorn */
+  private readonly far: number;
   private scout = -1;
   private nextScout = 45;
   private lastDefend = -99;
@@ -110,6 +114,8 @@ export class Computer {
   private nextTech = 0;
 
   constructor(private w: World, private side: Side, level: Difficulty, private rng: Rng) {
+    this.far = Math.sqrt(Math.max(1, w.size / 160));
+    this.k = Math.ceil(w.size / 16); this.seen = new Float32Array(this.k * this.k).fill(-1);
     this.fac = w.state.factions[side];
     const c = CONFIG[level], style = STYLE[this.fac];
     this.cfg = { ...c, maxWave: Math.round(c.maxWave * style.wave), wave: Math.round(c.wave * style.wave), gap: c.gap * style.gap, turm: c.turm.map((s) => s * style.turm), army: (t) => c.army(t) * style.army };
@@ -159,7 +165,7 @@ export class Computer {
     for (const [id, p] of this.works) if (!w.state.entities.has(id)) { this.works.delete(id); if (Math.hypot(p.x - this.home.x, p.z - this.home.z) > 45) this.lostAt.push({ x: p.x, z: p.z, t }); }
     for (const b of w.buildings) if (b.side === side && b.kind === 'salzwerk') this.works.set(b.id, { x: b.x, z: b.z });
     for (const [id, f] of this.foes) if (t - f.t > MEMORY || !w.state.entities.has(id)) this.foes.delete(id);
-    for (let i = 0; i < 100; i++) if (w.tileSeen(side, (i % 10) * 16 + 8, Math.floor(i / 10) * 16 + 8) === 2) this.seen[i] = t;
+    for (let i = 0; i < this.seen.length; i++) if (w.tileSeen(side, (i % this.k) * 16 + 8, Math.floor(i / this.k) * 16 + 8) === 2) this.seen[i] = t;
   }
 
   private visibleFoes(at: Vec2, r: number): number {
@@ -282,13 +288,13 @@ export class Computer {
     const { w, side } = this;
     let best: Vec2 | null = null, bs = Infinity;
     // weiter hinaus geht er nur für ein Salzwerk am mittleren Salz
-    const reach = kind === 'salzwerk' && t > 200 ? 88 : 62;
+    const reach = kind === 'salzwerk' && t > 200 ? Math.max(88, this.w.size * 0.5) : 62;
     const salts = w.salts().filter((s) => s.amount > 200 && w.tileSeen(side, s.x, s.z));
     const mine = w.buildings.filter((b) => b.side === side);
     const works = mine.filter((b) => b.kind === 'salzwerk'), towers = mine.filter((b) => b.kind === 'turm');
-    for (let i = 0; i < N * N; i += 1) {
-      const at = { x: (i % N) * TILE, z: Math.floor(i / N) * TILE };
-      if ((i + Math.floor(i / N)) % 2 || Math.hypot(at.x - this.home.x, at.z - this.home.z) > reach) continue;
+    for (let i = 0; i < this.w.n * this.w.n; i += 1) {
+      const at = { x: (i % this.w.n) * TILE, z: Math.floor(i / this.w.n) * TILE };
+      if ((i + Math.floor(i / this.w.n)) % 2 || Math.hypot(at.x - this.home.x, at.z - this.home.z) > reach) continue;
       const dHome = Math.hypot(at.x - this.home.x, at.z - this.home.z);
       let s: number;
       if (kind === 'salzwerk') {
@@ -451,7 +457,7 @@ export class Computer {
 
     // Angriffswellen
     if (t >= this.nextWave && !threat) {
-      const size = Math.min(cfg.maxWave, cfg.wave + cfg.grow * this.waves);
+      const size = Math.min(cfg.maxWave, (cfg.wave + cfg.grow * this.waves) * this.far);
       let ready = -(this.waves ? cfg.guard : 0);
       for (const u of home) ready += load(u.kind as UnitKind);
       if (ready >= size || (t > this.nextWave + 45 && ready >= Math.max(2, size * 0.5))) {
@@ -459,7 +465,7 @@ export class Computer {
         let room = cfg.retreat ? Math.max(size, Math.floor(ready * 0.7)) : size;
         for (const u of home) { if (room <= 0) break; ids.push(u.id); room -= load(u.kind as UnitKind); }
         const target = this.pickTarget(this.home);
-        const stage = this.toward(this.home, target, 48);
+        const stage = this.toward(this.home, target, 48 * this.far * this.far);
         w.command(side, { type: 'move', ids, to: stage, attackMove: true });
         this.active.push({ ids: new Set(ids), size: ids.length, stage, since: t, target: null });
         this.waves++;
@@ -480,7 +486,7 @@ export class Computer {
       for (const u of fast) { raid.ids.add(u.id); home.splice(home.indexOf(u), 1); }
       raid.size = fast.length; raid.since = t;
       // außen herum: quer zur Hauptachse liegt eine Kartenecke, dort stehen selten Türme
-      raid.via = this.rng() < 0.5 ? { x: 28, z: 28 } : { x: SIZE - 28, z: SIZE - 28 };
+      raid.via = this.rng() < 0.5 ? { x: 28, z: 28 } : { x: this.w.size - 28, z: this.w.size - 28 };
       w.command(side, { type: 'move', ids: [...raid.ids], to: raid.via });
       return;
     }
@@ -511,7 +517,7 @@ export class Computer {
     if (this.prey && t - this.prey.t < 90) return { x: this.prey.x, z: this.prey.z };
     let best: Vec2 = home, bd = Infinity;
     for (const s of w.salts()) { const d = Math.hypot(s.x - home.x, s.z - home.z); if (d < bd) { bd = d; best = s; } }
-    return { x: SIZE - best.x, z: SIZE - best.z };
+    return { x: this.w.size - best.x, z: this.w.size - best.z };
   }
 
   /** Freie Pioniere schlachten Wracks aus, wenn kein Gegner daneben steht */
@@ -545,7 +551,7 @@ export class Computer {
     if (a.stage) {
       // sammeln, damit die Welle geschlossen ankommt
       const waiting = us.filter((u) => !w.isIdle(u)).length;
-      if (waiting > us.length * 0.25 && t - a.since < 32) return;
+      if (waiting > us.length * 0.25 && t - a.since < 32 * this.far * this.far) return;
       a.stage = null;
     } else if (cfg.retreat && a.size >= 5 && us.length <= a.size * 0.5) {
       let own = 0;
@@ -655,15 +661,15 @@ export class Computer {
     const { w, side } = this;
     if (w.tileSeen(side, this.enemy.x, this.enemy.z) !== 2 && this.seenAt(this.enemy) < w.state.time - 60) return this.enemy;
     let cell = 0;
-    for (let i = 0; i < 100; i++) {
-      const x = (i % 10) * 16 + 8, z = Math.floor(i / 10) * 16 + 8;
-      if (x > SIZE - 4 || z > SIZE - 4 || w.state.map.blocked[Math.floor(z / TILE) * N + Math.floor(x / TILE)]) continue;
+    for (let i = 0; i < this.seen.length; i++) {
+      const x = (i % this.k) * 16 + 8, z = Math.floor(i / this.k) * 16 + 8;
+      if (x > this.w.size - 4 || z > this.w.size - 4 || w.state.map.blocked[Math.floor(z / TILE) * this.w.n + Math.floor(x / TILE)]) continue;
       const s = this.seen[i]! + Math.hypot(x - this.enemy.x, z - this.enemy.z) * 1.5;
       if (s < bs) { bs = s; cell = i; }
     }
-    return { x: (cell % 10) * 16 + 8, z: Math.floor(cell / 10) * 16 + 8 };
+    return { x: (cell % this.k) * 16 + 8, z: Math.floor(cell / this.k) * 16 + 8 };
   }
-  private seenAt(p: Vec2): number { return this.seen[Math.min(Math.floor(p.z / 16), 9) * 10 + Math.min(Math.floor(p.x / 16), 9)]!; }
+  private seenAt(p: Vec2): number { return this.seen[Math.min(Math.floor(p.z / 16), this.k - 1) * this.k + Math.min(Math.floor(p.x / 16), this.k - 1)]!; }
 
   private sendScout(t: number, home: Ent[]): void {
     const { w, side } = this, s = w.ent(this.scout);
@@ -682,13 +688,13 @@ export class Computer {
     if (!w.isIdle(s)) return;
     // Salzfelder und unbekannte Zellen abfahren, die Menschenbasis nur am Rand streifen
     let cell = -1, bs = Infinity;
-    for (let i = 0; i < 100; i++) {
-      const x = (i % 10) * 16 + 8, z = Math.floor(i / 10) * 16 + 8;
+    for (let i = 0; i < this.seen.length; i++) {
+      const x = (i % this.k) * 16 + 8, z = Math.floor(i / this.k) * 16 + 8;
       const dE = Math.hypot(x - this.enemy.x, z - this.enemy.z);
-      if (dE < 62 || w.state.map.blocked[Math.floor(z / TILE) * N + Math.floor(x / TILE)]) continue;
+      if (dE < 62 || w.state.map.blocked[Math.floor(z / TILE) * this.w.n + Math.floor(x / TILE)]) continue;
       const v = this.seen[i]! + Math.hypot(x - s.x, z - s.z) * 0.8;
       if (v < bs) { bs = v; cell = i; }
     }
-    if (cell >= 0) w.command(side, { type: 'move', ids: [s.id], to: { x: (cell % 10) * 16 + 8, z: Math.floor(cell / 10) * 16 + 8 } });
+    if (cell >= 0) w.command(side, { type: 'move', ids: [s.id], to: { x: (cell % this.k) * 16 + 8, z: Math.floor(cell / this.k) * 16 + 8 } });
   }
 }

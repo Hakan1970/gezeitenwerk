@@ -13,6 +13,8 @@ export type MapKind = 'paesse' | 'pfanne' | 'schlucht';
 export type Difficulty = 'leicht' | 'normal' | 'schwer';
 
 export type UnitKind = 'bauwagen' | 'laster' | 'schuetzen' | 'raketen' | 'scharf' | 'sturm' | 'saboteure' | 'moerser' | 'geleit' | 'stoerer' | 'spaeher' | 'panzer' | 'haubitze' | 'pioniere' | 'bastion';
+/** Anlass eines Funkspruchs. Wer dafür keinen eigenen Spruch hat, sagt den zu 'los'. */
+export type Funk = 'wahl' | 'los' | 'feuer' | 'salz' | 'bau' | 'werkzeug' | 'bergen' | 'erobern';
 export type BuildingKind = 'kommando' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'lage' | 'turm';
 /** Kommandofähigkeit eines Volks, siehe POWERS in data.ts */
 export type PowerId = 'aufklaerung' | 'trommelfeuer' | 'versorgung' | 'bergung' | 'konvoi' | 'funkstoerung';
@@ -227,6 +229,8 @@ export interface NewGameOptions {
   player?: FactionId;
   /** Kartentyp im freien Spiel, sonst 'paesse'. Missionen spielen immer auf 'paesse'. */
   map?: MapKind;
+  /** große Karte im freien Spiel; Missionen spielen immer auf der kleinen */
+  big?: boolean;
   /** Id aus src/campaign/missions.ts; Karte und Regeln kommen dann von dort */
   mission?: string;
 }
@@ -276,7 +280,7 @@ export interface Sound {
   /** Menümusik oder Musik der Partie */
   scene(s: 'menue' | 'spiel'): void;
   /** Funkspruch der eigenen Einheit */
-  say(what: 'wahl' | 'los' | 'feuer', kind: UnitKind, faction: FactionId): void;
+  say(what: Funk, kind: UnitKind, faction: FactionId): void;
 }
 
 export interface UI {

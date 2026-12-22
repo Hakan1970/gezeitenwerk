@@ -19,6 +19,7 @@ export interface Ton {
   spiele(name: Effekt, out: AudioNode, rate?: number, at?: number): boolean;
   schleife(name: Effekt, out: AudioNode): AudioBufferSourceNode | null;
   /** Funkspruch wie „trupp_wahl“; dringend unterbricht den laufenden */
+  kennt(key: string): boolean;
   sage(key: string, volk: FactionId | null, dringend?: boolean): void;
   musik(s: Stueck): void;
   setMusik(v: number): void;
@@ -60,6 +61,7 @@ export function createTon(c: AudioContext, funkBus: AudioNode, ziel: AudioNode, 
       const b = c.createBuffer(1, n, fx.sampleRate); b.copyToChannel(fx.getChannelData(0).subarray(Math.floor(von * fx.sampleRate), Math.floor(von * fx.sampleRate) + n), 0);
       s.buffer = b; s.loop = true; s.connect(out); s.start(); return s;
     },
+    kennt: (key) => `${key}1` in STIMMEN,
     sage(key, volk, dringend = false) {
       if (!vo || c.state !== 'running') return;
       const wahl = Object.entries(STIMMEN).filter(([k]) => k.replace(/\d+$/, '') === key), t = c.currentTime;
