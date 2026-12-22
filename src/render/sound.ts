@@ -1,5 +1,6 @@
 import { UNITS, isUnitKind } from '../shared/data';
 import { tileIndex } from '../shared/terrain';
+import { createStimmung, type Stimmung } from './stimmung';
 import { createTon, type Effekt, type Ton } from './ton';
 import type { CameraState, GameEvent, GameState, Kind, PowerId, Sound } from '../shared/types';
 
@@ -24,7 +25,7 @@ const WAFFE: Partial<Record<Kind, { n: Effekt[]; g: number; r?: number; mal?: nu
 /** Waffen, Explosionen, Motoren, Funk und Musik kommen aus Aufnahmen (src/render/ton), der Rest wird live erzeugt. Ohne AudioContext bleibt alles still. */
 export function createSound(): Sound {
   let ac: AudioContext | null = null, master: GainNode | null = null, bus: GainNode | null = null, noise: AudioBuffer | null = null;
-  let ton: Ton | null = null, musikLaut = 0.5, szene: 'menue' | 'spiel' = 'menue', gefecht = -99, letzteWaffe = 0;
+  let ton: Ton | null = null, musikLaut = 0.5, szene: 'menue' | 'spiel' = 'menue', letzteWaffe = 0;
   let vol = 0.7, voices = 0, failed = false;
   const last: Record<string, number> = {};
 
@@ -43,8 +44,10 @@ export function createSound(): Sound {
     for (let i = 0; i < 2000; i++) { const k = i / 2000; d[i] = d[i]! * k + d[len - 2000 + i]! * (1 - k); } // Schleife ohne Knack
     ac = c; master = m; bus = b; noise = buf;
     const fg = c.createGain(); fg.gain.value = 0.5; fg.connect(comp);
-    const mg = c.createGain(); mg.gain.value = 1.9; mg.connect(m); // Musik läuft am Kompressor vorbei, damit Explosionen sie nicht wegdrücken
-    ton = createTon(c, fg, mg, () => aufnahmen(c)); ton.setMusik(musikLaut); ton.musik(szene === 'menue' ? 'menue' : 'aufbau');
+    // Musik läuft am Kompressor vorbei, damit Explosionen sie nicht wegdrücken; ein eigener fängt nur die Spitzen bei voller Lautstärke
+    const mg = c.createGain(), ml = c.createDynamicsCompressor(); mg.gain.value = 1.9; ml.threshold.value = -5; ml.knee.value = 4; ml.ratio.value = 14; ml.attack.value = 0.003; ml.release.value = 0.15;
+    mg.connect(ml); ml.connect(m);
+    ton = createTon(c, fg, mg, () => aufnahmen(c)); ton.setMusik(musikLaut); ton.menue(szene === 'menue');
     ambience(c, b, buf); motoren(c, b, buf);
   };
 
@@ -315,10 +318,20 @@ export function createSound(): Sound {
     if (!bus || !ton || lauf.length) return;
     for (const n of ['raeder', 'ketten', 'rotor', 'duese'] as const) { const g = c.createGain(); g.gain.value = 0; g.connect(bus); const s = ton.schleife(n, g); if (s) lauf.push({ g, s }); }
   };
+  /** Die Musik folgt der Lage der Partie; steht die Spielzeit, rückt sie in den Hintergrund */
+  let partie: { st: GameState; stimmung: Stimmung; tick: number; seit: number; naechste: number } | null = null;
+  const dirigiere = (t: number) => {
+    if (!ton) return;
+    if (szene === 'menue' || !world) { if (partie) { partie = null; ton.musik.volk(null); } return; }
+    if (partie?.st !== world) { partie = { st: world, stimmung: createStimmung(), tick: -1, seit: t, naechste: 0 }; ton.musik.volk(world.factions[0]); }
+    if (world.tick !== partie.tick) { partie.tick = world.tick; partie.seit = t; }
+    ton.musik.dumpf(world.winner === null && t - partie.seit > 0.7);
+    if (t >= partie.naechste) { partie.naechste = t + 0.45; ton.musik.lage(world.winner === null ? partie.stimmung.lage(world) : 'ruhe'); }
+    ton.musik.takt();
+  };
   const horchen = () => {
     if (!ac || ac.state !== 'running' || motor.length < 2) return;
-    // Kampfmusik, solange geschossen wird, danach noch eine Weile
-    ton?.musik(szene === 'menue' ? 'menue' : ac.currentTime - gefecht < 14 ? 'kampf' : 'aufbau');
+    dirigiere(ac.currentTime);
     if (szene === 'spiel') grollen();
     let a = 0, b = 0, c = 0, d = 0;
     // Steht die Spielzeit (Pause, Menü), gehen die Motoren aus
@@ -398,7 +411,7 @@ export function createSound(): Sound {
       safe(() => { if (ac && master) master.gain.setTargetAtTime(vol * vol, ac.currentTime, 0.04); });
     },
     setMusic(v) { musikLaut = Math.min(Math.max(v, 0), 1); safe(() => ton?.setMusik(musikLaut)); },
-    scene(s) { szene = s; gefecht = -99; if (s === 'menue') { world = null; view = null; } safe(() => ton?.musik(s === 'menue' ? 'menue' : 'aufbau')); },
+    scene(s) { szene = s; world = null; view = null; safe(() => { ton?.menue(s === 'menue'); if (ac) dirigiere(ac.currentTime); }); },
     say(what, kind, faction) {
       safe(() => { if (what === 'wahl') griff(kind); if (ready('spruch', 0.5)) ton?.sage(ton.kennt(`${kind}_${what}`) ? `${kind}_${what}` : `${kind}_los`, faction); });
     },
@@ -406,6 +419,7 @@ export function createSound(): Sound {
       world = state; view = cam;
       if (!ac || ac.state !== 'running') return;
       safe(() => {
+        if (partie?.st === state) partie.stimmung.hoere(events, state);
         let g = 0, pan = 0;
         /** Lautstärke nach Entfernung zur Kamera; im Nebel bleibt es still */
         const at = (x: number, z: number, fog = true): boolean => {
@@ -416,7 +430,7 @@ export function createSound(): Sound {
         };
         for (const e of events) {
           switch (e.type) {
-            case 'shot': if (at(e.x, e.z)) { shot(e.kind, g, pan); nachher(e.kind, g, pan); gefecht = ac!.currentTime; }
+            case 'shot': if (at(e.x, e.z)) { shot(e.kind, g, pan); nachher(e.kind, g, pan); }
               if (e.kind in KUGEL && at(e.tx, e.tz)) { const t = state.entities.get(e.to); treffer(!!t && !trupp(t.kind), Math.hypot(e.tx - e.x, e.tz - e.z) / 90, g, pan); }
               break;
             case 'hit': if (e.splash > 0 && at(e.x, e.z)) { boom(e.splash > 3 ? 1.1 : e.splash >= 3 ? 0.9 : 0.4, g * 0.8, pan); prasseln(g, pan); } break;
@@ -442,13 +456,14 @@ export function createSound(): Sound {
             case 'built': if (e.side === 0) { if (ready('fertig', 3)) ton?.sage('lage_fertig', null); const b = state.entities.get(e.id); if (b && ready('built', 0.3)) { at(b.x, b.z); bells([392, 523, 784], 0.09, 0.22 + 0.12 * g); const v = voice(0.2, 0, 0.4); if (v) hiss(v, 'lowpass', 900, 120, 0.7, 0, 0.3, 0.9); } } break;
             case 'trained': { const u = state.entities.get(e.id); if (u && !trupp(e.kind) && e.kind !== 'heli' && e.kind !== 'jet' && at(u.x, u.z)) rolltor(g, pan); } if (e.side === 0 && ready('neu', 14)) ton?.sage('lage_einheit', null); if (e.side === 0 && ready('trained', 0.25)) bells([587, 880], 0.08, 0.2, 'triangle', 0.28); break;
             case 'deposit': if (e.side === 0 && ready('dep', 0.12)) { at(e.x, e.z, false); const v = voice(0.05 + 0.13 * g, pan, 0.5); if (v) for (let i = 0; i < 4; i++) tone(v, 'sine', 1300 + i * 260 + Math.random() * 90, 1500 + i * 260, i * 0.045, 0.16, 0.5); } break;
-            case 'underAttack': if (e.side === 0) gefecht = ac!.currentTime; if (e.side === 0 && ready('alarm', 6)) {
+            case 'underAttack': if (e.side === 0 && ready('alarm', 6)) {
               if (ready('hilfe', 20)) { let heim = false; for (const b of state.entities.values()) if (b.side === 0 && b.isBuilding && Math.hypot(b.x - e.x, b.z - e.z) < 22) { heim = true; break; } ton?.sage(heim ? 'lage_basis' : 'lage_angriff', null, true); }
               const v = voice(0.2, 0, 1); if (v) for (let i = 0; i < 4; i++) tone(v, 'square', i % 2 ? 440 : 587, i % 2 ? 436 : 583, i * 0.16, 0.15, 0.4, 0.01); } break;
             case 'captured': if (e.side === 0) bells([392, 587, 784], 0.1, 0.24); ton?.sage(e.side === 0 ? 'lage_erobert' : 'lage_weg', null, true); break;
             case 'researched': if (e.side === 0) { bells([523, 659, 784], 0.09, 0.2); ton?.sage('lage_forschung', null); } break;
             case 'gameOver':
-              ton?.sage(e.winner === 0 ? 'lage_sieg' : 'lage_niederlage', null, true); gefecht = -99;
+              ton?.sage(e.winner === 0 ? 'lage_sieg' : 'lage_niederlage', null, true);
+              if (ton && musikLaut > 0 && partie) { ton.musik.schluss(e.winner === 0); break; }
               if (e.winner === 0) { bells([392, 494, 587, 784, 988], 0.17, 0.36, 'triangle', 1.3); horn(98, 2.6, 0.22); }
               else { bells([392, 370, 311, 233], 0.34, 0.3, 'triangle', 1.5); horn(58, 3.6, 0.36); }
               break;
