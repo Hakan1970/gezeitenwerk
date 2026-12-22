@@ -1,9 +1,9 @@
 import type {
-  Blocker, BuildingKind, Command, CommandResult, Difficulty, FactionId, Entity, Game, GameEvent, GameState, House, Kind,
+  Blocker, BuildingKind, ChefId, Command, CommandResult, Difficulty, FactionId, Entity, Game, GameEvent, GameState, House, Kind,
   NewGameOptions, PlayerState, SaltNode, SaveGame, Side, TechId, UnitKind, Vec2, Wreck,
 } from '../shared/types';
 import {
-  AIR_REPAIR, FIRE_FAHRZEUG, FIRE_GEBAEUDE, FIRE_SECONDS, FIRE_TRUPP, MARK_BONUS, MINES, MINE_REACH, MINE_SHELL, SIEGE_FROM, SIEGE_MAX, SIEGE_STEP, STOER_DAMAGE, BUILDINGS, EIGEN, CAPTURE_CREW, CAPTURE_TIME, EXTRA_BUILDER, FACTIONS, POWERS, HARD_YIELD, PADS, RELOAD, SALVO, SEATS, GARRISON_HIT, SALT_REGROW, SAVE_VERSION, START_BUILDERS, START_SALT, STEALTH_SIGHT, TICK, UNITS, UNIT_CAP, WRECK_SECONDS, WRECK_SHARE,
+  AIR_REPAIR, FIRE_FAHRZEUG, FIRE_GEBAEUDE, FIRE_SECONDS, FIRE_TRUPP, MARK_BONUS, MINES, MINE_REACH, MINE_SHELL, SIEGE_FROM, SIEGE_MAX, SIEGE_STEP, STOER_DAMAGE, BUILDINGS, EIGEN, CAPTURE_CREW, CAPTURE_TIME, EXTRA_BUILDER, FACTIONS, POWERS, HARD_YIELD, PADS, RELOAD, JETS, isJet, FLUG_SALZ, FLUG_PAUSE, WERFER_SALVE, WERFER_PAUSE, CHEFS, unitsOf, madeAt, SEATS, GARRISON_HIT, SALT_REGROW, SAVE_VERSION, START_BUILDERS, START_SALT, STEALTH_SIGHT, TICK, UNITS, UNIT_CAP, WRECK_SECONDS, WRECK_SHARE,
   RANK_AT, RANK_BONUS, RICH, RANK_REGEN, TECHS, TECH_COST, TECH_IDS, TECH_TIME, boostOf, costOf, defOf, isUnitKind, techOf, buildsKind, isSonderbau, type Boost, type UnitDef, type WeaponDef,
 } from '../shared/data';
 import { missionById } from '../campaign/missions';
@@ -122,6 +122,9 @@ export class Ent implements Entity {
   /** Jagdbomber: steht auf seinem Platz (depotId, slot); away: fliegt nach dem Überflug erst ein Stück weiter, bevor er wendet */
   parked = false;
   away = false;
+  /** Frachtflugzeug: Ecke des Kartenrands, von der es gerade Salz holt */
+  trip: Vec2 | null = null;
+  trips = 0;
   /** hoch genug, dass nur Flugabwehr trifft */
   get flying(): boolean { return this.alt > 0.25; }
   riders: Ent[] = [];
@@ -151,11 +154,11 @@ export class Ent implements Entity {
     this.stoer = isUnitKind(kind) ? undefined : BUILDINGS[kind].stoer;
     this.trupp = isUnitKind(kind) && UNITS[kind].armor === 'trupp';
     this.air = isUnitKind(kind) && UNITS[kind].armor === 'luft';
-    if (kind === 'jet') this.ammo = SALVO;
+    this.ammo = JETS[kind] ?? (kind === 'werfer' ? WERFER_SALVE : 0);
     if (kind === 'minen') this.ammo = MINES;
     this.sight = def.sight;
     this.speed = isUnitKind(kind) ? UNITS[kind].speed : 0;
-    this.turn = isUnitKind(kind) && UNITS[kind].armor === 'trupp' ? 9 : kind === 'spaeher' || kind === 'geleit' ? 7 : kind === 'haubitze' || kind === 'jaeger' ? 3.2 : kind === 'bastion' ? 2.4 : 4.2;
+    this.turn = isUnitKind(kind) && UNITS[kind].armor === 'trupp' ? 9 : kind === 'spaeher' || kind === 'geleit' ? 7 : kind === 'haubitze' || kind === 'jaeger' ? 3.2 : kind === 'bastion' || kind === 'belagerer' ? 2.4 : kind === 'bohrer' ? 3 : 4.2;
     this.half = isUnitKind(kind) ? 0 : (BUILDINGS[kind].footprint * TILE) / 2;
   }
 }
@@ -167,7 +170,7 @@ const NEED_BUILDER = 'Gebäude errichten nur Baufahrzeuge.';
 const OK: CommandResult = { ok: true };
 const no = (reason: string): CommandResult => ({ ok: false, reason });
 const NEVER = -99;
-const SHOT_SPEED: Partial<Record<Kind, number>> = { jaeger: 75, brand: 40, soeldner: 90, schuetzen: 90, raketen: 38, scharf: 140, sturm: 45, saboteure: 45, moerser: 24, geleit: 90, spaeher: 90, panzer: 60, haubitze: 30, bastion: 45, turm: 55, flak: 120, heli: 45, jet: 50 };
+const SHOT_SPEED: Partial<Record<Kind, number>> = { jaeger: 75, brand: 40, soeldner: 90, schuetzen: 90, raketen: 38, scharf: 140, sturm: 45, saboteure: 45, moerser: 24, geleit: 90, spaeher: 90, panzer: 60, haubitze: 30, bastion: 45, turm: 55, flak: 120, heli: 45, jet: 50, abfang: 120, raketer: 48, transport: 90, belagerer: 34, werfer: 32, flakburg: 120, schlacke: 20, bohrer: 200 };
 const CELL = 8;
 /** Ab diesem Abstand weicht man Stehenden und Entgegenkommenden aus */
 const AUSWEICHEN = 4.5;
@@ -185,14 +188,17 @@ const LEASH = 30, POST_LEASH = 16;
 const RANK: Record<UnitKind, number> = {
   bastion: -1, panzer: 0, spaeher: 1, geleit: 1, sturm: 1.5, schuetzen: 2, saboteure: 2, raketen: 3, scharf: 4, moerser: 4, haubitze: 4.5, stoerer: 5, pioniere: 5, laster: 6, bauwagen: 6, flak: 3, heli: 1, jet: 1,
   werkstatt: 5, sanitaeter: 5, jaeger: 3.5, brand: 1.5, sprenger: 0.5, drohne: 3, soeldner: 2,
+  abfang: 1, raketer: 1, frachter: 5, transport: 5, kundschafter: 3, belagerer: 5, werfer: 4.5, bohrer: -0.5, flakburg: 3, schlacke: 2.5,
 };
 /** ab diesem Tempo gilt eine Einheit als schnell und passt sich im Angriffsmarsch den übrigen an */
 const FAST_SPEED = 8;
 /** Schwere Kettenfahrzeuge überrollen gegnerische Trupps ab diesem Tempo; Schaden als Anteil der Lebenspunkte je Sekunde, Ausweichtempo in Metern je Takt */
-const HEAVY: ReadonlySet<Kind> = new Set<Kind>(['panzer', 'haubitze', 'bastion', 'jaeger']);
+const HEAVY: ReadonlySet<Kind> = new Set<Kind>(['panzer', 'haubitze', 'bastion', 'jaeger', 'bohrer', 'flakburg', 'belagerer', 'schlacke']);
 const CRUSH_SPEED = 2.5, CRUSH = 1.9, DODGE = 0.07;
 /** Steilfeuer: schießt auf den vorhergesagten Punkt statt auf das Ziel selbst */
-const ARC: ReadonlySet<Kind> = new Set<Kind>(['haubitze', 'moerser']);
+const ARC: ReadonlySet<Kind> = new Set<Kind>(['haubitze', 'moerser', 'belagerer', 'werfer', 'schlacke']);
+/** Umkreis der eigenen Basis, in dem Abfangjäger von selbst aufsteigen, und wie nah am Zielpunkt ein Flugzeug als angekommen gilt */
+const ABFANG = 62, NAH = 7;
 /** so lange muss eine im Stand getarnte Einheit stehen, und so lange verrät ein Schuss jede Tarnung */
 const STILL = 1.5, FLASH = 3;
 /** so nah geht ein Störwagen im Angriffsmarsch an ein Gebäude heran, als Anteil seiner Reichweite */
@@ -201,9 +207,9 @@ const JAM_NEAR = 0.85;
 const SCOUTS: Record<FactionId, UnitKind[]> = { halmark: ['spaeher', 'spaeher'], varnholt: ['schuetzen', 'schuetzen', 'schuetzen'], thalvor: ['geleit', 'geleit'] };
 /** Fahrzeuge eines Nachschubkonvois */
 export const CONVOY: UnitKind[] = ['geleit', 'laster', 'geleit'];
-const ARTICLE: Record<BuildingKind, string> = { kommando: 'eine', kraftwerk: 'ein', salzwerk: 'ein', kaserne: 'eine', fabrik: 'ein', lage: 'ein', turm: 'einen', flugplatz: 'einen', bunker: 'einen', minen: 'ein', stollen: 'einen', mast: 'einen', blockwerk: 'ein', grubenkopf: 'einen', schwarmhof: 'einen', haus: 'ein' };
+const ARTICLE: Record<BuildingKind, string> = { kommando: 'eine', kraftwerk: 'ein', salzwerk: 'ein', kaserne: 'eine', fabrik: 'ein', lage: 'ein', turm: 'einen', flugplatz: 'einen', hubplatz: 'einen', geschuetz: 'eine', schmiede: 'eine', bunker: 'einen', minen: 'ein', stollen: 'einen', mast: 'einen', blockwerk: 'ein', grubenkopf: 'einen', schwarmhof: 'einen', haus: 'ein' };
 /** Gebäude, die Einheiten hervorbringen und darum einen Sammelpunkt haben */
-const PRODUCERS: ReadonlySet<Kind> = new Set(Object.values(UNITS).map((d) => d.from));
+const PRODUCERS: ReadonlySet<Kind> = new Set(Object.values(UNITS).flatMap((d) => [d.from, ...(d.auch ?? [])]));
 const PI2 = Math.PI * 2;
 const PATH_WORK = 6000; // Kacheln je Tick
 
@@ -290,13 +296,15 @@ export class World implements Game {
       stats: { built: 0, killed: 0, lost: 0, mined: 0 },
       tech: { trupps: 0, fahrzeuge: 0, gebaeude: 0, versorgung: 0, spezial: 0 }, research: null, rabatt: 1,
     });
-    const none = (f: FactionId) => Object.fromEntries(TECH_IDS.map((t) => [t, boostOf(t, 0, f)])) as Record<TechId, Boost>;
-    this.boosts = [none(factions[0]), none(factions[1])];
+    const chef = (c: ChefId | undefined, f: FactionId): ChefId | null => (!def && c && CHEFS[c]?.volk === f ? c : null);
+    const chefs: [ChefId | null, ChefId | null] = [chef(opts.chef, factions[0]), chef(opts.enemyChef, factions[1])];
+    const none = (side: Side) => Object.fromEntries(TECH_IDS.map((t) => [t, boostOf(t, 0, factions[side], chefs[side])])) as Record<TechId, Boost>;
+    this.boosts = [none(0), none(1)];
     this.fogs = [new Uint8Array(this.n * this.n), new Uint8Array(this.n * this.n)];
     this.state = {
       time: 0, tick: 0, map: w.map, entities: new Map(), salts: new Map(), wrecks: new Map(),
       players: [player(0, def ? def.salt : START_SALT), player(1, START_SALT)],
-      fog: this.fogs[0], winner: null, zones: [], fires: [], factions, mission: null, points: [], houses: new Map(),
+      fog: this.fogs[0], winner: null, zones: [], fires: [], factions, chefs, mission: null, points: [], houses: new Map(),
       umwelt: umweltAus(opts, w.map.kind),
     };
     this.wetter = new Wetter(this, seed); this.punkte = new Punkte(this); this.haeuser = new Haeuser(this);
@@ -448,6 +456,9 @@ export class World implements Game {
     return false;
   }
 
+  /** Preis einer Einheit für diese Seite, mit Volk, Kommandant und Rohstoffen */
+  price(side: Side, kind: UnitKind): number { return costOf(this.state.factions[side], kind, this.state.players[side].rabatt, this.state.chefs[side]); }
+
   addUnit(kind: UnitKind, side: Side, x: number, z: number): Ent {
     const d = UNITS[kind], fac = FACTIONS[this.state.factions[side]], hp = Math.round(d.hp * (d.armor !== 'trupp' && !d.builder && !d.capacity ? fac.fahrzeugHp : 1));
     const e = new Ent(this.nextId++, side, kind, false, x, z, side === 0 ? Math.PI * 0.75 : -Math.PI * 0.25, hp, hp, d.radius);
@@ -545,7 +556,7 @@ export class World implements Game {
     if (r.progress < 1 - 1e-9) return;
     const tier = ++p.tech[r.tech];
     p.research = null;
-    this.boosts[side][r.tech] = boostOf(r.tech, tier, this.state.factions[side]);
+    this.boosts[side][r.tech] = boostOf(r.tech, tier, this.state.factions[side], this.state.chefs[side]);
     for (const list of [this.units, this.buildings]) for (const e of list) if (e.side === side && !e.dead && e.kind !== 'haus') this.refit(e);
     this.recount();
     this.emit({ type: 'researched', side, tech: r.tech, tier });
@@ -656,7 +667,7 @@ export class World implements Game {
     for (let i = fs.length - 1; i >= 0; i--) if (fs[i]!.until <= now) fs.splice(i, 1);
     for (const list of [this.units, this.buildings]) for (let i = 0; i < list.length; i++) {
       const e = list[i]!;
-      if (e.dead || e.flying || e.kind === 'brand' || e.kind === 'minen') continue;
+      if (e.dead || e.flying || e.kind === 'brand' || e.kind === 'schlacke' || e.kind === 'minen') continue;
       let k = 0;
       for (const f of fs) if (f.k > k && Math.hypot(e.x - f.x, e.z - f.z) - e.radius * 0.8 < f.r) k = f.k;
       if (!k) continue;
@@ -979,7 +990,7 @@ export class World implements Game {
           for (let j = head[gz * this.cells + gx]!; j >= 0; j = next[j]!) {
             if (j <= i || j >= units.length) continue;
             const b = units[j]!;
-            if ((a.air || b.air) && !(a.kind === 'heli' && b.kind === 'heli')) continue;
+            if ((a.air || b.air) && !(this.rotor(a) && this.rotor(b))) continue;
             const r = a.radius + b.radius;
             let dx = b.x - a.x, dz = b.z - a.z;
             const d2 = dx * dx + dz * dz;
@@ -1045,7 +1056,7 @@ export class World implements Game {
     if (u.eject) { this.pushOut(u); return; }
     if (u.order === Order.Enter) { this.board(u); if (!u.walking) u.vel = 0; return; }
     if (u.riders.length && u.kind === 'bastion') this.fireAboard(u);
-    if (u.kind === 'jet') { this.updateJet(u, u.weapon!); return; }
+    if (isJet(u.kind)) { this.updateJet(u); return; }
     if (u.air) this.hover(u);
     if (u.kind === 'laster') this.updateHauler(u);
     else if (u.kind === 'bauwagen') this.updateBuilder(u);
@@ -1147,11 +1158,14 @@ export class World implements Game {
 
   // ------------------------------------------------------------------ Luftwaffe
 
-  /** Hubschrauber: auf Höhe steigen, am eigenen Flugplatz wird er im Stand repariert */
+  /** Hubschrauber halten Abstand voneinander, Flugzeuge und Drohnen fliegen aneinander vorbei */
+  private rotor(u: Ent): boolean { return u.air && !isJet(u.kind) && u.kind !== 'drohne'; }
+
+  /** Hubschrauber: auf Höhe steigen, über dem eigenen Flugplatz, Hubschrauberplatz oder seinem Werk wird er im Stand repariert */
   private hover(u: Ent): void {
     u.alt = Math.min(1, u.alt + TICK / 1.6);
     if (u.order !== Order.None || u.hp >= u.maxHp || this.state.time - u.lastHit < 5) return;
-    if (this.buildings.some((b) => b.kind === 'flugplatz' && b.side === u.side && b.progress >= 1 && !b.jammed && this.boxDist(b, u.x, u.z) < 9)) u.hp = Math.min(u.maxHp, u.hp + u.maxHp * AIR_REPAIR * TICK);
+    if (this.buildings.some((b) => (b.kind === 'flugplatz' || b.kind === 'hubplatz' || madeAt(u.kind as UnitKind, b.kind)) && b.side === u.side && b.progress >= 1 && !b.jammed && this.boxDist(b, u.x, u.z) < 9)) u.hp = Math.min(u.maxHp, u.hp + u.maxHp * AIR_REPAIR * TICK);
   }
 
   /** Spähdrohne: kreist im Angriffsmarsch über den eigenen Kämpfern statt vorauszufliegen, sonst fliegt sie und bleibt */
@@ -1163,7 +1177,7 @@ export class World implements Game {
   }
 
   /** belegte Stellplätze eines Flugplatzes */
-  private pads(b: Ent): number[] { return this.units.filter((u) => u.kind === 'jet' && u.depotId === b.id && !u.dead).map((u) => u.slot); }
+  private pads(b: Ent): number[] { return this.units.filter((u) => isJet(u.kind) && u.depotId === b.id && !u.dead).map((u) => u.slot); }
 
   /** Jagdbomber einem Flugplatz zuteilen, bevorzugt dem angegebenen, sonst dem nächsten mit freiem Platz */
   private base(u: Ent, want?: Ent): Ent | undefined {
@@ -1188,7 +1202,7 @@ export class World implements Game {
     u.heading = u.pheading = u.aim = 0;
     this.state.players[b.side].stats.built++;
     this.emit({ type: 'trained', id: u.id, kind, side: b.side });
-    if (kind === 'jet') {
+    if (isJet(kind)) {
       if (this.base(u, b) === b) { u.x = u.px = b.x + PADS[u.slot]![0]; u.z = u.pz = b.z + PADS[u.slot]![1]; u.parked = true; }
       return;
     }
@@ -1198,8 +1212,8 @@ export class World implements Game {
   }
 
   /** Jagdbomber: laden, anfliegen, zwei Raketen, zurück. Ein Angriffsbefehl gilt, bis das Ziel zerstört ist. */
-  private updateJet(u: Ent, wpn: WeaponDef): void {
-    const field = this.base(u);
+  private updateJet(u: Ent): void {
+    const field = this.base(u), wpn = u.weapon, full = JETS[u.kind]!;
     if (!field) u.parked = false;
     if (u.parked && field) {
       u.vel = 0; u.alt = 0; u.walking = u.away = false; u.state = 'idle';
@@ -1207,20 +1221,26 @@ export class World implements Game {
       u.heading = u.aim = turnTo(u.heading, 0, 2 * TICK);
       if (!field.jammed) {
         if (u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + u.maxHp * AIR_REPAIR * TICK);
-        if (u.ammo < SALVO && (u.timer += TICK) >= RELOAD) { u.ammo = SALVO; u.timer = 0; }
+        if (!wpn) u.timer += TICK;
+        else if (u.ammo < full && (u.timer += TICK) >= RELOAD) { u.ammo = full; u.timer = 0; }
       }
-      if (u.order === Order.None || u.ammo < SALVO) return;
+      if (u.cargo > 0) { this.unload(u); return; }
+      this.scramble(u);
+      if (!wpn && u.order === Order.None) this.supply(u);
+      if ((u.order === Order.None && !u.trip) || u.ammo < full) return;
       u.parked = false;
     }
     u.walking = true;
     u.movedAt = this.state.time;
-    if (u.order === Order.AttackMove && u.ammo && (this.state.tick + u.id) % 4 === 0) {
+    if (u.order !== Order.None) u.trip = null;
+    this.scramble(u);
+    if (wpn && u.order === Order.AttackMove && u.ammo && (this.state.tick + u.id) % 4 === 0) {
       const t = this.acquire(u, this.wetter.weite(u.sight), wpn);
       if (t) { u.order = Order.Attack; u.targetId = t.id; u.tx = t.x; u.tz = t.z; }
     }
-    if (u.order === Order.Attack) {
+    if (u.order === Order.Attack && wpn) {
       const t = this.ent(u.targetId), seen = !!t && !t.dead && this.visible(u.side, t);
-      if (!t || t.dead || t.side === u.side || t.flying) this.finish(u);
+      if (!t || t.dead || t.side === u.side || (t.flying && !wpn.air)) this.finish(u);
       else {
         if (seen) { u.tx = t.x; u.tz = t.z; }
         const d = Math.hypot(u.tx - u.x, u.tz - u.z), want = Math.atan2(u.tx - u.x, u.tz - u.z), off = Math.abs(wrap(want - u.heading));
@@ -1241,12 +1261,51 @@ export class World implements Game {
       }
     } else if (u.order !== Order.None) {
       u.state = 'move';
-      if (Math.hypot(u.ox - u.x, u.oz - u.z) < 7) this.finish(u); else { this.fly(u, u.ox, u.oz, false); return; }
+      if (Math.hypot(u.ox - u.x, u.oz - u.z) >= NAH) { this.fly(u, u.ox, u.oz, false); return; }
+      if (u.riders.length) { // Fallschirme auf
+        const ids = u.riders.map((r) => r.id);
+        this.disembark(u, false);
+        this.emit({ type: 'absprung', ids, x: u.x, z: u.z });
+      }
+      this.finish(u);
+    } else if (u.trip) {
+      u.state = 'harvest';
+      if (Math.hypot(u.trip.x - u.x, u.trip.z - u.z) >= NAH) { this.fly(u, u.trip.x, u.trip.z, false); return; }
+      u.trip = null; u.cargo = FLUG_SALZ;
     }
     // heim zum Stellplatz; ohne Flugplatz kreist er über dem Startpunkt der Seite
     u.state = 'return';
     if (field) this.fly(u, field.x + PADS[u.slot]![0], field.z + PADS[u.slot]![1], true);
     else this.fly(u, this.starts[u.side].x, this.starts[u.side].z, false);
+  }
+
+  /** Abfangjäger steigen von selbst auf, wenn ein Flieger des Gegners der Basis zu nahe kommt, und nehmen sich in der Luft das nächste Ziel vor */
+  private scramble(u: Ent): void {
+    if (u.kind !== 'abfang' || u.order !== Order.None || u.ammo < (u.parked ? JETS.abfang! : 1) || u.hp < u.maxHp * 0.4 || (this.state.tick + u.id) % 10) return;
+    const c = this.ent(u.depotId) ?? u;
+    let best: Ent | undefined, bd = ABFANG;
+    for (const t of this.units) {
+      if (t.side === u.side || t.dead || !t.flying) continue;
+      const d = Math.min(Math.hypot(t.x - c.x, t.z - c.z), u.parked ? Infinity : Math.hypot(t.x - u.x, t.z - u.z) * 1.5);
+      if (d < bd && this.visible(u.side, t)) { bd = d; best = t; }
+    }
+    if (best) { u.order = Order.Attack; u.targetId = best.id; u.tx = best.x; u.tz = best.z; u.away = false; }
+  }
+
+  /** Frachtflugzeug: ohne Auftrag holt es Salz, abwechselnd von den beiden Kartenecken, die keiner Seite gehören. Wer einsteigen will, auf den wartet es. */
+  private supply(u: Ent): void {
+    if (u.timer < FLUG_PAUSE || u.riders.length || u.hp < u.maxHp * 0.6 || this.units.some((o) => o.order === Order.Enter && o.targetId === u.id)) return;
+    const lo = this.clamp(0) + 2, hi = this.clamp(this.size) - 2;
+    // Die Startpunkte liegen in gegenüberliegenden Ecken
+    const quer = (this.starts[0].x < this.size / 2) === (this.starts[0].z < this.size / 2);
+    u.trip = (u.id + u.trips++) % 2 ? { x: lo, z: quer ? hi : lo } : { x: hi, z: quer ? lo : hi };
+  }
+
+  private unload(u: Ent): void {
+    const p = this.state.players[u.side], amount = Math.round(u.cargo * this.boosts[u.side].versorgung.haul * this.bonus[u.side]!);
+    u.cargo = 0; u.timer = 0;
+    p.salt += amount; p.stats.mined += amount;
+    this.emit({ type: 'deposit', side: u.side, amount, x: u.x, z: u.z });
   }
 
   /** Vorwärtsflug mit begrenztem Wendekreis; land: zum Ziel hin sinken, bremsen und aufsetzen */
@@ -1451,6 +1510,9 @@ export class World implements Game {
   // ------------------------------------------------------------------ Einsteigen und Besetzen
 
   /** Zum Fahrzeug oder Gebäude laufen; aufgenommen wird am Ende des Schritts, siehe embark */
+  /** Flugzeuge nehmen nur auf ihrem Stellplatz jemanden auf */
+  private closed(t: Ent): boolean { return isJet(t.kind) && !t.parked; }
+
   private board(u: Ent): void {
     const h = u.targetId === null ? undefined : this.state.houses.get(u.targetId);
     if (h) {
@@ -1464,9 +1526,9 @@ export class World implements Game {
       return;
     }
     const t = this.ent(u.targetId);
-    if (!t || t.dead || t.side !== u.side || t.aboard >= t.seats) { this.finish(u); return; }
+    if (!t || t.dead || t.side !== u.side || t.aboard >= t.seats || this.closed(t)) { this.finish(u); return; }
     u.state = 'enter';
-    if (this.edgeDist(u, t) <= (t.isBuilding ? 2.6 : u.radius + 1)) { this.boarding.push([u, t.id]); return; }
+    if (this.edgeDist(u, t) <= (t.isBuilding ? 2.6 : isJet(t.kind) ? 5 : u.radius + 1)) { this.boarding.push([u, t.id]); return; }
     if (u.repath <= 0 && (!u.walking || Math.hypot(u.dx - t.x, u.dz - t.z) > (t.isBuilding ? t.half + 5 : 3))) { u.repath = 0.5; this.walk(u, t.x, t.z); }
     if (u.walking) this.follow(u);
   }
@@ -1546,7 +1608,7 @@ export class World implements Game {
   private raise(t: Ent, by?: Ent | null): void {
     const now = this.state.time, al = this.alarm[t.side];
     // Einem Jagdbomber läuft der Computer nicht hinterher, sonst käme er vor lauter Alarm nie zum Angriff
-    if (by?.kind !== 'jet' && (t.isBuilding || t.kind === 'laster' || now - al.t > 4)) { al.t = now; al.x = t.x; al.z = t.z; }
+    if (!(by && isJet(by.kind)) && (t.isBuilding || t.kind === 'laster' || now - al.t > 4)) { al.t = now; al.x = t.x; al.z = t.z; }
     if (now - this.lastWarn[t.side]! < 8) return;
     this.lastWarn[t.side] = now;
     this.emit({ type: 'underAttack', side: t.side, x: t.x, z: t.z });
@@ -1722,16 +1784,22 @@ export class World implements Game {
   }
 
   private aimAndFire(u: Ent, t: Ent | undefined, wpn: WeaponDef): void {
-    const rate = (u.isBuilding ? 5 : u.kind === 'haubitze' || u.kind === 'bastion' ? 3 : 7) * TICK;
+    const rate = (u.isBuilding ? 5 : u.kind === 'belagerer' ? 1.6 : u.kind === 'haubitze' || u.kind === 'bastion' || u.kind === 'werfer' ? 3 : 7) * TICK;
     if (!t) { if (!u.isBuilding) u.aim = turnTo(u.aim, u.heading, rate * 0.6); return; }
     const want = Math.atan2(t.x - u.x, t.z - u.z);
     u.aim = turnTo(u.aim, want, rate);
-    if (u.kind === 'jaeger') u.aim = u.heading + Math.max(-0.22, Math.min(0.22, wrap(u.aim - u.heading))); // ohne Turm: nur nach vorn
+    if (u.kind === 'jaeger' || u.kind === 'bohrer') u.aim = u.heading + Math.max(-0.22, Math.min(0.22, wrap(u.aim - u.heading))); // ohne Turm: nur nach vorn
     if (u.cool > 0 || Math.abs(wrap(want - u.aim)) > 0.2) return;
     const d = this.edgeDist(u, t);
     if (d > wpn.range || (wpn.minRange && d < wpn.minRange)) return;
     if (u.kind === 'sprenger') { this.zuenden(u, true); return; }
     u.cool = wpn.cooldown;
+    let streu = 0;
+    if (u.kind === 'werfer') { // eine Salve im Stakkato, breit gestreut, dann lange nichts
+      if (this.state.time - u.shotAt > WERFER_PAUSE) u.ammo = WERFER_SALVE;
+      streu = u.ammo--;
+      if (u.ammo <= 0) { u.ammo = WERFER_SALVE; u.cool = (WERFER_PAUSE * wpn.cooldown) / UNITS.werfer.weapon!.cooldown; }
+    }
     u.shotAt = this.state.time;
     u.hidden = false;
     const flight = Math.max(d, 1) / (SHOT_SPEED[u.kind] ?? 60);
@@ -1743,6 +1811,7 @@ export class World implements Game {
     s.target = arc ? null : t;
     const lead = arc && t.walking ? t.vel * flight : 0;
     s.x = t.x + t.mx * lead; s.z = t.z + t.mz * lead;
+    if (streu) { const a = streu * 2.4 + u.id, q = 0.6 + streu * 0.5; s.x += Math.sin(a) * q; s.z += Math.cos(a) * q; }
     this.emit({ type: 'shot', from: u.id, to: t.id, kind: u.kind, x: u.x, z: u.z, tx: s.x, tz: s.z });
   }
 
@@ -1790,6 +1859,7 @@ export class World implements Game {
       if (t && !t.dead) { s.x = t.x; s.z = t.z; }
       this.emit({ type: 'hit', x: s.x, z: s.z, splash: s.splash });
       if (s.by?.kind === 'brand' && !t?.flying) this.ignite(s.x, s.z, 1.7, s.side);
+      if (s.by?.kind === 'schlacke') this.ignite(s.x, s.z, 2.8, s.side);
       if (t && !t.dead) this.damage(t, s.dmg, s);
       if (s.splash > 0) this.spread(s, t ? 0.5 : 1, t);
       s.target = null;
@@ -1847,7 +1917,7 @@ export class World implements Game {
   }
 
   private provoke(u: Ent, by: Ent): void {
-    if (!u.weapon || u.kind === 'jet' || (by.flying && !u.weapon.air) || u.hold || (u.order !== Order.None && u.order !== Order.AttackMove)) return;
+    if (!u.weapon || isJet(u.kind) || (by.flying && !u.weapon.air) || u.hold || (u.order !== Order.None && u.order !== Order.AttackMove)) return;
     const cur = this.ent(u.targetId);
     if (cur && !cur.dead && cur.weapon) return;
     u.targetId = by.id;
@@ -2129,7 +2199,7 @@ export class World implements Game {
     if (!unit && !buildsKind(this.state.factions[side], kind)) return `${BUILDINGS[kind].name} gibt es bei ${fac.name} nicht.`;
     if (rules) {
       if (!rules.allows(kind)) return `Das kannst du in dieser Mission nicht ${unit ? 'ausbilden' : 'bauen'}.`;
-    } else if (unit && !fac.units.includes(kind) && !(at ? [at] : this.buildings).some((b) => b.side === side && b.volk && b.kind === UNITS[kind].from && FACTIONS[b.volk].units.includes(kind))) return `${UNITS[kind].name} gibt es bei ${fac.name} nicht.`;
+    } else if (unit && !unitsOf(this.state.factions[side], this.state.chefs[side]).includes(kind) && !(at ? [at] : this.buildings).some((b) => b.side === side && b.volk && madeAt(kind, b.kind) && unitsOf(b.volk, this.state.chefs[this.state.factions.indexOf(b.volk)] ?? null).includes(kind))) return `${UNITS[kind].name} gibt es bei ${fac.name} nicht.`;
     // In Missionen zählen nur Voraussetzungen, die man dort auch bauen darf
     for (const b of defOf(kind).needs ?? []) if ((!rules || rules.allows(b)) && !this.owns(side, b)) return `Dafür brauchst du ${ARTICLE[b]} ${BUILDINGS[b].name}.`;
     return null;
@@ -2261,11 +2331,12 @@ export class World implements Game {
         if (!t || t.dead) return no('Das Ziel gibt es nicht mehr.');
         if (t.side !== side) return no('Das gehört dir nicht.');
         if (!t.seats || t.progress < 1) return no('Hier kann niemand hinein.');
+        if (this.closed(t)) return no('Eingestiegen wird nur am Boden. Warte, bis das Flugzeug wieder auf dem Flugplatz steht.');
         const free = t.seats - t.aboard;
         if (free <= 0) return no('Hier ist kein Platz mehr frei.');
         us.sort((a, b) => Math.hypot(a.x - t.x, a.z - t.z) - Math.hypot(b.x - t.x, b.z - t.z) || a.id - b.id);
         // Ein wartender Hubschrauber holt den Trupp ab, auch wenn er gerade über Fels steht
-        if (t.air && t.order === Order.None) this.moveGroup([t], us[0]!.x, us[0]!.z, false);
+        if (t.air && !isJet(t.kind) && t.order === Order.None) this.moveGroup([t], us[0]!.x, us[0]!.z, false);
         for (const u of us.slice(0, free)) {
           this.halt(u);
           u.order = Order.Enter; u.state = 'enter'; u.targetId = t.id; u.hold = false;
@@ -2305,7 +2376,7 @@ export class World implements Game {
       case 'stop': {
         const us = this.own(side, cmd.ids);
         if (!us.length) return no('Keine Einheiten ausgewählt.');
-        for (const u of us) { this.finish(u); u.jobs = []; u.hold = u.kind === 'laster'; }
+        for (const u of us) { this.finish(u); u.trip = null; u.jobs = []; u.hold = u.kind === 'laster'; }
         return OK;
       }
       case 'build': {
@@ -2341,14 +2412,14 @@ export class World implements Game {
       }
       case 'train': {
         const b = this.ownBuilding(side, cmd.buildingId), d = UNITS[cmd.kind];
-        if (!b || !d || d.from !== b.kind) return no('Das kann hier nicht gebaut werden.');
+        if (!b || !d || !madeAt(cmd.kind, b.kind)) return no('Das kann hier nicht gebaut werden.');
         if (b.progress < 1) return no('Das Gebäude ist noch im Bau.');
         const why = this.requirement(side, cmd.kind, b);
         if (why) return no(why);
         if (b.queue.length >= 5) return no('Die Warteschlange ist voll.');
         if (this.crew(side) >= p.unitCap) return no('Einheitenlimit erreicht.');
-        if (cmd.kind === 'jet' && this.pads(b).length + b.queue.filter((q) => q.kind === 'jet').length >= PADS.length) return no('Auf diesem Flugplatz ist kein Stellplatz frei.');
-        const cost = costOf(this.state.factions[side], cmd.kind, p.rabatt);
+        if (isJet(cmd.kind) && this.pads(b).length + b.queue.filter((q) => isJet(q.kind)).length >= PADS.length) return no('Auf diesem Flugplatz ist kein Stellplatz frei.');
+        const cost = this.price(side, cmd.kind);
         if (p.salt < cost) return no('Nicht genug Salz.');
         p.salt -= cost;
         b.queue.push({ kind: cmd.kind, progress: 0, paid: cost });
@@ -2427,8 +2498,8 @@ export class World implements Game {
     if (air.length) {
       // Ein Marschziel auf dem eigenen Flugplatz heißt für Jagdbomber: dorthin verlegen und landen
       const field = this.buildings.find((b) => b.kind === 'flugplatz' && b.side === us[0]!.side && b.progress >= 1 && !b.dead && this.boxDist(b, x, z) < 1);
-      if (field) for (const u of us) if (u.kind === 'jet') { this.finish(u); this.base(u, field); }
-      if (field) us = us.filter((u) => u.kind !== 'jet');
+      if (field) for (const u of us) if (isJet(u.kind)) { this.finish(u); this.base(u, field); }
+      if (field) us = us.filter((u) => !isJet(u.kind));
       if (!us.length) return;
     }
     let ax = 0, az = 0;

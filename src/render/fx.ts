@@ -248,9 +248,15 @@ const AMMO: Partial<Record<Kind, Ammo>> = {
   scharf: { v: 140, w: 0.06, l: 2.6, flash: 0.4, boom: 0 }, sturm: { v: 45, w: 0.07, l: 1.1, flash: 0.42, boom: 0 }, saboteure: { v: 45, w: 0.05, l: 1.1, flash: 0.26, boom: 0 },
   moerser: { v: 24, w: 0.18, l: 0.6, flash: 1.05, boom: 1.1 }, geleit: { v: 90, w: 0.1, l: 1.7, flash: 0.62, boom: 0 },
   flak: { v: 120, w: 0.08, l: 2.1, flash: 0.5, boom: 0 }, heli: { v: 45, w: 0.8, l: 0.8, flash: 0.6, boom: 0.6 }, jaeger: { v: 75, w: 0.17, l: 2, flash: 1.5, boom: 1 }, soeldner: { v: 90, w: 0.07, l: 1.5, flash: 0.45, boom: 0 }, jet: { v: 50, w: 1.7, l: 1.7, flash: 1, boom: 2 },
+  abfang: { v: 120, w: 0.09, l: 2.4, flash: 0.45, boom: 0 }, raketer: { v: 48, w: 0.95, l: 0.95, flash: 0.7, boom: 0.8 }, transport: { v: 90, w: 0.07, l: 1.6, flash: 0.4, boom: 0 },
+  belagerer: { v: 34, w: 0.38, l: 1.1, flash: 3, boom: 2.3 }, werfer: { v: 32, w: 1.25, l: 1.25, flash: 0.95, boom: 1 }, flakburg: { v: 120, w: 0.11, l: 2.5, flash: 0.7, boom: 0 }, schlacke: { v: 20, w: 0.5, l: 0.62, flash: 0.9, boom: 0.9 },
 };
-const ROCKET: ReadonlySet<Kind> = new Set<Kind>(['raketen', 'heli', 'jet']);
-const TRACER = [1, 0.5, 0.12], GRANATE = [0.5, 0.2, 0.06];
+const ROCKET: ReadonlySet<Kind> = new Set<Kind>(['raketen', 'heli', 'jet', 'raketer', 'werfer']);
+/** Geschosse mit Sprengwirkung im flachen Flug; Steilfeuer erkennt man am Bogen */
+const KNALL: ReadonlySet<Kind> = new Set<Kind>(['panzer', 'bastion', 'heli', 'jet', 'raketer']);
+/** Steilfeuer: Scheitelhöhe fest und je Meter Entfernung */
+const BOGEN: Partial<Record<Kind, [number, number]>> = { haubitze: [3, 0.2], moerser: [5, 0.28], belagerer: [5, 0.24], werfer: [2, 0.2], schlacke: [3, 0.24] };
+const TRACER = [1, 0.5, 0.12], GRANATE = [0.5, 0.2, 0.06], GLUT = [1.6, 0.62, 0.12];
 
 export class Effects {
   private readonly q: Quads;
@@ -382,7 +388,8 @@ export class Effects {
   shot(kind: Kind, x: number, y: number, z: number, tx: number, ty: number, tz: number, visible: boolean, hart = false): void {
     if (kind === 'sprenger') return; // zündet selbst, der Einschlag kommt als Treffer
     if (kind === 'brand') { if (visible) this.flamme(x, y, z, tx, ty, tz); return; }
-    const m = AMMO[kind] ?? AMMO.panzer!, f = m.flash, dist = Math.hypot(tx - x, tz - z) || 1, dx = (tx - x) / dist, dz = (tz - z) / dist, arc = kind === 'haubitze' ? 3 + dist * 0.2 : kind === 'moerser' ? 5 + dist * 0.28 : 0, up = arc ? 0.6 : 0;
+    if (kind === 'bohrer') { if (visible) this.fraesen(tx, ty, tz, tx - x, tz - z); return; }
+    const m = AMMO[kind] ?? AMMO.panzer!, f = m.flash, bg = BOGEN[kind], dist = Math.hypot(tx - x, tz - z) || 1, dx = (tx - x) / dist, dz = (tz - z) / dist, arc = bg ? bg[0] + dist * bg[1] : 0, up = arc ? 0.6 : 0;
     if (visible) {
       // Stichflamme: heller Kern, zwei Zungen in Schussrichtung
       this.part(x, y, z, 0, 0, 0, 0.07, 1.5 * f, 0.9 * f, 1, 0.62, 0.24, 0.8, 1, 0);
@@ -401,6 +408,19 @@ export class Effects {
     s.on = true; s.kind = kind; s.seen = visible; s.hart = hart; s.x0 = x; s.y0 = y; s.z0 = z; s.x1 = tx + rand(-0.35, 0.35); s.y1 = ty; s.z1 = tz + rand(-0.35, 0.35);
     s.t = 0; s.boom = 0; s.trail = 0; s.arc = arc; s.dur = dist / m.v;
   }
+  /** Bohrkopf im Ziel: Funkenregen, Splitter und Steinstaub quer zur Vortriebsrichtung */
+  private fraesen(x: number, y: number, z: number, dx: number, dz: number): void {
+    const l = Math.hypot(dx, dz) || 1, qx = -dz / l, qz = dx / l, bx = x - (dx / l) * 1.5, bz = z - (dz / l) * 1.5;
+    for (let i = 0; i < 9 * this.budget; i++) { const s = i % 2 ? 1 : -1, v = rand(3, 9); this.part(bx, y + rand(0, 1.2), bz, qx * s * v - (dx / l) * rand(0, 3), rand(1, 5), qz * s * v - (dz / l) * rand(0, 3), rand(0.25, 0.55), 0.17, 0.05, 1, 0.72, 0.28, 1, 0.8, -14); }
+    for (let i = 0; i < 2; i++) this.part(bx, y, bz, rand(-1, 1), rand(0.6, 1.8), rand(-1, 1), rand(0.7, 1.2), 0.5, 1.5, 0.5, 0.42, 0.35, 0.45, 0, 0.2);
+    this.brocken(bx, y, bz, 0.2);
+  }
+  /** Schlacke zerplatzt: glühende Klumpen spritzen umher und kühlen am Boden aus */
+  private glut(x: number, z: number): void {
+    const y = heightAt(this.map, x, z) + 0.4;
+    for (let i = 0; i < 12 * this.budget; i++) { const a = rand(0, 6.28), v = rand(2, 6); this.part(x, y, z, Math.cos(a) * v, rand(3, 7), Math.sin(a) * v, rand(0.7, 1.2), 0.34, 0.1, 1, 0.5, 0.1, 1, 0.7, -13); }
+    this.dec.timed(SHAPE.glow, x, z, 3.4, 2.8, 4.5, 1, 0.42, 0.08, 0.6);
+  }
   /** Flammenstrahl: dichter heller Kern, der auf das Ziel zu breiter, röter und rußiger wird */
   private flamme(x: number, y: number, z: number, tx: number, ty: number, tz: number): void {
     const l = Math.hypot(tx - x, tz - z) || 1, n = Math.max(Math.round(13 * this.budget), 5), t = 0.42, vx = (tx - x) / t, vy = (ty - 0.5 - y) / t, vz = (tz - z) / t;
@@ -417,7 +437,7 @@ export class Effects {
     const s = splash >= 3 ? 1.5 : splash > 0 ? 0.85 : 0;
     for (let i = 0; i < SMAX; i++) {
       const p = this.shots[i]!;
-      if (p.on && p.boom === 0 && p.t < p.dur * 1.2 && Math.abs(p.x1 - x) < 2 && Math.abs(p.z1 - z) < 2 && (splash > 0) === (p.arc > 0 || p.kind === 'panzer' || p.kind === 'bastion' || p.kind === 'heli' || p.kind === 'jet')) { p.boom = s || -1; return true; }
+      if (p.on && p.boom === 0 && p.t < p.dur * 1.2 && Math.abs(p.x1 - x) < 2 && Math.abs(p.z1 - z) < 2 && (splash > 0) === (p.arc > 0 || KNALL.has(p.kind))) { p.boom = s || -1; return true; }
     }
     if (seen && s > 0) this.impact(x, z, s);
     return false;
@@ -453,16 +473,17 @@ export class Effects {
       P.set(s.x0 + (s.x1 - s.x0) * k, y, s.z0 + (s.z1 - s.z0) * k);
       const m = AMMO[s.kind] ?? AMMO.panzer!;
       // Das Treffer-Ereignis kommt auf den Tick genau, das Geschoss darf darum kurz darauf warten
-      if (k >= 1) { if (s.boom === 0 && s.t < s.dur + 0.06) continue; s.on = false; if (s.seen) this.impact(s.x1, s.z1, s.boom === 0 ? 0 : Math.max(s.boom, m.boom), s.y1, s.hart); continue; }
+      if (k >= 1) { if (s.boom === 0 && s.t < s.dur + 0.06) continue; s.on = false; if (s.seen && s.kind === 'schlacke') this.glut(s.x1, s.z1); if (s.seen) this.impact(s.x1, s.z1, s.boom === 0 ? 0 : Math.max(s.boom, m.boom), s.y1, s.hart); continue; }
       if (!s.seen) continue;
       D.set(s.x1 - s.x0, s.y1 - s.y0 + s.arc * 4 * (1 - 2 * k), s.z1 - s.z0).normalize();
       Q.setFromUnitVectors(FWD, D);
       if (ROCKET.has(s.kind)) rocket.push(M.compose(P, Q, S.setScalar(s.kind === 'raketen' ? 1.25 : m.w)), tints[0]!, 1);
-      else bolt.push(M.compose(P, Q, S.set(m.w, m.w, m.l)), s.arc ? GRANATE : TRACER, 1);
+      else bolt.push(M.compose(P, Q, S.set(m.w, m.w, m.l)), s.kind === 'schlacke' ? GLUT : s.arc ? GRANATE : TRACER, 1);
       if (ROCKET.has(s.kind)) {
         this.trail(s, P.x - D.x * 0.5, P.y - D.y * 0.5, P.z - D.z * 0.5, 0.02, 0.22, 0.6, 0.95, 0.78, dt);
         this.part(P.x - D.x * 0.55, P.y - D.y * 0.55, P.z - D.z * 0.55, 0, 0, 0, 0.05, 0.42, 0.2, 1, 0.6, 0.2, 0.9, 0.9, 0);
-      } else if (s.arc) this.trail(s, P.x, P.y, P.z, 0.035, 0.12, 0.45, 0.7, 0.6, dt);
+      } else if (s.kind === 'schlacke') { if ((s.trail += dt) > 0.025) { s.trail = 0; this.fire(P.x, P.y, P.z, 0.75); this.part(P.x, P.y, P.z, 0.2, 0.5, 0, 0.9, 0.2, 0.7, 0.16, 0.14, 0.13, 0.4, 0, 0); } }
+      else if (s.arc) this.trail(s, P.x, P.y, P.z, 0.035, 0.12, 0.45, 0.7, 0.6, dt);
     }
     for (let i = 0; i < this.pn; i++) {
       const o = i * 5, q = this.pending;

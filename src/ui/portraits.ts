@@ -1,4 +1,5 @@
-import type { SpeakerId } from '../shared/types';
+import type { ChefId, SpeakerId } from '../shared/types';
+import { CHEF_FACE } from './chef-portraits';
 
 /**
  * Porträts der sechs Sprecher, 80er Raster. Flächige Zeichnung mit einem Licht von links oben:
@@ -92,8 +93,8 @@ const FACE: Record<SpeakerId, { back: string; art: string }> = {
 <circle cx="27" cy="41" r="1.2" fill="#e8e2d6"/><circle cx="53" cy="41" r="1.2" fill="#d2cbbd"/>` },
 };
 
-export function portrait(id: SpeakerId, cls = ''): HTMLElement {
-  const f = FACE[id], el = document.createElement('span');
+export function portrait(id: SpeakerId | ChefId, cls = ''): HTMLElement {
+  const f = id in CHEF_FACE ? CHEF_FACE[id as ChefId] : FACE[id as SpeakerId], el = document.createElement('span');
   el.className = `face ${cls}`;
   el.style.background = f?.back ?? '#6d8b86';
   el.innerHTML = f ? `<svg viewBox="0 0 80 80" aria-hidden="true">${f.art}</svg>` : '';

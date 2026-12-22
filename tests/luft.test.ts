@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PADS, SALVO } from '../src/shared/data';
+import { JETS, PADS } from '../src/shared/data';
 import { createGame, loadGame } from '../src/sim';
 import type { SaveGame } from '../src/shared/types';
 import type { World } from '../src/sim/world';
@@ -76,7 +76,7 @@ describe('Jagdbomber', () => {
     expect(u.parked).toBe(true);
     w.scoutArea(120, 80, 12);
     expect(attack(w, [u.id], t.id).ok).toBe(true);
-    let sorties = 0, was = true, low = SALVO;
+    let sorties = 0, was = true, low = JETS.jet!;
     run(w, 60, () => { if (was && !u.parked) sorties++; was = u.parked; low = Math.min(low, u.ammo); });
     expect(low).toBe(0);
     expect(sorties).toBeGreaterThanOrEqual(2);

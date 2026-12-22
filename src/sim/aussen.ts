@@ -22,7 +22,7 @@ const STUFEN: Record<Difficulty, Stufe> = {
   schwer: { ab: 10, zuege: 3, pause: 8, klein: 2, gross: 6, anteil: 0.4, wachen: 4, haeuser: 2 },
 };
 /** Langsame und kostbare Einheiten bleiben bei der Armee */
-const NICHT: ReadonlySet<UnitKind> = new Set<UnitKind>(['haubitze', 'moerser', 'stoerer', 'pioniere', 'bastion', 'scharf', 'flak']);
+const NICHT: ReadonlySet<UnitKind> = new Set<UnitKind>(['haubitze', 'moerser', 'stoerer', 'pioniere', 'bastion', 'scharf', 'flak', 'flakburg', 'belagerer', 'werfer', 'schlacke', 'bohrer', 'transport', 'kundschafter', 'frachter', 'jet', 'abfang', 'raketer']);
 /** so weit steht ein Haus höchstens vom Punkt weg, damit die Wache darin ihn deckt */
 const NAHE = 16;
 /** Sekunden, nach denen ein Trupp aufgibt, und Wartezeit bis zum nächsten Anlauf */

@@ -18,10 +18,13 @@ export type Rohstoff = 'wasser' | 'kohle' | 'erz' | 'fracht';
 export type Difficulty = 'leicht' | 'normal' | 'schwer';
 
 export type UnitKind = 'bauwagen' | 'laster' | 'schuetzen' | 'raketen' | 'scharf' | 'sturm' | 'saboteure' | 'moerser' | 'geleit' | 'stoerer' | 'spaeher' | 'panzer' | 'haubitze' | 'pioniere' | 'bastion' | 'flak' | 'heli' | 'jet'
-  | 'werkstatt' | 'sanitaeter' | 'jaeger' | 'brand' | 'sprenger' | 'drohne' | 'soeldner';
+  | 'werkstatt' | 'sanitaeter' | 'jaeger' | 'brand' | 'sprenger' | 'drohne' | 'soeldner'
+  | 'abfang' | 'raketer' | 'frachter' | 'transport' | 'kundschafter' | 'belagerer' | 'werfer' | 'bohrer' | 'flakburg' | 'schlacke';
 /** Anlass eines Funkspruchs. Wer dafür keinen eigenen Spruch hat, sagt den zu 'los'. */
 export type Funk = 'wahl' | 'los' | 'feuer' | 'salz' | 'bau' | 'werkzeug' | 'bergen' | 'erobern';
-export type BuildingKind = 'kommando' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'lage' | 'turm' | 'flugplatz' | 'haus' | 'bunker' | 'minen' | 'stollen' | 'mast' | SonderbauKind;
+export type BuildingKind = 'kommando' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'lage' | 'turm' | 'flugplatz' | 'haus' | 'bunker' | 'minen' | 'stollen' | 'mast' | 'hubplatz' | 'geschuetz' | 'schmiede' | SonderbauKind;
+/** Kommandant im freien Spiel, je Volk drei; siehe CHEFS in data.ts */
+export type ChefId = 'thoma' | 'rabenau' | 'vessin' | 'stahr' | 'flinz' | 'krahl' | 'serrano' | 'aydar' | 'lindqvist';
 /** Bauwerk einer Superwaffe, je Volk eines */
 export type SonderbauKind = 'blockwerk' | 'grubenkopf' | 'schwarmhof';
 /** Kommandofähigkeit eines Volks, siehe POWERS in data.ts */
@@ -174,6 +177,8 @@ export interface GameState {
   /** brennende Flächen, schaden jedem, der darin steht */
   fires: Fire[];
   factions: [FactionId, FactionId];
+  /** Kommandant je Seite; null ohne (Missionen, Tutorial) */
+  chefs: [ChefId | null, ChefId | null];
   umwelt: Umwelt;
   points: ResourcePoint[];
   houses: Map<number, House>;
@@ -258,6 +263,8 @@ export type GameEvent =
   | { type: 'death'; id: number; kind: Kind; side: Side; x: number; z: number }
   | { type: 'built'; id: number; kind: BuildingKind; side: Side }
   | { type: 'trained'; id: number; kind: UnitKind; side: Side }
+  /** Trupps springen mit Fallschirmen ab */
+  | { type: 'absprung'; ids: number[]; x: number; z: number }
   | { type: 'deposit'; side: Side; amount: number; x: number; z: number }
   /** side: neuer Besitzer */
   | { type: 'captured'; id: number; kind: BuildingKind; side: Side; x: number; z: number }
@@ -327,6 +334,8 @@ export interface NewGameOptions {
   enemy?: FactionId;
   /** eigenes Volk im freien Spiel, sonst Halmark */
   player?: FactionId;
+  /** Kommandanten im freien Spiel; passen sie nicht zum Volk oder fehlen sie, führt niemand */
+  chef?: ChefId; enemyChef?: ChefId;
   /** Kartentyp im freien Spiel, sonst 'paesse'. Missionen spielen immer auf 'paesse'. */
   map?: MapKind;
   /** große Karte im freien Spiel; Missionen spielen immer auf der kleinen */

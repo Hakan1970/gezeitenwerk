@@ -9,6 +9,8 @@ async function enter(page, nation = null, land = 'paesse', wetter = 'klar') {
   if (nation) {
     await page.getByRole('button', { name: /^Gefecht/ }).first().click();
     await page.locator(`[data-nation=${nation}]`).first().click();
+    // der zweite Kommandant des Volks, der Gegner bleibt zufällig
+    await page.locator('.chefs [data-chef]').nth(1).click();
     await page.locator(`[data-map=${land}]`).click();
     await page.locator(`[aria-label=Wetter] [data-wert=${wetter}]`).click();
     await page.getByRole('button', { name: 'Gefecht starten' }).click();
@@ -319,7 +321,17 @@ for (const [fmt, opts] of formats) {
     await press('.tabs button:nth-child(3)');
     await check(`${nation}-fahrzeuge`, 0.2);
     { const f = await karten(); r.cards += f.cards; r.shut += f.shut; r.keys.push(...f.keys); }
-    if (r.cards !== 14 || r.shut !== 12 || r.side !== nation || (!finger && new Set(r.keys).size !== 14)) { failed++; console.log(`FEHLT ${fmt} ${nation} Karten: ${JSON.stringify(r)}`); }
+    // Varnholt baut zusätzlich drei Fahrzeuge in der Grubenschmiede; offen sind am Anfang nur Laster und Baufahrzeug
+    const soll = nation === 'varnholt' ? 17 : 14;
+    if (r.cards !== soll || r.shut !== soll - 2 || r.side !== nation || (!finger && new Set(r.keys).size !== soll)) { failed++; console.log(`FEHLT ${fmt} ${nation} Karten: ${JSON.stringify(r)}`); }
+    // Luftwaffe: Thalvor hat unter Aydar drei Flugzeuge, Varnholt keinen Reiter
+    const luft = page.locator('.tabs button:nth-child(4)');
+    if ((await luft.isVisible()) !== (nation === 'thalvor')) { failed++; console.log(`FEHLT ${fmt} ${nation} Reiter Luft`); }
+    if (nation === 'thalvor') { await press('.tabs button:nth-child(4)'); await check(`${nation}-luft`, 0.2); const l = await karten(); if (l.cards !== 3) { failed++; console.log(`FEHLT ${fmt} Luftwaffe: ${JSON.stringify(l)}`); } }
+    if (!wide) await press('.sheet .shut');
+    await press('.sys button[aria-label=Pause]');
+    if ((await page.locator('.chef-line .face').count()) !== 2) { failed++; console.log(`FEHLT ${fmt} Kommandanten in der Pause`); }
+    await page.screenshot({ path: `${dir}/${fmt}-${nation}-pause.png`, timeout: 120000 });
   }
   await ctx.close();
 }

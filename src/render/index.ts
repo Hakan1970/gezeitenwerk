@@ -145,7 +145,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   const scheinwerfer = (st: GameState, alpha: number) => {
     let n = 0;
     for (const e of st.entities.values()) {
-      if (e.isBuilding || e.kind === 'heli' || e.kind === 'jet' || trupp(e.kind)) continue;
+      if (e.isBuilding || (isUnitKind(e.kind) && UNITS[e.kind].armor === 'luft') || trupp(e.kind)) continue;
       const x = e.px + (e.x - e.px) * alpha, z = e.pz + (e.z - e.pz) * alpha;
       if (x < vx0 - 6 || x > vx1 + 6 || z < vz0 - 6 || z > vz1 + 6 || (e.side === 1 && (e.hidden || !seen(x, z)))) continue;
       const w = e.pheading + Math.atan2(Math.sin(e.heading - e.pheading), Math.cos(e.heading - e.pheading)) * alpha, s = Math.sin(w), c = Math.cos(w), a = wetter.licht.lampen;
@@ -206,9 +206,9 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
           case 'death': {
             if (!seen(e.x, e.z)) break;
             if (trupp(e.kind)) { army.wipe(e.id, e.kind, e.side); fx.dust(e.x, heightAt(map, e.x, e.z), e.z, 1.2); break; }
-            if (e.kind === 'heli' || e.kind === 'jet' || e.kind === 'drohne') { // Volltreffer in der Luft, dann schlagen die Trümmer auf
+            if (isUnitKind(e.kind) && UNITS[e.kind].armor === 'luft') { // Volltreffer in der Luft, dann schlagen die Trümmer auf
               const h = army.hoch(e.id, e.x, e.z, st);
-              const klein = e.kind === 'drohne';
+              const klein = e.kind === 'drohne' || e.kind === 'kundschafter';
               fx.explode(e.x, e.z, klein ? 0.8 : 1.5, h); fx.debris(e.x, heightAt(map, e.x, e.z) + h + 1, e.z, klein ? 6 : 14, e.side, klein ? 0.8 : 1.3);
               for (let i = 0; i < 6; i++) fx.smoke(e.x, heightAt(map, e.x, e.z) + (h * i) / 6, e.z, 1.4, 0.9);
               if (h > 2) fx.later(e.x, e.z, 0.55, 1.2, e.side);
@@ -293,4 +293,5 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   };
 }
 
-const DEATH: Partial<Record<string, number>> = { laster: 1.4, spaeher: 0.95, panzer: 1.6, haubitze: 1.5, bastion: 2.4, kommando: 3.4, kraftwerk: 2.3, salzwerk: 2.8, kaserne: 2.3, fabrik: 2.9, turm: 2.1, lage: 2.4, flugplatz: 3.2, moerser: 1.25, geleit: 1.3, stoerer: 1.4, bauwagen: 1.5, werkstatt: 1.4, jaeger: 1.5, sprenger: 2.4, bunker: 2.2, minen: 0.8, stollen: 2.3, mast: 2, blockwerk: 3.4, grubenkopf: 3.4, schwarmhof: 3.4 };
+const DEATH: Partial<Record<string, number>> = { laster: 1.4, spaeher: 0.95, panzer: 1.6, haubitze: 1.5, bastion: 2.4, kommando: 3.4, kraftwerk: 2.3, salzwerk: 2.8, kaserne: 2.3, fabrik: 2.9, turm: 2.1, lage: 2.4, flugplatz: 3.2, moerser: 1.25, geleit: 1.3, stoerer: 1.4, bauwagen: 1.5, werkstatt: 1.4, jaeger: 1.5, sprenger: 2.4, bunker: 2.2, minen: 0.8, stollen: 2.3, mast: 2, blockwerk: 3.4, grubenkopf: 3.4, schwarmhof: 3.4,
+  hubplatz: 2.6, geschuetz: 3.1, schmiede: 3.3, belagerer: 2, werfer: 2.1, bohrer: 2.1, flakburg: 1.9, schlacke: 2 };
