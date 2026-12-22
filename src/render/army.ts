@@ -209,9 +209,9 @@ export class Army {
       }
       const building = e.progress < 1;
       if (e.rank) this.bars.rank(x, y + TOP[e.kind], z, e.kind === 'bastion' ? 54 : e.kind in TRUPP ? 28 : 36, e.rank);
-      if (sel || hov || frac < 0.999 || building || e.seized > 0) {
+      if (sel || hov || frac < 0.999 || building || e.seized > 0 || (e.aboard && e.side === 0)) {
         const q = e.queue[0];
-        const second = building ? e.progress : e.seized > 0 ? e.seized : e.side === 0 && q ? q.progress : e.kind === 'laster' && e.side === 0 && (sel || hov) ? e.cargo / UNITS.laster.capacity! : -1;
+        const second = building ? e.progress : e.seized > 0 ? e.seized : e.side === 0 && q ? q.progress : e.aboard && e.side === 0 ? e.aboard / e.seats : e.kind === 'laster' && e.side === 0 && (sel || hov) ? e.cargo / UNITS.laster.capacity! : -1;
         this.bars.put(x, y + (building ? Math.max(TOP[e.kind] * 0.6, 3) : TOP[e.kind]), z, e.isBuilding ? 58 : e.kind === 'bastion' ? 54 : e.kind in TRUPP ? 28 : 36, frac, second, e.isBuilding ? 8 : 4, e.side, e.kind === 'laster');
       }
       if (sel && e.rally && e.side === 0) this.rally(e, x, z, state, time, tint);

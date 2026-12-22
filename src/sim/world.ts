@@ -3,7 +3,7 @@ import type {
   NewGameOptions, PlayerState, SaltNode, SaveGame, Side, TechId, UnitKind, Vec2, Wreck,
 } from '../shared/types';
 import {
-  BUILDINGS, CAPTURE_CREW, CAPTURE_TIME, EXTRA_BUILDER, FACTIONS, POWERS, HARD_YIELD, SALT_REGROW, SAVE_VERSION, START_BUILDERS, START_SALT, STEALTH_SIGHT, TICK, UNITS, UNIT_CAP, WRECK_SECONDS, WRECK_SHARE,
+  BUILDINGS, CAPTURE_CREW, CAPTURE_TIME, EXTRA_BUILDER, FACTIONS, POWERS, HARD_YIELD, SEATS, GARRISON_HIT, SALT_REGROW, SAVE_VERSION, START_BUILDERS, START_SALT, STEALTH_SIGHT, TICK, UNITS, UNIT_CAP, WRECK_SECONDS, WRECK_SHARE,
   RANK_AT, RANK_BONUS, RICH, RANK_REGEN, TECHS, TECH_COST, TECH_IDS, TECH_TIME, boostOf, costOf, defOf, isUnitKind, techOf, type Boost, type UnitDef, type WeaponDef,
 } from '../shared/data';
 import { missionById } from '../campaign/missions';
@@ -15,7 +15,7 @@ import { MissionRun } from './mission';
 import { Powers } from './powers';
 import { makeRng } from './rng';
 
-const enum Order { None, Move, AttackMove, Attack, Harvest, Repair, Build, Salvage, Capture }
+const enum Order { None, Move, AttackMove, Attack, Harvest, Repair, Build, Salvage, Capture, Enter }
 const enum Haul { Seek, ToSalt, Gather, ToDepot, Unload }
 
 /** Bauauftrag: Salz ist bezahlt, der Bau (site) entsteht, sobald das erste Baufahrzeug ankommt */
@@ -101,6 +101,11 @@ export class Ent implements Entity {
   seized = 0;
   /** Pioniere, die im letzten Schritt daran übernommen haben */
   raiders = 0;
+  readonly seats: number;
+  riders: Ent[] = [];
+  /** Fahrzeug oder Gebäude, in dem dieser Trupp gerade steckt */
+  host: Ent | null = null;
+  get aboard(): number { return this.riders.length; }
   /** Zeitpunkt der letzten Bewegung und des letzten Schusses, für die Tarnung */
   movedAt = -99;
   shotAt = -99;
@@ -114,6 +119,7 @@ export class Ent implements Entity {
     this.pheading = this.aim = heading;
     const def = isUnitKind(kind) ? UNITS[kind] : BUILDINGS[kind];
     this.weapon = def.weapon;
+    this.seats = SEATS[kind] ?? 0;
     this.repair = isUnitKind(kind) ? UNITS[kind].repair : undefined;
     this.stealth = isUnitKind(kind) ? UNITS[kind].stealth : undefined;
     this.jam = isUnitKind(kind) ? UNITS[kind].jam : undefined;
@@ -200,6 +206,7 @@ export class World implements Game {
   private nextId = 1;
   private ai: Computer;
   private aiOn = true;
+  private boarding: [Ent, Ent][] = [];
   /** Zuschlag auf jede Ladung, siehe HARD_YIELD */
   readonly bonus: [number, number] = [1, 1];
   private mission: MissionRun | null = null;
@@ -318,6 +325,7 @@ export class World implements Game {
     for (let i = 0; i < us.length; i++) this.updateUnit(us[i]!);
     this.separate();
     this.updateShots();
+    this.embark();
     this.sweep();
     this.releasePlans();
     if (st.tick % 5 === 0) this.updateFog(0);
@@ -380,6 +388,12 @@ export class World implements Game {
 
   ent(id: number | null): Ent | undefined {
     return id === null ? undefined : (this.state.entities.get(id) as Ent | undefined);
+  }
+
+  /** Steckt diese Einheit gerade in einem Fahrzeug oder Gebäude? */
+  carried(id: number): boolean {
+    for (const list of [this.units, this.buildings]) for (const t of list) if (t.riders.length && t.riders.some((u) => u.id === id)) return true;
+    return false;
   }
 
   addUnit(kind: UnitKind, side: Side, x: number, z: number): Ent {
@@ -535,6 +549,7 @@ export class World implements Game {
     if (e.dead) return;
     e.dead = true;
     e.hp = 0;
+    if (e.riders.length) this.disembark(e, by !== null);
     if (by !== null) {
       if (by !== e.side) this.state.players[by].stats.killed++;
       this.state.players[e.side].stats.lost++;
@@ -572,7 +587,8 @@ export class World implements Game {
       const pw = BUILDINGS[b.kind as BuildingKind].power, p = this.state.players[b.side];
       if (pw > 0) p.powerMade += b.kind === 'kraftwerk' ? pw * this.boosts[b.side].versorgung.power : pw; else p.powerUsed -= pw;
     }
-    for (const u of this.units) this.state.players[u.side].unitCount++;
+    for (const u of this.units) this.state.players[u.side].unitCount += 1 + u.riders.length;
+    for (const b of this.buildings) this.state.players[b.side].unitCount += b.riders.length;
   }
 
   lowPower(side: Side): boolean {
@@ -848,6 +864,8 @@ export class World implements Game {
     this.recover(u);
     if (u.stealth) u.hidden = this.concealed(u);
     if (u.eject) { this.pushOut(u); return; }
+    if (u.order === Order.Enter) { this.board(u); if (!u.walking) u.vel = 0; return; }
+    if (u.riders.length && u.kind === 'bastion') this.fireAboard(u);
     if (u.kind === 'laster') this.updateHauler(u);
     else if (u.kind === 'bauwagen') this.updateBuilder(u);
     else if (u.weapon) this.updateFighter(u, u.weapon);
@@ -1130,6 +1148,78 @@ export class World implements Game {
     return best;
   }
 
+  // ------------------------------------------------------------------ Einsteigen und Besetzen
+
+  /** Zum Fahrzeug oder Gebäude laufen; aufgenommen wird am Ende des Schritts, siehe embark */
+  private board(u: Ent): void {
+    const t = this.ent(u.targetId);
+    if (!t || t.dead || t.side !== u.side || t.riders.length >= t.seats) { this.finish(u); return; }
+    u.state = 'enter';
+    if (this.edgeDist(u, t) <= (t.isBuilding ? 2.6 : u.radius + 1)) { this.boarding.push([u, t]); return; }
+    if (u.repath <= 0 && (!u.walking || Math.hypot(u.dx - t.x, u.dz - t.z) > (t.isBuilding ? t.half + 5 : 3))) { u.repath = 0.5; this.walk(u, t.x, t.z); }
+    if (u.walking) this.follow(u);
+  }
+
+  private embark(): void {
+    if (!this.boarding.length) return;
+    for (const [u, t] of this.boarding) {
+      if (u.dead || t.dead || t.side !== u.side || t.riders.length >= t.seats) continue;
+      this.finish(u);
+      u.host = t; u.hidden = false; u.walking = false; u.vel = 0;
+      t.riders.push(u);
+      this.units.splice(this.units.indexOf(u), 1);
+      this.state.entities.delete(u.id);
+    }
+    this.boarding.length = 0;
+    this.recount();
+  }
+
+  /** Alle steigen rund um das Fahrzeug oder Gebäude aus; hurt: es wurde gerade zerstört */
+  private disembark(t: Ent, hurt: boolean): void {
+    const out = t.riders;
+    t.riders = [];
+    out.forEach((u, i) => {
+      const a = t.heading + Math.PI + (i - (out.length - 1) / 2) * 0.9, d = t.radius + u.radius + 0.6;
+      const x = this.clamp(t.x + Math.sin(a) * d), z = this.clamp(t.z + Math.cos(a) * d), k = this.nav.nearestFree(x, z, t.isBuilding ? this.nav.mainComp() : -1), free = !this.nav.isSolid(x, z);
+      u.x = u.px = free ? x : this.nav.centerX(k); u.z = u.pz = free ? z : this.nav.centerZ(k);
+      u.heading = u.pheading = u.aim = a;
+      u.host = null;
+      this.finish(u);
+      this.refit(u);
+      if (hurt) { u.hp *= 0.5; u.lastHit = this.state.time; }
+      this.units.push(u);
+      this.state.entities.set(u.id, u);
+    });
+  }
+
+  /** Trupps in Gebäuden und in der Bastion schießen aus der Deckung, etwas weiter als am Boden */
+  private fireAboard(t: Ent): void {
+    t.riders.forEach((u, i) => {
+      const a = i * 1.7 + 0.6, r = t.isBuilding ? t.half * 0.9 : 0.6;
+      u.x = u.px = t.x + Math.sin(a) * r; u.z = u.pz = t.z + Math.cos(a) * r;
+      if (u.cool > 0) u.cool -= TICK;
+      const w = u.weapon;
+      if (!w) return;
+      const wpn = { ...w, range: w.range + (t.isBuilding ? 3 : 0) };
+      let e = this.ent(u.targetId);
+      if (e && (e.dead || e.side === u.side || this.edgeDist(u, e) > wpn.range || !this.visible(u.side, e))) e = undefined;
+      if (!e && (this.state.tick + u.id) % 8 === 0) e = this.acquire(u, wpn.range, wpn);
+      u.targetId = e ? e.id : null;
+      this.aimAndFire(u, e, wpn);
+    });
+  }
+
+  /** Treffer auf ein besetztes Gebäude verletzen auch die Trupps darin, einen nach dem anderen */
+  private hitGarrison(t: Ent, s: Shot): void {
+    const u = t.riders[0]!;
+    u.hp -= s.dmg * s.vsT * GARRISON_HIT;
+    if (u.hp > 0) return;
+    t.riders.shift();
+    if (s.by) this.credit(s.by, u);
+    this.kill(u, s.side);
+    this.recount();
+  }
+
   // ------------------------------------------------------------------ Erobern
 
   /** Alarm für die Seite von t: für den Computer und als Meldung */
@@ -1158,7 +1248,7 @@ export class World implements Game {
 
   /** Fortschritt der Übernahme; lässt niemand mehr daran arbeiten, fällt er wieder */
   private stepSeize(b: Ent): void {
-    const n = Math.min(b.raiders, CAPTURE_CREW);
+    const n = b.riders.length ? 0 : Math.min(b.raiders, CAPTURE_CREW);
     b.raiders = 0;
     if (!n) { if (b.seized > 0) b.seized = Math.max(0, b.seized - TICK / 8); return; }
     this.raise(b);
@@ -1172,7 +1262,7 @@ export class World implements Game {
     const side: Side = b.side === 0 ? 1 : 0;
     b.side = side; b.seized = 0; b.queue = []; b.rally = null; b.targetId = null; b.jammed = false; b.rank = 0; b.state = 'idle';
     for (const u of this.units) {
-      if (u.targetId === b.id) { if (u.order === Order.Attack || u.order === Order.Repair || u.order === Order.Capture) this.finish(u); else u.targetId = null; }
+      if (u.targetId === b.id) { if (u.order === Order.Attack || u.order === Order.Repair || u.order === Order.Capture || u.order === Order.Enter) this.finish(u); else u.targetId = null; }
       if (u.depotId === b.id && u.side !== side) { u.depotId = -1; if (u.haul === Haul.ToDepot || u.haul === Haul.Unload) this.headHome(u); }
     }
     for (const o of this.buildings) if (o.targetId === b.id) o.targetId = null;
@@ -1404,14 +1494,16 @@ export class World implements Game {
     t.lastHit = now;
     if (t.side === s.side) { if (t.hp <= 0) this.kill(t, s.side); return; }
     this.raise(t);
+    if (t.isBuilding && t.riders.length && t.hp > 0) this.hitGarrison(t, s);
     if (t.hp <= 0) { if (!t.dead && s.by) this.credit(s.by, t); this.kill(t, s.side); return; }
     if (!s.by || s.by.dead) return;
     // Zurückschießen, Nachbarn helfen mit
-    if (!t.isBuilding) this.provoke(t, s.by);
+    const by = s.by.host ?? s.by;
+    if (!t.isBuilding) this.provoke(t, by);
     if ((this.state.tick + t.id) % 4 === 0) {
       for (let i = 0; i < this.units.length; i++) {
         const u = this.units[i]!;
-        if (u.side === t.side && u !== t && u.order === Order.None && !u.targetId && Math.abs(u.x - t.x) < 18 && Math.abs(u.z - t.z) < 18) this.provoke(u, s.by);
+        if (u.side === t.side && u !== t && u.order === Order.None && !u.targetId && Math.abs(u.x - t.x) < 18 && Math.abs(u.z - t.z) < 18) this.provoke(u, by);
       }
     }
   }
@@ -1587,6 +1679,7 @@ export class World implements Game {
       return;
     }
     this.recover(b);
+    if (b.riders.length) this.fireAboard(b);
     if (b.weapon) {
       if (b.cool > 0) b.cool -= TICK;
       const off = b.jammed || this.starved(b.side);
@@ -1807,12 +1900,36 @@ export class World implements Game {
         }
         return OK;
       }
+      case 'enter': {
+        const t = this.ent(cmd.targetId), us = this.own(side, cmd.ids).filter((u) => u.trupp && u !== t);
+        if (!us.length) return no('Einsteigen können nur Trupps.');
+        if (!t || t.dead) return no('Das Ziel gibt es nicht mehr.');
+        if (t.side !== side) return no('Das gehört dir nicht.');
+        if (!t.seats || t.progress < 1) return no('Hier kann niemand hinein.');
+        const free = t.seats - t.riders.length;
+        if (free <= 0) return no('Hier ist kein Platz mehr frei.');
+        us.sort((a, b) => Math.hypot(a.x - t.x, a.z - t.z) - Math.hypot(b.x - t.x, b.z - t.z) || a.id - b.id);
+        for (const u of us.slice(0, free)) {
+          this.halt(u);
+          u.order = Order.Enter; u.state = 'enter'; u.targetId = t.id; u.hold = false;
+          u.goal = { x: t.x, z: t.z };
+          u.firing = u.chasing = false; u.repath = 0;
+        }
+        return OK;
+      }
+      case 'leave': {
+        const ts = cmd.ids.map((id) => this.ent(id)).filter((t): t is Ent => !!t && t.side === side && !t.dead && t.riders.length > 0);
+        if (!ts.length) return no('Hier ist niemand an Bord.');
+        for (const t of ts) this.disembark(t, false);
+        return OK;
+      }
       case 'capture': {
         const t = this.ent(cmd.targetId), us = this.own(side, cmd.ids).filter((u) => u.repair);
         if (!us.length) return no(`Gebäude übernehmen können nur ${UNITS.pioniere.name}.`);
         if (!t || t.dead || !t.isBuilding || !this.tileSeen(side, t.x, t.z)) return no('Das Ziel gibt es nicht mehr.');
         if (t.side === side) return no('Das gehört dir schon.');
         if (t.progress < 1) return no('Baustellen lassen sich nicht übernehmen.');
+        if (t.riders.length) return no('Das Gebäude ist besetzt. Beschießt es, bis niemand mehr darin ist.');
         for (const u of us) {
           this.halt(u);
           u.order = Order.Capture; u.state = 'capture'; u.targetId = t.id; u.hold = false;

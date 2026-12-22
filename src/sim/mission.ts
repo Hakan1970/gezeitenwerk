@@ -240,7 +240,7 @@ export class MissionRun {
 
   private fallen(tag: string): number {
     let n = 0;
-    for (const id of this.tags.get(tag) ?? []) if (this.w.ent(id)?.side !== this.owner.get(id)) n++;
+    for (const id of this.tags.get(tag) ?? []) if (this.w.ent(id)?.side !== this.owner.get(id) && !this.w.carried(id)) n++;
     return n;
   }
 
