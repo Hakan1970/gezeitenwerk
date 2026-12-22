@@ -4,6 +4,8 @@ import { createTon, type Effekt, type Ton } from './ton';
 import type { CameraState, GameEvent, GameState, Kind, PowerId, Sound } from '../shared/types';
 
 const MAX_VOICES = 18;
+/** Waffen mit Kugeln statt Granaten: ihr Treffer ist einzeln zu hören */
+const KUGEL: Partial<Record<Kind, 1>> = { schuetzen: 1, spaeher: 1, sturm: 1, saboteure: 1, scharf: 1, geleit: 1 };
 const trupp = (k: Kind) => isUnitKind(k) && UNITS[k].armor === 'trupp';
 type Wave = OscillatorType;
 
@@ -199,6 +201,59 @@ export function createSound(): Sound {
     hiss(v, 'bandpass', 1900, 1900, 1.4, 0, 0.09, 0.5); tone(v, 'sine', 1180, 1180, 0.06, 0.075, 0.55, 0.006); tone(v, 'sine', 1480, 1480, 0.16, 0.09, 0.55, 0.006);
     hiss(v, 'bandpass', 2100, 1700, 1.2, 0.27, 0.28, 0.22, 0.02);
   };
+  /** Leise Kleinigkeiten: nur nah an der Kamera und nur, solange genug Stimmen für das Gefecht frei sind */
+  const klein = (key: string, gap: number, gain: number, pan: number, dur: number): AudioNode | null =>
+    !view || view.dist > 74 || voices > MAX_VOICES * 0.6 || !ready(key, gap) ? null : voice(gain * Math.min(1.3 - view.dist / 90, 1), pan, dur);
+  /** Nach dem Schuss: Hülsen klimpern auf Stein, im Panzer fällt der Verschluss zu */
+  const nachher = (kind: Kind, g: number, pan: number) => {
+    if (kind === 'panzer' || kind === 'bastion' || kind === 'haubitze') {
+      const v = klein('laden', 0.5, 0.17 * g, pan, 1.6), at = 0.75 + Math.random() * 0.25, j = 0.92 + Math.random() * 0.16; if (!v) return;
+      hiss(v, 'bandpass', 1500 * j, 1000, 2, at - 0.22, 0.16, 0.5, 0.05);
+      for (const [t, f] of [[at, 310], [at + 0.13, 235]] as const) { tone(v, 'triangle', f * j, f * 0.93 * j, t, 0.13, 0.8, 0.001); tone(v, 'sine', f * 3.1 * j, f * 3 * j, t, 0.07, 0.25, 0.001); hiss(v, 'bandpass', 1900, 900, 1.2, t, 0.04, 0.8, 0.001); }
+    } else if (kind === 'schuetzen' || kind === 'spaeher' || kind === 'geleit' || kind === 'sturm' || kind === 'scharf' || kind === 'flak') {
+      const v = klein('huelse', 0.22, 0.075 * g, pan, 1.1), tief = kind === 'geleit' || kind === 'flak' ? 0.6 : 1; if (!v) return;
+      for (let i = 0; i < 3; i++) { const f = (3400 + Math.random() * 1900) * tief, at = 0.38 + i * 0.09 + Math.random() * 0.06; tone(v, 'sine', f, f * 0.985, at, 0.09, 0.8, 0.001); tone(v, 'sine', f * 1.52, f * 1.5, at, 0.05, 0.3, 0.001); }
+    }
+  };
+  /** Kugel trifft Blech: heller Schlag, ab und zu ein davonsirrender Abpraller; sonst spritzt Erde */
+  const treffer = (hart: boolean, delay: number, g: number, pan: number) => {
+    if (hart) {
+      const v = klein('blech', 0.13, 0.13 * g, pan, 1); if (!v) return;
+      const f = 1500 + Math.random() * 1300; tone(v, 'triangle', f, f * 0.94, delay, 0.1, 0.8, 0.001); tone(v, 'sine', f * 2.4, f * 2.3, delay, 0.06, 0.35, 0.001); hiss(v, 'highpass', 3600, 2600, 0.7, delay, 0.03, 0.7, 0.0008);
+      if (Math.random() < 0.22) tone(v, 'sine', 2900 + Math.random() * 900, 850, delay + 0.02, 0.42, 0.22, 0.02);
+    } else { const v = klein('erde', 0.16, 0.12 * g, pan, 0.7); if (v) hiss(v, 'bandpass', 900 + Math.random() * 500, 300, 0.8, delay, 0.11, 0.9, 0.002); }
+  };
+  /** Nach dem Einschlag prasseln Erde und Steine zu Boden */
+  const prasseln = (g: number, pan: number) => {
+    const v = klein('prassel', 0.3, 0.2 * g, pan, 1.9); if (!v) return;
+    for (let i = 0; i < 9; i++) { const at = 0.45 + Math.random() * 0.9; hiss(v, 'bandpass', 500 + Math.random() * 1600, 260, 1.1, at, 0.05 + Math.random() * 0.05, 0.35 + Math.random() * 0.5, 0.002); }
+  };
+  /** Fahrzeug rollt aus dem Werk: Motor des Rolltors, dann der Anschlag */
+  const rolltor = (g: number, pan: number) => {
+    const v = klein('tor', 0.6, 0.15 * g, pan, 1.5); if (!v) return;
+    tone(v, 'sawtooth', 74, 96, 0, 0.8, 0.3, 0.1); hiss(v, 'bandpass', 1500, 1900, 2.5, 0, 0.8, 0.4, 0.1); tone(v, 'sine', 120, 52, 0.82, 0.18, 1, 0.002); hiss(v, 'bandpass', 800, 300, 1, 0.82, 0.16, 0.9, 0.002);
+  };
+  /** Baubeginn: Pfosten werden eingeschlagen, Bleche abgelegt */
+  const spatenstich = (g: number, pan: number) => {
+    const v = klein('beginn', 0.5, 0.24 * g, pan, 1.4); if (!v) return;
+    for (const at of [0, 0.24, 0.48]) { tone(v, 'sine', 150, 58, at, 0.13, 1, 0.002); tone(v, 'triangle', 760, 720, at, 0.09, 0.4, 0.001); }
+    hiss(v, 'bandpass', 1300, 500, 0.9, 0.72, 0.35, 0.8, 0.02); tone(v, 'triangle', 380, 355, 0.74, 0.3, 0.45, 0.001);
+  };
+  /** Ausgewählt: Soldaten nehmen das Gewehr auf, Fahrzeuge geben kurz Gas */
+  const griff = (kind: Kind) => {
+    if (!isUnitKind(kind)) return;
+    const j = 0.93 + Math.random() * 0.14;
+    if (trupp(kind)) { const v = klein('griff', 0.25, 0.16, 0, 0.5); if (!v) return; for (const [at, f] of [[0, 2100], [0.09, 1500]] as const) { hiss(v, 'bandpass', f * j, f * 0.7, 1.6, at, 0.05, 1, 0.001); tone(v, 'triangle', f * 0.42 * j, f * 0.4, at, 0.04, 0.4, 0.001); } return; }
+    const v = klein('griff', 0.4, 0.16, 0, 0.8); if (!v) return;
+    const f = kind === 'bastion' ? 34 : kind === 'panzer' || kind === 'haubitze' ? 42 : 58;
+    tone(v, 'sawtooth', f * j, f * 1.75 * j, 0, 0.3, 0.55, 0.05); tone(v, 'sawtooth', f * 1.75 * j, f * j, 0.26, 0.36, 0.4, 0.04); hiss(v, 'lowpass', 420, 240, 0.6, 0, 0.6, 0.6, 0.08);
+  };
+  /** Ketten quietschen beim Fahren */
+  const quietschen = (k: number) => {
+    const v = klein('kette', 1.6 + Math.random() * 3.5, 0.035 * k, Math.random() - 0.5, 0.9); if (!v) return;
+    const f = 1050 + Math.random() * 500; for (let i = 0; i < 3; i++) tone(v, 'triangle', f * (1 + i * 0.05), f * (1.12 + i * 0.05), i * 0.2, 0.15, 0.6, 0.04);
+  };
+
   /** Hammerschlag auf Stahl und Schweißknistern */
   const werkstatt = (g: number, pan: number) => {
     if (!ready('repair', 0.28)) return;
@@ -240,6 +295,7 @@ export function createSound(): Sound {
 
   // ---- Motoren: zwei Dauerschleifen (Räder, Ketten), deren Lautstärke der Bildausschnitt bestimmt
   let world: GameState | null = null, view: CameraState | null = null, seenTick = -1, timer: ReturnType<typeof setInterval> | null = null;
+  let baustellen: { st: GameState; ids: Set<number> } | null = null;
   const motor: { g: GainNode; o: OscillatorNode; f: BiquadFilterNode }[] = [];
   const motoren = (c: AudioContext, out: AudioNode, buf: AudioBuffer) => {
     for (const [hz, cut] of [[62, 420], [34, 260]] as const) {
@@ -268,7 +324,14 @@ export function createSound(): Sound {
     // Steht die Spielzeit (Pause, Menü), gehen die Motoren aus
     if (world && view && world.tick !== seenTick) {
       const reach = view.dist * 0.7;
+      if (baustellen && baustellen.st !== world) baustellen = null;
+      const erste = !baustellen; baustellen ??= { st: world, ids: new Set() };
       for (const e of world.entities.values()) {
+        if (e.isBuilding && e.progress < 1 && !baustellen.ids.has(e.id)) {
+          baustellen.ids.add(e.id);
+          const dx = e.x - view.x, k = 1 - Math.hypot(dx, e.z - view.z) / reach;
+          if (!erste && k > 0 && world.fog[tileIndex(world.map, e.x, e.z)] === 2) spatenstich(k, Math.min(Math.max(dx / view.dist, -0.8), 0.8));
+        }
         if (e.isBuilding ? !e.jammed : (trupp(e.kind) && e.state !== 'salvage') || (e.side === 1 && e.hidden)) continue;
         const dx = e.x - view.x, dz = e.z - view.z, d2 = dx * dx + dz * dz; if (d2 > reach * reach || world.fog[tileIndex(world.map, e.x, e.z)] !== 2) continue;
         if (e.isBuilding) { knistern(1 - d2 / (reach * reach), Math.min(Math.max(dx / view.dist, -0.8), 0.8)); continue; }
@@ -281,6 +344,7 @@ export function createSound(): Sound {
         if (e.kind === 'laster' || e.kind === 'spaeher' || e.kind === 'moerser' || e.kind === 'stoerer') a += k; else if (e.kind === 'geleit') a += k * 1.3; else b += k * (e.kind === 'bastion' ? 1.8 : 1);
       }
       seenTick = world.tick;
+      if (b > 0.3) quietschen(Math.min(b, 1));
     }
     const nah = view ? Math.min(1.25 - view.dist / 100, 1) : 0;
     // Rotoren und Triebwerke gibt es nur als Aufnahme
@@ -336,7 +400,7 @@ export function createSound(): Sound {
     setMusic(v) { musikLaut = Math.min(Math.max(v, 0), 1); safe(() => ton?.setMusik(musikLaut)); },
     scene(s) { szene = s; gefecht = -99; if (s === 'menue') { world = null; view = null; } safe(() => ton?.musik(s === 'menue' ? 'menue' : 'aufbau')); },
     say(what, kind, faction) {
-      safe(() => { if (ready('spruch', 0.5)) ton?.sage(ton.kennt(`${kind}_${what}`) ? `${kind}_${what}` : `${kind}_los`, faction); });
+      safe(() => { if (what === 'wahl') griff(kind); if (ready('spruch', 0.5)) ton?.sage(ton.kennt(`${kind}_${what}`) ? `${kind}_${what}` : `${kind}_los`, faction); });
     },
     handleEvents(events: GameEvent[], state: GameState, cam: CameraState) {
       world = state; view = cam;
@@ -352,8 +416,10 @@ export function createSound(): Sound {
         };
         for (const e of events) {
           switch (e.type) {
-            case 'shot': if (at(e.x, e.z)) { shot(e.kind, g, pan); gefecht = ac!.currentTime; } break;
-            case 'hit': if (e.splash > 0 && at(e.x, e.z)) boom(e.splash > 3 ? 1.1 : e.splash >= 3 ? 0.9 : 0.4, g * 0.8, pan); break;
+            case 'shot': if (at(e.x, e.z)) { shot(e.kind, g, pan); nachher(e.kind, g, pan); gefecht = ac!.currentTime; }
+              if (e.kind in KUGEL && at(e.tx, e.tz)) { const t = state.entities.get(e.to); treffer(!!t && !trupp(t.kind), Math.hypot(e.tx - e.x, e.tz - e.z) / 90, g, pan); }
+              break;
+            case 'hit': if (e.splash > 0 && at(e.x, e.z)) { boom(e.splash > 3 ? 1.1 : e.splash >= 3 ? 0.9 : 0.4, g * 0.8, pan); prasseln(g, pan); } break;
             case 'death':
               if (e.side === 0 && !isUnitKind(e.kind) && ready('verlust', 5)) ton?.sage('lage_verloren', null, true);
               if (!at(e.x, e.z)) break;
@@ -374,7 +440,7 @@ export function createSound(): Sound {
               else if (ready('zielneu', 0.6)) bells([659, 659], 0.13, 0.15, 'sine', 0.25);
               break;
             case 'built': if (e.side === 0) { if (ready('fertig', 3)) ton?.sage('lage_fertig', null); const b = state.entities.get(e.id); if (b && ready('built', 0.3)) { at(b.x, b.z); bells([392, 523, 784], 0.09, 0.22 + 0.12 * g); const v = voice(0.2, 0, 0.4); if (v) hiss(v, 'lowpass', 900, 120, 0.7, 0, 0.3, 0.9); } } break;
-            case 'trained': if (e.side === 0 && ready('neu', 14)) ton?.sage('lage_einheit', null); if (e.side === 0 && ready('trained', 0.25)) bells([587, 880], 0.08, 0.2, 'triangle', 0.28); break;
+            case 'trained': { const u = state.entities.get(e.id); if (u && !trupp(e.kind) && e.kind !== 'heli' && e.kind !== 'jet' && at(u.x, u.z)) rolltor(g, pan); } if (e.side === 0 && ready('neu', 14)) ton?.sage('lage_einheit', null); if (e.side === 0 && ready('trained', 0.25)) bells([587, 880], 0.08, 0.2, 'triangle', 0.28); break;
             case 'deposit': if (e.side === 0 && ready('dep', 0.12)) { at(e.x, e.z, false); const v = voice(0.05 + 0.13 * g, pan, 0.5); if (v) for (let i = 0; i < 4; i++) tone(v, 'sine', 1300 + i * 260 + Math.random() * 90, 1500 + i * 260, i * 0.045, 0.16, 0.5); } break;
             case 'underAttack': if (e.side === 0) gefecht = ac!.currentTime; if (e.side === 0 && ready('alarm', 6)) {
               if (ready('hilfe', 20)) { let heim = false; for (const b of state.entities.values()) if (b.side === 0 && b.isBuilding && Math.hypot(b.x - e.x, b.z - e.z) < 22) { heim = true; break; } ton?.sage(heim ? 'lage_basis' : 'lage_angriff', null, true); }

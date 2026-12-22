@@ -14,6 +14,8 @@ export class Geo {
   private col: number[] = [];
   private mask: number[] = [];
   private bones: number[] = [];
+  /** Erste Ecke und Größe jedes Körpers, für die vereinfachte Darstellung aus der Ferne */
+  private koerper: { ab: number; mass: number }[] = [];
   /** Gelenk, an dem die nächsten Körper hängen (nur Soldaten): 0 Becken, 1/2 linkes, 3/4 rechtes Bein, 5 Oberkörper, 6 Arme mit Waffe */
   bone = -1;
 
@@ -33,12 +35,22 @@ export class Geo {
     return this.addM(cyl(r2, r, len, seg, open), m, M4);
   }
 
+  /** neuen Körper ab dieser Ecke mit seiner Größe vermerken */
+  private merk(ab: number): void {
+    // Maß: Mittel aus größter und mittlerer Kante, dünne lange Teile zählen so nicht als groß
+    const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+    for (let i = ab * 3; i < this.pos.length; i++) { const v = this.pos[i]!, a = i % 3; if (v < lo[a]!) lo[a] = v; if (v > hi[a]!) hi[a] = v; }
+    const kante = [0, 1, 2].map((a) => hi[a]! - lo[a]!).sort((a, b) => b - a);
+    this.koerper.push({ ab, mass: Math.sqrt(kante[0]! * kante[1]!) });
+  }
+
   private addM(g: THREE.BufferGeometry, m: Mat, mat: THREE.Matrix4): this {
     const p = g.getAttribute('position'), n = g.getAttribute('normal'), idx = g.index;
     const count = idx ? idx.count : p.count;
     const flip = mat.determinant() < 0;
     N3.getNormalMatrix(mat);
     C.set(m.c);
+    const ab = this.pos.length / 3;
     for (let t = 0; t < count; t += 3) {
       // entartete Dreiecke (Fase 0, Kegelspitzen) gar nicht erst mitschleppen
       A.fromBufferAttribute(p, idx ? idx.getX(t) : t); B.fromBufferAttribute(p, idx ? idx.getX(t + 1) : t + 1); D.fromBufferAttribute(p, idx ? idx.getX(t + 2) : t + 2);
@@ -64,13 +76,16 @@ export class Geo {
       }
     }
     g.dispose();
+    this.merk(ab);
     return this;
   }
 
   /** fertigen Baukasten an anderer Stelle einsetzen, erst um x, dann um y gedreht; gelenk = GELENK-Kennung aus materials.ts, das Teil lässt sich dann je Instanz drehen */
   merge(o: Geo, x: number, y: number, z: number, rx = 0, ry = 0, gelenk = 0): this {
     M4.compose(P.set(x, y, z), Q.setFromEuler(EU.set(rx, ry, 0, 'YXZ')), S.set(1, 1, 1)); EU.order = 'XYZ'; N3.getNormalMatrix(M4);
+    const anfang = this.pos.length / 3;
     for (let i = 0; i < o.pos.length; i += 3) { A.set(o.pos[i]!, o.pos[i + 1]!, o.pos[i + 2]!).applyMatrix4(M4); this.pos.push(A.x, A.y, A.z); B.set(o.nor[i]!, o.nor[i + 1]!, o.nor[i + 2]!).applyMatrix3(N3); this.nor.push(B.x, B.y, B.z); }
+    for (const k of o.koerper) this.koerper.push({ ab: anfang + k.ab, mass: k.mass });
     for (const v of o.col) this.col.push(v); o.mask.forEach((v, i) => this.mask.push(gelenk && i % 4 === 3 ? gelenk : v));
     return this;
   }
@@ -78,6 +93,7 @@ export class Geo {
   /** Kettenband entlang eines geschlossenen Profils (z, y) gegen den Uhrzeigersinn; der Lauf 0.2..1 landet in der Maske und wird im Shader gescrollt */
   belt(m: Mat, pts: [number, number][], half: number): this {
     C.set(m.c);
+    const anfang = this.pos.length / 3;
     let full = 0, at = 0;
     const len = pts.map((p, i) => { const q = pts[(i + 1) % pts.length]!, l = Math.hypot(q[0] - p[0], q[1] - p[1]); full += l; return l; });
     pts.forEach((p, i) => {
@@ -87,6 +103,7 @@ export class Geo {
         this.pos.push(x, e[1], e[0]); this.nor.push(0, ny, nz); this.col.push(C.r, C.g, C.b); this.mask.push(0, 0, m.metal ?? 0.25, u);
       }
     });
+    this.merk(anfang);
     return this;
   }
 
@@ -102,7 +119,15 @@ export class Geo {
       const f = (1 - ao * (1 - t) * (1 - t)) * (1 - 0.35 * down);
       this.col[i]! *= f; this.col[i + 1]! *= f; this.col[i + 2]! *= f;
     }
+    // Große Körper zuerst: aus der Ferne genügt es, nur den Anfang zu zeichnen
+    const teile = this.koerper.map((k, i) => ({ ab: k.ab, bis: this.koerper[i + 1]?.ab ?? this.pos.length / 3, mass: k.mass })).sort((a, b) => b.mass - a.mass);
+    const ordne = (q: number[], n: number): number[] => { const out: number[] = []; for (const t of teile) for (let i = t.ab * n; i < t.bis * n; i++) out.push(q[i]!); return out; };
+    this.pos = ordne(this.pos, 3); this.nor = ordne(this.nor, 3); this.col = ordne(this.col, 3); this.mask = ordne(this.mask, 4);
+    if (this.bones.length) this.bones = ordne(this.bones, 1);
+    let summe = 0;
+    const stufen = teile.map((t) => ({ mass: t.mass, bis: (summe += t.bis - t.ab) }));
     const g = new THREE.BufferGeometry();
+    g.userData.stufen = stufen;
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));

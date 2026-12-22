@@ -39,16 +39,20 @@ const premul = (vs: string, fs: string, uniforms: Record<string, THREE.IUniform>
   blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
 });
 
-export const SHAPE = { ring: 0, disc: 1, tile: 2, dash: 3, ping: 4, glow: 5, wave: 6, chevron: 7, tarn: 8, flieger: 9, pfeil: 7, feuer: 11 } as const;
+export const SHAPE = { ring: 0, disc: 1, tile: 2, dash: 3, ping: 4, glow: 5, wave: 6, chevron: 7, tarn: 8, flieger: 9, pfeil: 7, feuer: 11, kette: 12, reifen: 13, krater: 14 } as const;
 
+const KRATER = 40, SPUREN = 320;
 /** Markierungen am Boden: Auswahlringe, Schatten, Pings, Reichweite, Brandflecken */
 export class Decals {
   private readonly q: Quads;
   // zeitlich begrenzte Marken
   private readonly live = new Float32Array(96 * 12); // x Drehung z r0 r1 age life shape r g b a
   private liveN = 0;
+  /** Was im Boden bleibt: erst die Krater, dahinter die Fahrspuren, jeweils im Ring überschrieben. x y z r Drehung nx nz Alter Dauer Form */
+  private readonly boden = new Float32Array((KRATER + SPUREN) * 10);
+  private kn = 0; private sn = 0;
   constructor(sh: Shared, private readonly map: GameMap) {
-    this.q = new Quads(['aP', 'aR', 'aC'], 900, premul(
+    this.q = new Quads(['aP', 'aR', 'aC'], 1500, premul(
       /* glsl */ `attribute vec4 aP, aR, aC; varying vec2 vU; varying vec4 vC; varying float vS, vRad; varying vec3 vWP;
       void main(){ vec3 n = normalize(vec3(aR.x, 1., aR.y)); float c = cos(aR.z), s = sin(aR.z);
         vec3 f = normalize(vec3(s, 0., c) - n * dot(vec3(s,0.,c), n)); vec3 r = cross(n, f);
@@ -73,6 +77,13 @@ export class Decals {
         else if (s == 8) { float q = fract((gl_FragCoord.x + gl_FragCoord.y) * .125); a = band(l - .9, max(.03, fwidth(l) * .7)) + step(l, .9) * step(q, .4) * .3; }
         else if (s == 9) { vec2 q = vec2(abs(vU.x), vU.y); a = step(q.x, 1.) * step(abs(q.y - .1), .14) + step(q.x, .13) * step(-.2, q.y) * step(q.y, .72) + step(abs(q.x - .28), .035) * step(-.8, q.y) * step(q.y, .1) + step(q.x, .3) * step(abs(q.y + .74), .08); a = min(a, 1.); }
         else if (s == 11) { vec2 q = vec2(vU.x + vU.y, vU.x - vU.y) * .7071; float m = min(abs(q.x), abs(q.y)); a = max(step(m, .1) * step(.2, l) * step(l, .72), band(l - .88, .08)); }
+        else if (s == 12 || s == 13) { float q = abs(vU.x), i = s == 12 ? .5 : .74; // Fahrspur: zwei Bänder mit Abdruck der Glieder
+          a = smoothstep(i, i + .06, q) * (1. - smoothstep(.92, .98, q)) * smoothstep(1., .72, abs(vU.y)) * (s == 12 ? .55 + .45 * step(0., sin(vU.y * vRad * 16.)) : .7); }
+        else if (s == 14) { // Krater: dunkle Mulde, zur Sonne hin heller Erdwall, ausgeworfene Streifen
+          float an = atan(vU.x, vU.y), z = vS + vWP.x * 0. + vRad * 9., k = l * (1. + .09 * sin(an * 5. + z) + .06 * sin(an * 9. - z * 2.));
+          float wall = smoothstep(.36, .5, k) * (1. - smoothstep(.55, .74, k)), aus = smoothstep(1., .5, k) * (.35 + .65 * smoothstep(-.1, .8, sin(an * 13. + z) * sin(an * 4. - z)));
+          float hell = .5 + .5 * dot(vU / max(l, .001), vec2(.8, -.6));
+          c = mix(c, mix(c * .8, vec3(.74, .56, .40), hell), wall); a = max(max(1. - smoothstep(.34, .56, k), wall * .85), aus * .5); }
         else { float y = vU.y + abs(vU.x) * .8; a = band(y - .25, .22) * step(abs(vU.x), .8); }
         a *= vC.a; if (a < .004) discard;
         float f = smoothstep(.06, .46, texture2D(uFow, vWP.xz / uSize).r);
@@ -99,6 +110,36 @@ export class Decals {
     if (i >= 96) i = Math.floor(Math.random() * 96); else this.liveN++;
     const t = this.live, o = i * 12;
     t[o] = x; t[o + 1] = rot; t[o + 2] = z; t[o + 3] = r0; t[o + 4] = r1; t[o + 5] = 0; t[o + 6] = life; t[o + 7] = shape; t[o + 8] = cr; t[o + 9] = cg; t[o + 10] = cb; t[o + 11] = ca;
+  }
+  private bleib(i: number, shape: number, x: number, z: number, r: number, rot: number, life: number): void {
+    const b = this.boden, o = i * 10, m = this.map, e = Math.max(r * 0.6, 0.6);
+    b[o] = x; b[o + 1] = heightAt(m, x, z) + 0.06; b[o + 2] = z; b[o + 3] = r; b[o + 4] = rot;
+    b[o + 5] = (heightAt(m, x - e, z) - heightAt(m, x + e, z)) / (2 * e); b[o + 6] = (heightAt(m, x, z - e) - heightAt(m, x, z + e)) / (2 * e);
+    b[o + 7] = 0; b[o + 8] = life; b[o + 9] = shape;
+  }
+  /** Einschläge dicht beieinander vertiefen denselben Krater, statt sich zu stapeln */
+  krater(x: number, z: number, r: number): void {
+    const b = this.boden;
+    for (let i = 0; i < KRATER; i++) {
+      const o = i * 10; if (b[o + 7]! >= b[o + 8]! || Math.hypot(b[o]! - x, b[o + 2]! - z) > Math.max(b[o + 3]!, r) * 0.55) continue;
+      b[o + 3] = Math.min(Math.max(b[o + 3]!, r) * 1.04, 4.5); b[o + 7] = Math.min(b[o + 7]!, 1); return;
+    }
+    this.bleib(this.kn, SHAPE.krater, x, z, r, 0, 70); this.kn = (this.kn + 1) % KRATER;
+  }
+  /** r: halbe Fahrzeugbreite */
+  spur(x: number, z: number, r: number, rot: number, kette: boolean): void {
+    this.bleib(KRATER + this.sn, kette ? SHAPE.kette : SHAPE.reifen, x, z, r, rot, kette ? 26 : 16); this.sn = (this.sn + 1) % SPUREN;
+  }
+  /** Krater und Spuren zuerst, damit Auswahlringe darüber liegen */
+  drawBoden(dt: number, vx0: number, vx1: number, vz0: number, vz1: number): void {
+    const b = this.boden;
+    for (let i = 0; i < KRATER + SPUREN; i++) {
+      const o = i * 10; if (b[o + 7]! >= b[o + 8]!) continue;
+      b[o + 7]! += dt;
+      const x = b[o]!, z = b[o + 2]!; if (x < vx0 - 4 || x > vx1 + 4 || z < vz0 - 4 || z > vz1 + 4) continue;
+      const k = Math.min((1 - b[o + 7]! / b[o + 8]!) * (i < KRATER ? 4 : 1.4), 1); if (k <= 0) continue;
+      this.put(b[o + 9]!, x, b[o + 1]!, z, b[o + 3]!, b[o + 4]!, b[o + 5]!, b[o + 6]!, 0.34, 0.22, 0.15, (i < KRATER ? 0.8 : 0.32) * k);
+    }
   }
   flush(dt: number): void {
     const t = this.live;
@@ -189,9 +230,11 @@ export class Bars {
 }
 
 const PMAX = 900, PF = 16; // x y z vx vy vz age life s0 s1 r g b a add grav
-const DMAX = 90, DF = 14; // x y z vx vy vz rx ry rz spin age life side scale
+/** side: 0 und 1 Blech in Volksfarbe, 2 Erdbrocken, 3 Patronenhülse */
+const DMAX = 190, DF = 14; // x y z vx vy vz rx ry rz spin age life side scale
+const ERDE = [0.36, 0.25, 0.17], MESSING = [0.95, 0.66, 0.22];
 const SMAX = 128;
-interface Shot { on: boolean; kind: Kind; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; t: number; dur: number; arc: number; boom: number; trail: number; seen: boolean }
+interface Shot { on: boolean; kind: Kind; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; t: number; dur: number; arc: number; boom: number; trail: number; seen: boolean; hart: boolean }
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), EU = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), D = new THREE.Vector3();
 const FWD = new THREE.Vector3(0, 0, 1);
@@ -222,6 +265,8 @@ export class Effects {
   shake = 0;
   /** Kamera, für die Stärke des Ruckelns */
   cx = 0; cz = 0; cd = 40;
+  /** Druckwelle eines Einschlags am Boden, z. B. damit Fahrzeuge in der Nähe wanken */
+  druck: ((x: number, z: number, s: number) => void) | null = null;
 
   constructor(sh: Shared, private readonly map: GameMap, private readonly dec: Decals) {
     this.q = new Quads(['aP', 'aC', 'aX'], PMAX, premul(
@@ -238,7 +283,7 @@ export class Effects {
         gl_FragColor = vec4(gwFow(c, vWP), 1.); ${TAIL.replace('}', '')}
         gl_FragColor.rgb = mix(gl_FragColor.rgb, c, step(.2, vX.x));
         gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1. - vX.x)); }`, { ...sh }), 6);
-    for (let i = 0; i < SMAX; i++) this.shots.push({ on: false, kind: 'spaeher', x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, t: 0, dur: 1, arc: 0, boom: 0, trail: 0, seen: true });
+    for (let i = 0; i < SMAX; i++) this.shots.push({ on: false, kind: 'spaeher', x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, t: 0, dur: 1, arc: 0, boom: 0, trail: 0, seen: true, hart: false });
   }
   get mesh(): THREE.Mesh { return this.q.mesh; }
 
@@ -288,6 +333,22 @@ export class Effects {
       d[o + 6] = rand(0, 6); d[o + 7] = rand(0, 6); d[o + 8] = rand(0, 6); d[o + 9] = rand(4, 12); d[o + 10] = 0; d[o + 11] = rand(1.6, 2.8); d[o + 12] = side; d[o + 13] = scale * rand(0.6, 1.5);
     }
   }
+  private stueck(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, art: number, s: number): void {
+    if (this.dn >= DMAX * (0.4 + 0.6 * this.budget)) return;
+    const o = this.dn++ * DF, d = this.d;
+    d[o] = x; d[o + 1] = y; d[o + 2] = z; d[o + 3] = vx; d[o + 4] = vy; d[o + 5] = vz;
+    d[o + 6] = rand(0, 6); d[o + 7] = rand(0, 6); d[o + 8] = rand(0, 6); d[o + 9] = rand(6, 16); d[o + 10] = 0; d[o + 11] = life; d[o + 12] = art; d[o + 13] = s;
+  }
+  /** Erdbrocken fliegen aus dem Einschlag */
+  private brocken(x: number, y: number, z: number, s: number): void {
+    const n = Math.round((3 + s * 4) * this.budget);
+    for (let i = 0; i < n; i++) { const a = rand(0, 6.28), v = rand(1.5, 4.5) * (0.6 + s * 0.4); this.stueck(x, y, z, Math.cos(a) * v, rand(5, 10) * (0.55 + s * 0.35), Math.sin(a) * v, rand(1.1, 2), 2, rand(0.12, 0.3) * (0.7 + s * 0.3)); }
+  }
+  /** Patronenhülse springt rechts aus der Waffe; aus der Ferne sieht man sie ohnehin nicht */
+  huelse(x: number, y: number, z: number, dx: number, dz: number, s: number): void {
+    if (this.cd > 62) return;
+    this.stueck(x, y, z, -dz * rand(1.2, 2.4), rand(2, 3.4), dx * rand(1.2, 2.4), rand(0.9, 1.5), 3, s);
+  }
   bump(x: number, z: number, amt: number): void {
     const f = 1 - Math.hypot(x - this.cx, z - this.cz) / (this.cd * 0.9);
     if (f > 0) this.shake = Math.min(this.shake + amt * f, 0.9);
@@ -305,7 +366,11 @@ export class Effects {
     this.spark(x, y, z, Math.round(5 + s * 4), 7 + s * 2);
     if (h > 2) return;
     for (let i = 0; i < 3 + s * 2; i++) this.dust(x + rand(-1, 1) * s, g, z + rand(-1, 1) * s, 1.6 * s);
-    this.dec.timed(SHAPE.disc, x, z, 1.3 * s, 1.5 * s, 9, 0.2, 0.16, 0.14, 0.62);
+    this.brocken(x, g + 0.3, z, s);
+    this.dec.krater(x, z, 1.25 * s);
+    this.dec.timed(SHAPE.glow, x, z, 2.6 * s, 3.4 * s, 0.35, 1, 0.66, 0.3, 0.6);
+    this.dec.timed(SHAPE.glow, x, z, 0.8 * s, 0.7 * s, 3.2, 1, 0.34, 0.08, 0.4);
+    this.druck?.(x, z, s);
     this.dec.timed(SHAPE.wave, x, z, 0.5 * s, 3.2 * s, 0.4, 1, 0.9, 0.75, 0.32);
     this.bump(x, z, 0.07 * s * s);
   }
@@ -314,7 +379,7 @@ export class Effects {
     const o = this.pn++ * 5, q = this.pending; q[o] = x; q[o + 1] = z; q[o + 2] = t; q[o + 3] = s; q[o + 4] = side;
   }
 
-  shot(kind: Kind, x: number, y: number, z: number, tx: number, ty: number, tz: number, visible: boolean): void {
+  shot(kind: Kind, x: number, y: number, z: number, tx: number, ty: number, tz: number, visible: boolean, hart = false): void {
     const m = AMMO[kind] ?? AMMO.panzer!, f = m.flash, dist = Math.hypot(tx - x, tz - z) || 1, dx = (tx - x) / dist, dz = (tz - z) / dist, arc = kind === 'haubitze' ? 3 + dist * 0.2 : kind === 'moerser' ? 5 + dist * 0.28 : 0, up = arc ? 0.6 : 0;
     if (visible) {
       // Stichflamme: heller Kern, zwei Zungen in Schussrichtung
@@ -322,6 +387,7 @@ export class Effects {
       this.part(x + dx * 0.3 * f, y + up * 0.3 * f, z + dz * 0.3 * f, dx * 4, 0, dz * 4, 0.08, 0.6 * f, 0.25 * f, 1, 0.86, 0.55, 1, 0.7, 0);
       if (f > 0.5) this.part(x + dx * 0.8 * f, y + up * 0.8 * f, z + dz * 0.8 * f, dx * 5, 0, dz * 5, 0.1, 0.42 * f, 0.15 * f, 1, 0.7, 0.3, 0.9, 0.7, 0);
       if (f > 1) {
+        this.dec.timed(SHAPE.glow, x, z, 3.4 * f, 2.6 * f, 0.13, 1, 0.68, 0.32, 0.55); // der Boden leuchtet kurz auf
         for (let i = 0; i < 5; i++) this.part(x, y, z, dx * rand(1, 6), rand(0.2, 1.2) + up * 3, dz * rand(1, 6), rand(0.6, 1.2), 0.3 * f, 0.95 * f, 0.6, 0.55, 0.48, 0.42, 0, 0);
         const g = heightAt(this.map, x, z); if (y - g < 3.5) for (let i = 0; i < 3; i++) this.dust(x + rand(-0.6, 0.6), g, z + rand(-0.6, 0.6), 1.1 * f);
       }
@@ -330,7 +396,7 @@ export class Effects {
     let s: Shot | null = null;
     for (let i = 0; i < SMAX; i++) if (!this.shots[i]!.on) { s = this.shots[i]!; break; }
     if (!s) return;
-    s.on = true; s.kind = kind; s.seen = visible; s.x0 = x; s.y0 = y; s.z0 = z; s.x1 = tx + rand(-0.35, 0.35); s.y1 = ty; s.z1 = tz + rand(-0.35, 0.35);
+    s.on = true; s.kind = kind; s.seen = visible; s.hart = hart; s.x0 = x; s.y0 = y; s.z0 = z; s.x1 = tx + rand(-0.35, 0.35); s.y1 = ty; s.z1 = tz + rand(-0.35, 0.35);
     s.t = 0; s.boom = 0; s.trail = 0; s.arc = arc; s.dur = dist / m.v;
   }
   /** Einschlag: läuft noch ein passendes Geschoss, knallt es erst bei dessen Ankunft (dann true) */
@@ -349,9 +415,14 @@ export class Effects {
     this.part(x, y, z, 0, 0, 0, 0.16, 0.9, 0.5, 0.7, 0.85, 1, 0.8, 1, 0); this.spark(x, y, z, 7, 3.4);
     this.part(x, y + 0.2, z, 0.3, 0.9, 0, 1.1, 0.2, 0.8, 0.5, 0.5, 0.5, 0.3, 0, 0);
   }
-  private impact(x: number, z: number, s: number, y = heightAt(this.map, x, z) + 0.7): void {
+  private impact(x: number, z: number, s: number, y = heightAt(this.map, x, z) + 0.7, hart = false): void {
+    if (hart) { // Metall: greller Punkt und weit spritzende Funken
+      this.part(x, y, z, 0, 0, 0, 0.09, 0.5 + s * 0.9, 0.3, 1, 0.9, 0.7, 0.9, 1, 0); this.spark(x, y, z, Math.round((3 + s * 7) * this.budget), 4.5 + s * 4);
+    }
     if (s > 0) { this.explode(x, z, s, Math.max(y - heightAt(this.map, x, z) - 1, 0)); return; }
-    this.spark(x, y - 0.3, z, 2, 3.6);
+    if (hart) return;
+    this.spark(x, y - 0.3, z, 1, 3);
+    for (let i = 0; i < 2; i++) this.part(x, y - 0.6, z, rand(-1, 1), rand(2.4, 4.2), rand(-1, 1), 0.45, 0.1, 0.16, 0.42, 0.3, 0.2, 0.9, 0, -11); // Erdspritzer
     if (Math.random() < 0.6) this.part(x, y - 0.4, z, 0, 0.8, 0, 0.5, 0.15, 0.55, 0.6, 0.45, 0.32, 0.4, 0, 0);
   }
 
@@ -369,7 +440,7 @@ export class Effects {
       P.set(s.x0 + (s.x1 - s.x0) * k, y, s.z0 + (s.z1 - s.z0) * k);
       const m = AMMO[s.kind] ?? AMMO.panzer!;
       // Das Treffer-Ereignis kommt auf den Tick genau, das Geschoss darf darum kurz darauf warten
-      if (k >= 1) { if (s.boom === 0 && s.t < s.dur + 0.06) continue; s.on = false; if (s.seen) this.impact(s.x1, s.z1, s.boom === 0 ? 0 : Math.max(s.boom, m.boom), s.y1); continue; }
+      if (k >= 1) { if (s.boom === 0 && s.t < s.dur + 0.06) continue; s.on = false; if (s.seen) this.impact(s.x1, s.z1, s.boom === 0 ? 0 : Math.max(s.boom, m.boom), s.y1, s.hart); continue; }
       if (!s.seen) continue;
       D.set(s.x1 - s.x0, s.y1 - s.y0 + s.arc * 4 * (1 - 2 * k), s.z1 - s.z0).normalize();
       Q.setFromUnitVectors(FWD, D);
@@ -395,8 +466,9 @@ export class Effects {
       const g = heightAt(this.map, d[o]!, d[o + 2]!) + 0.1;
       if (d[o + 1]! < g) { d[o + 1] = g; d[o + 4]! *= -0.32; d[o + 3]! *= 0.55; d[o + 5]! *= 0.55; d[o + 9]! *= 0.4; }
       d[o + 6]! += d[o + 9]! * dt; d[o + 7]! += d[o + 9]! * dt * 0.7;
-      const s = d[o + 13]! * Math.min((d[o + 11]! - d[o + 10]!) * 2.5, 1);
-      chunk.push(M.compose(P.set(d[o]!, d[o + 1]!, d[o + 2]!), Q.setFromEuler(EU.set(d[o + 6]!, d[o + 7]!, d[o + 8]!)), S.set(s, s, s)), tints[d[o + 12]!]!, 0);
+      const s = d[o + 13]! * Math.min((d[o + 11]! - d[o + 10]!) * 2.5, 1), art = d[o + 12]!;
+      M.compose(P.set(d[o]!, d[o + 1]!, d[o + 2]!), Q.setFromEuler(EU.set(d[o + 6]!, d[o + 7]!, d[o + 8]!)), S.set(s, art === 3 ? s : s * (art === 2 ? 0.8 : 1), art === 3 ? s * 2.6 : s));
+      if (art > 1) bolt.push(M, art === 2 ? ERDE : MESSING, 0); else chunk.push(M, tints[art]!, 0);
     }
     const p = this.p, q = this.q;
     for (let i = 0; i < this.n; i++) {

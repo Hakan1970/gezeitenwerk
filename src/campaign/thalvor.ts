@@ -125,7 +125,7 @@ export const THALVOR: MissionDef[] = [
       ] },
       { id: 'entdeckt', when: { type: 'after', trigger: 'angekommen', seconds: 18 }, actions: [
         funk('kolb', 'Eine Nachhut hat uns gesehen. Die halten uns für Halmark. Laster in die Mitte!'),
-        { type: 'spawn', side: 1, units: { panzer: 2, schuetzen: 2 }, at: [34, -36], order: 'angriff', to: [0, 0] },
+        { type: 'spawn', side: 1, units: { panzer: 1, schuetzen: 2 }, at: [34, -36], order: 'angriff', to: [0, 0] },
       ] },
       { id: 'lampen', when: { type: 'after', trigger: 'angekommen', seconds: 44 }, actions: [
         funk('kolb', 'Oben am Hang fahren Wagen mit weißen Lampen. Mein Funker sagt, da ruft jemand auf der offenen Frequenz. Er versteht nur kein Wort.'),
