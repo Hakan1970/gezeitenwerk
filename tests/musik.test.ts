@@ -55,6 +55,10 @@ describe('Musik: Lage der Partie', () => {
     const { folge } = lauf(12, (s, t) => { if (t < 4) return []; const b = mein(s, true); b.hp = Math.max(b.hp - b.maxHp * 0.004, 1); return [schuss(s, b.id)]; });
     expect(folge.at(-1)).toBe('krise');
   });
+  it('wird nervös, wenn die gegnerische Superwaffe lädt, und laut, wenn sie auslöst', () => {
+    const { folge } = lauf(30, (_, t) => t === 5 ? [{ type: 'countdown', side: 1, power: 'steinschlag', left: 10 }] : t === 15 ? [{ type: 'power', side: 1, power: 'steinschlag', x: 0, z: 0 }] : []);
+    expect(folge.slice(0, 3)).toEqual(['ruhe', 'spannung', 'kampf']);
+  });
   it('merkt sichtbare bewaffnete Gegner in der Nähe', () => {
     const { folge } = lauf(8, (s, t) => {
       if (t > 3) { const b = mein(s, true), f = [...s.entities.values()].find(e => e.side === 1 && !e.isBuilding)!; Object.assign(f, { kind: 'panzer', x: b.x + 8, z: b.z, px: b.x + 8, pz: b.z }); s.fog.fill(2); }

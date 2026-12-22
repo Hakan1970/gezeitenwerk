@@ -1,4 +1,4 @@
-import { UNITS, isUnitKind } from '../shared/data';
+import { UNITS, isSuper, isUnitKind } from '../shared/data';
 import { tileIndex } from '../shared/terrain';
 import type { GameEvent, GameState } from '../shared/types';
 
@@ -44,6 +44,9 @@ export function createStimmung(): Stimmung {
         if (e.type === 'shot') { if (eigen(s, e.from) || eigen(s, e.to)) hitze += 1; }
         else if (e.type === 'death') { if (e.side === 0) hitze += 3; }
         else if (e.type === 'underAttack') { if (e.side === 0) hitze += 2; }
+        // Superwaffen: der Countdown macht nervös, der Schlag selbst ist Gefecht; beides hört und sieht der Spieler ohnehin
+        else if (e.type === 'countdown') { if (e.side === 1) naheBis = Math.max(naheBis, s.time + 14); }
+        else if (e.type === 'power' && isSuper(e.power)) hitze += 16;
       }
       hitze = Math.min(hitze, 40);
     },
