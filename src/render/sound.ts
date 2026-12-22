@@ -17,7 +17,6 @@ const WAFFE: Partial<Record<Kind, { n: Effekt[]; g: number; r?: number; mal?: nu
   haubitze: { n: ['haubitze'], g: 0.75, r: 0.9 }, bastion: { n: ['bastion'], g: 0.62, r: 0.92 },
 };
 /** Wer sich am Funk meldet */
-const FUNKER: Partial<Record<Kind, string>> = { bauwagen: 'bau', laster: 'laster', pioniere: 'pionier' };
 
 /** Waffen, Explosionen, Motoren, Funk und Musik kommen aus Aufnahmen (src/render/ton), der Rest wird live erzeugt. Ohne AudioContext bleibt alles still. */
 export function createSound(): Sound {
@@ -332,8 +331,7 @@ export function createSound(): Sound {
     setMusic(v) { musikLaut = Math.min(Math.max(v, 0), 1); safe(() => ton?.setMusik(musikLaut)); },
     scene(s) { szene = s; gefecht = -99; if (s === 'menue') { world = null; view = null; } safe(() => ton?.musik(s === 'menue' ? 'menue' : 'aufbau')); },
     say(what, kind, faction) {
-      const wer = FUNKER[kind] ?? (trupp(kind) ? 'trupp' : 'wagen');
-      safe(() => { if (ready('spruch', 0.5)) ton?.sage(`${wer}_${what === 'feuer' && FUNKER[kind] ? 'los' : what}`, faction); });
+      safe(() => { if (ready('spruch', 0.5)) ton?.sage(ton.kennt(`${kind}_${what}`) ? `${kind}_${what}` : `${kind}_los`, faction); });
     },
     handleEvents(events: GameEvent[], state: GameState, cam: CameraState) {
       world = state; view = cam;

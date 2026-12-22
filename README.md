@@ -12,7 +12,7 @@ Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projek
 
 - **Kampagnen:** drei, je Volk eine, alle von Anfang an offen: „Die Wacht am Kaltjoch“ (Halmark), „Grubenluft“ (Varnholt) und „Nach Fahrplan“ (Thalvor). Jede hat eigene Lagekarte, Briefings, Funksprüche, Haupt- und Nebenziele und Auszeichnungen
 - **Baufahrzeuge:** Gebäude entstehen nur, wo ein Baufahrzeug arbeitet. Mehrere bauen schneller, weitere Aufträge werden vorgemerkt. Zieht das Fahrzeug ab, ruht der Bau
-- **Gefecht:** freie Partie auf einer gewürfelten oder selbst gewählten Karte in einem von drei Geländen (Gebirgspässe, Offene Salzpfanne, Enge Schlucht). Du wählst dein Volk und den Gegner, dazu einen von drei Schwierigkeitsgraden
+- **Gefecht:** freie Partie auf einer gewürfelten oder selbst gewählten Karte (klein oder groß) in einem von drei Geländen (Gebirgspässe, Offene Salzpfanne, Enge Schlucht). Du wählst dein Volk und den Gegner, dazu einen von drei Schwierigkeitsgraden
 - **Drei Völker:** Halmark setzt auf Stellungen und Reichweite, Varnholt auf schwere Fahrzeuge und das Bergen von Wracks, Thalvor auf Tempo, Konvois und Störfunk. Jedes Volk hat neun Einheiten und zwei Kommandofähigkeiten
 - **Technikbaum:** Kaserne, Fahrzeugwerk und Lagezentrum schalten nacheinander stärkere Einheiten frei. Die Übersicht gibt es im Gefecht, in der Pause und in der Anleitung
 - **Statistik:** Am Ende einer Partie stehen Zahlen beider Seiten und der Verlauf der Truppenstärke

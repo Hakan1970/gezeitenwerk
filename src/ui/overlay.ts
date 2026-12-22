@@ -35,7 +35,9 @@ export const volume = (sound: Sound): HTMLElement => regler('Lautstärke', setti
 export const music = (sound: Sound): HTMLElement => regler('Musik', settings.music, v => { sound.setMusic(v); save({ music: v }); }, () => undefined);
 
 export const difficulty = (pick: (d: Difficulty) => void): HTMLElement =>
-  segment<Difficulty>('Schwierigkeit', [['leicht', 'Leicht'], ['normal', 'Normal'], ['schwer', 'Schwer']], settings.difficulty, d => { save({ difficulty: d }); pick(d); });
+  segment<Difficulty>('Schwierigkeit', [['leicht', 'Leicht'], ['normal', 'Mittel'], ['schwer', 'Schwer']], settings.difficulty, d => { save({ difficulty: d }); pick(d); });
+export const mapSize = (pick: (big: boolean) => void): HTMLElement =>
+  segment<'klein' | 'gross'>('Kartengröße', [['klein', 'Klein'], ['gross', 'Groß']], settings.big ? 'gross' : 'klein', v => { save({ big: v === 'gross' }); pick(v === 'gross'); });
 export const quality = (pick: (q: Quality) => void): HTMLElement =>
   segment<Quality>('Grafik', [['niedrig', 'Niedrig'], ['mittel', 'Mittel'], ['hoch', 'Hoch']], settings.quality, q => { save({ quality: q }); pick(q); });
 

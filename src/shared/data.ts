@@ -1,4 +1,4 @@
-import type { BuildingKind, FactionId, Kind, MapKind, PowerId, TechId, UnitKind } from './types';
+import type { BuildingKind, Difficulty, FactionId, Kind, MapKind, PowerId, TechId, UnitKind } from './types';
 
 export const TICK = 1 / 20;
 export const MIN_ZOOM = 22;
@@ -96,6 +96,10 @@ export const MAPS: Record<MapKind, { name: string; info: string }> = {
   schlucht: { name: 'Enge Schlucht', info: 'Dicke Felsmassive mit nur zwei versetzten Durchgängen je Seite. Wer die Engstellen hält, bestimmt das Gefecht.' },
 };
 
+/** Faktor auf die Salzmenge der Karte je Schwierigkeit, gilt für beide Seiten */
+export const RICH: Record<Difficulty, number> = { leicht: 1.25, normal: 0.9, schwer: 0.65 };
+/** Im Gefecht auf Schwer holt der Computer mehr aus jeder Ladung, sonst zahlt sich sein großer Fuhrpark bei knappem Salz nicht aus */
+export const HARD_YIELD = 1.25;
 export const START_SALT = 1500;
 export const UNIT_CAP = 60;
 /** Jedes weitere Baufahrzeug am selben Bau steuert diesen Anteil bei */
@@ -218,4 +222,4 @@ export const costOf = (f: FactionId, k: UnitKind): number => {
 };
 
 /** Bei jeder Änderung an Regeln, Werten, Karten oder Missionen erhöhen: alte Spielstände passen dann nicht mehr. */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;

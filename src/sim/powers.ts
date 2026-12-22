@@ -1,6 +1,5 @@
 import type { CommandResult, PowerId, PowerZone, Side, Vec2 } from '../shared/types';
 import { BUILDINGS, POWERS, TICK } from '../shared/data';
-import { SIZE } from './map';
 import { makeRng, type Rng } from './rng';
 import { CONVOY, type World } from './world';
 
@@ -59,7 +58,7 @@ export class Powers {
     const why = this.barrier(side);
     if (why) return no(why);
     if (slot.ready > 0) return no(`${def.name}: erst in ${Math.ceil(slot.ready)} Sekunden wieder bereit.`);
-    if (def.r > 0 && (!at || !(at.x >= 0 && at.z >= 0 && at.x <= SIZE && at.z <= SIZE))) return no('Wähle ein Ziel auf der Karte.');
+    if (def.r > 0 && (!at || !(at.x >= 0 && at.z >= 0 && at.x <= w.size && at.z <= w.size))) return no('Wähle ein Ziel auf der Karte.');
     if (p.salt < def.cost) return no('Nicht genug Salz.');
     const home = w.owns(side, 'kommando');
     if (power === 'konvoi') {

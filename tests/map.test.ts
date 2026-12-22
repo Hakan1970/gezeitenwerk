@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { flood, generateMap, RAIL_CLEAR, RIDGE, lineDist, uv } from '../src/sim/map';
+import { BIG, flood, generateMap, RAIL_CLEAR, RIDGE, lineDist, uv } from '../src/sim/map';
+import { RICH } from '../src/shared/data';
 import { tileIndex } from '../src/shared/terrain';
 
 describe('Karte', () => {
@@ -59,6 +60,27 @@ describe('Karte', () => {
       if (kind === 'pfanne') expect(free).toBeGreaterThan(0.78); else expect(free).toBeLessThan(0.74);
     });
   }
+  for (const kind of ['paesse', 'pfanne', 'schlucht'] as const) for (const seed of [1, 7, 42, 999, 9999]) {
+    it(`groß, ${kind} ${seed}: punktsymmetrisch, verbunden, Bahn frei, mehr und kleinere Salzfelder`, () => {
+      const { map, starts, salts } = generateMap(seed, kind, BIG, 1), m = map.n + 1, nn = map.n * map.n, small = generateMap(seed, kind);
+      expect(map.size).toBe(240);
+      for (let i = 0; i < m * m; i++) if (Math.abs(map.heights[i]! - map.heights[m * m - 1 - i]!) > 1e-5) throw new Error(`Höhe ${i}`);
+      const reach = flood(map.blocked, tileIndex(map, starts[0].x, starts[0].z), map.n);
+      expect(reach[tileIndex(map, starts[1].x, starts[1].z)]).toBe(1);
+      for (let i = 0; i < nn; i++) {
+        if (map.blocked[i] !== map.blocked[nn - 1 - i]) throw new Error(`Kachel ${i}`);
+        const x = i % map.n, z = Math.floor(i / map.n);
+        if (x > 0 && z > 0 && x < map.n - 1 && z < map.n - 1 && lineDist(map.rail, (x + 0.5) * map.tile, (z + 0.5) * map.tile) < RAIL_CLEAR) expect(map.blocked[i]).toBe(0);
+      }
+      for (const s of salts) expect(reach[tileIndex(map, s.x, s.z)]).toBe(1);
+      expect(Math.hypot(starts[0].x - starts[1].x, starts[0].z - starts[1].z)).toBeGreaterThan(1.7 * Math.hypot(small.starts[0].x - small.starts[1].x, small.starts[0].z - small.starts[1].z));
+      expect(Math.max(...salts.map((s) => s.amount))).toBeLessThan(Math.max(...small.salts.map((s) => s.amount)));
+    });
+  }
+  it('Salz wird von Leicht über Mittel bis Schwer knapper, bei gleicher Karte', () => {
+    const sum = (['leicht', 'normal', 'schwer'] as const).map((d) => generateMap(5, 'paesse', BIG, RICH[d]).salts.reduce((a, s) => a + s.amount, 0));
+    expect(sum[1]!).toBeLessThan(sum[0]! * 0.85); expect(sum[2]!).toBeLessThan(sum[1]! * 0.85);
+  });
   it('verschiedene Seeds geben verschiedene Karten', () => {
     expect(generateMap(1).map.heights).not.toEqual(generateMap(2).map.heights);
   });

@@ -7,8 +7,9 @@ import { World } from '../src/sim/world';
 export function rival(w: World, level: Difficulty, seed = 1): Computer { return new Computer(w, 0, level, makeRng(seed ^ 0x5a5a)); }
 
 export interface Duel { winner: Side | null; time: number; trained: [Record<string, number>, Record<string, number>]; powers: Record<string, number> }
-export function duel(player: FactionId, enemy: FactionId, seed: number, level: Difficulty = 'normal', limit = 2700, map: MapKind = 'paesse'): Duel {
-  const w = new World({ seed, difficulty: level, player, enemy, map }), me = rival(w, level, seed);
+export function duel(player: FactionId, enemy: FactionId, seed: number, level: Difficulty = 'normal', limit = 2700, map: MapKind = 'paesse', big = true): Duel {
+  const w = new World({ seed, difficulty: level, player, enemy, map, big }), me = rival(w, level, seed);
+  w.bonus[0] = w.bonus[1];
   const out: Duel = { winner: null, time: 0, trained: [{}, {}], powers: {} };
   while (w.state.winner === null && w.state.time < limit) {
     w.step(); me.step();
