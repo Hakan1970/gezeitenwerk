@@ -75,7 +75,6 @@ export class Army {
   private readonly bau = bauDepth();
   private readonly fallen = new Float32Array(FMAX * FF);
   private fn = 0;
-  blobs = false;
   /** kleine Bildschirme, weit weg: Soldaten etwas größer zeichnen, damit Waffen erkennbar bleiben */
   mann = MANN;
   /** Strichstärke der Bodenringe, wächst mit dem Abstand der Kamera */
@@ -207,7 +206,6 @@ export class Army {
           if (frac < 0.25 || e.isBuilding) this.fx.fire(ox, oy - 0.2, oz, e.isBuilding ? 1.0 : 0.5);
         }
       }
-      if (this.blobs && !e.alt) this.dec.put(SHAPE.disc, x + 0.3, gy + 0.06, z + 0.15, e.isBuilding ? e.radius * 1.75 : e.radius * 1.5, 0, v.nx, v.nz, 0.17, 0.14, 0.17, 0.55);
       if (sel || hov) {
         const k = e.side === 0 ? 1 : 0, a = sel ? 1 : 0.55, r = e.radius * (e.isBuilding ? 1.32 : 1.35) + 0.25 + (sel ? 0 : 0.1);
         this.dec.put(SHAPE.ring, x, gy + (e.isBuilding ? 0.35 : 0.1), z, r, time * 0.25, e.isBuilding ? 0 : v.nx, e.isBuilding ? 0 : v.nz, k ? 0.55 : 1, k ? 1 : 0.25, k ? 0.86 : 0.12, a);
@@ -384,7 +382,6 @@ export class Army {
       if (y - gy < 4 && Math.random() < dt * 14) { const a = Math.random() * 6.28; this.fx.dust(x + Math.sin(a) * 2.4, gy, z + Math.cos(a) * 2.4, 1.6); }
     }
     // Ohne echte Schatten ein Fleck, der mit der Höhe in Lichtrichtung wandert: so bleibt die Flughöhe lesbar
-    if (this.blobs && hoch > 0.4) this.dec.onGround(SHAPE.disc, x + hoch * 0.45, z + hoch * 0.2, jet ? 1.7 : 1.9, heading, 0.1, 0.085, 0.1, 0.34);
     return y;
   }
   /** Höhe eines Flugzeugs über Grund, solange es noch gezeichnet wurde */

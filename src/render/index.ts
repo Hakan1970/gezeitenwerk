@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MAX_ZOOM, MIN_ZOOM, TICK, UNITS, isUnitKind, liftOf } from '../shared/data';
 import { heightAt, tileIndex } from '../shared/terrain';
+import { START, STUFEN, Takt } from './takt';
 import type { CameraState, GameEvent, GameState, Kind, Quality, Renderer, Vec2 } from '../shared/types';
 import { Army } from './army';
 import { Bars, Decals, Effects, SHAPE } from './fx';
@@ -8,21 +9,18 @@ import { Fow, Ground } from './ground';
 import { HAZE, STIMMUNG, SUN, machineMaterial, noiseTexture, type Shared, type StimmungName } from './materials';
 import { Zonen } from './zones';
 
-const LEVELS: Quality[] = ['niedrig', 'mittel', 'hoch'];
-const DPR: Record<Quality, number> = { niedrig: 1, mittel: 1.5, hoch: 2 };
-const SHADOW: Record<Quality, number> = { niedrig: 0, mittel: 1024, hoch: 2048 };
 const rad = Math.PI / 180;
 const trupp = (k: Kind) => isUnitKind(k) && UNITS[k].armor === 'trupp';
 
 /** Zusätzlich zum Vertrag: Kennzahlen für Messungen */
-export interface RenderStats { calls: number; triangles: number; quality: Quality; fps: number }
+export interface RenderStats { calls: number; triangles: number; quality: Quality; stufe: number; fps: number }
 
 export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Renderer & { stats(): RenderStats; stimmung(name: StimmungName): void } {
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   const calm = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
   const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false });
   gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05;
-  gl.shadowMap.type = THREE.PCFShadowMap; gl.info.autoReset = false;
+  gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; gl.shadowMap.autoUpdate = false; gl.info.autoReset = false;
   const map = state.map;
   const scene = new THREE.Scene(); scene.background = HAZE; scene.matrixAutoUpdate = false;
   const cam3 = new THREE.PerspectiveCamera(38, 1, 4, 320);
@@ -32,7 +30,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
     uFow: { value: fow.tex }, uNoise: { value: noise }, uSize: { value: map.size }, uTime: { value: 0 }, uSun: { value: SUN }, uHaze: { value: HAZE }, uFern: { value: new THREE.Color() }, uFenster: { value: 0 },
   };
   const sun = new THREE.DirectionalLight(0xffc68c, 4.1);
-  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.camera.near = 1; sun.shadow.camera.far = 170;
+  sun.castShadow = true; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.camera.near = 1; sun.shadow.camera.far = 170;
   const sky = new THREE.HemisphereLight(0xa9c4e6, 0xb06a4a, 1.55);
   scene.add(sky, sun, sun.target);
   const fill = new THREE.DirectionalLight(0x9db8e8, 0.65); fill.position.set(0.5, 0.6, 1); scene.add(fill);
@@ -48,23 +46,24 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   const camera: CameraState = { x: map.size / 2, z: map.size / 2, dist: 48 };
   for (const e of state.entities.values()) if (e.side === 0 && e.kind === 'kommando') { camera.x = e.x; camera.z = e.z; break; }
 
-  let quality: Quality = coarse ? 'mittel' : 'hoch', trim = 1, lost = false, disposed = false;
-  let time = 0, lastClock = -1, fps = 60, slow = 0, grace = 4, shadowR = 0;
+  const takt = new Takt();
+  let quality: Quality = coarse ? 'mittel' : 'hoch', stufe: number = START[quality], bild = 0, lost = false, disposed = false;
+  let time = 0, lastClock = -1, shadowR = 0;
+  let schattenR = -1;
   let cssW = 1, cssH = 1, left = 0, top = 0;
 
   const applyQuality = () => {
-    const s = SHADOW[quality];
-    gl.shadowMap.enabled = s > 0; sun.castShadow = s > 0; army.blobs = s === 0; fx.budget = quality === 'niedrig' ? 0.4 : quality === 'mittel' ? 0.7 : 1;
-    if (s && sun.shadow.mapSize.x !== s) { sun.shadow.map?.dispose(); sun.shadow.map = null; sun.shadow.mapSize.set(s, s); }
-    if (!s) { sun.shadow.map?.dispose(); sun.shadow.map = null; }
-    for (const m of ground.small) m.castShadow = quality === 'hoch';
-    shadowR = 0;
+    const q = STUFEN[stufe]!, s = q.schatten;
+    fx.budget = q.teilchen;
+    if (sun.shadow.mapSize.x !== s) { sun.shadow.map?.dispose(); sun.shadow.map = null; sun.shadow.mapSize.set(s, s); }
+    for (const m of ground.small) m.castShadow = q.klein;
+    shadowR = 0; schattenR = -1;
     resize();
   };
   const resize = () => {
     const r = canvas.getBoundingClientRect();
     cssW = Math.max(r.width || canvas.clientWidth || innerWidth, 1); cssH = Math.max(r.height || canvas.clientHeight || innerHeight, 1); left = r.left; top = r.top;
-    gl.setPixelRatio(Math.min(devicePixelRatio || 1, DPR[quality]) * trim);
+    gl.setPixelRatio(Math.min(devicePixelRatio || 1, STUFEN[stufe]!.dpr));
     gl.setSize(cssW, cssH, false);
     bars.px.set(cssW, cssH); bars.scale = Math.min(cssW, cssH) < 500 ? 0.8 : 1;
     placeCamera(0, 0, 0);
@@ -107,7 +106,6 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   };
   stimmung('abend');
   const aimSun = () => {
-    if (!sun.castShadow) { sun.position.copy(SUN).multiplyScalar(80); return; }
     const cx = (vx0 + vx1) / 2, cz = (vz0 + vz1) / 2;
     const need = Math.min(Math.ceil((Math.hypot(vx1 - vx0, vz1 - vz0) * 0.5 + 2) / 6) * 6, 78);
     if (need !== shadowR) {
@@ -126,15 +124,8 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   canvas.addEventListener('webglcontextlost', onLost); canvas.addEventListener('webglcontextrestored', onBack);
 
   const watchSpeed = (dt: number) => {
-    if (dt <= 0) return;
-    fps += (1 / dt - fps) * Math.min(dt * 1.2, 0.2);
-    if (grace > 0) { grace -= dt; return; }
-    slow = fps < 42 ? slow + dt : Math.max(slow - dt * 2, 0);
-    if (slow < 3) return;
-    slow = 0; grace = 3; fps = 60;
-    const i = LEVELS.indexOf(quality);
-    if (i > 0) quality = LEVELS[i - 1]!; else if (trim > 0.7) trim -= 0.15; else return;
-    applyQuality();
+    const neu = Math.min(Math.max(stufe + takt.schritt(dt), START[quality]), STUFEN.length - 1);
+    if (neu !== stufe) { stufe = neu; applyQuality(); }
   };
   const seen = (x: number, z: number) => state.fog[tileIndex(map, x, z)] === 2;
 
@@ -142,7 +133,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
 
   return {
     camera, resize,
-    setQuality(q) { quality = q; trim = 1; slow = 0; grace = 4; fps = 60; applyQuality(); },
+    setQuality(q) { quality = q; stufe = START[q]; takt.neu(); applyQuality(); },
 
     render(st, view, alpha, dt) {
       if (lost || disposed) return;
@@ -167,6 +158,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       // Bei wenig Licht fällt der Schein der Fenster auf den Boden
       if (sh.uFenster.value > 0.3) for (const b of st.entities.values()) if (b.isBuilding && b.progress >= 1 && b.kind !== 'turm' && b.x > vx0 - 6 && b.x < vx1 + 6 && b.z > vz0 - 6 && b.z < vz1 + 6 && seen(b.x, b.z)) dec.onGround(SHAPE.glow, b.x, b.z + b.radius * 0.7, b.radius * 1.9, 0, 1, 0.5, 0.17, 0.3 * sh.uFenster.value);
       dec.flush(dt);
+      if (shadowR !== schattenR || bild++ % STUFEN[stufe]!.jedes === 0) { gl.shadowMap.needsUpdate = true; schattenR = shadowR; }
       gl.info.reset(); gl.render(scene, cam3);
     },
 
@@ -256,7 +248,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       V.applyMatrix4(cam3.projectionMatrix);
       return { x: left + (V.x * 0.5 + 0.5) * cssW, y: top + (0.5 - V.y * 0.5) * cssH, visible: front && Math.abs(V.x) <= 1.05 && Math.abs(V.y) <= 1.05 };
     },
-    stats: () => ({ calls: gl.info.render.calls, triangles: gl.info.render.triangles, quality, fps }),
+    stats: () => ({ calls: gl.info.render.calls, triangles: gl.info.render.triangles, quality, stufe, fps: takt.fps }),
 
     dispose() {
       if (disposed) return;
