@@ -18,7 +18,7 @@ interface Stufe {
 }
 const STUFEN: Record<Difficulty, Stufe> = {
   leicht: { ab: 150, zuege: 1, pause: 60, klein: 1, gross: 2, anteil: 0.3, wachen: 0, haeuser: 0 },
-  normal: { ab: 45, zuege: 2, pause: 20, klein: 2, gross: 4, anteil: 0.35, wachen: 2, haeuser: 1 },
+  normal: { ab: 45, zuege: 1, pause: 40, klein: 2, gross: 4, anteil: 0.25, wachen: 2, haeuser: 1 },
   schwer: { ab: 10, zuege: 3, pause: 8, klein: 2, gross: 6, anteil: 0.4, wachen: 4, haeuser: 2 },
 };
 /** Langsame und kostbare Einheiten bleiben bei der Armee */

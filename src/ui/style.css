@@ -407,3 +407,5 @@ table { border-collapse: collapse; width: 100%; font-size: 15px; } th, td { padd
 .card.full .cost { display: none; } .card.full .card-t > b { color: var(--teal); }
 @media (min-width: 1000px) and (min-height: 600px) { .sel .lab-c { --cols: 2; gap: 6px; order: 3; } .sel.lab .tech-c { min-height: 74px; padding: 7px 8px; } .sel.lab { gap: 8px; } }
 @media (max-width: 460px) { .lab-c { --cols: 2; } .tech-c { min-height: 70px; } }
+/* Meldungen mit Sprungziel sind am Tablet auch im breiten Aufbau Tippflächen */
+.hud[data-input="touch"] .toast { min-height: 44px; }

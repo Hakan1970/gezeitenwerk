@@ -143,7 +143,7 @@ export const ROHSTOFFE: Record<Rohstoff, { name: string; ort: string; info: stri
 /** Sekunden bis zur Einnahme, wenn nur eine Seite im Kreis steht */
 export const PUNKT_ZEIT = 8;
 /** Anteil der Lebenspunkte je Sekunde, Strom, Preisnachlass, Salz je Lieferung und Abstand der Lieferungen in Sekunden; je Punkt */
-export const WASSER_HEILT = 0.004, KOHLE_STROM = 25, ERZ_RABATT = 0.08, FRACHT_SALZ = 90, FRACHT_TAKT = 45;
+export const WASSER_HEILT = 0.002, KOHLE_STROM = 20, ERZ_RABATT = 0.05, FRACHT_SALZ = 50, FRACHT_TAKT = 45;
 
 
 /** Faktor auf die Salzmenge der Karte je Schwierigkeit, gilt für beide Seiten */
@@ -174,7 +174,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
     style: 'Wenige, schwere Fahrzeuge. Pioniere bergen Wracks und gewinnen daraus Salz.',
     units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'sturm', 'moerser', 'panzer', 'bastion', 'flak', 'heli', 'jet'],
     powers: ['versorgung', 'bergung'], turmRange: 1 },
-  thalvor: { name: 'Thalvor', accusative: 'Thalvor', color: '#9a6cf0', info: 'Logistikkonzern mit eigenem Werkschutz. Ihm gehören die Züge.', fahrzeugHp: 0.84, fahrzeugCost: 1, speed: 1.1, salvage: false,
+  thalvor: { name: 'Thalvor', accusative: 'Thalvor', color: '#9a6cf0', info: 'Logistikkonzern mit eigenem Werkschutz. Ihm gehören die Züge.', fahrzeugHp: 0.78, fahrzeugCost: 1, speed: 1.1, salvage: false,
     style: 'Tempo und Störfunk. Konvois bringen Nachschub, die Fahrzeuge halten weniger aus.',
     units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'saboteure', 'geleit', 'panzer', 'stoerer', 'flak', 'heli', 'jet'],
     powers: ['konvoi', 'funkstoerung'], turmRange: 1 },

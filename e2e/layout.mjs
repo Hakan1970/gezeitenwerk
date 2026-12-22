@@ -271,6 +271,8 @@ for (const [fmt, opts] of formats) {
       g.drainEvents(); s.points.forEach((p) => { p.side = 0; });
       ui.handleEvents([{ type: 'wetter', art: u.wetter, auf: true }, { type: 'punkt', id: s.points[0].id, art: s.points[0].art, side: 0, vorher: 1, x: s.points[0].x, z: s.points[0].z }]);
     });
+    // der Zähler hüpft beim Hochzählen kurz: erst danach messen
+    await page.waitForTimeout(900); await page.evaluate(() => Promise.all([...document.querySelectorAll('.um')].map((e) => Promise.allSettled(e.getAnimations().map((x) => x.finished)))));
     await check(`${nation}-umwelt`, 0.4);
     if (!(await page.locator('.umw').innerText()).includes('3/3')) { failed++; console.log(`FEHLT ${fmt} gehaltene Punkte werden nicht gezählt`); }
     for (const q of ['.um:nth-child(1)', '.um:nth-child(2)']) {
@@ -283,6 +285,8 @@ for (const [fmt, opts] of formats) {
     await press('.um:nth-child(2)'); await page.waitForTimeout(1500);
     if (await page.evaluate(([x, z]) => { const c = window.__gw.renderer.camera; return Math.hypot(c.x - x, c.z - z) < 5; }, from)) { failed++; console.log(`FEHLT ${fmt} Rohstoffknopf springt nicht`); }
     if (!finger) await page.mouse.move(600, 300);
+    // der Schwenk zum Punkt muss zu Ende sein, sonst zieht er die Kamera gleich wieder weg
+    await page.waitForFunction(() => { const c = window.__gw.renderer.camera, w = window, still = w.__alt && Math.hypot(c.x - w.__alt[0], c.z - w.__alt[1]) < 0.01; w.__alt = [c.x, c.z]; return still; }, null, { polling: 400, timeout: 30000 });
     await page.evaluate(() => {
       const { game: g, renderer: r } = window.__gw, s = g.state, h = s.houses.values().next().value, a = [1, 2].map(() => g.addUnit('schuetzen', 0, h.x, h.z + h.d / 2 + 5));
       g.command(0, { type: 'enter', ids: a.map((e) => e.id), targetId: h.id });
