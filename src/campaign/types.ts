@@ -18,8 +18,8 @@ export type Condition =
   | { type: 'objective'; id: string; status: 'erfuellt' | 'gescheitert' }
   /** vom Menschen insgesamt abgeliefertes Salz */
   | { type: 'mined'; amount: number }
-  /** so viele fertige Einheiten oder Gebäude dieser Art besitzt die Seite (sonst 0) gerade */
-  | { type: 'have'; kind: Kind; count: number; side?: Side }
+  /** so viele fertige Einheiten oder Gebäude dieser Art besitzt die Seite (sonst 0) gerade; mit at und r zählen nur die in diesem Gebiet */
+  | { type: 'have'; kind: Kind; count: number; side?: Side; at?: Spot; r?: number }
   /** mindestens count (sonst alle) mit dieser Marke sind zerstört; gilt erst, wenn es sie gab */
   | { type: 'dead'; tag: string; count?: number }
   /** count Einheiten der Seite (sonst 0) stehen im Gebiet; mit tag nur diese */
@@ -37,6 +37,8 @@ export type Action =
       /** angriff: Angriffsmarsch zu to (sonst zur Basis bzw. nächsten Einheit des Menschen); posten: Stellung halten */
       order?: 'angriff' | 'posten'; to?: Spot;
     }
+  /** alle Einheiten mit dieser Marke fahren zu einem Ort und halten dort Stellung */
+  | { type: 'send'; tag: string; to: Spot }
   | { type: 'unlock'; kinds: Kind[] }
   | { type: 'salt'; amount: number }
   /** Computergegner beginnt zu bauen und anzugreifen */

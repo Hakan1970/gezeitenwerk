@@ -6,7 +6,8 @@ const ART = {
   zurueck: '<path class="s" d="M19 6L9 16l10 10M10 16h18"/>',
   weiter: '<path class="s" d="M12 5l11 11-11 11"/>',
   auf: '<path class="s" d="M6 12l10 9 10-9"/>',
-  seekarte: '<path class="s" d="M3 8l9-3 8 3 9-3v19l-9 3-8-3-9 3z"/><path class="s" d="M7 20c3-5 6-1 9-5s5-1 8-4" stroke-dasharray="1 5"/>',
+  feldkarte: '<path class="s" d="M3 8l9-3 8 3 9-3v19l-9 3-8-3-9 3z"/><path class="s" d="M7 20c3-5 6-1 9-5s5-1 8-4" stroke-dasharray="1 5"/>',
+  kran: '<path class="s" d="M6 29V5M6 7h22M6 14l8-7M23 7v7"/><path d="M18 14h10v7H18z"/><path class="s" d="M2 29h12"/>',
   gefecht: '<path class="s" d="M7 29V3M25 29V3"/><path d="M7 4h9l-3 4 3 4H7z"/><path class="l" d="M25 14h-9l3 4-3 4h9z"/>',
   lehre: '<circle class="s" cx="16" cy="16" r="12"/><path d="M21 11l-3 7-7 3 3-7z"/>',
   stand: '<path class="s" d="M6 4h17l4 4v20H6z"/><path d="M11 4h9v8h-9z"/><path class="l" d="M10 18h13v10H10z"/>',
@@ -34,6 +35,6 @@ export const sicon = (name: ScreenIcon, cls = ''): SVGSVGElement => svg(ART[name
 const FLAGS: Record<FactionId, string> = {
   halmark: '<path d="M4 6h24v7H4z"/><path class="l" d="M4 15h24v11H4z"/>',
   varnholt: '<path d="M4 6h24L4 26z"/><path class="l" d="M28 8v18H7z"/>',
-  thalvor: '<path d="M4 6h24v4c-4 4-8-3-12 0s-8 4-12 0z"/><path class="l" d="M4 14c4 4 8 3 12 0s8-4 12 0v12H4z"/>',
+  thalvor: '<path d="M4 6h8l7 10-7 10H4l7-10z"/><path class="l" d="M16 6h5l7 10-7 10h-5l7-10z"/>',
 };
 export const flag = (f: FactionId): SVGSVGElement => { const s = svg(FLAGS[f], 'ic flag'); s.style.color = FACTIONS[f].color; return s; };

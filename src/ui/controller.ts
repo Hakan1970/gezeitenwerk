@@ -1,23 +1,25 @@
-import { BUILDINGS, FACTIONS, POWERS, UNITS, costOf, isUnitKind } from '../shared/data';
+import { BUILDINGS, FACTIONS, POWERS, UNITS, costOf, defOf, isUnitKind } from '../shared/data';
 import { heightAt, tileIndex } from '../shared/terrain';
-import type { BuildingKind, Command, Entity, FactionId, Kind, PowerId, SaltNode, UIContext, UnitKind, Vec2 } from '../shared/types';
+import type { BuildingKind, Command, Entity, FactionId, Kind, PowerId, SaltNode, UIContext, UnitKind, Vec2, Wreck } from '../shared/types';
 import type { Cam } from './camera';
 import { clamp, mmss, vibrate } from './dom';
 
 export type Mode = 'normal' | 'attack' | 'rally' | 'repair';
-export interface Pick { own: Entity | null; ownB: Entity | null; enemy: Entity | null; salt: SaltNode | null }
+export interface Pick { own: Entity | null; ownB: Entity | null; enemy: Entity | null; salt: SaltNode | null; wreck: Wreck | null }
 export type Notify = (text: string, kind?: 'info' | 'warn' | 'alarm', at?: Vec2) => void;
 
 export const armed = (e: Entity): boolean => !!UNITS[e.kind as UnitKind]?.weapon;
 export const mender = (e: Entity): boolean => !!UNITS[e.kind as UnitKind]?.repair;
 export const damaged = (e: Entity): boolean => e.side === 0 && e.progress >= 1 && e.hp < e.maxHp - 0.5;
+/** Baufahrzeug */
+export const builder = (e: Entity): boolean => !!UNITS[e.kind as UnitKind]?.builder;
 /** Unbewaffnete Begleiter: Pioniere und Störwagen. Sie greifen nie an, laufen aber mit. */
-export const support = (e: Entity): boolean => !e.isBuilding && !armed(e) && e.kind !== 'laster';
+export const support = (e: Entity): boolean => !e.isBuilding && !armed(e) && e.kind !== 'laster' && !builder(e);
 /** Abstand der Begleiter beim gezielten Angriff; Störwagen müssen so nah heran, dass ihr Feld wirkt */
 const ESCORT = 18;
 const escortAt = (e: Entity): number => { const j = UNITS[e.kind as UnitKind].jam; return j ? j - 3 : ESCORT; };
 /** Farbe der Zielvorschau */
-const AIM_COLOR: Partial<Record<PowerId, string>> = { aufklaerung: '#6bcfba', versorgung: '#9fdc8c', trommelfeuer: '#ff7a57', funkstoerung: '#f0b549' };
+const AIM_COLOR: Partial<Record<PowerId, string>> = { aufklaerung: '#6bcfba', versorgung: '#9fdc8c', trommelfeuer: '#ff7a57', bergung: '#d9a066', funkstoerung: '#f0b549' };
 export interface Aim { x: number; z: number; r: number; color: string }
 type Held = { kind: BuildingKind; x: number; z: number; ok: boolean };
 
@@ -40,6 +42,8 @@ export class Controller {
   private groups = new Map<number, number[]>();
   private lastGroup = { n: -1, t: 0 };
   private idleAt = 0;
+  private crewAt = 0;
+  private plans: { kind: BuildingKind; x: number; z: number }[] = [];
 
   constructor(readonly ctx: UIContext, readonly cam: Cam) {
     this.view = { selected: this.selected, hoverId: null, ghost: null, aim: null };
@@ -77,8 +81,8 @@ export class Controller {
   }
 
   pick(sx: number, sy: number, minR: number): Pick {
-    const res: Pick = { own: null, ownB: null, enemy: null, salt: null };
-    let bo = 1, bb = 1, be = 1, bs = 1;
+    const res: Pick = { own: null, ownB: null, enemy: null, salt: null, wreck: null };
+    let bo = 1, bb = 1, be = 1, bs = 1, bw = 1;
     for (const e of this.state.entities.values()) {
       if (!this.seen(e)) continue;
       const p = this.project(e);
@@ -90,13 +94,81 @@ export class Controller {
       else if (e.isBuilding) { if (s < bb) { bb = s; res.ownB = e; } }
       else if (s < bo) { bo = s; res.own = e; }
     }
+    // Baufahrzeuge stehen dicht an der Baustelle: Wer näher an ihr tippt, meint sie und nicht das Fahrzeug daneben
+    if (res.own && builder(res.own) && res.ownB && res.ownB.progress < 1 && bb < bo && this.crew().length) res.own = null;
     for (const n of this.state.salts.values()) {
       if (n.amount <= 0 || !this.state.fog[tileIndex(this.state.map, n.x, n.z)]) continue;
       const p = this.project(n);
       const s = Math.hypot(p.x - sx, p.y - sy) / Math.max(p.r * 1.2, minR);
       if (p.visible && s < bs) { bs = s; res.salt = n; }
     }
+    if (this.salvages) for (const w of this.wrecks()) {
+      const p = this.project({ x: w.x, z: w.z, radius: 1.8 }), s = Math.hypot(p.x - sx, p.y - sy) / Math.max(p.r, minR);
+      if (p.visible && s < bw) { bw = s; res.wreck = w; }
+    }
     return res;
+  }
+
+  // ---- Baufahrzeuge und Wracks ---------------------------------------------
+  /** Kann das eigene Volk Wracks bergen? */
+  get salvages(): boolean { return FACTIONS[this.faction].salvage; }
+  /** sichtbare Wracks, in denen noch Salz steckt */
+  wrecks(): Wreck[] {
+    const { map, fog, wrecks } = this.state, out: Wreck[] = [];
+    for (const w of wrecks.values()) if (w.salt > 0 && fog[tileIndex(map, w.x, w.z)] === 2) out.push(w);
+    return out;
+  }
+  builders(): Entity[] { return this.own(builder); }
+  /** Steht herum und kann sofort los */
+  freeBuilders(): Entity[] { return this.own(e => builder(e) && e.state === 'idle'); }
+  /** nur Baufahrzeuge gewählt: dann gehören die Gebäudekarten zur Auswahl */
+  crew(): Entity[] { const u = this.units(); return u.length && u.every(builder) ? u : []; }
+  /** Angefangene Bauten, an denen niemand arbeitet und zu denen niemand unterwegs ist */
+  resting(): Entity[] {
+    const busy = new Set<number>();
+    for (const e of this.state.entities.values()) if (e.side === 0 && e.state === 'build' && builder(e) && e.targetId !== null) busy.add(e.targetId);
+    return this.own(e => e.isBuilding && e.progress < 1 && !busy.has(e.id));
+  }
+  /** Bauplätze, zu denen das Baufahrzeug noch fährt. kind fehlt nach dem Laden, denn das Baufahrzeug verrät nur das Ziel. */
+  planned(): { x: number; z: number; kind?: BuildingKind }[] {
+    const ask = this.ctx.game;
+    this.plans = this.plans.filter(p => { const r = ask.canPlace(0, p.kind, p); return !r.ok && r.reason.includes('geplant'); });
+    const out: { x: number; z: number; kind?: BuildingKind }[] = [...this.plans];
+    for (const e of this.builders()) if (e.state === 'build' && e.targetId === null && e.goal && !out.some(p => Math.hypot(p.x - e.goal!.x, p.z - e.goal!.z) < 1)) out.push({ x: e.goal.x, z: e.goal.z });
+    return out;
+  }
+  /** Wer baut: die gewählten Baufahrzeuge, sonst das nächste freie. Sind alle beschäftigt, hängt das nächste den Bau hinten an. */
+  private sendable(at: Vec2): Entity[] {
+    const chosen = this.units().filter(builder);
+    if (chosen.length) return chosen;
+    const far = (e: Entity) => Math.hypot(e.x - at.x, e.z - at.z);
+    const pool = this.builders().sort((a, b) => far(a) - far(b));
+    const best = pool.find(e => e.state === 'idle') ?? pool.find(e => e.state !== 'build') ?? pool[0];
+    return best ? [best] : [];
+  }
+  /** Satz, wenn es kein Baufahrzeug gibt; leer, wenn eines da ist */
+  whyNoBuilder(): string {
+    const all = this.builders(), name = UNITS.bauwagen.name, from = BUILDINGS[UNITS.bauwagen.from].name;
+    if (all.length) return '';
+    if (!this.mayTrain('bauwagen')) return `Zum Bauen brauchst du ein ${name}. In dieser Mission bekommst du kein neues.`;
+    if (this.own(e => e.queue.some(q => q.kind === 'bauwagen')).length) return `Dein neues ${name} ist gleich fertig.`;
+    if (this.standing(UNITS.bauwagen.from as BuildingKind) !== 'fertig') return `Zum Bauen brauchst du ein ${name}. Ohne das Gebäude „${from}“ bekommst du kein neues.`;
+    return `Zum Bauen brauchst du ein ${name}. Du bildest es im Gebäude „${from}“ aus.`;
+  }
+  /** An einer angefangenen Baustelle weiterarbeiten lassen */
+  resume(site: Entity): boolean {
+    const crew = this.sendable(site), ids = crew.map(e => e.id);
+    if (!ids.length) { this.fail(this.whyNoBuilder()); return false; }
+    if (!this.send({ type: 'construct', ids, targetId: site.id })) return false;
+    this.ordered(site, 'repair'); return true;
+  }
+  /** Springt reihum zu den untätigen Baufahrzeugen, sonst zu irgendeinem */
+  nextBuilder(): void {
+    const free = this.freeBuilders(), l = free.length ? free : this.builders();
+    if (!l.length) { this.fail(this.whyNoBuilder()); return; }
+    const e = l[this.crewAt++ % l.length]!;
+    this.select([e.id]); this.cam.goTo(e);
+    if (!free.length) this.notify('Alle Baufahrzeuge sind bei der Arbeit.');
   }
 
   // ---- Auswahl -----------------------------------------------------------
@@ -223,12 +295,25 @@ export class Controller {
       return true;
     }
     let ok = false;
+    const crew = us.filter(builder), site = p.ownB && p.ownB.progress < 1 ? p.ownB : null;
+    const salvors = p.wreck && this.salvages ? us.filter(mender) : [];
     if (p.enemy && fighters.length) {
       ok = this.send({ type: 'attack', ids: ids(fighters), targetId: p.enemy.id });
       if (ok) { this.escort(us.filter(support), p.enemy); this.ordered(p.enemy, 'attack'); this.did.attack = true; }
     } else if (patient && menders.length && !am) {
       ok = this.send({ type: 'repair', ids: ids(menders), targetId: patient.id });
       if (ok) this.ordered(patient, 'repair');
+    } else if (site && crew.length && !am) {
+      ok = this.send({ type: 'construct', ids: ids(crew), targetId: site.id });
+      if (ok) this.ordered(site, 'repair');
+      const rest = us.filter(e => !builder(e));
+      if (rest.length) this.send({ type: 'move', ids: ids(rest), to: { x: site.x, z: site.z } });
+    } else if (p.wreck && salvors.length && !am) {
+      const w = p.wreck;
+      ok = this.send({ type: 'salvage', ids: ids(salvors), wreckId: w.id });
+      if (ok) { this.ordered(w, 'harvest'); if (this.touch) this.notify(`Pioniere bergen: ${defOf(w.kind).name}, ${Math.round(w.salt)} Salz.`); }
+      const rest = us.filter(e => !mender(e));
+      if (rest.length) this.send({ type: 'move', ids: ids(rest), to: { x: w.x, z: w.z } });
     } else if (p.salt && carriers.length && !am) {
       ok = this.send({ type: 'harvest', ids: ids(carriers), saltId: p.salt.id });
       if (ok) { this.ordered(p.salt, 'harvest'); this.did.harvest = true; }
@@ -263,6 +348,10 @@ export class Controller {
     const us = this.units(), t = p.own ?? p.ownB;
     return us.length > 0 && us.every(mender) && !!t && damaged(t) && us.some(e => e.id !== t.id);
   }
+  /** Nur Baufahrzeuge gewählt und das Ziel ist eine eigene Baustelle: Antippen baut weiter, statt neu zu wählen */
+  wantsBuild(p: Pick): boolean { return !p.own && !!p.ownB && p.ownB.progress < 1 && this.crew().length > 0; }
+  /** Kann die Auswahl das Wrack unter dem Zeiger bergen? */
+  canSalvage(p: Pick): boolean { return !!p.wreck && !p.enemy && !p.own && !p.ownB && this.units().some(mender); }
   /** Unbewaffnete folgen den Angreifern mit Abstand */
   private escort(us: Entity[], at: Vec2): void {
     for (const d of new Set(us.map(escortAt))) this.follow(us.filter(e => escortAt(e) === d), at, d);
@@ -279,11 +368,13 @@ export class Controller {
   mayTrain(k: UnitKind): boolean { const m = this.state.mission; return m ? m.allowed.units.includes(k) : FACTIONS[this.faction].units.includes(k); }
 
   /** Tech-Baum: was noch fehlt; need ist das nächste Gebäude auf dem Weg dorthin */
-  lock(k: Kind): { why: string; need: BuildingKind | null } {
+  lock(k: Kind): { why: string; need: Kind | null } {
     const def = isUnitKind(k) ? UNITS[k] : BUILDINGS[k], chain: BuildingKind[] = [...(isUnitKind(k) ? [UNITS[k].from] : []), ...(def.needs ?? [])];
     const need = chain.find(b => this.standing(b) !== 'fertig' && (b === 'kommando' || this.mayBuild(b))) ?? null, why = this.ctx.game.requirement(0, k);
     if (isUnitKind(k) && need === UNITS[k].from) return { why: this.standing(need) === 'im Bau' ? `Das Gebäude „${BUILDINGS[need].name}“ ist noch im Bau.` : `Dir fehlt das Gebäude „${BUILDINGS[need].name}“.`, need };
-    return why ? { why, need } : { why: '', need: null };
+    if (why) return { why, need };
+    if (!isUnitKind(k) && !this.builders().length) return { why: this.whyNoBuilder(), need: 'bauwagen' };
+    return { why: '', need: null };
   }
 
   // ---- Kommandofähigkeiten -------------------------------------------------
@@ -311,6 +402,11 @@ export class Controller {
   moveAim(p: Vec2 | null): void {
     const a = this.view.aim, s = this.state.map.size;
     if (a && p) { a.x = clamp(p.x, 0, s); a.z = clamp(p.z, 0, s); }
+  }
+  /** Was liegt im Kreis der Großbergung? */
+  aimHaul(): { count: number; salt: number } {
+    const a = this.view.aim, l = a ? this.wrecks().filter(w => Math.hypot(w.x - a.x, w.z - a.z) <= a.r) : [];
+    return { count: l.length, salt: Math.round(l.reduce((s, w) => s + w.salt, 0)) };
   }
   confirmAim(): boolean {
     const a = this.view.aim, id = this.aiming;
@@ -348,7 +444,7 @@ export class Controller {
     const lock = this.lock(kind).why;
     if (lock) return lock;
     const miss = BUILDINGS[kind].cost - this.state.players[0].salt;
-    return miss > 0 ? `Es fehlen ${Math.ceil(miss)} Salz.` : '';
+    return miss > 0 ? `Es fehlen ${Math.ceil(miss)} Salz.` : this.whyNoBuilder();
   }
 
   train(kind: UnitKind, buildingId?: number): void {
@@ -417,8 +513,12 @@ export class Controller {
   confirmPlace(again = false): boolean {
     const g = this.view.ghost;
     if (!g) return false;
-    if (!this.send({ type: 'build', kind: g.kind, at: { x: g.x, z: g.z } })) return false;
+    const team = this.sendable(g), crew = team.map(e => e.id), later = team.length > 0 && team.every(e => e.state === 'build');
+    if (!crew.length) { this.fail(this.whyNoBuilder()); return false; }
+    if (!this.send({ type: 'build', ids: crew, kind: g.kind, at: { x: g.x, z: g.z } })) return false;
     this.ctx.sound.ui('place'); if (this.touch) vibrate(25);
+    this.plans.push({ kind: g.kind, x: g.x, z: g.z });
+    if (later && !again) this.notify(`Vorgemerkt: ${BUILDINGS[g.kind].name}. Das Baufahrzeug macht erst seinen Bau fertig.`);
     if (again && this.state.players[0].salt >= BUILDINGS[g.kind].cost) this.checkGhost(); else this.cancelPlacing();
     return true;
   }

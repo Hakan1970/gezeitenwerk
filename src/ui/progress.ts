@@ -5,15 +5,18 @@ import { mmss } from './dom';
 
 /** Kampagnenfortschritt, getrennt von den Spielständen. Einmal verdiente Auszeichnungen bleiben. */
 export interface Medals { done: boolean; extra: boolean; par: boolean; /** beste Zeit in Sekunden */ best: number }
-interface Progress { missions: Record<string, Medals>; intros: string[] }
-const KEY = 'gezeitenwerk.kampagne.v1';
+interface Progress { missions: Record<string, Medals>; intros: string[]; /** Id der zuletzt gespielten Kampagne */ last: string | null }
+const KEY = 'gezeitenwerk.kampagne.v2';
+// Der Fortschritt der alten, durchgehenden Kampagne passt zu keiner der neuen Missionen
+try { localStorage.removeItem('gezeitenwerk.kampagne.v1'); } catch { /* privater Modus */ }
 
 function load(): Progress {
-  const p: Progress = { missions: {}, intros: [] };
+  const p: Progress = { missions: {}, intros: [], last: null };
   try {
     const r = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Progress>;
     for (const [id, m] of Object.entries(r.missions ?? {})) if (m?.done === true) p.missions[id] = { done: true, extra: m.extra === true, par: m.par === true, best: Number(m.best) || 0 };
     if (Array.isArray(r.intros)) p.intros = r.intros.filter(x => typeof x === 'string');
+    if (CHAPTERS.some(c => c.id === r.last)) p.last = r.last!;
   } catch { /* privater Modus oder kaputter Eintrag */ }
   return p;
 }
@@ -25,17 +28,23 @@ export const anyProgress = (): boolean => Object.keys(progress.missions).length 
 export type MissionLock = 'gesperrt' | 'offen' | 'geschafft';
 export function lockOf(id: string): MissionLock {
   if (progress.missions[id]) return 'geschafft';
-  const i = MISSIONS.findIndex(m => m.id === id);
-  return i === 0 || progress.missions[MISSIONS[i - 1]!.id] ? 'offen' : 'gesperrt';
+  const ms = chapterOf(id).missions, i = ms.findIndex(m => m.id === id);
+  return i <= 0 || progress.missions[ms[i - 1]!.id] ? 'offen' : 'gesperrt';
 }
-/** erste noch offene Mission, sonst die letzte */
-export const currentMission = (): MissionDef => MISSIONS.find(m => lockOf(m.id) === 'offen') ?? MISSIONS[MISSIONS.length - 1]!;
+export const doneIn = (c: ChapterDef): number => c.missions.filter(m => progress.missions[m.id]).length;
+export const finished = (c: ChapterDef): boolean => c.missions.length > 0 && doneIn(c) === c.missions.length;
+/** zuletzt gespielte Kampagne, sonst die erste */
+export const lastChapter = (): ChapterDef => CHAPTERS.find(c => c.id === progress.last) ?? CHAPTERS[0]!;
+/** merkt sich die Kampagne, zu der diese Mission gehört */
+export function playing(id: string): void { const c = chapterOf(id).id; if (progress.last !== c) { progress.last = c; store(); } }
+/** erste noch offene Mission der Kampagne, sonst ihre letzte */
+export const currentMission = (c: ChapterDef = lastChapter()): MissionDef => c.missions.find(m => lockOf(m.id) === 'offen') ?? c.missions[c.missions.length - 1] ?? MISSIONS[0]!;
 export const chapterOf = (id: string): ChapterDef => CHAPTERS.find(c => c.missions.some(m => m.id === id)) ?? CHAPTERS[0]!;
 export const hasExtras = (m: MissionDef): boolean => m.objectives.some(o => o.optional);
 
 export const introSeen = (chapter: string): boolean => progress.intros.includes(chapter);
 export function sawIntro(chapter: string): void { if (!introSeen(chapter)) { progress.intros.push(chapter); store(); } }
-export function resetProgress(): void { progress = { missions: {}, intros: [] }; store(); }
+export function resetProgress(): void { progress = { missions: {}, intros: [], last: null }; store(); }
 
 /** Sieg eintragen; liefert die Auszeichnungen dieser Partie */
 export function recordWin(id: string, time: number, state: MissionState | null): Medals {

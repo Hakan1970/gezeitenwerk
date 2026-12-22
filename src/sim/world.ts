@@ -1,22 +1,25 @@
 import type {
   Blocker, BuildingKind, Command, CommandResult, Difficulty, FactionId, Entity, Game, GameEvent, GameState, Kind,
-  NewGameOptions, PlayerState, SaltNode, SaveGame, Side, TidePhase, UnitKind, Vec2,
+  NewGameOptions, PlayerState, SaltNode, SaveGame, Side, UnitKind, Vec2, Wreck,
 } from '../shared/types';
 import {
-  BUILDINGS, BUILD_RANGE, FACTIONS, POWERS, SAVE_VERSION, START_SALT, STEALTH_SIGHT, TICK, TIDE_HIGH, TIDE_LOW, TIDE_SECONDS, UNITS, UNIT_CAP, WADE_FACTOR,
+  BUILDINGS, EXTRA_BUILDER, FACTIONS, POWERS, SALT_REGROW, SAVE_VERSION, START_BUILDERS, START_SALT, STEALTH_SIGHT, TICK, UNITS, UNIT_CAP, WRECK_SECONDS, WRECK_SHARE,
   costOf, defOf, isUnitKind, type UnitDef, type WeaponDef,
 } from '../shared/data';
 import { missionById } from '../campaign/missions';
-import { heightAt, tileIndex } from '../shared/terrain';
-import { generateMap, N, SIZE, TILE } from './map';
+import { tileIndex } from '../shared/terrain';
+import { generateMap, lineDist, N, RAIL_CLEAR, SIZE, TILE } from './map';
 import { Nav } from './nav';
 import { Computer, INCOME } from './ai';
 import { MissionRun } from './mission';
 import { Powers } from './powers';
 import { makeRng } from './rng';
 
-const enum Order { None, Move, AttackMove, Attack, Harvest, Repair }
+const enum Order { None, Move, AttackMove, Attack, Harvest, Repair, Build, Salvage }
 const enum Haul { Seek, ToSalt, Gather, ToDepot, Unload }
+
+/** Bauauftrag: Salz ist bezahlt, der Bau (site) entsteht, sobald das erste Baufahrzeug ankommt */
+export interface Plan { side: Side; kind: BuildingKind; x: number; z: number; half: number; cost: number; site: Ent | null }
 
 /** Entity samt Innenleben der Simulation. Darstellung und Bedienung sehen nur Entity. */
 export class Ent implements Entity {
@@ -28,7 +31,6 @@ export class Ent implements Entity {
   goal: Vec2 | null = null;
   queue: { kind: UnitKind; progress: number }[] = [];
   rally: Vec2 | null = null;
-  wading = false;
   hidden = false;
   jammed = false;
 
@@ -36,8 +38,6 @@ export class Ent implements Entity {
   readonly stealth: UnitDef['stealth'];
   readonly jam: number | undefined;
   readonly repair: UnitDef['repair'];
-  /** Tempofaktor im Wasser */
-  wade = 1;
   /** von der Mission geführt: Stellung halten bzw. angreifen; der Computergegner lässt solche Einheiten in Ruhe */
   script: 'posten' | 'angriff' | null = null;
   /** festes Ziel eines Missionsangriffs */
@@ -45,7 +45,7 @@ export class Ent implements Entity {
   /** Soldaten zu Fuß; Waffen wirken gegen sie mit vsTruppe */
   readonly trupp: boolean;
   readonly sight: number;
-  readonly speed: number;
+  speed: number;
   readonly turn: number;
   /** halbe Kantenlänge der Grundfläche */
   readonly half: number;
@@ -82,6 +82,15 @@ export class Ent implements Entity {
   hold = false;
   eject = false;
   lastHit = -99;
+  /** nur Baufahrzeuge: Aufträge der Reihe nach, der erste läuft */
+  jobs: Plan[] = [];
+  /** vergebliche Anläufe zu Bauplatz oder Wrack */
+  tries = 0;
+  wreckId: number | null = null;
+  /** steht am Bau und arbeitet */
+  working = false;
+  /** nur Gebäude im Bau: Baufahrzeuge, die im letzten Schritt daran gearbeitet haben */
+  crew = 0;
   /** Zeitpunkt der letzten Bewegung und des letzten Schusses, für die Tarnung */
   movedAt = -99;
   shotAt = -99;
@@ -101,7 +110,7 @@ export class Ent implements Entity {
     this.trupp = isUnitKind(kind) && UNITS[kind].armor === 'trupp';
     this.sight = def.sight;
     this.speed = isUnitKind(kind) ? UNITS[kind].speed : 0;
-    this.turn = isUnitKind(kind) && UNITS[kind].armor === 'trupp' ? 9 : kind === 'spaeher' || kind === 'gleiter' ? 7 : kind === 'haubitze' ? 3.2 : kind === 'bastion' ? 2.4 : 4.2;
+    this.turn = isUnitKind(kind) && UNITS[kind].armor === 'trupp' ? 9 : kind === 'spaeher' || kind === 'geleit' ? 7 : kind === 'haubitze' ? 3.2 : kind === 'bastion' ? 2.4 : 4.2;
     this.half = isUnitKind(kind) ? 0 : (BUILDINGS[kind].footprint * TILE) / 2;
   }
 }
@@ -109,19 +118,23 @@ export class Ent implements Entity {
 interface Alarm { t: number; x: number; z: number }
 interface Shot { t: number; x: number; z: number; target: Ent | null; dmg: number; vsB: number; vsT: number; splash: number; side: Side; by: Ent | null; live: boolean }
 
+const NEED_BUILDER = 'Gebäude errichten nur Baufahrzeuge.';
 const OK: CommandResult = { ok: true };
 const no = (reason: string): CommandResult => ({ ok: false, reason });
-const PHASES: TidePhase[] = ['ebbe', 'steigt', 'flut', 'faellt'];
 const NEVER = -99;
-const SHOT_SPEED: Partial<Record<Kind, number>> = { schuetzen: 90, raketen: 38, scharf: 140, sturm: 45, taucher: 45, moerser: 24, gleiter: 90, spaeher: 90, panzer: 60, haubitze: 30, bastion: 45, turm: 55 };
+const SHOT_SPEED: Partial<Record<Kind, number>> = { schuetzen: 90, raketen: 38, scharf: 140, sturm: 45, saboteure: 45, moerser: 24, geleit: 90, spaeher: 90, panzer: 60, haubitze: 30, bastion: 45, turm: 55 };
 const CELL = 8, CELLS = Math.ceil(SIZE / CELL);
 const HARVEST_RATE = 5, SLOTS = 8;
 /** so weit laufen Pioniere von selbst zu Beschädigten */
 const MEND_WALK = 15;
+/** Arbeitsabstand eines Baufahrzeugs ab Rand der Grundfläche */
+const BUILD_REACH = 3.2;
+/** Bergen: Abstand zum Wrack, Salz je Sekunde und Umkreis, in dem danach das nächste an die Reihe kommt */
+const SALVAGE_REACH = 3, SALVAGE_RATE = 25, SALVAGE_NEXT = 14;
 /** so weit entfernt sich eine Einheit beim Verfolgen von ihrem Platz */
 const LEASH = 30, POST_LEASH = 16;
 const RANK: Record<UnitKind, number> = {
-  bastion: -1, panzer: 0, spaeher: 1, gleiter: 1, sturm: 1.5, schuetzen: 2, taucher: 2, raketen: 3, scharf: 4, moerser: 4, haubitze: 4.5, stoerer: 5, pioniere: 5, laster: 6,
+  bastion: -1, panzer: 0, spaeher: 1, geleit: 1, sturm: 1.5, schuetzen: 2, saboteure: 2, raketen: 3, scharf: 4, moerser: 4, haubitze: 4.5, stoerer: 5, pioniere: 5, laster: 6, bauwagen: 6,
 };
 /** ab diesem Tempo gilt eine Einheit als schnell und passt sich im Angriffsmarsch den übrigen an */
 const FAST_SPEED = 8;
@@ -132,7 +145,9 @@ const STILL = 1.5, FLASH = 3;
 /** so nah geht ein Störwagen im Angriffsmarsch an ein Gebäude heran, als Anteil seiner Reichweite */
 const JAM_NEAR = 0.85;
 /** Aufklärungstrupp zu Beginn der Partie */
-const SCOUTS: Record<FactionId, UnitKind[]> = { halmark: ['spaeher', 'spaeher'], varnholt: ['schuetzen', 'schuetzen', 'schuetzen'], thalvor: ['gleiter', 'gleiter'] };
+const SCOUTS: Record<FactionId, UnitKind[]> = { halmark: ['spaeher', 'spaeher'], varnholt: ['schuetzen', 'schuetzen', 'schuetzen'], thalvor: ['geleit', 'geleit'] };
+/** Fahrzeuge eines Nachschubkonvois */
+export const CONVOY: UnitKind[] = ['geleit', 'laster', 'geleit'];
 const ARTICLE: Record<BuildingKind, string> = { kommando: 'eine', kraftwerk: 'ein', salzwerk: 'ein', kaserne: 'eine', fabrik: 'ein', lage: 'ein', turm: 'einen' };
 /** Gebäude, die Einheiten hervorbringen und darum einen Sammelpunkt haben */
 const PRODUCERS: ReadonlySet<Kind> = new Set(Object.values(UNITS).map((d) => d.from));
@@ -172,12 +187,6 @@ export class World implements Game {
   private mission: MissionRun | null = null;
   private powers: Powers;
   private log: SaveGame['log'] = [];
-  private tideSeconds: Record<TidePhase, number>;
-  /** Scheitel der laufenden Flut; state.tide.high gilt schon der nächsten */
-  private crest: number;
-  private nextHigh: number | null = null;
-  /** Sekunden, um die sich die kommende Flut verlängert */
-  private floodExtra = 0;
   /** dauerhaft aufgedeckte Gebiete des Menschen */
   private scouts: { x: number; z: number; r: number }[] = [];
   private saltList: SaltNode[] = [];
@@ -185,7 +194,12 @@ export class World implements Game {
   private shots: Shot[] = [];
   private head = new Int32Array(CELLS * CELLS);
   private next = new Int32Array(256);
-  private phase = 0;
+  /** offene Bauaufträge beider Seiten */
+  private plans: Plan[] = [];
+  /** 1 = Kachel gehört zum Bahndamm */
+  private track = new Uint8Array(N * N);
+  /** Arbeitssekunden, die ein Wrack noch braucht */
+  private scrap = new Map<number, number>();
   private spans = new Map<number, Int32Array>();
   private income: [number, number];
 
@@ -197,19 +211,16 @@ export class World implements Game {
     this.difficulty = opts.difficulty;
     this.income = [1, INCOME[level]];
     this.starts = w.starts;
-    const factions: [FactionId, FactionId] = def ? ['halmark', def.enemy] : [opts.player ?? 'halmark', opts.enemy ?? 'varnholt'];
+    const factions: [FactionId, FactionId] = def ? [def.player, def.enemy] : [opts.player ?? 'halmark', opts.enemy ?? 'varnholt'];
     const player = (side: Side, salt: number): PlayerState => ({
       salt, powerMade: 0, powerUsed: 0, unitCount: 0, unitCap: UNIT_CAP,
       powers: FACTIONS[factions[side]].powers.map((id) => ({ id, ready: POWERS[id].cooldown / 2, locked: true })),
       stats: { built: 0, killed: 0, lost: 0, mined: 0 },
     });
-    this.tideSeconds = { ...TIDE_SECONDS, ...def?.tide?.seconds };
-    this.crest = def?.tide?.high ?? TIDE_HIGH;
     this.fogs = [new Uint8Array(N * N), new Uint8Array(N * N)];
     this.state = {
-      time: 0, tick: 0, map: w.map, entities: new Map(), salts: new Map(),
+      time: 0, tick: 0, map: w.map, entities: new Map(), salts: new Map(), wrecks: new Map(),
       players: [player(0, def ? def.salt : START_SALT), player(1, START_SALT)],
-      tide: { phase: 'ebbe', level: TIDE_LOW, nextIn: this.tideSeconds.ebbe, low: TIDE_LOW, high: this.crest },
       fog: this.fogs[0], winner: null, zones: [], factions, mission: null,
     };
     this.powers = new Powers(this, seed);
@@ -220,7 +231,8 @@ export class World implements Game {
       this.saltList.push(node);
       this.nav.salt[tileIndex(w.map, s.x, s.z)] = 1;
     }
-    this.setHigh(this.crest);
+    if (w.map.rail.length) for (let t = 0; t < N * N; t++) if (lineDist(w.map.rail, this.nav.centerX(t), this.nav.centerZ(t)) < RAIL_CLEAR) this.track[t] = 1;
+    this.nav.rebuild();
 
     for (const side of [0, 1] as const) {
       if (def && def.start[side === 0 ? 'player' : 'enemy'] === 'keine') continue;
@@ -235,9 +247,11 @@ export class World implements Game {
         const s = this.addUnit('laster', side, sw.x - uz * k * 5 + ux * 5.5, sw.z + ux * k * 5 + uz * 5.5);
         s.order = Order.Harvest;
       }
+      // Baufahrzeuge auf der Seite zur Kartenmitte
+      for (let k = 0; k < START_BUILDERS; k++) this.addUnit('bauwagen', side, lf.x + out * (7 + k * 4), lf.z - out * (11 - k * 4));
       SCOUTS[factions[side]].forEach((kind, i, all) => {
         const k = i * 2 - all.length + 1;
-        this.addUnit(kind, side, lf.x + out * (10 + k * 2), lf.z - out * (10 - k * 2));
+        this.addUnit(kind, side, lf.x + out * (14 + k * 2), lf.z - out * (14 - k * 2));
       });
     }
     this.ai = new Computer(this, 1, level, makeRng(seed ^ 0x77e1));
@@ -262,7 +276,8 @@ export class World implements Game {
     }
     st.tick++;
     st.time = st.tick * TICK;
-    this.updateTide();
+    this.seepSalt();
+    this.decay();
     this.runPaths();
     this.buildHash();
     this.powers.step();
@@ -273,6 +288,7 @@ export class World implements Game {
     this.separate();
     this.updateShots();
     this.sweep();
+    this.releasePlans();
     if (st.tick % 5 === 0) this.updateFog(0);
     else if (st.tick % 5 === 2) this.updateFog(1);
     if (this.aiOn) this.ai.step();
@@ -297,62 +313,23 @@ export class World implements Game {
     this.events.push(e);
   }
 
-  private updateTide(): void {
-    const t = this.state.tide;
-    t.nextIn -= TICK;
-    if (t.nextIn <= 1e-6) {
-      this.phase = (this.phase + 1) % 4;
-      t.phase = PHASES[this.phase]!;
-      t.nextIn += this.tideSeconds[t.phase];
-      if (t.phase === 'flut') { t.nextIn += this.floodExtra; this.floodExtra = 0; }
-      if (t.phase === 'steigt') this.crest = t.high;
-      if (t.phase === 'faellt' && this.nextHigh !== null) { this.setHigh(this.nextHigh); this.nextHigh = null; }
-      if (t.phase === 'ebbe') {
-        // Die Flut hinterlässt neues Salz, im Watt deutlich mehr als an Land
-        for (const s of this.saltList) {
-          const wet = heightAt(this.state.map, s.x, s.z) < this.crest;
-          s.amount = Math.min(s.max, s.amount + s.max * (wet ? 0.25 : 0.12));
-        }
-      }
-      this.emit({ type: 'tide', phase: t.phase });
-    }
-    if (t.phase === 'ebbe') t.level = t.low;
-    else if (t.phase === 'flut') t.level = this.crest;
-    else {
-      const k = Math.min(Math.max(t.nextIn / this.tideSeconds[t.phase], 0), 1), s = k * k * (3 - 2 * k);
-      t.level = t.phase === 'steigt' ? this.crest + (t.low - this.crest) * s : t.low + (this.crest - t.low) * s;
-    }
+  /** Aus dem Boden steigt Sole nach und füllt die Salzfelder langsam wieder auf */
+  private seepSalt(): void {
+    if (this.state.tick % 20) return;
+    for (const s of this.saltList) if (s.amount < s.max) s.amount = Math.min(s.max, s.amount + (s.max * SALT_REGROW) / 60);
   }
 
-  /** Schleusen auf: Bei Ebbe und ablaufendem Wasser steigt es sofort, eine Flut dauert länger */
-  surge(extra: number): void {
-    const t = this.state.tide;
-    if (t.phase === 'flut') t.nextIn += extra;
-    else if (t.phase === 'steigt') this.floodExtra += extra;
-    else if (t.phase === 'ebbe') t.nextIn = TICK;
-    else {
-      // Umkehr ohne Sprung: der Punkt der Steigphase, an dem das Wasser gerade steht
-      this.phase = 1;
-      t.phase = 'steigt';
-      this.crest = t.high;
-      const s = Math.min(Math.max((this.crest - t.level) / (this.crest - t.low), 0), 1);
-      t.nextIn = Math.max(TICK, (0.5 - Math.sin(Math.asin(1 - 2 * s) / 3)) * this.tideSeconds.steigt);
-      this.emit({ type: 'tide', phase: t.phase });
-    }
+  /** Alte Wracks verschwinden */
+  private decay(): void {
+    for (const [id, k] of this.state.wrecks) if (this.state.time >= k.until) this.dropWreck(id);
   }
+  private dropWreck(id: number): void { this.state.wrecks.delete(id); this.scrap.delete(id); }
 
-  /** Höchststand der nächsten Flut samt Wasserkarte für die Wegsuche */
-  private setHigh(level: number): void {
-    this.state.tide.high = level;
-    for (let t = 0; t < N * N; t++) this.nav.wet[t] = heightAt(this.state.map, this.nav.centerX(t), this.nav.centerZ(t)) < level - 0.2 ? 1 : 0;
-    this.nav.rebuild();
-  }
-
-  /** Mission: neuer Höchststand ab der nächsten Flut. Läuft gerade eine, gilt er erst, wenn sie abfließt. */
-  raiseTide(level: number): void {
-    const ph = this.state.tide.phase;
-    if (ph === 'steigt' || ph === 'flut') this.nextHigh = level;
-    else this.setHigh(level);
+  /** Wrack ausschlachten und sein Salz gutschreiben */
+  collect(side: Side, k: Wreck): void {
+    this.dropWreck(k.id);
+    this.state.players[side].salt += k.salt;
+    this.emit({ type: 'salvage', side, amount: k.salt, x: k.x, z: k.z });
   }
 
   /** Mission: Computergegner ein- oder ausschalten */
@@ -374,10 +351,9 @@ export class World implements Game {
   }
 
   addUnit(kind: UnitKind, side: Side, x: number, z: number): Ent {
-    const d = UNITS[kind], fac = FACTIONS[this.state.factions[side]], hp = Math.round(d.hp * fac.hp);
+    const d = UNITS[kind], fac = FACTIONS[this.state.factions[side]], hp = Math.round(d.hp * (d.armor === 'fahrzeug' && !d.builder && !d.capacity ? fac.fahrzeugHp : 1));
     const e = new Ent(this.nextId++, side, kind, false, x, z, side === 0 ? Math.PI * 0.75 : -Math.PI * 0.25, hp, hp, d.radius);
-    // Wer zu Fuß watet, wird in jedem Land langsamer, außer er schwimmt
-    if (kind !== 'spaeher' && !d.amphib) e.wade = e.trupp ? Math.min(fac.wade, WADE_FACTOR) : fac.wade;
+    e.speed *= fac.speed;
     if (this.nav.isSolid(x, z)) {
       const t = this.nav.nearestFree(x, z);
       e.x = e.px = e.ox = this.nav.centerX(t); e.z = e.pz = e.oz = this.nav.centerZ(t);
@@ -476,6 +452,10 @@ export class World implements Game {
       if (by !== e.side) this.state.players[by].stats.killed++;
       this.state.players[e.side].stats.lost++;
       this.emit({ type: 'death', id: e.id, kind: e.kind, side: e.side, x: e.x, z: e.z });
+      if (!e.isBuilding && !e.trupp) {
+        const kind = e.kind as UnitKind, id = this.nextId++, salt = Math.round(costOf(this.state.factions[e.side], kind) * WRECK_SHARE);
+        this.state.wrecks.set(id, { id, kind, side: e.side, x: e.x, z: e.z, heading: e.heading, salt, until: this.state.time + WRECK_SECONDS });
+      }
     }
   }
 
@@ -514,8 +494,10 @@ export class World implements Game {
   }
 
   private checkWin(): void {
+    // Verloren hat, wer kein Gebäude und kein Baufahrzeug mehr hat
     let a = 0, b = 0;
     for (const e of this.buildings) if (e.side === 0) a++; else b++;
+    for (const e of this.units) if (e.kind === 'bauwagen') { if (e.side === 0) a++; else b++; }
     if (a && b) return;
     this.end(a ? 0 : 1);
   }
@@ -588,7 +570,7 @@ export class World implements Game {
   /** Tarnung: gilt nur ungestört, ohne eigenen Schuss und außerhalb feindlicher Aufklärung */
   private concealed(u: Ent): boolean {
     const now = this.state.time + 1e-6;
-    if (u.stealth === 'stand' ? now - u.movedAt < STILL : !u.wading) return false;
+    if (now - u.movedAt < STILL) return false;
     if (now - u.shotAt < FLASH || this.powers.covers(u.side === 0 ? 1 : 0, 'aufklaerung', u.x, u.z)) return false;
     const { head, next, units } = this, r = STEALTH_SIGHT;
     const x0 = Math.max(((u.x - r) / CELL) | 0, 0), x1 = Math.min(((u.x + r) / CELL) | 0, CELLS - 1);
@@ -628,16 +610,12 @@ export class World implements Game {
       const u = q[i++]!;
       u.wantPath = false;
       if (u.dead || !u.walking) continue;
-      this.nav.findPath(u.x, u.z, u.dx, u.dz, this.pathMode(u), u.path, u.hx, u.hz);
+      this.nav.findPath(u.x, u.z, u.dx, u.dz, u.path, u.hx, u.hz);
       u.pi = 0;
       if (!u.path.length) { u.walking = false; continue; }
       u.dx = u.path[u.path.length - 2]!; u.dz = u.path[u.path.length - 1]!;
     }
     q.splice(0, i);
-  }
-
-  private pathMode(u: Ent): 0 | 1 {
-    return u.wade < 1 && (this.state.tide.phase === 'flut' || this.state.tide.phase === 'steigt') ? 1 : 0;
   }
 
   private walk(u: Ent, x: number, z: number, hx = x, hz = z): void {
@@ -670,7 +648,7 @@ export class World implements Game {
     if (tick % 20 === 0) {
       const moved = Math.hypot(u.x - u.cx, u.z - u.cz), rest = Math.hypot(u.dx - u.x, u.dz - u.z);
       u.cx = u.x; u.cz = u.z;
-      if (moved < Math.min(u.speed, u.pace) * (u.wading ? u.wade : 1) * 0.22 && rest > 0.6) {
+      if (moved < Math.min(u.speed, u.pace) * 0.22 && rest > 0.6) {
         u.stuck++;
         if (rest < 2 + u.stuck * 1.5 || u.stuck > 7) { this.halt(u); return true; }
         if (u.stuck > 1) this.requestPath(u);
@@ -679,7 +657,7 @@ export class World implements Game {
     if (d < 1e-4) return false;
     const want = Math.atan2(dx, dz), diff = Math.abs(wrap(want - u.heading));
     u.heading = turnTo(u.heading, want, u.turn * TICK);
-    const max = (u.order === Order.AttackMove && !u.chasing ? Math.min(u.speed, u.pace) : u.speed) * (u.wading ? u.wade : 1);
+    const max = (u.order === Order.AttackMove && !u.chasing ? Math.min(u.speed, u.pace) : u.speed);
     let target = max * (diff < 0.5 ? 1 : diff > 2 ? 0.12 : 1 - ((diff - 0.5) / 1.5) * 0.88);
     if (last) target = Math.min(target, 1.2 + d * 3.5);
     u.vel += Math.min(Math.max(target - u.vel, -max * 5 * TICK), max * 3 * TICK);
@@ -754,6 +732,7 @@ export class World implements Game {
 
   private mobility(u: Ent): number {
     if (u.kind === 'laster') return u.haul === Haul.Gather && u.order === Order.Harvest ? 0.15 : 0.8;
+    if (u.working) return 0.15;
     // Die Bastion schiebt andere beiseite, nicht umgekehrt
     return (u.walking ? 1 : u.firing ? 0.3 : 0.7) * (u.kind === 'bastion' ? 0.3 : 1);
   }
@@ -762,14 +741,13 @@ export class World implements Game {
 
   private updateUnit(u: Ent): void {
     if (u.dead) return;
-    const { map, tide } = this.state;
-    u.wading = tide.level > tide.low + 0.2 && tide.level - heightAt(map, u.x, u.z) > 0.2;
     if (u.cool > 0) u.cool -= TICK;
     if (u.repath > 0) u.repath -= TICK;
     if (u.walking || u.eject) u.movedAt = this.state.time;
     if (u.stealth) u.hidden = this.concealed(u);
     if (u.eject) { this.pushOut(u); return; }
     if (u.kind === 'laster') this.updateHauler(u);
+    else if (u.kind === 'bauwagen') this.updateBuilder(u);
     else if (u.weapon) this.updateFighter(u, u.weapon);
     else if (u.repair) this.updateMender(u, u.repair);
     else this.updateJammer(u, u.jam ?? 0);
@@ -865,9 +843,132 @@ export class World implements Game {
     u.idle = 0;
   }
 
+  // ------------------------------------------------------------------ Baufahrzeuge
+
+  /** offene Bauaufträge einer Seite, bei denen noch nichts steht */
+  planned(side: Side): readonly Plan[] { return this.plans.filter((p) => p.side === side && !p.site); }
+
+  private updateBuilder(u: Ent): void {
+    u.aim = turnTo(u.aim, u.heading, 5 * TICK);
+    u.working = false;
+    if (u.order !== Order.Build) {
+      u.state = u.walking ? 'move' : 'idle';
+      if (u.order === Order.None) { if (u.walking) this.follow(u); else this.returnToPost(u); return; }
+      if (this.follow(u)) this.finish(u);
+      return;
+    }
+    const p = u.jobs[0];
+    if (!p || (p.site && (p.site.dead || p.site.progress >= 1))) { this.nextJob(u); return; }
+    u.state = 'build';
+    u.targetId = p.site ? p.site.id : null;
+    if (this.boxDist(p, u.x, u.z) > BUILD_REACH) {
+      if (!u.walking) {
+        // angekommen, aber nicht am Bau: andere Seite versuchen, irgendwann aufgeben
+        if (++u.tries > 6) { this.nextJob(u); return; }
+        this.approach(u, p);
+      }
+      this.follow(u);
+      return;
+    }
+    if (!p.site) {
+      // Inzwischen kann dort etwas anderes stehen: dann verfällt der Auftrag und das Salz kommt zurück
+      if (!this.siteCheck(u.side, p.kind, p, true).ok) { u.tries = 99; this.nextJob(u); return; }
+      p.site = this.addBuilding(p.kind, u.side, p, false);
+      u.targetId = p.site.id;
+    }
+    if (u.walking) this.halt(u);
+    u.heading = turnTo(u.heading, Math.atan2(p.x - u.x, p.z - u.z), u.turn * TICK);
+    u.working = true;
+    p.site.crew++;
+  }
+
+  /** Zur nächstgelegenen Seite des Bauplatzes fahren; jeder weitere Versuch nimmt die nächste Ecke im Kreis */
+  private approach(u: Ent, p: Plan): void {
+    const h = p.half + TILE * 0.7;
+    let x = Math.min(Math.max(u.x, p.x - h), p.x + h), z = Math.min(Math.max(u.z, p.z - h), p.z + h);
+    if (u.tries > 1) { const a = u.id + u.tries * 2.1; x = p.x + Math.sin(a) * h; z = p.z + Math.cos(a) * h; }
+    else if (Math.abs(x - p.x) < h && Math.abs(z - p.z) < h) {
+      // steht schon auf dem Platz: über die nächste Kante hinaus
+      if (Math.abs(x - p.x) > Math.abs(z - p.z)) x = p.x + (x < p.x ? -h : h); else z = p.z + (z < p.z ? -h : h);
+    }
+    // mehrere verteilen sich entlang der Seite
+    const mates = this.units.filter((o) => o.id < u.id && o.jobs[0] === p).length, off = (mates % 2 ? 1 : -1) * Math.ceil(mates / 2) * 3.2;
+    if (Math.abs(x - p.x) >= Math.abs(z - p.z)) z = Math.min(Math.max(z + off, p.z - h), p.z + h); else x = Math.min(Math.max(x + off, p.x - h), p.x + h);
+    this.walk(u, clampMap(x), clampMap(z));
+  }
+
+  /** Auftrag anhängen; wer frei ist, fährt gleich los */
+  private assign(us: Ent[], p: Plan): void {
+    for (const u of us) {
+      if (u.jobs.includes(p)) continue;
+      u.jobs.push(p);
+      if (u.order !== Order.Build) { this.halt(u); this.startJob(u); }
+    }
+  }
+  private startJob(u: Ent): void {
+    const p = u.jobs[0]!;
+    u.order = Order.Build; u.state = 'build'; u.hold = false; u.tries = 0;
+    u.goal = { x: p.x, z: p.z }; u.targetId = p.site ? p.site.id : null;
+    if (this.boxDist(p, u.x, u.z) > BUILD_REACH) this.approach(u, p);
+  }
+
+  /** Erledigte Aufträge abhaken und den nächsten beginnen; ohne weiteren den Bauplatz räumen */
+  private nextJob(u: Ent): void {
+    const last = u.jobs[0];
+    if (last && (!last.site || last.site.dead || last.site.progress >= 1 || u.tries > 6)) u.jobs.shift();
+    while (u.jobs.length && u.jobs[0]!.site && (u.jobs[0]!.site.dead || u.jobs[0]!.site.progress >= 1)) u.jobs.shift();
+    if (u.jobs.length) { this.halt(u); this.startJob(u); return; }
+    this.finish(u);
+    if (!last?.site || this.boxDist(last, u.x, u.z) > BUILD_REACH + 1) return;
+    const dx = u.x - last.x, dz = u.z - last.z, l = Math.hypot(dx, dz) || 1, s = this.freeSpot(clampMap(u.x + (dx / l) * 4.5), clampMap(u.z + (dz / l) * 4.5), u, []);
+    u.order = Order.Move; u.state = 'move'; u.ox = s.x; u.oz = s.z;
+    this.walk(u, s.x, s.z);
+  }
+
+  /** Aufträge, um die sich niemand mehr kümmert, verfallen; solange nichts steht, kommt das Salz zurück */
+  private releasePlans(): void {
+    if (!this.plans.length) return;
+    this.plans = this.plans.filter((p) => {
+      if (this.units.some((u) => !u.dead && u.jobs.includes(p))) return true;
+      if (!p.site) this.state.players[p.side].salt += p.cost;
+      return false;
+    });
+  }
+
+  // ------------------------------------------------------------------ Bergen
+
+  private salvage(u: Ent): void {
+    const k = u.wreckId === null ? undefined : this.state.wrecks.get(u.wreckId);
+    if (!k) {
+      let best: Wreck | undefined, bd = SALVAGE_NEXT;
+      for (const o of this.state.wrecks.values()) { const d = Math.hypot(o.x - u.x, o.z - u.z); if (d < bd && this.tileSeen(u.side, o.x, o.z) === 2) { bd = d; best = o; } }
+      if (best) this.toWreck(u, best); else this.finish(u);
+      return;
+    }
+    u.state = 'salvage';
+    const d = Math.hypot(k.x - u.x, k.z - u.z);
+    if (d > SALVAGE_REACH) {
+      if (!u.walking) { if (++u.tries > 3) { this.finish(u); return; } this.walk(u, k.x, k.z); }
+      this.follow(u);
+      return;
+    }
+    if (u.walking) this.halt(u);
+    u.heading = turnTo(u.heading, Math.atan2(k.x - u.x, k.z - u.z), u.turn * TICK);
+    u.aim = u.heading;
+    const left = (this.scrap.get(k.id) ?? 2 + k.salt / SALVAGE_RATE) - TICK;
+    if (left > 0) this.scrap.set(k.id, left); else this.collect(u.side, k);
+  }
+  private toWreck(u: Ent, k: Wreck): void {
+    this.halt(u);
+    u.order = Order.Salvage; u.state = 'salvage'; u.wreckId = k.id; u.targetId = null; u.hold = false; u.tries = 0;
+    u.goal = { x: k.x, z: k.z }; u.firing = u.chasing = false;
+    this.walk(u, k.x, k.z);
+  }
+
   // ------------------------------------------------------------------ Pioniere
 
   private updateMender(u: Ent, rep: NonNullable<UnitDef['repair']>): void {
+    if (u.order === Order.Salvage) { this.salvage(u); return; }
     let t = this.ent(u.targetId);
     if (t && !this.hurt(u, t)) t = undefined;
     const look = (this.state.tick + u.id) % 8 === 0;
@@ -1255,7 +1356,7 @@ export class World implements Game {
     }
   }
 
-  private boxDist(b: Ent, x: number, z: number): number {
+  private boxDist(b: { x: number; z: number; half: number }, x: number, z: number): number {
     return Math.hypot(Math.max(Math.abs(x - b.x) - b.half, 0), Math.max(Math.abs(z - b.z) - b.half, 0));
   }
 
@@ -1320,7 +1421,9 @@ export class World implements Game {
   private updateBuilding(b: Ent): void {
     if (b.dead) return;
     if (b.progress < 1) {
-      const kind = b.kind as BuildingKind, f = TICK / BUILDINGS[kind].time;
+      if (!b.crew) return;
+      const kind = b.kind as BuildingKind, f = (TICK / BUILDINGS[kind].time) * (1 + EXTRA_BUILDER * (b.crew - 1));
+      b.crew = 0;
       b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.9 * f);
       b.progress = Math.min(1, b.progress + f);
       if (b.progress > 1 - 1e-9) {
@@ -1373,6 +1476,30 @@ export class World implements Game {
     this.walk(u, spot.x, spot.z);
   }
 
+  /** Konvoi: fährt am Ende der Bahnlinie auf die Karte und von dort zur Basis; gibt den Einfahrtsort zurück */
+  convoy(side: Side): Vec2 {
+    const home = this.owns(side, 'kommando') ?? this.owns(side, 'lage')!, { rail } = this.state.map;
+    const ends = rail.length ? [rail[0]!, rail[rail.length - 1]!] : [{ x: home.x, z: side === 0 ? SIZE : 0 }];
+    const gate = ends.reduce((a, b) => (Math.hypot(a.x - home.x, a.z - home.z) <= Math.hypot(b.x - home.x, b.z - home.z) ? a : b));
+    const comp = this.nav.comp[this.nav.nearestFree(home.x, home.z)]!, t = this.nav.nearestFree(gate.x, gate.z, comp), x = this.nav.centerX(t), z = this.nav.centerZ(t);
+    const us = CONVOY.map((kind) => {
+      const s = this.placeUnit(kind, side, x, z);
+      s.heading = s.pheading = s.aim = Math.atan2(home.x - x, home.z - z);
+      this.state.players[side].stats.built++;
+      this.emit({ type: 'trained', id: s.id, kind, side });
+      return s;
+    });
+    // der Laster liefert von selbst ab, die Begleiter halten sein Tempo
+    const cargo = us.find((u) => u.kind === 'laster')!;
+    cargo.cargo = UNITS.laster.capacity!; cargo.order = Order.Harvest;
+    this.headHome(cargo);
+    const guards = us.filter((u) => u !== cargo), depot = this.ent(cargo.depotId) ?? home;
+    const l = Math.hypot(SIZE / 2 - depot.x, SIZE / 2 - depot.z) || 1;
+    this.moveGroup(guards, depot.x + ((SIZE / 2 - depot.x) / l) * 14, depot.z + ((SIZE / 2 - depot.z) / l) * 14, true);
+    for (const u of guards) u.pace = cargo.speed;
+    return { x, z };
+  }
+
   private saltNear(x: number, z: number, r: number): SaltNode | undefined {
     let best: SaltNode | undefined, bd = r;
     for (const n of this.saltList) { const d = Math.hypot(n.x - x, n.z - z); if (d < bd && n.amount > 0) { bd = d; best = n; } }
@@ -1405,7 +1532,6 @@ export class World implements Game {
 
   requirement(side: Side, kind: Kind): Blocker {
     const unit = isUnitKind(kind), fac = FACTIONS[this.state.factions[side]], rules = side === 0 ? this.mission : null;
-    if (kind === 'kommando') return `Eine ${BUILDINGS.kommando.name} kann nicht gebaut werden.`;
     if (rules) {
       if (!rules.allows(kind)) return `Das kannst du in dieser Mission nicht ${unit ? 'ausbilden' : 'bauen'}.`;
     } else if (unit && !fac.units.includes(kind)) return `${UNITS[kind].name} gibt es bei ${fac.name} nicht.`;
@@ -1418,23 +1544,23 @@ export class World implements Game {
     if (!BUILDINGS[kind] || !Number.isFinite(at.x) || !Number.isFinite(at.z)) return no('Das geht hier nicht.');
     const why = this.requirement(side, kind);
     if (why) return no(why);
-    return this.siteCheck(side, kind, snapBuild(kind, at), true);
+    const p = snapBuild(kind, at), r = this.siteCheck(side, kind, p, true);
+    if (!r.ok) return r;
+    const h = (BUILDINGS[kind].footprint * TILE) / 2 + TILE - 0.1;
+    for (const o of this.plans) if (o.side === side && !o.site && Math.abs(o.x - p.x) < h + o.half && Math.abs(o.z - p.z) < h + o.half) return no('Hier ist schon ein Bau geplant.');
+    return OK;
   }
 
   private siteCheck(side: Side, kind: BuildingKind, p: Vec2, player: boolean): CommandResult {
     const map = this.state.map, f = BUILDINGS[kind].footprint, half = (f * TILE) / 2;
     const x0 = Math.round((p.x - half) / TILE), z0 = Math.round((p.z - half) / TILE);
     if (x0 < 0 || z0 < 0 || x0 + f > N || z0 + f > N) return no('Außerhalb der Karte.');
-    if (player && side === 0) {
-      for (let z = z0; z < z0 + f; z++) for (let x = x0; x < x0 + f; x++) if (!this.fogs[0][z * N + x]) return no('Dieses Gebiet ist noch nicht erkundet.');
-    }
     if (player) {
-      let near = false;
-      for (const b of this.buildings) if (b.side === side && !b.dead && b.progress >= 1 && Math.hypot(b.x - p.x, b.z - p.z) <= BUILD_RANGE) { near = true; break; }
-      if (!near) return no('Zu weit von deiner Basis entfernt.');
+      for (let z = z0; z < z0 + f; z++) for (let x = x0; x < x0 + f; x++) if (!this.fogs[side][z * N + x]) return no('Dieses Gebiet ist noch nicht erkundet.');
     }
     let low = Infinity, high = -Infinity;
     for (let z = z0; z < z0 + f; z++) for (let x = x0; x < x0 + f; x++) if (map.blocked[z * N + x]) return no('Hier ist Fels im Weg.');
+    for (let z = z0; z < z0 + f; z++) for (let x = x0; x < x0 + f; x++) if (this.track[z * N + x]) return no('Hier verläuft die Bahnlinie.');
     for (let z = z0; z <= z0 + f; z++) for (let x = x0; x <= x0 + f; x++) {
       const h = map.heights[z * (N + 1) + x]!;
       if (h < low) low = h;
@@ -1446,9 +1572,9 @@ export class World implements Game {
       const g = half + b.half + TILE - 0.1;
       if (Math.abs(b.x - p.x) < g && Math.abs(b.z - p.z) < g) return no('Zu dicht an einem anderen Gebäude.');
     }
-    if (low <= Math.max(this.state.tide.high, this.nextHigh ?? -Infinity) + 0.05) return no('Dieser Boden wird bei Flut überschwemmt.');
     if (high - low > 0.45 * f) return no('Der Boden ist zu steil.');
     for (const s of this.saltList) if (Math.abs(s.x - p.x) < half + 2.6 && Math.abs(s.z - p.z) < half + 2.6) return no('Zu nah am Salzfeld.');
+    if (player && this.nav.splits(x0, z0, f)) return no('Dieser Bau würde einen Weg versperren.');
     return OK;
   }
 
@@ -1470,6 +1596,7 @@ export class World implements Game {
     if (this.state.winner !== null) return no('Die Partie ist vorbei.');
     const r = this.execute(side, cmd);
     // Der Computer rechnet beim Laden von selbst dasselbe, nur der Mensch muss ins Protokoll
+    if (cmd.type === 'move' || cmd.type === 'stop' || cmd.type === 'construct') this.releasePlans();
     if (side === 0 && r.ok) this.log.push({ tick: this.state.tick, side, cmd: structuredClone(cmd) });
     return r;
   }
@@ -1490,7 +1617,7 @@ export class World implements Game {
         if (!t || t.dead) return no('Das Ziel gibt es nicht mehr.');
         if (t.side === side) return no('Das ist eine eigene Einheit.');
         if (!t.isBuilding && !this.visible(side, t)) return no('Das Ziel ist nicht in Sicht.');
-        if (us.length >= 4) this.nav.prepareField(t.x, t.z, this.nav.comp[this.nav.nearestFree(us[0]!.x, us[0]!.z)]!, this.pathMode(us[0]!));
+        if (us.length >= 4) this.nav.prepareField(t.x, t.z, this.nav.comp[this.nav.nearestFree(us[0]!.x, us[0]!.z)]!);
         for (const u of us) {
           this.halt(u);
           u.order = Order.Attack; u.state = 'attack'; u.targetId = t.id; u.hold = false;
@@ -1503,7 +1630,7 @@ export class World implements Game {
         const us = this.own(side, cmd.ids).filter((u) => u.kind === 'laster'), n = this.state.salts.get(cmd.saltId);
         if (!us.length) return no(`Nur ${UNITS.laster.name} können Salz abbauen.`);
         if (!n) return no('Hier gibt es kein Salz.');
-        if (n.amount < 1) return no('Dieses Salz ist abgebaut. Die nächste Flut bringt neues.');
+        if (n.amount < 1) return no('Dieses Salz ist abgebaut. Es wächst langsam nach.');
         for (const u of us) {
           this.halt(u);
           u.order = Order.Harvest; u.hold = false; u.goal = { x: n.x, z: n.z };
@@ -1530,16 +1657,38 @@ export class World implements Game {
       case 'stop': {
         const us = this.own(side, cmd.ids);
         if (!us.length) return no('Keine Einheiten ausgewählt.');
-        for (const u of us) { this.finish(u); u.hold = u.kind === 'laster'; }
+        for (const u of us) { this.finish(u); u.jobs = []; u.hold = u.kind === 'laster'; }
         return OK;
       }
       case 'build': {
+        const us = this.own(side, cmd.ids).filter((u) => u.kind === 'bauwagen');
+        if (!us.length) return no(NEED_BUILDER);
         const r = this.canPlace(side, cmd.kind, cmd.at);
         if (!r.ok) return r;
         const cost = BUILDINGS[cmd.kind].cost;
         if (p.salt < cost) return no('Nicht genug Salz.');
         p.salt -= cost;
-        this.addBuilding(cmd.kind, side, cmd.at, false);
+        const plan: Plan = { side, kind: cmd.kind, ...snapBuild(cmd.kind, cmd.at), half: (BUILDINGS[cmd.kind].footprint * TILE) / 2, cost, site: null };
+        this.plans.push(plan);
+        this.assign(us, plan);
+        return OK;
+      }
+      case 'construct': {
+        const us = this.own(side, cmd.ids).filter((u) => u.kind === 'bauwagen'), b = this.ownBuilding(side, cmd.targetId);
+        if (!us.length) return no(NEED_BUILDER);
+        if (!b) return no('Dieses Gebäude gibt es nicht mehr.');
+        if (b.progress >= 1) return no('Dieses Gebäude ist schon fertig.');
+        let plan = this.plans.find((p) => p.site === b);
+        if (!plan) { plan = { side, kind: b.kind as BuildingKind, x: b.x, z: b.z, half: b.half, cost: 0, site: b }; this.plans.push(plan); }
+        for (const u of us) { this.halt(u); u.jobs = [plan]; this.startJob(u); }
+        return OK;
+      }
+      case 'salvage': {
+        const us = this.own(side, cmd.ids).filter((u) => u.repair), k = this.state.wrecks.get(cmd.wreckId);
+        if (!FACTIONS[this.state.factions[side]].salvage) return no('Dein Volk kann keine Wracks bergen.');
+        if (!us.length) return no(`Bergen können nur ${UNITS.pioniere.name}.`);
+        if (!k || !this.tileSeen(side, k.x, k.z)) return no('Dieses Wrack gibt es nicht mehr.');
+        for (const u of us) this.toWreck(u, k);
         return OK;
       }
       case 'train': {
@@ -1597,8 +1746,7 @@ export class World implements Game {
     us.sort((a, b) => rank(a) - rank(b) || a.id - b.id);
     if (us.length >= 4) {
       const comp = this.nav.comp[this.nav.nearestFree(us[0]!.x, us[0]!.z)]!;
-      const modes = new Set(us.map((u) => this.pathMode(u)));
-      for (const m of modes) this.nav.prepareField(x, z, comp, m);
+      this.nav.prepareField(x, z, comp);
     }
     const cols = Math.min(us.length, Math.max(2, Math.ceil(Math.sqrt(us.length * 1.7))));
     const rows = Math.ceil(us.length / cols);
@@ -1623,8 +1771,8 @@ export class World implements Game {
         side += u.radius * 2 + 0.5;
         const s = this.freeSpot(x - fz * lat + fx * lon, z + fx * lat + fz * lon, u, taken, group);
         taken.push({ x: s.x, z: s.z, r: u.radius });
-        u.order = attack && u.kind !== 'laster' ? Order.AttackMove : Order.Move;
-        u.state = 'move'; u.targetId = null; u.goal = s; u.hold = false; u.pace = pace;
+        u.order = attack && u.kind !== 'laster' && u.kind !== 'bauwagen' ? Order.AttackMove : Order.Move;
+        u.state = 'move'; u.targetId = null; u.goal = s; u.hold = false; u.pace = pace; u.jobs = [];
         u.firing = u.chasing = false; u.repath = 0;
         u.ox = s.x; u.oz = s.z;
         this.walk(u, s.x, s.z, x, z);

@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { flood, generateMap } from '../src/sim/map';
-import { heightAt, tileIndex } from '../src/shared/terrain';
-import { TIDE_HIGH } from '../src/shared/data';
+import { flood, generateMap, RAIL_CLEAR, RIDGE, lineDist, uv } from '../src/sim/map';
+import { tileIndex } from '../src/shared/terrain';
 
 describe('Karte', () => {
   for (const seed of [0, 1, 2, 3, 17, 42, 999, 123456, -5, 2 ** 31]) {
-    it(`Seed ${seed}: punktsymmetrisch, verbunden, trockene Basen`, () => {
-      const { map, starts, salts } = generateMap(seed);
+    it(`Seed ${seed}: punktsymmetrisch, verbunden, zwei bis drei Pässe, Bahn frei`, () => {
+      const { map, starts, salts } = generateMap(seed), { rail } = map;
       const m = map.n + 1;
       for (let i = 0; i < m * m; i++) if (Math.abs(map.heights[i]! - map.heights[m * m - 1 - i]!) > 1e-5) throw new Error(`Höhe ${i}`);
       const nn = map.n * map.n;
@@ -17,10 +16,28 @@ describe('Karte', () => {
         expect(reach[tileIndex(map, s.x, s.z)]).toBe(1);
         expect(salts.some((o) => Math.hypot(o.x + s.x - map.size, o.z + s.z - map.size) < 1e-3)).toBe(true);
       }
-      expect(heightAt(map, starts[0].x, starts[0].z)).toBeGreaterThan(TIDE_HIGH + 0.4);
-      let low = 0;
-      for (let i = 0; i < m * m; i++) if (map.heights[i]! < TIDE_HIGH) low++;
-      expect(low / (m * m)).toBeGreaterThan(0.25);
+      // Pässe: freie Lücken entlang des Gebirgszugs, breit genug für eine Truppe
+      for (const u of [-RIDGE, RIDGE]) {
+        const gaps: number[] = [];
+        let run = 0;
+        for (let v = -76; v <= 76; v += 0.5) {
+          const p = uv(u, v);
+          if (map.blocked[tileIndex(map, p.x, p.z)]) { if (run > 4) gaps.push(run); run = 0; } else run += 0.5;
+        }
+        expect(gaps.length).toBeGreaterThanOrEqual(2); expect(gaps.length).toBeLessThanOrEqual(3);
+        expect(Math.max(...gaps)).toBeGreaterThan(12);
+      }
+      // Bahn: von Rand zu Rand, punktsymmetrisch und überall befahrbar
+      for (const e of [rail[0]!, rail[rail.length - 1]!]) expect(Math.min(e.x, e.z, map.size - e.x, map.size - e.z)).toBeCloseTo(0, 6);
+      rail.forEach((p, i) => { const o = rail[rail.length - 1 - i]!; expect(Math.hypot(p.x + o.x - map.size, p.z + o.z - map.size)).toBeLessThan(1e-6); });
+      for (let i = 0; i < nn; i++) {
+        const x = i % map.n, z = Math.floor(i / map.n);
+        if (x > 0 && z > 0 && x < map.n - 1 && z < map.n - 1 && lineDist(rail, (x + 0.5) * map.tile, (z + 0.5) * map.tile) < RAIL_CLEAR) expect(map.blocked[i]).toBe(0);
+      }
+      // Salz: an den Basen und umkämpft im Bahntal
+      const mid = salts.filter((s) => Math.abs((s.x - s.z) * Math.SQRT1_2) < RIDGE - 6);
+      expect(mid.length).toBe(20);
+      expect(salts.filter((s) => Math.hypot(s.x - starts[0].x, s.z - starts[0].z) < 32).length).toBe(6);
       for (const r of map.rocks) expect(map.blocked[tileIndex(map, r.x, r.z)]).toBe(1);
     });
   }

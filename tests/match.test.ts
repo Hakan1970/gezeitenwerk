@@ -4,7 +4,7 @@ import type { Difficulty, Game } from '../src/shared/types';
 import { inner, make, run } from './helpers';
 
 const digest = (g: Game): string => JSON.stringify([
-  g.state.time, g.state.players, g.state.tide, [...g.state.salts.values()].map((s) => s.amount),
+  g.state.time, g.state.players, [...g.state.wrecks.values()], [...g.state.salts.values()].map((s) => s.amount),
   [...g.state.entities.values()].map((e) => [e.id, e.kind, e.x, e.z, e.heading, e.aim, e.hp, e.cargo, e.state, e.targetId]),
 ]);
 

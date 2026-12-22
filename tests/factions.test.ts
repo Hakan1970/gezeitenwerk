@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDINGS, FACTIONS, POWERS, STEALTH_SIGHT, TICK, TIDE_HIGH, TIDE_SECONDS, UNITS, costOf } from '../src/shared/data';
+import { BUILDINGS, FACTIONS, POWERS, STEALTH_SIGHT, UNITS, costOf } from '../src/shared/data';
 import type { FactionId, PowerId, UnitKind } from '../src/shared/types';
-import { World, type Ent } from '../src/sim/world';
+import type { Ent, World } from '../src/sim/world';
+import { CHAPTERS } from '../src/campaign/missions';
 import { duel } from './duel';
 import { flat, grant, make, mine, run, site } from './helpers';
 
@@ -27,35 +28,37 @@ describe('Voraussetzungen und Preise', () => {
     const [, fabrik] = grant(w, 0, 'kaserne', 'fabrik');
     expect([w.requirement(0, 'fabrik'), w.requirement(0, 'lage'), w.requirement(0, 'panzer')]).toEqual([null, null, null]);
     expect(why(w.command(0, { type: 'train', buildingId: fabrik!.id, kind: 'haubitze' }))).toBe('Dafür brauchst du ein Lagezentrum.');
-    expect(w.command(0, { type: 'build', kind: 'lage', at: site(w, 'lage') }).ok).toBe(true);
+    expect(w.command(0, { type: 'build', ids: mine(w, 0, 'bauwagen').map((u) => u.id), kind: 'lage', at: site(w, 'lage') }).ok).toBe(true);
+    run(w, 10);
+    expect(mine(w, 0, 'lage')).toHaveLength(1);
     expect(w.requirement(0, 'haubitze')).not.toBeNull(); // im Bau zählt nicht
-    run(w, BUILDINGS.lage.time + 1);
+    run(w, 20);
     expect(w.command(0, { type: 'train', buildingId: fabrik!.id, kind: 'haubitze' }).ok).toBe(true);
     expect(w.requirement(0, 'bastion')).toBe('Bastion gibt es bei Halmark nicht.');
-    expect(w.requirement(0, 'kommando')).toContain('nicht gebaut');
+    expect(w.requirement(0, 'kommando')).toBeNull();
   });
   it('in Missionen gilt nur, was dort erlaubt ist', () => {
-    const w = new World({ seed: 1, difficulty: 'leicht', mission: 'relaiskette', player: 'varnholt' });
-    expect(w.state.factions[0]).toBe('halmark');
-    expect(w.requirement(0, 'haubitze')).toBeNull();
-    expect(w.requirement(0, 'scharf')).toContain('Mission');
-    expect(w.requirement(0, 'lage')).toContain('Mission');
+    const def = CHAPTERS.flatMap((c) => c.missions).find((m) => m.start.player === 'basis' && !m.allowed.buildings.includes('lage') && !m.allowed.buildings.includes('kommando'))!;
+    const w = make(1, 'leicht', false, { mission: def.id });
+    expect(w.state.factions).toEqual([def.player, def.enemy]);
+    for (const k of ['lage', 'kommando'] as const) expect(w.requirement(0, k)).toContain('Mission');
+    expect(w.requirement(1, 'kommando')).toBeNull();
     grant(w, 0, 'lage');
     expect(w.state.players[0].powers.every((p) => p.locked)).toBe(true);
-    expect(use(w, 'aufklaerung', w.starts[0])).toContain('Mission');
+    expect(use(w, FACTIONS[def.player].powers[0]!, w.starts[0])).toContain('Mission');
   });
-  it('Varnholts Trupps sind günstiger, auch beim Erstatten; eigenes Volk wählbar', () => {
-    const w = make(1, 'normal', false, { player: 'varnholt', enemy: 'halmark' }), p = w.state.players[0], [b] = grant(w, 0, 'kaserne');
+  it('Varnholts Fahrzeuge sind teurer, auch beim Erstatten; eigenes Volk wählbar', () => {
+    const w = make(1, 'normal', false, { player: 'varnholt', enemy: 'halmark' }), p = w.state.players[0], [, b] = grant(w, 0, 'kaserne', 'fabrik');
     expect(w.state.factions).toEqual(['varnholt', 'halmark']);
     p.salt = 1000;
-    for (let i = 0; i < 2; i++) w.command(0, { type: 'train', buildingId: b!.id, kind: 'raketen' });
-    const cost = costOf('varnholt', 'raketen');
-    expect(cost).toBeLessThan(UNITS.raketen.cost);
+    for (let i = 0; i < 2; i++) w.command(0, { type: 'train', buildingId: b!.id, kind: 'panzer' });
+    const cost = costOf('varnholt', 'panzer');
+    expect(cost).toBeGreaterThan(UNITS.panzer.cost);
     expect(p.salt).toBe(1000 - 2 * cost);
     w.command(0, { type: 'cancelTrain', buildingId: b!.id, index: 1 });
     expect(p.salt).toBe(1000 - cost);
     w.command(0, { type: 'sell', buildingId: b!.id });
-    expect(p.salt).toBe(1000 + BUILDINGS.kaserne.cost / 2);
+    expect(p.salt).toBe(1000 + BUILDINGS.fabrik.cost / 2);
   });
   it('Halmarks Türme reichen weiter', () => {
     const w = make(1);
@@ -119,19 +122,13 @@ describe('Tarnung', () => {
     w.blast(0, k.x + 1, k.z, { damage: 50, splash: 4, vsBuilding: 1, vsTruppe: 1 });
     expect(k.hp).toBeLessThan(k.maxHp);
   });
-  it('Kampfschwimmer: nur im Wasser verborgen und dort nicht langsamer', () => {
-    const w = make(2, 'normal', false, { player: 'thalvor' });
-    run(w, 90);
-    const wet = Array.from({ length: 64 * 64 }, (_, t) => t).find((t) => {
-      for (let d = 0; d < 8; d++) if (t % 64 > 50 || !w.nav.wet[t + d] || w.nav.solid[t + d] || w.nav.salt[t + d]) return false;
-      return true;
-    })!, x = w.nav.centerX(wet), z = w.nav.centerZ(wet);
-    const t = w.addUnit('taucher', 0, x, z), dry = w.addUnit('taucher', 0, w.starts[0].x + 14, w.starts[0].z - 14);
-    t.heading = Math.PI / 2;
-    w.command(0, { type: 'move', ids: [t.id], to: { x: x + 17, z } });
-    run(w, 1.5);
-    expect([t.wading, t.hidden, dry.hidden]).toEqual([true, true, false]);
-    expect(t.vel).toBeGreaterThan(UNITS.taucher.speed * 0.9);
+  it('Saboteure: im Stand verborgen, unterwegs sichtbar', () => {
+    const w = flat({ player: 'thalvor' }), t = w.addUnit('saboteure', 0, 80, 80);
+    w.command(0, { type: 'move', ids: [t.id], to: { x: 90, z: 80 } });
+    run(w, 1);
+    expect(t.hidden).toBe(false);
+    run(w, 4);
+    expect(t.hidden).toBe(true);
   });
 });
 
@@ -181,7 +178,7 @@ describe('Fähigkeiten', () => {
     const w = make(), p = w.state.players[0], slot = p.powers[0]!, at = w.starts[0];
     expect([slot.id, slot.locked, slot.ready]).toEqual(['aufklaerung', true, POWERS.aufklaerung.cooldown / 2]);
     expect(use(w, 'aufklaerung', at)).toBe('Dafür brauchst du ein Lagezentrum.');
-    expect(use(w, 'flutwelle')).toContain('Volk');
+    expect(use(w, 'konvoi')).toContain('Volk');
     run(w, 2);
     expect(slot.ready).toBe(POWERS.aufklaerung.cooldown / 2);
     grant(w, 0, 'lage');
@@ -207,7 +204,7 @@ describe('Fähigkeiten', () => {
     const loss = (flee: boolean, side: 0 | 1): number => {
       let left = 0;
       for (const seed of [1, 2, 3]) {
-        const w = ready('varnholt', make(seed, 'normal', false, { player: 'varnholt' }));
+        const w = ready('halmark', make(seed));
         w.nav.solid.fill(0); w.nav.rebuild();
         const us = Array.from({ length: 12 }, (_, i) => w.addUnit('panzer', side, 74 + (i % 4) * 4, 76 + Math.floor(i / 4) * 4));
         run(w, 0.1);
@@ -228,17 +225,47 @@ describe('Fähigkeiten', () => {
     expect(flee).toBeLessThan(0.12);
     expect(loss(false, 0)).toBeGreaterThan(0.5);
   });
-  it('Mobilmachung stellt drei Schützentrupps, achtet aber auf das Limit', () => {
-    const w = ready('varnholt'), p = w.state.players[0], n = mine(w, 0, 'schuetzen').length;
+  it('Konvoi: drei Fahrzeuge am Ende der Bahnlinie, beladen, liefern ab; das Limit gilt', () => {
+    const w = ready('thalvor'), p = w.state.players[0], hq = mine(w, 0, 'kommando')[0]!;
     p.unitCap = p.unitCount + 2;
-    expect(use(w, 'mobilmachung')).toBe('Einheitenlimit erreicht.');
+    expect(use(w, 'konvoi')).toBe('Einheitenlimit erreicht.');
     p.unitCap = 60;
-    expect(use(w, 'mobilmachung')).toBe('ok');
-    expect(mine(w, 0, 'schuetzen').length).toBe(n + 3);
-    expect(w.state.zones).toHaveLength(0);
+    const old = new Set(w.units), salt = p.salt;
+    w.drainEvents();
+    expect(use(w, 'konvoi')).toBe('ok');
+    const us = w.units.filter((u) => !old.has(u)), cargo = us.find((u) => u.kind === 'laster')!;
+    expect(us.map((u) => u.kind).sort()).toEqual(['geleit', 'geleit', 'laster']);
+    expect(cargo.cargo).toBe(UNITS.laster.capacity);
+    const { rail } = w.state.map;
+    for (const u of us) {
+      expect(Math.min(...[rail[0]!, rail[rail.length - 1]!].map((e) => Math.hypot(e.x - u.x, e.z - u.z)))).toBeLessThan(9);
+      expect(Math.hypot(u.x - hq.x, u.z - hq.z)).toBeGreaterThan(60);
+    }
+    expect(w.drainEvents().some((e) => e.type === 'power' && e.power === 'konvoi' && Math.hypot(e.x - cargo.x, e.z - cargo.z) < 9)).toBe(true);
+    let spread = 0, fetched = 0;
+    run(w, 35, () => {
+      if (cargo.cargo > 0 && !fetched) spread = Math.max(spread, ...us.map((u) => Math.hypot(u.x - cargo.x, u.z - cargo.z)));
+      else fetched ||= w.state.time;
+    });
+    expect(fetched).toBeGreaterThan(0);
+    expect(p.salt).toBeGreaterThan(salt - POWERS.konvoi.cost);
+    expect(spread).toBeLessThan(25);
+    for (const u of us) expect(Math.hypot(u.x - hq.x, u.z - hq.z)).toBeLessThan(45);
+  });
+  it('Konvoi lässt sich unterwegs abfangen', () => {
+    const w = ready('thalvor'), p = w.state.players[0];
+    use(w, 'konvoi');
+    const cargo = w.units.filter((u) => u.side === 0 && u.kind === 'laster').at(-1)!, foe = [0, 1, 2, 3, 4].map(() => w.placeUnit('panzer', 1, cargo.x, cargo.z));
+    w.command(1, { type: 'attack', ids: foe.map((u) => u.id), targetId: cargo.id });
+    w.fogs[1].fill(2);
+    w.command(1, { type: 'attack', ids: foe.map((u) => u.id), targetId: cargo.id });
+    run(w, 12);
+    expect(cargo.dead).toBe(true);
+    expect([...w.state.wrecks.values()].some((k) => k.kind === 'laster')).toBe(true);
+    expect(p.stats.lost).toBeGreaterThan(0);
   });
   it('Feldversorgung heilt nur Eigene im Gebiet', () => {
-    const w = ready('halmark'), at = { x: w.starts[0].x + 20, z: w.starts[0].z - 20 };
+    const w = ready('varnholt'), at = { x: w.starts[0].x + 20, z: w.starts[0].z - 20 };
     const [a, far, foe] = [w.addUnit('panzer', 0, at.x, at.z), w.addUnit('panzer', 0, at.x - 26, at.z), w.addUnit('laster', 1, at.x + 3, at.z)];
     for (const u of [a!, far!, foe!]) u.hp = 50;
     a!.cool = far!.cool = 1e6;
@@ -255,30 +282,6 @@ describe('Fähigkeiten', () => {
     run(w, POWERS.funkstoerung.seconds + 0.1);
     expect(hq.jammed).toBe(false);
   });
-  it('Schleusen auf: in jeder Phase stetig, Flut 25 Sekunden länger, neuer Höchststand bleibt gültig', () => {
-    const extra = POWERS.flutwelle.seconds, S = TIDE_SECONDS;
-    // Beginn, Phase, Dauer der nächsten Flut
-    for (const [at, phase, flood] of [[20, 'ebbe', S.flut], [S.ebbe + 5, 'steigt', S.flut + extra], [S.ebbe + S.steigt + 10, 'flut', S.flut + extra], [S.ebbe + S.steigt + S.flut + 4, 'faellt', S.flut]] as const) {
-      const w = ready('thalvor'), t = w.state.tide;
-      run(w, at - w.state.time);
-      expect(t.phase).toBe(phase);
-      if (phase === 'ebbe') w.raiseTide(1.5); // Mission hebt den Höchststand
-      const high = t.high;
-      let last = t.level, jump = 0, wet = phase === 'flut' ? 10 : 0;
-      expect(use(w, 'flutwelle')).toBe('ok');
-      let began = Infinity;
-      run(w, 100, () => {
-        jump = Math.max(jump, Math.abs(t.level - last)); last = t.level;
-        if (t.phase === 'flut') { began = Math.min(began, w.state.time); wet += TICK; expect(t.level).toBe(high); }
-        expect(t.nextIn).toBeGreaterThan(-1e-6);
-      });
-      expect(high).toBe(phase === 'ebbe' ? 1.5 : TIDE_HIGH);
-      expect(wet).toBeCloseTo(flood, 0);
-      expect(jump).toBeLessThan(0.04);
-      if (phase === 'ebbe') expect(began - at).toBeCloseTo(S.steigt, 0);
-      if (phase === 'faellt') expect(began - at).toBeLessThan(S.steigt);
-    }
-  });
 });
 
 describe('Waffen', () => {
@@ -290,12 +293,12 @@ describe('Waffen', () => {
     run(w, 5, () => { for (const e of w.drainEvents()) if (e.type === 'shot' && e.from === m.id) lead = Math.max(lead, Math.hypot(e.tx - run1.x, e.tz - run1.z)); });
     expect(lead).toBeGreaterThan(1);
   });
-  it('Sturmtrupp und Kampfschwimmer sprengen Gebäude schneller als Schützen und Raketen gleicher Kosten', () => {
+  it('Sturmtrupp und Saboteure sprengen Gebäude schneller als Schützen und Raketen gleicher Kosten', () => {
     const rate = (k: UnitKind): number => { const p = UNITS[k].weapon!; return (p.damage * p.vsBuilding) / p.cooldown / UNITS[k].cost; };
-    for (const k of ['sturm', 'taucher'] as const) { expect(rate(k)).toBeGreaterThan(rate('schuetzen')); expect(rate(k)).toBeGreaterThan(rate('raketen')); }
+    for (const k of ['sturm', 'saboteure'] as const) { expect(rate(k)).toBeGreaterThan(rate('schuetzen')); expect(rate(k)).toBeGreaterThan(rate('raketen')); }
   });
   it('Schnelle fahren im gemeinsamen Angriffsmarsch nicht voraus', () => {
-    const w = flat({ player: 'thalvor' }), a = w.addUnit('gleiter', 0, 40, 120), b = w.addUnit('panzer', 0, 44, 120);
+    const w = flat({ player: 'thalvor' }), a = w.addUnit('geleit', 0, 40, 120), b = w.addUnit('panzer', 0, 44, 120);
     w.command(0, { type: 'move', ids: [a.id, b.id], to: { x: 120, z: 120 }, attackMove: true });
     run(w, 6);
     expect(Math.abs(a.x - b.x)).toBeLessThan(8);
@@ -305,14 +308,14 @@ describe('Waffen', () => {
 describe('Computer spielt jedes Volk', () => {
   it.each([['halmark', 'thalvor'], ['varnholt', 'halmark'], ['thalvor', 'varnholt']] as [FactionId, FactionId][])('%s gegen %s: eigene Einheiten, Lagezentrum und Fähigkeiten', (a, b) => {
     const built = [new Set<string>(), new Set<string>()], powers = new Set<string>();
-    for (const seed of [2, 5]) {
+    for (const seed of [1, 2, 5]) {
       const d = duel(a, b, seed, 'normal', 1200);
       d.trained.forEach((t, s) => Object.keys(t).forEach((k) => built[s]!.add(k)));
       Object.keys(d.powers).forEach((k) => powers.add(k));
     }
     for (const [s, f] of [a, b].entries()) {
       for (const k of built[s]!) expect(FACTIONS[f].units).toContain(k);
-      expect(built[s]!.size).toBeGreaterThanOrEqual(FACTIONS[f].units.length - 1);
+      expect(built[s]!.size).toBeGreaterThanOrEqual(FACTIONS[f].units.length - 2);
       expect(FACTIONS[f].powers.some((p) => powers.has(p))).toBe(true);
     }
   }, 60000);

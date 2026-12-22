@@ -1,11 +1,12 @@
-import { CHAPTERS, MISSIONS } from '../campaign/missions';
+import { CHAPTERS } from '../campaign/missions';
+import { FACTIONS } from '../shared/data';
 import { chartSvg, frameFor, toChart } from './chart';
 import { attr, cls, h, mmss } from './dom';
 import { handText, handWidth, ring } from './hand';
 import { icon } from './icons';
-import { chapterOf, currentMission, introSeen, lockOf, medals, sawIntro } from './progress';
+import { chapterOf, currentMission, doneIn, finished, introSeen, lastChapter, lockOf, medals, sawIntro } from './progress';
 import { medalRow, screen, type Nav, type Route } from './screen';
-import { sicon } from './screen-icons';
+import { flag, sicon } from './screen-icons';
 
 const LOCK = { gesperrt: 'gesperrt', offen: 'offen', geschafft: 'geschafft' } as const;
 
@@ -18,35 +19,35 @@ function stamp(n: number, st: keyof typeof LOCK): HTMLElement {
 /** Ortsname in Handschrift */
 function label(text: string): HTMLElement { const w = Math.ceil(handWidth(text, 13)) + 12; return svg('node-n', w, 24, `<g class="pen">${handText(text, 6, 19, 13)}</g>`); }
 
-/** Briefing öffnen; vor der ersten Mission eines Kapitels kommt einmal dessen Einleitung */
+/** Briefing öffnen; vor der ersten Mission einer Kampagne kommt einmal deren Einleitung */
 export function toMission(id: string): Route {
   const c = chapterOf(id);
   return c.missions[0]?.id === id && !introSeen(c.id) ? { s: 'story', chapter: c.id, part: 'intro' } : { s: 'briefing', mission: id };
 }
 
 export function buildCampaign(nav: Nav, r: Extract<Route, { s: 'campaign' }>): HTMLElement {
-  const tabs = h('div', { class: 'chap', role: 'tablist', 'aria-label': 'Kapitel' }), stage = h('div', { class: 'camp' });
-  const doneCount = MISSIONS.filter(m => lockOf(m.id) === 'geschafft').length;
+  const tabs = h('div', { class: 'sides', role: 'tablist', 'aria-label': 'Kampagnen' }), stage = h('div', { class: 'camp', role: 'tabpanel' });
   const open = (id: string) => nav.go(toMission(id));
 
   function draw(): void {
-    const ch = CHAPTERS.find(c => c.id === r.chapter) ?? chapterOf(currentMission().id);
+    const ch = CHAPTERS.find(c => c.id === r.chapter) ?? lastChapter(), own = FACTIONS[ch.player];
     r.chapter = ch.id;
-    let sel = ch.missions.find(m => m.id === r.mission) ?? ch.missions.find(m => lockOf(m.id) === 'offen') ?? ch.missions[0]!;
+    let sel = ch.missions.find(m => m.id === r.mission) ?? currentMission(ch);
     [...tabs.children].forEach((t, i) => { const on = CHAPTERS[i] === ch; t.setAttribute('aria-selected', String(on)); (t as HTMLElement).tabIndex = on ? 0 : -1; });
+    stage.style.setProperty('--c', own.color);
 
-    const f = frameFor(ch.missions.map(m => m.id)), pic = h('div', { class: 'chart-p' });
-    pic.innerHTML = chartSvg(f, doneCount, true, MISSIONS.indexOf(ch.missions[ch.missions.length - 1]!) + 1);
-    const nodes = ch.missions.map(m => {
+    const ids = ch.missions.map(m => m.id), f = frameFor(ids), pic = h('div', { class: 'chart-p' });
+    pic.innerHTML = chartSvg(f, { ids, done: doneIn(ch) });
+    const nodes = ch.missions.map((m, i) => {
       const p = toChart(m.mapPos), st = lockOf(m.id), x = ((p.x - f.x) / f.w) * 100;
-      return h('button', { type: 'button', class: `node ${st} ${x > 78 ? 'west' : ''}`, style: `left:${x}%;top:${((p.y - f.y) / f.h) * 100}%`, 'aria-label': `${m.title}, ${LOCK[st]}`, click: () => pick(m.id, true) },
-        stamp(MISSIONS.indexOf(m) + 1, st), label(m.region));
+      return h('button', { type: 'button', class: `node ${st} ${x > 72 ? 'west' : ''}`, style: `left:${x}%;top:${((p.y - f.y) / f.h) * 100}%`, 'aria-label': `${m.title}, ${LOCK[st]}`, click: () => pick(m.id, true) },
+        stamp(i + 1, st), label(m.region));
     });
-    const rows = ch.missions.map(m => {
-      const st = lockOf(m.id), got = medals(m.id), before = MISSIONS[MISSIONS.indexOf(m) - 1];
+    const rows = ch.missions.map((m, i) => {
+      const st = lockOf(m.id), got = medals(m.id), before = ch.missions[i - 1];
       return h('li', { class: `mis ${st}` },
         h('button', { type: 'button', class: 'mis-h', click: () => pick(m.id, false) },
-          h('span', { class: 'mis-n' }, st === 'gesperrt' ? sicon('schloss') : String(MISSIONS.indexOf(m) + 1)),
+          h('span', { class: 'mis-n' }, st === 'gesperrt' ? sicon('schloss') : String(i + 1)),
           h('span', { class: 'mis-t' }, h('b', {}, m.title), m.region === m.title ? null : h('span', {}, m.region)),
           st === 'gesperrt' ? null : medalRow(m, got, false)),
         h('div', { class: 'mis-b' }, h('p', {}, m.teaser),
@@ -57,36 +58,43 @@ export function buildCampaign(nav: Nav, r: Extract<Route, { s: 'campaign' }>): H
     const pick = (id: string, scroll: boolean) => { sel = ch.missions.find(m => m.id === id)!; r.mission = id; mark(); if (scroll) rows[ch.missions.indexOf(sel)]!.scrollIntoView({ block: 'nearest' }); };
     const mark = () => ch.missions.forEach((m, i) => { const on = m === sel; cls(nodes[i]!, 'on', on); cls(rows[i]!, 'on', on); attr(rows[i]!.firstElementChild!, 'aria-expanded', String(on)); attr(nodes[i]!, 'aria-pressed', String(on)); });
     mark();
-    const started = lockOf(ch.missions[0]!.id) !== 'gesperrt', ended = ch.missions.every(m => lockOf(m.id) === 'geschafft');
-    stage.replaceChildren(h('div', { class: 'sheet-p paper' },
-      h('p', { class: 'print' }, h('b', {}, `Lagekarte, Blatt ${CHAPTERS.indexOf(ch) + 1}`), h('span', {}, 'Tiefen in Metern bei Ebbe')),
-      h('div', { class: 'chart' }, pic, ...nodes)),
+    stage.replaceChildren(
+      h('div', { class: 'camp-w' }, h('h2', {}, ch.title), h('p', {}, h('b', {}, own.style), ` ${own.info}`)),
+      h('div', { class: 'sheet-p paper' },
+        h('p', { class: 'print' }, h('b', {}, `Lagekarte ${own.name}`), h('span', {}, 'Höhen in Metern')),
+        h('div', { class: 'chart' }, pic, ...nodes)),
       h('div', { class: 'camp-l' }, h('ol', { class: 'missions' }, ...rows),
         h('div', { class: 'row tales' },
-          started ? h('button', { type: 'button', class: 'btn quiet', click: () => nav.go({ s: 'story', chapter: ch.id, part: 'intro' }) }, icon('buch'), h('span', {}, 'Einleitung lesen')) : null,
-          ended ? h('button', { type: 'button', class: 'btn quiet', click: () => nav.go({ s: 'story', chapter: ch.id, part: 'outro' }) }, icon('buch'), h('span', {}, 'Ausgang lesen')) : null)));
+          h('button', { type: 'button', class: 'btn quiet', click: () => nav.go({ s: 'story', chapter: ch.id, part: 'intro' }) }, icon('buch'), h('span', {}, 'Einleitung lesen')),
+          finished(ch) ? h('button', { type: 'button', class: 'btn quiet', click: () => nav.go({ s: 'story', chapter: ch.id, part: 'outro' }) }, icon('buch'), h('span', {}, 'Ausgang lesen')) : null)));
   }
-  CHAPTERS.forEach((c, i) => tabs.append(h('button', {
-    type: 'button', role: 'tab', click: () => { r.chapter = c.id; r.mission = undefined; draw(); },
-    keydown: (e: KeyboardEvent) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return; e.preventDefault(); const t = tabs.children[(i + d + CHAPTERS.length) % CHAPTERS.length] as HTMLElement; t.click(); t.focus(); },
-  }, h('span', {}, `Kapitel ${i + 1}`), h('b', {}, c.title))));
+  CHAPTERS.forEach((c, i) => {
+    const n = doneIn(c), all = c.missions.length, t = h('button', {
+      type: 'button', role: 'tab', style: `--c:${FACTIONS[c.player].color}`, 'aria-label': `${FACTIONS[c.player].name}, ${c.title}, ${n} von ${all} Missionen geschafft`, click: () => { r.chapter = c.id; r.mission = undefined; draw(); },
+      keydown: (e: KeyboardEvent) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return; e.preventDefault(); const to = tabs.children[(i + d + CHAPTERS.length) % CHAPTERS.length] as HTMLElement; to.click(); to.focus(); },
+    }, flag(c.player), h('span', { class: 'side-t' }, h('b', {}, FACTIONS[c.player].name), h('span', { class: 'side-n' }, c.title)),
+    h('span', { class: 'pips' }, ...c.missions.map(m => h('i', { class: medals(m.id) ? 'on' : '' }))));
+    tabs.append(t);
+  });
   draw();
-  requestAnimationFrame(() => stage.querySelector('.mis.on')?.scrollIntoView({ block: 'nearest' }));
+  requestAnimationFrame(() => stage.querySelector('.mis.on:not(:first-child)')?.scrollIntoView({ block: 'nearest' }));
   return screen(nav, 'Kampagne', 'campaign', [tabs, stage]);
 }
 
-/** Einleitung oder Ausgang eines Kapitels als eigene Seite */
+/** Einleitung oder Ausgang einer Kampagne als eigene Seite */
 export function buildStory(nav: Nav, r: Extract<Route, { s: 'story' }>): HTMLElement {
-  const i = Math.max(0, CHAPTERS.findIndex(c => c.id === r.chapter)), ch = CHAPTERS[i]!, next = CHAPTERS[i + 1], first = ch.missions[0]!;
-  const intro = r.part === 'intro', fresh = intro && !introSeen(ch.id);
+  const ch = CHAPTERS.find(c => c.id === r.chapter) ?? CHAPTERS[0]!, first = ch.missions[0]!, ids = ch.missions.map(m => m.id), name = FACTIONS[ch.player].name;
+  const intro = r.part === 'intro', begin = intro && lockOf(first.id) === 'offen';
+  // Nach dem Ende bietet sich die erste Seite an, die man noch nicht zu Ende gespielt hat
+  const next = intro ? undefined : CHAPTERS.find(c => c !== ch && !finished(c));
   const pic = h('div', { class: 'story-p', 'aria-hidden': 'true' });
-  pic.innerHTML = chartSvg(frameFor(ch.missions.map(m => m.id)), 0, true, 0);
+  pic.innerHTML = chartSvg(frameFor(ids), { ids, done: intro ? 0 : ids.length });
   const on = () => {
-    if (intro) { sawIntro(ch.id); if (fresh || lockOf(first.id) === 'offen') nav.swap({ s: 'briefing', mission: first.id }); else nav.back(); }
-    else if (next && lockOf(next.missions[0]!.id) === 'offen') nav.swap(toMission(next.missions[0]!.id));
+    if (intro) sawIntro(ch.id);
+    if (begin) nav.swap({ s: 'briefing', mission: first.id });
+    else if (next) nav.path({ s: 'campaign', chapter: next.id });
     else nav.back();
   };
-  const label = intro ? (fresh || lockOf(first.id) === 'offen' ? 'Zum ersten Briefing' : 'Zur Karte') : next && lockOf(next.missions[0]!.id) === 'offen' ? `Weiter mit Kapitel ${i + 2}` : 'Zur Karte';
-  return screen(nav, intro ? `Kapitel ${i + 1}` : `Kapitel ${i + 1} abgeschlossen`, 'story', [h('div', { class: 'story-c paper' }, pic, h('div', { class: 'story-t' }, h('h2', {}, ch.title), h('p', {}, intro ? ch.intro : ch.outro),
-    h('button', { type: 'button', class: 'btn prime big', click: on }, h('span', {}, label), sicon('weiter'))))]);
+  return screen(nav, intro ? `Kampagne ${name}` : `Kampagne ${name} abgeschlossen`, 'story', [h('div', { class: 'story-c paper', style: `--c:${FACTIONS[ch.player].color}` }, pic, h('div', { class: 'story-t' }, h('h2', {}, flag(ch.player), h('span', {}, ch.title)), h('p', {}, intro ? ch.intro : ch.outro),
+    h('button', { type: 'button', class: 'btn prime big', click: on }, h('span', {}, begin ? 'Zum ersten Briefing' : next ? `Weiter mit ${FACTIONS[next.player].name}` : 'Zur Karte'), sicon('weiter'))))]);
 }

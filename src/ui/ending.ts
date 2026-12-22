@@ -1,4 +1,4 @@
-import { CHAPTERS, missionById, nextMission } from '../campaign/missions';
+import { missionById, nextMission } from '../campaign/missions';
 import { FACTIONS } from '../shared/data';
 import type { GameState, UIContext } from '../shared/types';
 import { talk } from './briefing';
@@ -26,7 +26,7 @@ export function ending(ctx: UIContext, ses: Session, won: boolean, got: Medals |
   const again = (prime: boolean) => button('Noch einmal', prime ? 'prime' : '', () => ctx.onRestart(ctx.opts), 'play');
   if (!m) {
     const camp = ses.mode === 'tutorial' && won;
-    return dialog(ctx.root, won ? 'Die Küste gehört dir' : 'Die Basis ist gefallen', won ? 'end won' : 'end lost',
+    return dialog(ctx.root, won ? 'Das Hochland gehört dir' : 'Die Basis ist gefallen', won ? 'end won' : 'end lost',
       h('p', { class: 'lead' }, won ? `Du hast ${foe} in ${time} Minuten geschlagen.` : `Gegen ${foe} hast du ${time} Minuten durchgehalten.`), table, strengthChart(st, log.samples()),
       h('div', { class: 'row' }, button('Zum Menü', '', ctx.onMenu), camp ? button('Zur Kampagne', 'prime', ctx.onCampaign, 'play') : again(true)));
   }
@@ -40,7 +40,7 @@ export function ending(ctx: UIContext, ses: Session, won: boolean, got: Medals |
   }
   const ch = chapterOf(m.id), last = ch.missions[ch.missions.length - 1] === m, next = nextMission(m.id);
   const go = last || !next
-    ? button(ch === CHAPTERS[CHAPTERS.length - 1] ? 'Kampagne abschließen' : 'Kapitel abschließen', 'prime', () => ses.outro(ch.id))
+    ? button('Kampagne abschließen', 'prime', () => ses.outro(ch.id))
     : button('Nächste Mission', 'prime', () => ses.mission(next.id));
   go.append(sicon('weiter'));
   return dialog(ctx.root, 'Mission geschafft', 'end won debrief',

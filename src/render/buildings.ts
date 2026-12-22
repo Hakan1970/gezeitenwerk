@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Geo, ball, box, cyl, lathe, torus, rng, type Mat } from './geo';
 import { DARK, GLAS, GUMMI, HOLZ, LACK, LACK2, LAMPE, LOCH, PLANE, SACK, SALZ, SALZ2, STAHL, TEAM } from './units';
+import { LUEFTER, TOR } from './materials';
 
 const BETON: Mat = { c: '#9a9180', metal: 0.03, flat: true, lack: true };
 const BETON2: Mat = { c: '#7b7467', metal: 0.03, flat: true, lack: true };
@@ -13,7 +14,7 @@ const WEISS: Mat = { c: '#ded8c8', metal: 0.03, flat: true };
 const GELB: Mat = { c: '#d09c2e', metal: 0.05, flat: true };
 const PI = Math.PI;
 
-export type BuildPart = 'kommando' | 'radar' | 'kraftwerk' | 'turbine' | 'salzwerk' | 'kaserne' | 'fabrik' | 'tor' | 'turm' | 'turmkopf' | 'lage' | 'zierH' | 'zierV' | 'zierT';
+export type BuildPart = 'kommando' | 'radar' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'turm' | 'turmkopf' | 'lage' | 'zierH' | 'zierV' | 'zierT';
 
 /** Sandsackreihe von a nach b, zwei Lagen */
 function saecke(g: Geo, ax: number, az: number, bx: number, bz: number, y = 0.5, lagen = 2): void {
@@ -91,31 +92,29 @@ export function buildBuildings(r: Partial<Record<BuildPart, THREE.BufferGeometry
     r.radar = d.build(0);
   }
 
-  // ---- Gezeitenkraftwerk: Betonwehr mit freiem Turbinenrad (Achse z), Trafos
+  // ---- Dieselkraftwerk: Generatorhalle, liegender Tank mit Auffangwanne, hoher Schornstein, Trafos (Lüfterrad extra)
   {
     const g = new Geo();
     platte(g, 4.4, 4.2, 0.4);
-    g.add(box(3.4, 2.5, 1.7, 0.1, 0.96), BETON, -0.35, 1.6, -1.0);
-    g.add(box(3.5, 0.24, 1.8, 0.04), TEAM, -0.35, 2.95, -1.0); g.add(box(1.5, 0.9, 1.1, 0.06), PUTZ, -1.1, 3.45, -1.1); g.add(box(1.6, 0.14, 1.2, 0.03), DACH, -1.1, 3.95, -1.1);
-    g.add(box(1.0, 0.36, 0.05, 0), GLAS, -1.1, 3.55, -0.53);
-    // Einlaufring und Wasserbecken davor
-    g.add(torus(1.42, 0.2, 18, PI * 2, 6), BLECH, -0.45, 1.85, 0.35); g.add(cyl(1.4, 1.4, 0.1, 16), LOCH, -0.45, 1.85, -0.12, PI / 2);
-    for (const s of [-1, 1]) g.add(box(0.3, 1.5, 1.3, 0.05), BETON, -0.45 + s * 1.55, 0.95, 0.25);
-    g.add(box(2.9, 0.06, 1.3, 0), { c: '#27717c', glow: 0.03, metal: 0.25 }, -0.45, 0.46, 1.3); g.add(box(3.3, 0.36, 0.2, 0.04), BETON, -0.45, 0.55, 2.0); for (const s of [-1, 1]) g.add(box(0.2, 0.36, 1.4, 0.04), BETON, -0.45 + s * 1.55, 0.55, 1.35);
-    // Trafos rechts
-    for (const z of [0.35, 1.45]) {
-      g.add(box(0.6, 0.85, 0.75, 0.05), LACK2, 1.72, 0.85, z); for (let i = 0; i < 3; i++) g.add(box(0.66, 0.6, 0.05, 0), DARK, 1.72, 0.85, z - 0.24 + i * 0.24);
-      for (const x of [-0.17, 0.17]) { g.add(cyl(0.05, 0.09, 0.4, 6), WEISS, 1.72 + x, 1.45, z); g.add(ball(0.07, 5, 3), STAHL, 1.72 + x, 1.68, z); }
-    }
-    g.beam(DARK, 1.72, 1.7, 0.35, 1.2, 2.9, -0.6, 0.03, 0.03, 3); g.beam(DARK, 1.72, 1.7, 1.45, 1.72, 1.7, 0.35, 0.03, 0.03, 3);
-    g.add(box(0.3, 0.3, 0.04, 0), GELB, 1.72, 0.95, 1.85, 0, 0, PI / 4);
-    g.add(cyl(0.2, 0.2, 1.3, 8), BLECH2, 0.9, 3.6, -1.3); g.add(cyl(0.28, 0.2, 0.2, 8), BLECH2, 0.9, 4.3, -1.3);
-    r.kraftwerk = g.build(0.35);
-
-    const w = new Geo(); // Turbinenrad, Nabe im Ursprung, dreht um z
-    w.add(ball(0.34, 8, 5, PI / 2), TEAM, 0, 0, 0.1, PI / 2); w.add(cyl(0.34, 0.34, 0.3, 8), STAHL, 0, 0, -0.05, PI / 2);
-    for (let i = 0; i < 5; i++) { const a = (i / 5) * PI * 2; w.add(box(0.98, 0.5, 0.07, 0, 1), { ...BLECH, c: '#c3c5bb' }, Math.cos(a) * 0.76, Math.sin(a) * 0.76, 0, 0.55, 0, a); }
-    r.turbine = w.build(0);
+    // Halle mit Lamellentoren, Oberlicht und Lüftergehäuse
+    g.add(box(2.5, 1.9, 2.5, 0.06), BLECH, -0.8, 1.35, -0.75); for (let i = 0; i < 6; i++) g.add(box(0.07, 1.8, 0.05, 0), BLECH2, -1.95 + i * 0.46, 1.35, 0.52);
+    g.add(box(2.64, 0.26, 2.64, 0.04), TEAM, -0.8, 2.38, -0.75); g.add(box(2.4, 0.08, 2.4, 0), DACH, -0.8, 2.52, -0.75);
+    for (const x of [-1.4, -0.25]) { g.add(box(0.86, 1.1, 0.06, 0), LOCH, x, 1.05, 0.54); for (let i = 0; i < 5; i++) g.add(box(0.86, 0.07, 0.07, 0), BLECH2, x, 0.68 + i * 0.2, 0.58, 0.5); }
+    g.add(box(2.5, 0.12, 0.04, 0), GELB, -0.8, 1.8, 0.56); g.add(cyl(0.72, 0.78, 0.36, 14), BLECH2, -1.15, 2.72, -0.75); g.add(cyl(0.64, 0.64, 0.04, 14), LOCH, -1.15, 2.89, -0.75);
+    g.add(box(0.6, 0.34, 1.5, 0.03), BLECH, -0.02, 2.7, -0.75);
+    // Schornstein mit rot-weißen Ringen und Abgasrohr aus der Halle
+    g.add(cyl(0.3, 0.42, 4.1, 10), BETON, 1.45, 2.45, -1.3); for (let i = 0; i < 3; i++) g.add(cyl(0.325 + i * 0.014, 0.338 + i * 0.014, 0.36, 10), i % 2 ? WEISS : ROT, 1.45, 4.3 - i * 0.36, -1.3);
+    g.add(cyl(0.26, 0.26, 0.06, 10), LOCH, 1.45, 4.5, -1.3); g.beam(BLECH2, 0.3, 1.9, -1.3, 1.3, 1.9, -1.3, 0.2, 0.2, 8); g.add(box(0.8, 0.5, 0.8, 0.04), BETON2, 1.45, 0.6, -1.3);
+    // Dieseltank auf Böcken in der Wanne
+    g.add(box(1.5, 0.3, 2.3, 0.03), BETON, 1.35, 0.5, 0.75); g.add(cyl(0.52, 0.52, 1.9, 12), WEISS, 1.35, 1.16, 0.75, PI / 2); for (const s of [-1, 1]) { g.add(ball(0.52, 10, 4, PI / 2), WEISS, 1.35, 1.16, 0.75 + s * 0.95, s * PI / 2, 0, 0, 1, 0.4, 1); g.add(box(0.8, 0.4, 0.14, 0), BETON2, 1.35, 0.72, 0.75 + s * 0.6); }
+    g.add(cyl(0.535, 0.535, 0.3, 12, true), TEAM, 1.35, 1.16, 0.75, PI / 2); g.add(cyl(0.12, 0.12, 0.16, 7), BLECH2, 1.35, 1.72, 0.4); g.beam(GELB, 1.35, 1.7, 1.2, 0.5, 1.7, 0.3, 0.05, 0.05, 5);
+    // Trafo und Schaltschrank im Hof
+    g.add(box(0.85, 0.8, 0.6, 0.05), LACK2, -1.45, 0.82, 1.4); for (let i = 0; i < 4; i++) g.add(box(0.05, 0.56, 0.68, 0), DARK, -1.74 + i * 0.2, 0.82, 1.4);
+    for (const x of [-0.24, 0, 0.24]) { g.add(cyl(0.05, 0.08, 0.36, 6), WEISS, -1.45 + x, 1.38, 1.4); g.add(ball(0.06, 5, 3), STAHL, -1.45 + x, 1.6, 1.4); g.beam(DARK, -1.45 + x, 1.6, 1.4, -1.45 + x, 2.3, 0.55, 0.025, 0.025, 3); }
+    g.add(box(0.5, 0.7, 0.3, 0.03), LACK, -0.35, 0.75, 1.5); g.add(box(0.26, 0.26, 0.03, 0), GELB, -0.35, 0.85, 1.67, 0, 0, PI / 4); fass(g, 0.3, 0.4, 1.7, ROT); fass(g, 0.3, 0.4, 1.25, LACK2);
+    const w = new Geo(); // Lüfterrad auf dem Dach, dreht um y
+    w.add(cyl(0.12, 0.12, 0.12, 7), STAHL, 0, 0, 0); for (let i = 0; i < 5; i++) { const a = (i / 5) * PI * 2; w.add(box(0.5, 0.03, 0.24, 0), { ...BLECH, c: '#c3c5bb' }, Math.cos(a) * 0.36, 0, -Math.sin(a) * 0.36, 0.35, a, 0); }
+    g.merge(w, -1.15, 2.95, -0.75, 0, 0, LUEFTER); r.kraftwerk = g.build(0.35);
   }
 
   // ---- Salzwerk: Siebhalle, zwei Silos, Förderband, Halde, Abladerampe
@@ -230,10 +229,9 @@ export function buildBuildings(r: Partial<Record<BuildPart, THREE.BufferGeometry
     g.add(box(0.34, 0.26, 2.7, 0.03), GELB, 2.45, 3.0, 1.7); g.beam(DARK, 2.45, 2.9, 1.7, 2.45, 1.7, 1.7, 0.03, 0.03, 3);
     g.add(box(0.95, 0.32, 1.0, 0.1, 0.8), LACK, 2.45, 1.5, 1.7); g.beam(LACK2, 2.45, 1.5, 2.1, 2.45, 1.5, 3.0, 0.07, 0.06, 6);
     fass(g, -3.1, 0.5, 2.3, ROT); fass(g, -3.1, 0.5, 2.8, LACK2); fass(g, -2.65, 0.5, 2.95, LACK2); for (let i = 0; i < 3; i++) g.add(cyl(0.34, 0.34, 0.2, 10), GUMMI, 1.35, 0.6 + i * 0.2, 3.0);
-    r.fabrik = g.build(0.35);
-    const t = new Geo(); // Rolltor, hängt an der Oberkante (y 0..-1)
-    t.add(box(3.3, 1, 0.08, 0), BLECH2, 0, -0.5, 0); for (let i = 0; i < 8; i++) t.add(box(3.3, 0.03, 0.05, 0), DARK, 0, -0.06 - i * 0.125, 0.05); t.add(box(3.3, 0.06, 0.1, 0), GELB, 0, -0.97, 0.03);
-    r.tor = t.build(0);
+    const t = new Geo(); // Rolltor, hängt an der Oberkante und rollt per GELENK hoch
+    t.add(box(3.3, 2.15, 0.08, 0), BLECH2, 0, -1.075, 0); for (let i = 0; i < 8; i++) t.add(box(3.3, 0.06, 0.05, 0), DARK, 0, -0.13 - i * 0.27, 0.05); t.add(box(3.3, 0.13, 0.1, 0), GELB, 0, -2.09, 0.03);
+    g.merge(t, -0.75, 2.68, 1.56, 0, 0, TOR); r.fabrik = g.build(0.35);
   }
 
   // ---- Geschützturm: Betonsockel, Sandsäcke, gepanzerte Kuppel (Rohr extra)

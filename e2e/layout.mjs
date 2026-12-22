@@ -1,8 +1,8 @@
 // Vermisst das HUD: Jedes sichtbare Bedienelement muss im Bild liegen, darf kein anderes überlappen und
 // muss groß genug sein (Finger 44 px, Maus 32 px). Bildschirmfotos in e2e/shots/layout.
 // Aufruf: npm run build && npx vite preview --port 5214 & URL=http://localhost:5214/ node e2e/layout.mjs [Format ...]
-import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
+import { erect, launch, ready, url } from './helfer.mjs';
 
 // ---- Einstieg: hier anpassen, wenn sich das Menü ändert ---------------------------------
 async function enter(page, nation = null) {
@@ -11,10 +11,9 @@ async function enter(page, nation = null) {
     await page.locator(`[data-nation=${nation}]`).first().click();
     await page.getByRole('button', { name: 'Gefecht starten' }).click();
   } else await page.getByRole('button', { name: 'Tutorial' }).first().click();
-  await page.waitForFunction(() => window.__gw?.game && document.querySelector('.hud .res') && !document.querySelector('.loading'), null, { timeout: 60000 });
+  await ready(page);
 }
 
-const url = (process.env.URL ?? 'http://localhost:5190/') + '#debug';
 const dir = 'e2e/shots/layout';
 mkdirSync(dir, { recursive: true });
 const touch = { hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
@@ -43,7 +42,7 @@ function measure({ min, field }) {
     return { l, t, r, b, w: r - l, h: b - t };
   };
   const big = document.querySelector('.map.big'), scope = big ?? root;
-  const seen = (e) => e.checkVisibility() && getComputedStyle(e).pointerEvents !== 'none';
+  const seen = (e) => e.checkVisibility({ visibilityProperty: true }) && getComputedStyle(e).pointerEvents !== 'none';
   const buttons = [...scope.querySelectorAll('button, .map canvas')].filter(seen).map((e) => ({ e, ...box(e) })).filter((x) => x.w > 1 && x.h > 1);
   const panels = [...(big ? [] : root.querySelectorAll('.panel, .mark, .toast'))].filter((e) => e.checkVisibility() && !e.closest('.tip')).map((e) => ({ e, ...box(e) })).filter((x) => x.w > 1 && x.h > 1);
   const cross = (a, b) => Math.min(a.r, b.r) - Math.max(a.l, b.l) > 0.6 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 0.6;
@@ -57,7 +56,7 @@ function measure({ min, field }) {
     const top = document.elementFromPoint((a.l + a.r) / 2, (a.t + a.b) / 2);
     if (top && !a.e.contains(top) && !top.contains(a.e)) out.push(`verdeckt: ${name(a.e)} von ${name(top)}`);
   }
-  for (const e of scope.querySelectorAll('button span, button b, .fam-h > span, .chip b, .who b, .sub, .tide-t')) if (e.checkVisibility() && !e.closest('.vh, .notes') && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') out.push(`Text abgeschnitten: ${name(e)}`);
+  for (const e of scope.querySelectorAll('button span, button b, .fam-h > span, .chip b, .who b, .sub, .place-t span')) if (e.checkVisibility() && !e.closest('.vh, .notes') && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') out.push(`Text abgeschnitten: ${name(e)}`);
   // Vorräte und Kartenknopf brauchen sichtbar Luft
   const res = root.querySelector('.res'), bmap = root.querySelector('.bmap');
   if (!big && res?.checkVisibility() && bmap?.checkVisibility()) { const gap = bmap.getBoundingClientRect().left - res.getBoundingClientRect().right; if (gap < 6) out.push(`Vorräte stoßen an den Kartenknopf: ${gap.toFixed(1)} px`); if (res.scrollWidth > res.clientWidth + 1) out.push('Vorräte laufen über'); }
@@ -68,7 +67,7 @@ function measure({ min, field }) {
   return { out: [...new Set(out)], n: buttons.length, free: Math.round((free / all) * 100) };
 }
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launch();
 let failed = 0;
 for (const [fmt, opts] of formats) {
   const ctx = await browser.newContext(opts), page = await ctx.newPage(), finger = !!opts.hasTouch, wide = opts.viewport.width >= 1000 && opts.viewport.height >= 600;
@@ -76,7 +75,7 @@ for (const [fmt, opts] of formats) {
   page.on('console', (m) => { if (m.type() === 'error') { failed++; console.log(fmt, 'KONSOLE', m.text()); } });
   await page.goto(url);
   await enter(page);
-  const press = async (sel) => { const l = page.locator(sel).first(); await (finger ? l.tap({ timeout: 20000 }) : l.click({ timeout: 20000 })); };
+  const press = async (sel) => { const l = page.locator(sel).first(); await (finger ? l.tap({ timeout: 60000 }) : l.click({ timeout: 60000 })); };
   const cdp = finger ? await ctx.newCDPSession(page) : null;
   const longPress = async (sel) => {
     const b = await page.locator(sel).first().boundingBox();
@@ -124,18 +123,50 @@ for (const [fmt, opts] of formats) {
   if (wide2) { failed++; console.log(`FEHLT ${fmt} Technikbaum passt nicht in die Pause`); }
   await press('.over .prime');
 
+  // Baufahrzeug wählen: am Handy stehen die Gebäudekarten in der Auswahl, in der Kommandoleiste links
+  await press('.dock .crew');
+  await check('baufahrzeug', 0.15);
+  const plans = await page.locator(wide ? '.sheet .card[data-kind=kraftwerk]' : '.sel .card[data-kind=kraftwerk]').first().isVisible();
+  if (!plans) { failed++; console.log(`FEHLT ${fmt} Baufahrzeug zeigt keine Gebäudekarten`); }
+  await press(wide ? '.sheet .card[data-kind=kraftwerk]' : '.sel .card[data-kind=kraftwerk]');
+  if (!finger) { const at = await page.evaluate(() => { const { game, renderer } = window.__gw, hq = [...game.state.entities.values()].find((e) => e.side === 0 && e.kind === 'kommando'); for (let r = 7; r < 24; r++) for (let a = 0; a < 6.28; a += 0.3) { const x = hq.x + Math.cos(a) * r, z = hq.z + Math.sin(a) * r, p = renderer.worldToScreen(x, 1, z); if (p.y > 120 && p.y < innerHeight - 260 && p.x > 380 && p.x < innerWidth - 60 && game.canPlace(0, 'kraftwerk', { x, z }).ok) return p; } }); await page.mouse.move(at.x, at.y); await page.waitForTimeout(200); await page.mouse.click(at.x, at.y); }
+  else await press('.place .tool.main');
+  await page.waitForTimeout(500);
+  const sent = await page.evaluate(() => [...window.__gw.game.state.entities.values()].filter((e) => e.side === 0 && e.kind === 'bauwagen' && e.state === 'build').length);
+  if (!sent) { failed++; console.log(`FEHLT ${fmt} kein Baufahrzeug unterwegs zum Bauplatz`); }
+  await check('bau-unterwegs', 0.15);
+  // Bau beginnen lassen, alle abziehen: die Baustelle ruht und trägt ein Schild
+  await page.evaluate(() => { const g = window.__gw.game, s = g.state, crew = () => [...s.entities.values()].filter((e) => e.side === 0 && e.kind === 'bauwagen'); for (let i = 0; i < 20 * 60 && ![...s.entities.values()].some((e) => e.side === 0 && e.isBuilding && e.progress > 0.2 && e.progress < 1); i++) g.step(); g.command(0, { type: 'stop', ids: crew().map((e) => e.id) }); for (let i = 0; i < 80; i++) g.step(); });
+  await check('bau-ruht', 0.15);
+  if (!(await page.locator('.sign').count())) { failed++; console.log(`FEHLT ${fmt} kein Schild über der ruhenden Baustelle`); }
+  const site = await page.evaluate(() => { const { game, renderer } = window.__gw, e = [...game.state.entities.values()].find((x) => x.side === 0 && x.isBuilding && x.progress < 1); renderer.camera.x = e.x; renderer.camera.z = e.z + 4; return e.id; });
+  // Kamera schieben, bis die Baustelle neben den Tafeln frei liegt
+  for (const [dx, dz] of [[0, 4], [0, 10], [0, 16], [8, 4], [14, 4], [14, 12]]) {
+    await page.evaluate(([id, x, z]) => { const { game, renderer } = window.__gw, e = game.state.entities.get(id); renderer.camera.x = e.x + x; renderer.camera.z = e.z + z; }, [site, dx, dz]);
+    await page.waitForTimeout(700);
+    if (await page.evaluate((id) => { const { game, renderer } = window.__gw, e = game.state.entities.get(id), p = renderer.worldToScreen(e.x, 1, e.z); return document.elementFromPoint(p.x, p.y)?.id === 'view'; }, site)) break;
+  }
+  // Kontextbefehl auf die eigene Baustelle: weiterbauen
+  // Der Boden ist uneben: die Bildzeile suchen, die wirklich auf die Baustelle fällt
+  const sp = await page.evaluate((id) => { const { game, renderer } = window.__gw, e = game.state.entities.get(id), p = renderer.worldToScreen(e.x, 1, e.z); let best = 1e9, y = p.y; for (let d = -90; d < 60; d += 2) { const g = renderer.screenToGround(p.x, p.y + d), f = g ? Math.hypot(g.x - e.x, g.z - e.z) : 1e9; if (f < best) { best = f; y = p.y + d; } } return { x: p.x, y: y - 6 }; }, site);
+  await (finger ? page.touchscreen.tap(sp.x, sp.y) : page.mouse.click(sp.x, sp.y, { button: 'right' }));
+  await page.waitForTimeout(300);
+  if (!(await page.evaluate((id) => [...window.__gw.game.state.entities.values()].some((e) => e.kind === 'bauwagen' && e.targetId === id && e.state === 'build'), site))) { failed++; console.log(`FEHLT ${fmt} Befehl auf die Baustelle baut nicht weiter`, await page.evaluate(([id, p]) => { const { game, ui } = window.__gw, e = game.state.entities.get(id); return JSON.stringify({ p, oben: document.elementFromPoint(p.x, p.y)?.className || document.elementFromPoint(p.x, p.y)?.id, wahl: [...ui.view.selected].map((i) => game.state.entities.get(i)?.kind), bau: [e.x, e.z, e.progress], wagen: [...game.state.entities.values()].filter((x) => x.side === 0 && x.kind === 'bauwagen').map((x) => [x.x, x.z, x.state, x.targetId]) }); }, [site, sp])); await page.screenshot({ path: `${dir}/${fmt}-FEHLT-weiterbauen.png` }); }
+  await press('.sel .mini');
+
   // Alles bauen, dann eine gemischte Truppe
+  const built = await erect(page, ['kraftwerk', 'kraftwerk', 'kaserne', 'fabrik', 'lage']);
+  if (Object.values(built).some((v) => !v)) { failed++; console.log(`FEHLT ${fmt} Basis: ${JSON.stringify(built)}`); }
   await page.evaluate(() => {
-    const g = window.__gw.game, s = g.state, me = s.players[0], hq = [...s.entities.values()].find((e) => e.side === 0 && e.kind === 'kommando');
+    const g = window.__gw.game, s = g.state, me = s.players[0];
     const run = (sec) => { for (let i = 0; i < sec * 20; i++) g.step(); };
     me.salt = 60000;
-    for (const kind of ['kraftwerk', 'kraftwerk', 'kaserne', 'fabrik', 'lage']) { out: for (let r = 6; r < 26; r += 2) for (let a = 0; a < 6.28; a += 0.4) if (g.command(0, { type: 'build', kind, at: { x: hq.x + Math.cos(a) * r, z: hq.z + Math.sin(a) * r } }).ok) break out; run(21); }
     const from = { schuetzen: 'kaserne', raketen: 'kaserne', pioniere: 'kaserne', scharf: 'kaserne', spaeher: 'fabrik', panzer: 'fabrik', haubitze: 'fabrik' };
     const order = () => { for (const [kind, b] of Object.entries(from)) { const w = [...s.entities.values()].find((e) => e.side === 0 && e.kind === b); g.command(0, { type: 'train', buildingId: w.id, kind }); } };
     order(); run(75); order();
     me.salt = 12345;
   });
-  await press('.dock button:nth-child(2)');
+  await press('.dock .army');
   await check('armee');
   // Gruppen speichern: am Handy lange drücken, am PC Umschalt + Zahl
   if (finger) for (const n of [1, 2]) await longPress(`.group:nth-child(${n})`);
@@ -173,7 +204,7 @@ for (const [fmt, opts] of formats) {
   await page.waitForTimeout(400);
   if (!(await page.evaluate(() => window.__gw.game.state.players[0].powers[0].ready > 0))) { failed++; console.log(`FEHLT ${fmt} Fähigkeit wurde nicht ausgelöst`); }
   await check('faehigkeit-laeuft');
-  await page.evaluate(() => { const { game, ui, renderer } = window.__gw, c = renderer.camera; ui.handleEvents([{ type: 'power', side: 1, power: 'trommelfeuer', x: c.x, z: c.z }, { type: 'power', side: 1, power: 'mobilmachung', x: 5, z: 5 }]); void game; });
+  await page.evaluate(() => { const { game, ui, renderer } = window.__gw, c = renderer.camera; ui.handleEvents([{ type: 'power', side: 1, power: 'trommelfeuer', x: c.x, z: c.z }, { type: 'power', side: 1, power: 'konvoi', x: 5, z: 5 }]); void game; });
   await check('faehigkeit-gegner');
 
   // Bauplatz
@@ -192,13 +223,13 @@ for (const [fmt, opts] of formats) {
     const { game, ui } = window.__gw, s = game.state, m = s.map.size, c = window.__gw.renderer.camera;
     const o = (id, text, x, z, optional = false) => ({ id, text, optional, status: 'offen', progress: { now: 1, goal: 4 }, timeLeft: id === 'a' ? 95 : null, marker: { x, z, r: 9 } });
     s.mission = {
-      id: 'erstes-licht', allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'turm'], units: ['laster', 'schuetzen', 'raketen', 'spaeher', 'panzer', 'haubitze', 'pioniere', 'bastion'] },
-      objectives: [o('a', 'Halte die alte Funkstation bis zur nächsten Flut', 12, 12), o('b', 'Zerstöre den Vorposten', m - 12, 14), o('c', 'Bringe zwei Förderlaster zum Sammelplatz', m - 14, m - 14, true), { ...o('d', 'Verliere keinen Förderlaster', 0, 0, true), marker: null }],
+      id: 'weisse-pfanne', allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'turm'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'spaeher', 'panzer', 'haubitze', 'pioniere', 'bastion'] },
+      objectives: [o('a', 'Halte die alte Funkstation bis zum nächsten Zug', 12, 12), o('b', 'Zerstöre den Vorposten', m - 12, 14), o('c', 'Bringe zwei Förderlaster zum Sammelplatz', m - 14, m - 14, true), { ...o('d', 'Verliere keinen Förderlaster', 0, 0, true), marker: null }],
     };
     c.x = m / 2; c.z = m / 2;
-    ui.handleEvents([{ type: 'radio', speaker: 'brandt', text: 'Das Wasser kommt. Warte die Flut auf hohem Grund ab, dann marschierst du trocken weiter.' }, { type: 'underAttack', side: 0, x: 20, z: 20 }]);
+    ui.handleEvents([{ type: 'radio', speaker: 'brandt', text: 'Der Zug steht noch am Pass. Halte die Weiche frei, bis er vorbei ist, dann rückst du nach.' }, { type: 'underAttack', side: 0, x: 20, z: 20 }]);
   });
-  await press('.dock button:nth-child(2)');
+  await press('.dock .army');
   await check('mission', 0.25);
   if (await page.locator('.mark:visible').count() === 0) { failed++; console.log(`FEHLT ${fmt} kein Richtungspfeil`); }
   // Ein Druck auf den Funkspruch schließt ihn
@@ -224,7 +255,7 @@ for (const [fmt, opts] of formats) {
     await press('.tabs button:nth-child(2)');
     await check(`${nation}-einheiten`, 0.2);
     const r = await page.evaluate(() => { const c = [...document.querySelectorAll('.sheet .fams .card')].filter((e) => e.checkVisibility()), keys = c.map((e) => e.querySelector(':scope > kbd').textContent).filter(Boolean); return { cards: c.length, shut: c.filter((e) => e.classList.contains('barred')).length, keys, side: window.__gw.game.state.factions[0] }; });
-    if (r.cards !== 8 || r.shut !== 7 || r.side !== nation || (!finger && new Set(r.keys).size !== 8)) { failed++; console.log(`FEHLT ${fmt} ${nation} Karten: ${JSON.stringify(r)}`); }
+    if (r.cards !== 9 || r.shut !== 7 || r.side !== nation || (!finger && new Set(r.keys).size !== 9)) { failed++; console.log(`FEHLT ${fmt} ${nation} Karten: ${JSON.stringify(r)}`); }
   }
   await ctx.close();
 }

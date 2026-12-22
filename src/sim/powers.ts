@@ -2,7 +2,7 @@ import type { CommandResult, PowerId, PowerZone, Side, Vec2 } from '../shared/ty
 import { BUILDINGS, POWERS, TICK } from '../shared/data';
 import { SIZE } from './map';
 import { makeRng, type Rng } from './rng';
-import type { World } from './world';
+import { CONVOY, type World } from './world';
 
 /** Sekunden zwischen Ankündigung und erstem Einschlag */
 const WARNING = 3;
@@ -11,9 +11,6 @@ const SHELLS = 4;
 const SHELL = { damage: 66, splash: 4, vsBuilding: 1.5, vsTruppe: 0.8 };
 /** Feldversorgung: Lebenspunkte je Sekunde und Einheit */
 const HEAL = 18;
-/** Trupps einer Mobilmachung */
-const LEVY = 3;
-
 const OK: CommandResult = { ok: true };
 const no = (reason: string): CommandResult => ({ ok: false, reason });
 
@@ -41,6 +38,7 @@ export class Powers {
     if (!st.zones.length) return;
     for (const z of st.zones) if (st.time >= z.from) {
       if (z.power === 'versorgung') this.supply(z);
+      else if (z.power === 'bergung') this.clear(z);
       else if (z.power === 'trommelfeuer') this.bombard(z);
     }
     if (st.zones.some((z) => st.time >= z.until)) {
@@ -64,15 +62,15 @@ export class Powers {
     if (def.r > 0 && (!at || !(at.x >= 0 && at.z >= 0 && at.x <= SIZE && at.z <= SIZE))) return no('Wähle ein Ziel auf der Karte.');
     if (p.salt < def.cost) return no('Nicht genug Salz.');
     const home = w.owns(side, 'kommando');
-    if (power === 'mobilmachung') {
+    if (power === 'konvoi') {
       if (!home) return no(`Dafür brauchst du eine ${BUILDINGS.kommando.name}.`);
-      if (w.crew(side) + LEVY > p.unitCap) return no('Einheitenlimit erreicht.');
+      if (w.crew(side) + CONVOY.length > p.unitCap) return no('Einheitenlimit erreicht.');
     }
+    if (power === 'bergung' && ![...st.wrecks.values()].some((k) => Math.hypot(k.x - at!.x, k.z - at!.z) <= def.r && w.tileSeen(side, k.x, k.z))) return no('Dort liegen keine Wracks.');
     p.salt -= def.cost;
     slot.ready = def.cooldown;
-    const c = def.r > 0 ? at! : home ?? w.owns(side, 'lage')!;
-    if (power === 'mobilmachung') for (let i = 0; i < LEVY; i++) w.spawn(home!, 'schuetzen');
-    else if (power === 'flutwelle') w.surge(def.seconds);
+    let c = def.r > 0 ? at! : home ?? w.owns(side, 'lage')!;
+    if (power === 'konvoi') c = w.convoy(side);
     else {
       const from = st.time + (power === 'trommelfeuer' ? WARNING : 0);
       st.zones.push({ id: w.newId(), power, side, x: c.x, z: c.z, r: def.r, from, until: from + def.seconds });
@@ -80,6 +78,12 @@ export class Powers {
     }
     w.emit({ type: 'power', side, power, x: c.x, z: c.z });
     return OK;
+  }
+
+  /** Bergungstrupps räumen das Gebiet von innen nach außen */
+  private clear(z: PowerZone): void {
+    const { w } = this, r = z.r * Math.min(1, (w.state.time - z.from) / (z.until - z.from - 0.25));
+    for (const k of w.state.wrecks.values()) if (Math.hypot(k.x - z.x, k.z - z.z) <= r) w.collect(z.side, k);
   }
 
   private supply(z: PowerZone): void {

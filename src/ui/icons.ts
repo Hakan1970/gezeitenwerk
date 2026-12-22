@@ -12,19 +12,20 @@ const ART = {
   bastion: '<path class="l" d="M1 21h30l-4 8H5z"/><path d="M3 15h26l2 5H1z"/><path d="M6 7h13l5 7H4z"/><path d="M20 8h11v4h-8z"/><path d="M9 3h6v3H9z"/>',
   scharf: '<path d="M6 14a5.500 5.500 0 0 1 11 0v2l-3 2H6z"/><path class="l" d="M1 28v-5l6-4h7l5 5v4z"/><path class="s" d="M14 20L31 15.500M24 19l-2 7M24 19l4 6"/><path d="M17 13l7-2 1 2.500-7 2z"/>',
   sturm: '<path d="M10 8a6 6 0 0 1 12 0v2H10zM11 11h10v3H11z"/><path fill-rule="evenodd" d="M7 17h18v13H7zM11 20v7h10v-7z"/><path class="l" d="M2 17h4v13H2zM26 17h4v13h-4z"/><path d="M12 21h2v5h-2zM15 21h2v5h-2zM18 21h2v5h-2z"/>',
-  taucher: '<path fill-rule="evenodd" d="M8 12a7 7 0 0 1 14 0v3a7 6 0 0 1-14 0zM10.500 11v4h9v-4z"/><path class="s" d="M22 16h5V4"/><path class="l" d="M2 6a2 2 0 0 1 4 0v14H2z"/><path class="s" d="M2 27c4-4 6-4 9 0s6 4 9 0 6-4 10 0"/>',
+  saboteure: '<path fill-rule="evenodd" d="M9 11a7 7 0 0 1 14 0v5a7 5 0 0 1-14 0zM11 11.500v3h10v-3z"/><path class="l" d="M8 21l4-1.500h8l4 1.500v9H8z"/><path d="M2 20h7v9H2zM23 20h7v9h-7z"/><path class="s" d="M5.500 19c0-4 1-5 3-6M12 24h8"/>',
   moerser: '<path d="M2 19h18l1-5h5l4 5v5H2z"/><path d="M6 16L16 3l4 3-9 12z"/><path class="s l" d="M17 18l-3-6"/><circle cx="8" cy="25.500" r="3.500"/><circle cx="24" cy="25.500" r="3.500"/><circle class="l" cx="25" cy="5" r="2.500"/>',
-  gleiter: '<path class="l" d="M2 21h27l2 4-3 4H4l-3-4z"/><path d="M3 17h21l6 3H2zM15 11h7l3 5H14z"/><circle class="s" cx="7.500" cy="9" r="6"/><path d="M6.500 4.500h2v9h-2z"/><path class="s" d="M22 11h8"/>',
+  geleit: '<path d="M2 15h19l9 5-2 4H4l-2-4z"/><path class="l" d="M7 9h8l3 5H5z"/><path class="s" d="M16 11h12"/><circle cx="6" cy="26" r="2.800"/><circle cx="12.600" cy="26" r="2.800"/><circle cx="19.200" cy="26" r="2.800"/><circle cx="25.800" cy="26" r="2.800"/>',
+  bauwagen: '<path d="M2 15h6l1-5h6v11H2z"/><path class="l" d="M10 11.500h3.500V15H10z"/><path d="M1 23h18v5H4a3 3 0 0 1-3-3z"/><path class="s" d="M14 18L21 5l7 9"/><path d="M24 15l7-2v7a5 5 0 0 1-6 1z"/>',
   stoerer: '<path d="M2 14h17v10H2zM20 16h5l5 4v4H20z"/><circle cx="7" cy="26.500" r="3"/><circle cx="14" cy="26.500" r="3"/><circle cx="25" cy="26.500" r="3"/><path class="s" d="M10.500 14V7"/><path class="s l" d="M6 3a6 6 0 0 0 0 8M15 3a6 6 0 0 1 0 8"/>',
   lage: '<path d="M2 20h16v9H2z"/><path class="l" d="M19 23l6-4 6 4v6H19z"/><path class="s" d="M5 20V5M10 20V9M2.500 8h5"/><path d="M16 5l12 8a7.500 7.500 0 0 1-12-8z"/><path class="s" d="M22 9l4-5M20 14l-3 5"/>',
   aufklaerung: '<path d="M15 2h2l1 8 12 4v3l-12-1-1 7 4 2v2H11v-2l4-2-1-7-12 1v-3l12-4z"/><path class="s l" d="M3 23c1 3 3 5 6 6M29 23c-1 3-3 5-6 6"/>',
   versorgung: '<path fill-rule="evenodd" d="M3 14h26v15H3zM14.500 16.500v3.500H11v3h3.500v3.500h3V23H21v-3h-3.500v-3.500z"/><path class="l" d="M4 7h10v6H4zM17 4h11v9H17z"/>',
   trommelfeuer: '<path d="M3 2l5 4-1 6-4-4zM13 1l5 4-1 6-4-4zM23 2l5 4-1 6-4-4z"/><path d="M16 13l2 7 6-3-2 5 7 3H3l7-3-2-5 6 3z"/><path class="s l" d="M2 29.500h28"/>',
-  mobilmachung: '<path class="l" d="M2 16a4 4 0 0 1 8 0v1H2zM1 24l3-4h4v9H1zM22 16a4 4 0 0 1 8 0v1h-8zM24 20h4l3 4v5h-7z"/><path d="M11 17a5 5 0 0 1 10 0v1.500H11zM9 30v-6l3-4h8l3 4v6z"/><path class="s" d="M10 8l6-5 6 5"/>',
-  flutwelle: '<path d="M1 26V17C3 8 10 3 18 4c6 1 9 5 8 9-1 3-6 3-6 0-4 1-5 6-1 9 4 2 8 1 12-1v5z"/><path class="s l" d="M2 30h28"/>',
+  bergung: '<path class="l" d="M2 24l4-6h10l3 6v4H2z"/><path class="s" d="M22 29V4H9M22 9l-5-5M9 4v7"/><path class="s" d="M9 11a3 3 0 1 1-3 3"/><path d="M27 16l4 4-2 6h-4l-2-6z"/>',
+  konvoi: '<path d="M1 18h9v7H1zM11 20h3l2 3v2h-5z"/><path class="l" d="M17 18h7v7h-7zM25 20h3l3 3v2h-6z"/><circle cx="4.500" cy="26.500" r="2.300"/><circle cx="12.500" cy="26.500" r="2.300"/><circle cx="20" cy="26.500" r="2.300"/><circle cx="28" cy="26.500" r="2.300"/><path class="s" d="M4 9h22M20 4l6 5-6 5"/>',
   funkstoerung: '<path class="s" d="M16 30V15M11 30h10"/><circle cx="16" cy="12" r="3"/><path class="s l" d="M9 5a10 10 0 0 0 0 14M23 5a10 10 0 0 1 0 14"/><path class="s" d="M4 27L28 3"/>',
   kommando: '<path d="M2 17h17v12H2z"/><path class="l" d="M4 10h10v6H4z"/><path class="s" d="M25 29V9M21 29h9M20.500 5a6 6 0 0 0 0 8M29.500 5a6 6 0 0 1 0 8"/><circle cx="25" cy="8" r="2"/>',
-  kraftwerk: '<circle class="s" cx="16" cy="13" r="10"/><circle cx="16" cy="13" r="2.500"/><path d="M15 11c-3-2-3-5 0-7 3 2 3 5 2 7zM18 13c3-2 6 0 7 3-3 2-6 1-8-1zM14 14c1 3-1 6-5 6-1-3 1-6 4-7z"/><path class="s l" d="M2 28c3-3 5-3 7 0s4 3 7 0 5-3 7 0 4 3 7 0"/>',
+  kraftwerk: '<path d="M2 16h15v13H2z"/><path class="l" d="M21 13h7v16h-7z"/><path d="M22 7h5v6h-5z"/><path class="s" d="M24 4c1-2 4-1 5-3"/><path d="M10 3L4 12h4l-1 3 7-8H9.500z"/>',
   salzwerk: '<path d="M2 12l5.500-5 5.500 5v17H2z"/><path class="l" d="M15 17l4-3.500 4 3.500v12h-8z"/><path d="M17 29l5-8 2 1.500 2-3.500 5 10z"/>',
   kaserne: '<path d="M1 17L12 9l11 8v2H1z"/><path class="l" d="M4 20h16v9h-5v-6H9v6H4z"/><path class="s" d="M26 29V4"/><path d="M26 3l-9 2.500L26 9z"/>',
   fabrik: '<path d="M2 13L16 4l14 9v16h-4V16H6v13H2z"/><path class="l" d="M8 24h16v5H8z"/><path d="M11 19h8l2 4H10z"/><path class="s" d="M19 21h4"/>',
@@ -32,7 +33,7 @@ const ART = {
   salz: '<path d="M12 3l6 7-2 19H7L4 13z"/><path class="l" d="M22 12l6 6-2 11h-8l1-13z"/>',
   strom: '<path d="M18 2L6 18h8l-2 12 14-17h-9z"/>',
   trupp: '<path d="M9 11a7 7 0 0 1 14 0v2H9zM11 14h10v3H11zM6 23l4-4h12l4 4v7H6z"/>',
-  bauen: '<path class="s" d="M6 29V5M6 7h22M6 14l8-7M23 7v7"/><path d="M18 14h10v7H18z"/><path class="s" d="M2 29h12"/>',
+  bauen: '<path d="M2 17h5l1-5h6v10H2z"/><path d="M1 24h16v5H3a2 2 0 0 1-2-2z"/><path class="s" d="M12 18l8-13 8 9"/><path d="M23 15l8-2v8a5 5 0 0 1-7 1z"/>',
   armee: '<path d="M6 11l5-7 5 7-5 5zM16 11l5-7 5 7-5 5z"/><path class="l" d="M11 22l5-7 5 7-5 6z"/>',
   basis: '<path d="M16 3l13 11h-4v14h-7v-8h-4v8H7V14H3z"/>',
   angriff: '<circle class="s" cx="16" cy="16" r="9"/><path class="s" d="M16 2v9M16 21v9M2 16h9M21 16h9"/>',
@@ -48,7 +49,7 @@ const ART = {
   pause: '<path d="M8 5h6v22H8zM18 5h6v22h-6z"/>',
   play: '<path d="M8 4l19 12L8 28z"/>',
   alarm: '<path class="s" d="M16 4L3 27h26z"/><path class="s" d="M16 12v7M16 23v.5"/>',
-  welle: '<path class="s" d="M2 12c4-5 6-5 9 0s6 5 9 0 6-5 10 0M2 22c4-5 6-5 9 0s6 5 9 0 6-5 10 0"/>',
+  bahn: '<path class="s" d="M11 3L6 29M21 3l5 26M9.500 9h13M8.500 16h15M7 24h18"/>',
   ton: '<path d="M3 11h6l8-7v24l-8-7H3z"/><path class="s" d="M21 11c3 3 3 7 0 10M25 7c5 5 5 13 0 18"/>',
   buch: '<path class="s" d="M16 7C12 4 7 4 3 5v21c4-1 9-1 13 2 4-3 9-3 13-2V5c-4-1-9-1-13 2zM16 7v20"/>',
 };
@@ -56,11 +57,11 @@ export type IconName = keyof typeof ART & string;
 const _kinds: Record<Kind, IconName> = {
   laster: 'laster', schuetzen: 'schuetzen', raketen: 'raketen', spaeher: 'spaeher', panzer: 'panzer', haubitze: 'haubitze', kommando: 'kommando',
   kraftwerk: 'kraftwerk', salzwerk: 'salzwerk', kaserne: 'kaserne', fabrik: 'fabrik', turm: 'turm', pioniere: 'pioniere', bastion: 'bastion',
-  scharf: 'scharf', sturm: 'sturm', taucher: 'taucher', moerser: 'moerser', gleiter: 'gleiter', stoerer: 'stoerer', lage: 'lage',
+  scharf: 'scharf', sturm: 'sturm', saboteure: 'saboteure', moerser: 'moerser', geleit: 'geleit', bauwagen: 'bauwagen', stoerer: 'stoerer', lage: 'lage',
 };
 export const kindIcon = (k: Kind): IconName => _kinds[k];
 const _powers: Record<PowerId, IconName> = {
-  aufklaerung: 'aufklaerung', versorgung: 'versorgung', trommelfeuer: 'trommelfeuer', mobilmachung: 'mobilmachung', flutwelle: 'flutwelle', funkstoerung: 'funkstoerung',
+  aufklaerung: 'aufklaerung', versorgung: 'versorgung', trommelfeuer: 'trommelfeuer', bergung: 'bergung', konvoi: 'konvoi', funkstoerung: 'funkstoerung',
 };
 export const powerIcon = (p: PowerId): IconName => _powers[p];
 

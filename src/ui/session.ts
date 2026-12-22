@@ -7,7 +7,7 @@ export interface Session {
   /** false, wenn der Speicher fehlt oder voll ist */
   save(s: Slot): boolean;
   load(r: SaveRecord, s: Slot): void;
-  /** direkt zur nächsten Mission bzw. zum Ausgang des Kapitels */
+  /** direkt zur nächsten Mission bzw. zum Ausgang der Kampagne */
   mission(id: string): void;
   outro(chapter: string): void;
 }

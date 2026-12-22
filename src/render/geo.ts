@@ -17,6 +17,8 @@ export class Geo {
   /** Gelenk, an dem die nächsten Körper hängen (nur Soldaten): 0 Becken, 1/2 linkes, 3/4 rechtes Bein, 5 Oberkörper, 6 Arme mit Waffe */
   bone = -1;
 
+  get ecken(): number { return this.pos.length / 3; }
+
   add(g: THREE.BufferGeometry, m: Mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx): this {
     M4.compose(P.set(x, y, z), Q.setFromEuler(EU.set(rx, ry, rz)), S.set(sx, sy, sz));
     return this.addM(g, m, M4);
@@ -62,6 +64,14 @@ export class Geo {
       }
     }
     g.dispose();
+    return this;
+  }
+
+  /** fertigen Baukasten an anderer Stelle einsetzen, erst um x, dann um y gedreht; gelenk = GELENK-Kennung aus materials.ts, das Teil lässt sich dann je Instanz drehen */
+  merge(o: Geo, x: number, y: number, z: number, rx = 0, ry = 0, gelenk = 0): this {
+    M4.compose(P.set(x, y, z), Q.setFromEuler(EU.set(rx, ry, 0, 'YXZ')), S.set(1, 1, 1)); EU.order = 'XYZ'; N3.getNormalMatrix(M4);
+    for (let i = 0; i < o.pos.length; i += 3) { A.set(o.pos[i]!, o.pos[i + 1]!, o.pos[i + 2]!).applyMatrix4(M4); this.pos.push(A.x, A.y, A.z); B.set(o.nor[i]!, o.nor[i + 1]!, o.nor[i + 2]!).applyMatrix3(N3); this.nor.push(B.x, B.y, B.z); }
+    for (const v of o.col) this.col.push(v); o.mask.forEach((v, i) => this.mask.push(gelenk && i % 4 === 3 ? gelenk : v));
     return this;
   }
 
