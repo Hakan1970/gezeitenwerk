@@ -4,7 +4,7 @@ Ein eigenes Echtzeit-Strategiespiel für Browser und Handy. Moderner Krieg um 20
 
 Das Spiel hieß früher Gezeitenwerk, Repository und Adresse tragen noch den alten Namen.
 
-Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projekts. Waffen, Explosionen und Motoren sind gemeinfreie Aufnahmen (CC0), Musik und Funksprüche eigene Stücke und Texte, siehe [Quellen](tools/ton/quellen.md). Es werden keine Dateien oder Inhalte anderer Spiele verwendet. Das Titelbild ist eine Aufnahme aus dem Spiel selbst. Schrift: Barlow von Jeremy Tribby, [SIL Open Font License](src/ui/schrift/LICENSE). Länder, Abzeichen und Personen sind frei erfunden.
+Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projekts. Waffen, Explosionen und Motoren sind gemeinfreie Aufnahmen (CC0), Musik eigene Stücke, die Funksprüche eigene Texte mit Stimmen von [elevenlabs.io](https://elevenlabs.io) (nur nicht-kommerziell nutzbar), siehe [Quellen](tools/ton/quellen.md). Es werden keine Dateien oder Inhalte anderer Spiele verwendet. Das Titelbild ist eine Aufnahme aus dem Spiel selbst. Schrift: Barlow von Jeremy Tribby, [SIL Open Font License](src/ui/schrift/LICENSE). Länder, Abzeichen und Personen sind frei erfunden.
 
 **[Jetzt im Browser spielen](https://hakan1970.github.io/gezeitenwerk/)**, am PC oder am Handy.
 
