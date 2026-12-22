@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { heightAt, tileIndex } from '../shared/terrain';
-import type { GameEvent, GameMap, GameState, PowerId, PowerZone } from '../shared/types';
+import type { Fire, GameEvent, GameMap, GameState, PowerId, PowerZone } from '../shared/types';
 import type { Army } from './army';
 import { SHAPE, type Decals, type Effects } from './fx';
 import { SUN } from './materials';
@@ -28,6 +28,24 @@ export class Zonen {
       if (z.x < vx0 - pad || z.x > vx1 + pad || z.z < vz0 - pad || z.z > vz1 + pad) continue;
       this.zone(z, state, dt, time);
     }
+    for (const f of state.fires) {
+      if (f.x < vx0 - f.r || f.x > vx1 + f.r || f.z < vz0 - f.r || f.z > vz1 + f.r || state.time > f.until || state.fog[tileIndex(this.map, f.x, f.z)] !== 2) continue;
+      this.brand(f, state, dt, time);
+    }
+  }
+
+  /** Brennende Fläche: Glut am Boden, züngelnde Flammen, darüber dunkler Rauch. Viele Brände teilen sich die Teilchen. */
+  private brand(f: Fire, state: GameState, dt: number, time: number): void {
+    const a = Math.min((state.time - f.from) * 5, 1) * Math.min((f.until - state.time) * 0.6, 1), d = this.dec, teil = Math.min(1, 10 / state.fires.length) * this.fx.budget;
+    d.onGround(SHAPE.disc, f.x, f.z, f.r * 1.15, 0, 0.13, 0.09, 0.07, 0.75 * a);
+    d.onGround(SHAPE.glow, f.x, f.z, f.r * 1.7, 0, 1, 0.42, 0.1, (0.5 + 0.12 * Math.sin(time * 9 + f.id) + 0.08 * Math.sin(time * 23 + f.id * 2)) * a);
+    for (let n = dt * 24 * f.r * a * teil; n > 0; n--) {
+      if (Math.random() > n) break;
+      const w = rand(0, 6.28), q = Math.sqrt(Math.random()) * f.r * 0.85, x = f.x + Math.sin(w) * q, z = f.z + Math.cos(w) * q, k = 1 - (q / f.r) * 0.45;
+      this.fx.part(x, heightAt(this.map, x, z) + 0.25, z, rand(-0.2, 0.4), rand(1.4, 2.8) * k, rand(-0.2, 0.2), rand(0.4, 0.8), 0.85 * k, 0.2, 1, rand(0.36, 0.6), 0.09, 0.9, 0.45, 0);
+    }
+    if (Math.random() < dt * 3.2 * a * teil) this.fx.smoke(f.x + rand(-0.6, 0.6) * f.r, heightAt(this.map, f.x, f.z) + 1.3, f.z + rand(-0.6, 0.6) * f.r, 1.2, 0.85);
+    if (Math.random() < dt * 1.5 * a * teil) this.fx.spark(f.x + rand(-0.5, 0.5) * f.r, heightAt(this.map, f.x, f.z) + 0.4, f.z + rand(-0.5, 0.5) * f.r, 1, 3);
   }
 
   private zone(z: PowerZone, state: GameState, dt: number, time: number): void {

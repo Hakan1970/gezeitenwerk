@@ -1,4 +1,4 @@
-import { BUILDINGS, FACTIONS, BUILD_ORDER, POWERS, TECHS, defOf, techStep } from '../shared/data';
+import { BUILDINGS, FACTIONS, BUILD_ORDER, POWERS, SIEGE_FROM, TECHS, defOf, techStep } from '../shared/data';
 import { CHAPTERS } from '../campaign/missions';
 import { tileIndex } from '../shared/terrain';
 import type { BuildingKind, Entity, GameEvent, TechId, UIContext } from '../shared/types';
@@ -109,7 +109,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
 
   /** Bergungen kurz sammeln, damit die Großbergung nur eine Meldung gibt */
   const haul = { n: 0, salt: 0, t: 0 };
-  let tHud = 0, tMap = 0, lastAlarm = -1e9, lastPulse = -1e9;
+  let siege = false, tHud = 0, tMap = 0, lastAlarm = -1e9, lastPulse = -1e9;
   return {
     view: ctl.view,
     get paused() { return !!over; },
@@ -129,6 +129,10 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
         attr(root, 'data-input', ctl.touch ? 'touch' : 'mouse'); attr(root, 'data-mode', ctl.placing ? 'place' : ctl.mode);
               }
       if (st.winner !== null) finish(st.winner === 0);
+      else if (!siege && !st.mission && st.time >= SIEGE_FROM) {
+        siege = true;
+        if (st.time < SIEGE_FROM + 5) hud.toast('Der Krieg zehrt: Gebäude nehmen ab jetzt immer mehr Schaden. Greif an!', 'warn');
+      }
     },
     handleEvents(ev: GameEvent[]) {
       const now = performance.now();

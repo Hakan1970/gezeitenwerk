@@ -1,4 +1,4 @@
-import { BUILDINGS, BUILD_ORDER, FACTIONS, POWERS, TECHS, TECH_COST, TECH_IDS, UNITS, costOf, techStep } from '../shared/data';
+import { BUILDINGS, BUILD_ORDER, FACTIONS, POWERS, SPEZIAL, TECHS, TECH_COST, TECH_IDS, UNITS, costOf, techStep } from '../shared/data';
 import type { BuildingKind, FactionId, PowerId, TechId, UnitKind } from '../shared/types';
 import { h } from './dom';
 import { icon, kindIcon, powerIcon, techIcon } from './icons';
@@ -49,7 +49,7 @@ export interface TechOptions {
   /** in der Partie: erforschte Stufen */
   tier?(t: TechId): number;
 }
-export const fullTech = (f: FactionId): TechOptions => ({ buildings: BUILD_ORDER, units: FACTIONS[f].units, powers: FACTIONS[f].powers });
+export const fullTech = (f: FactionId): TechOptions => ({ buildings: BUILD_ORDER.filter(b => !SPEZIAL.has(b) || FACTIONS[f].buildings.includes(b)), units: FACTIONS[f].units, powers: FACTIONS[f].powers });
 
 /** Der Tech-Baum als gedruckte Tafel: jede Stufe nennt, was ihr Gebäude möglich macht. Folgt allein den Angaben in data.ts. */
 export function techTree(f: FactionId, o: TechOptions): HTMLElement {

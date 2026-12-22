@@ -247,7 +247,7 @@ const AMMO: Partial<Record<Kind, Ammo>> = {
   bastion: { v: 45, w: 0.22, l: 1.7, flash: 1.9, boom: 1.3 }, haubitze: { v: 30, w: 0.24, l: 0.8, flash: 1.6, boom: 1.4 },
   scharf: { v: 140, w: 0.06, l: 2.6, flash: 0.4, boom: 0 }, sturm: { v: 45, w: 0.07, l: 1.1, flash: 0.42, boom: 0 }, saboteure: { v: 45, w: 0.05, l: 1.1, flash: 0.26, boom: 0 },
   moerser: { v: 24, w: 0.18, l: 0.6, flash: 1.05, boom: 1.1 }, geleit: { v: 90, w: 0.1, l: 1.7, flash: 0.62, boom: 0 },
-  flak: { v: 120, w: 0.08, l: 2.1, flash: 0.5, boom: 0 }, heli: { v: 45, w: 0.8, l: 0.8, flash: 0.6, boom: 0.6 }, jet: { v: 50, w: 1.7, l: 1.7, flash: 1, boom: 2 },
+  flak: { v: 120, w: 0.08, l: 2.1, flash: 0.5, boom: 0 }, heli: { v: 45, w: 0.8, l: 0.8, flash: 0.6, boom: 0.6 }, jaeger: { v: 75, w: 0.17, l: 2, flash: 1.5, boom: 1 }, soeldner: { v: 90, w: 0.07, l: 1.5, flash: 0.45, boom: 0 }, jet: { v: 50, w: 1.7, l: 1.7, flash: 1, boom: 2 },
 };
 const ROCKET: ReadonlySet<Kind> = new Set<Kind>(['raketen', 'heli', 'jet']);
 const TRACER = [1, 0.5, 0.12], GRANATE = [0.5, 0.2, 0.06];
@@ -380,6 +380,8 @@ export class Effects {
   }
 
   shot(kind: Kind, x: number, y: number, z: number, tx: number, ty: number, tz: number, visible: boolean, hart = false): void {
+    if (kind === 'sprenger') return; // zündet selbst, der Einschlag kommt als Treffer
+    if (kind === 'brand') { if (visible) this.flamme(x, y, z, tx, ty, tz); return; }
     const m = AMMO[kind] ?? AMMO.panzer!, f = m.flash, dist = Math.hypot(tx - x, tz - z) || 1, dx = (tx - x) / dist, dz = (tz - z) / dist, arc = kind === 'haubitze' ? 3 + dist * 0.2 : kind === 'moerser' ? 5 + dist * 0.28 : 0, up = arc ? 0.6 : 0;
     if (visible) {
       // Stichflamme: heller Kern, zwei Zungen in Schussrichtung
@@ -398,6 +400,17 @@ export class Effects {
     if (!s) return;
     s.on = true; s.kind = kind; s.seen = visible; s.hart = hart; s.x0 = x; s.y0 = y; s.z0 = z; s.x1 = tx + rand(-0.35, 0.35); s.y1 = ty; s.z1 = tz + rand(-0.35, 0.35);
     s.t = 0; s.boom = 0; s.trail = 0; s.arc = arc; s.dur = dist / m.v;
+  }
+  /** Flammenstrahl: dichter heller Kern, der auf das Ziel zu breiter, röter und rußiger wird */
+  private flamme(x: number, y: number, z: number, tx: number, ty: number, tz: number): void {
+    const l = Math.hypot(tx - x, tz - z) || 1, n = Math.max(Math.round(13 * this.budget), 5), t = 0.42, vx = (tx - x) / t, vy = (ty - 0.5 - y) / t, vz = (tz - z) / t;
+    for (let i = 0; i < n; i++) { // über den Weg verteilt, damit der Strahl zwischen zwei Schüssen nicht abreißt
+      const k = i / n, s = 0.12 + k * 0.5, q = k * 0.35;
+      this.part(x + (tx - x) * k * 0.7 + rand(-q, q), y + (ty - 0.5 - y) * k * 0.7 + rand(-q, q) * 0.6, z + (tz - z) * k * 0.7 + rand(-q, q), vx * rand(0.5, 0.75), vy * 0.6 + 0.8, vz * rand(0.5, 0.75), rand(0.28, 0.46), s, s * 1.9 + 0.15, 1, 0.72 - k * 0.32, 0.26 - k * 0.18, 0.85, 0.5, 0);
+    }
+    this.part(x, y, z, 0, 0, 0, 0.12, 0.5, 0.25, 1, 0.8, 0.4, 0.8, 1, 0);
+    this.smoke(x + (tx - x) * 0.8, y + 0.5, z + (tz - z) * 0.8, 0.7, 0.75);
+    this.dec.timed(SHAPE.glow, x + (tx - x) * 0.6, z + (tz - z) * 0.6, l * 0.4, l * 0.45, 0.32, 1, 0.5, 0.14, 0.35);
   }
   /** Einschlag: läuft noch ein passendes Geschoss, knallt es erst bei dessen Ankunft (dann true) */
   hit(x: number, z: number, splash: number, seen: boolean): boolean {
