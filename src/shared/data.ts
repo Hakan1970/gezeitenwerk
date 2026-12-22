@@ -62,7 +62,7 @@ export const UNITS: Record<UnitKind, UnitDef> = {
   laster: { name: 'Förderlaster', info: 'Baut Salz ab und bringt es zum Salzwerk.', cost: 300, time: 9, hp: 260, radius: 1.3, sight: 16, speed: 7, from: 'salzwerk', armor: 'fahrzeug', capacity: 60 },
   schuetzen: { name: 'Schützentrupp', info: 'Vier Soldaten mit Gewehren. Günstig und stark gegen andere Trupps.', cost: 100, time: 5, hp: 140, radius: 1.1, sight: 20, speed: 5.5, from: 'kaserne', armor: 'trupp', weapon: { damage: 3, range: 13, cooldown: 0.4, vsBuilding: 0.9, vsTruppe: 3.7 } },
   raketen: { name: 'Raketentrupp', info: 'Drei Soldaten mit Panzerabwehr. Gefährlich für Fahrzeuge, schwach gegen Trupps.', cost: 200, time: 8, hp: 120, radius: 1.1, sight: 20, speed: 5, from: 'kaserne', armor: 'trupp', weapon: { damage: 60, range: 18, cooldown: 1.9, vsBuilding: 0.9, vsTruppe: 0.3 } },
-  pioniere: { name: 'Pioniere', info: 'Reparieren Fahrzeuge und Gebäude und versorgen Trupps. Unbewaffnet.', cost: 250, time: 9, hp: 160, radius: 1.1, sight: 20, speed: 6.5, from: 'kaserne', armor: 'trupp', repair: { rate: 14, range: 5 } },
+  pioniere: { name: 'Pioniere', info: 'Reparieren, versorgen Trupps und übernehmen gegnerische Gebäude. Unbewaffnet.', cost: 250, time: 9, hp: 160, radius: 1.1, sight: 20, speed: 6.5, from: 'kaserne', armor: 'trupp', repair: { rate: 14, range: 5 } },
   scharf: { name: 'Scharfschützen', info: 'Zwei Schützen mit großer Reichweite. Im Stand getarnt, gegen Fahrzeuge fast wirkungslos.', cost: 260, time: 11, hp: 90, radius: 0.9, sight: 28, speed: 5, from: 'kaserne', needs: ['lage'], armor: 'trupp', stealth: 'stand', weapon: { damage: 16, range: 26, cooldown: 2.4, vsBuilding: 0.1, vsTruppe: 5 } },
   sturm: { name: 'Sturmtrupp', info: 'Fünf Soldaten mit schweren Westen und Sprengladungen. Zäh und gefährlich für Gebäude.', cost: 240, time: 8, hp: 220, radius: 1.2, sight: 18, speed: 5.2, from: 'kaserne', armor: 'trupp', weapon: { damage: 14, range: 9, cooldown: 0.7, vsBuilding: 2.2, vsTruppe: 1.3 } },
   saboteure: { name: 'Saboteure', info: 'Kleiner Trupp mit Sprengladungen. Im Stand getarnt, gefährlich für Gebäude.', cost: 220, time: 9, hp: 170, radius: 1, sight: 20, speed: 6, from: 'kaserne', needs: ['lage'], armor: 'trupp', stealth: 'stand', weapon: { damage: 32, range: 10, cooldown: 1.2, vsBuilding: 2.5, vsTruppe: 1.4 } },
@@ -100,6 +100,9 @@ export const MAPS: Record<MapKind, { name: string; info: string }> = {
 export const RICH: Record<Difficulty, number> = { leicht: 1.25, normal: 0.9, schwer: 0.65 };
 /** Im Gefecht auf Schwer holt der Computer mehr aus jeder Ladung, sonst zahlt sich sein großer Fuhrpark bei knappem Salz nicht aus */
 export const HARD_YIELD = 1.25;
+/** Sekunden, die ein Pioniertrupp zum Übernehmen braucht; jeder weitere (höchstens CAPTURE_CREW) hilft halb so viel mit */
+export const CAPTURE_TIME: Record<BuildingKind, number> = { kommando: 24, kraftwerk: 10, salzwerk: 10, kaserne: 12, fabrik: 14, lage: 14, turm: 10 };
+export const CAPTURE_CREW = 3;
 export const START_SALT = 1500;
 export const UNIT_CAP = 60;
 /** Jedes weitere Baufahrzeug am selben Bau steuert diesen Anteil bei */
@@ -222,4 +225,4 @@ export const costOf = (f: FactionId, k: UnitKind): number => {
 };
 
 /** Bei jeder Änderung an Regeln, Werten, Karten oder Missionen erhöhen: alte Spielstände passen dann nicht mehr. */
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;

@@ -213,7 +213,7 @@ describe('Computergegner', () => {
     for (const seed of [1, 2, 3, 4]) {
       const w = make(seed, level, true);
       for (const b of w.buildings) if (b.side === 0) b.maxHp = b.hp = 1e9; // Partie offen halten
-      run(w, 1100, () => { for (const e of w.drainEvents()) if (e.type === 'trained' && e.side === 1) { if (e.kind === 'pioniere') pioniere++; if (e.kind === 'bastion') bastion++; } });
+      run(w, 1100, () => { for (const b of w.buildings) if (b.side === 0) b.seized = 0; for (const e of w.drainEvents()) if (e.type === 'trained' && e.side === 1) { if (e.kind === 'pioniere') pioniere++; if (e.kind === 'bastion') bastion++; } });
     }
     console.log(`KI ${level}: ${pioniere} Pioniere, ${bastion} Bastionen in 4 Partien`);
     expect(pioniere).toBeGreaterThan(0);

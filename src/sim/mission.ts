@@ -35,6 +35,8 @@ export class MissionRun {
   private fired = new Map<string, number>();
   /** Ids aller Einheiten und Gebäude, die eine Marke je getragen haben */
   private tags = new Map<string, number[]>();
+  /** Seite beim Auftritt: ein übernommenes Gebäude zählt für seinen alten Besitzer als verloren */
+  private owner = new Map<number, Side>();
   /** gehaltene Sekunden je hold-Bedingung und der Schritt, in dem zuletzt gezählt wurde */
   private holds = new Map<Condition, { t: number; tick: number }>();
   private spots = new Map<string, Vec2>();
@@ -238,7 +240,7 @@ export class MissionRun {
 
   private fallen(tag: string): number {
     let n = 0;
-    for (const id of this.tags.get(tag) ?? []) if (!this.w.state.entities.has(id)) n++;
+    for (const id of this.tags.get(tag) ?? []) if (this.w.ent(id)?.side !== this.owner.get(id)) n++;
     return n;
   }
 
@@ -253,6 +255,7 @@ export class MissionRun {
 
   private mark(tag: string | undefined, e: Ent): void {
     if (tag === undefined) return;
+    this.owner.set(e.id, e.side);
     const l = this.tags.get(tag);
     if (l) l.push(e.id); else this.tags.set(tag, [e.id]);
   }

@@ -3,7 +3,7 @@ import type {
   NewGameOptions, PlayerState, SaltNode, SaveGame, Side, TechId, UnitKind, Vec2, Wreck,
 } from '../shared/types';
 import {
-  BUILDINGS, EXTRA_BUILDER, FACTIONS, POWERS, HARD_YIELD, SALT_REGROW, SAVE_VERSION, START_BUILDERS, START_SALT, STEALTH_SIGHT, TICK, UNITS, UNIT_CAP, WRECK_SECONDS, WRECK_SHARE,
+  BUILDINGS, CAPTURE_CREW, CAPTURE_TIME, EXTRA_BUILDER, FACTIONS, POWERS, HARD_YIELD, SALT_REGROW, SAVE_VERSION, START_BUILDERS, START_SALT, STEALTH_SIGHT, TICK, UNITS, UNIT_CAP, WRECK_SECONDS, WRECK_SHARE,
   RANK_AT, RANK_BONUS, RICH, RANK_REGEN, TECHS, TECH_COST, TECH_IDS, TECH_TIME, boostOf, costOf, defOf, isUnitKind, techOf, type Boost, type UnitDef, type WeaponDef,
 } from '../shared/data';
 import { missionById } from '../campaign/missions';
@@ -15,7 +15,7 @@ import { MissionRun } from './mission';
 import { Powers } from './powers';
 import { makeRng } from './rng';
 
-const enum Order { None, Move, AttackMove, Attack, Harvest, Repair, Build, Salvage }
+const enum Order { None, Move, AttackMove, Attack, Harvest, Repair, Build, Salvage, Capture }
 const enum Haul { Seek, ToSalt, Gather, ToDepot, Unload }
 
 /** Bauauftrag: Salz ist bezahlt, der Bau (site) entsteht, sobald das erste Baufahrzeug ankommt */
@@ -97,12 +97,16 @@ export class Ent implements Entity {
   working = false;
   /** nur Gebäude im Bau: Baufahrzeuge, die im letzten Schritt daran gearbeitet haben */
   crew = 0;
+  volk: FactionId | null = null;
+  seized = 0;
+  /** Pioniere, die im letzten Schritt daran übernommen haben */
+  raiders = 0;
   /** Zeitpunkt der letzten Bewegung und des letzten Schusses, für die Tarnung */
   movedAt = -99;
   shotAt = -99;
 
   constructor(
-    readonly id: number, readonly side: Side, readonly kind: Kind, readonly isBuilding: boolean,
+    readonly id: number, public side: Side, readonly kind: Kind, readonly isBuilding: boolean,
     public x: number, public z: number, public heading: number,
     public hp: number, public maxHp: number, public radius: number,
   ) {
@@ -442,6 +446,7 @@ export class World implements Game {
     const e = new Ent(this.nextId++, side, kind, true, p.x, p.z, side === 0 ? Math.PI * 0.75 : -Math.PI * 0.25, done ? d.hp : d.hp * 0.1, d.hp, d.radius);
     const reach = kind === 'turm' ? FACTIONS[this.state.factions[side]].turmRange : 1;
     if (e.weapon && reach !== 1) e.weapon = { ...e.weapon, range: e.weapon.range * reach };
+    e.volk = this.state.factions[side];
     this.refit(e);
     e.progress = done ? 1 : 0;
     e.state = done ? 'idle' : 'build';
@@ -1066,6 +1071,7 @@ export class World implements Game {
 
   private updateMender(u: Ent, rep: NonNullable<UnitDef['repair']>): void {
     if (u.order === Order.Salvage) { this.salvage(u); return; }
+    if (u.order === Order.Capture) { this.capture(u); return; }
     let t = this.ent(u.targetId);
     if (t && !this.hurt(u, t)) t = undefined;
     const look = (this.state.tick + u.id) % 8 === 0;
@@ -1122,6 +1128,57 @@ export class World implements Game {
       if (d < bd) { bd = d; best = t; }
     }
     return best;
+  }
+
+  // ------------------------------------------------------------------ Erobern
+
+  /** Alarm für die Seite von t: für den Computer und als Meldung */
+  private raise(t: Ent): void {
+    const now = this.state.time, al = this.alarm[t.side];
+    if (t.isBuilding || t.kind === 'laster' || now - al.t > 4) { al.t = now; al.x = t.x; al.z = t.z; }
+    if (now - this.lastWarn[t.side]! < 8) return;
+    this.lastWarn[t.side] = now;
+    this.emit({ type: 'underAttack', side: t.side, x: t.x, z: t.z });
+  }
+
+  private capture(u: Ent): void {
+    const t = this.ent(u.targetId);
+    if (!t || t.dead || t.side === u.side) { this.finish(u); return; }
+    u.state = 'capture';
+    if (this.edgeDist(u, t) <= 2.6) {
+      if (u.walking) this.halt(u);
+      u.aim = u.heading = turnTo(u.heading, Math.atan2(t.x - u.x, t.z - u.z), u.turn * TICK);
+      t.raiders++;
+      if ((this.state.tick + u.id) % 10 === 0) this.emit({ type: 'repair', from: u.id, to: t.id, x: u.x, z: u.z, tx: t.x, tz: t.z });
+      return;
+    }
+    if (u.repath <= 0 && !u.walking) { u.repath = 0.6; this.walk(u, t.x, t.z); }
+    if (u.walking) this.follow(u);
+  }
+
+  /** Fortschritt der Übernahme; lässt niemand mehr daran arbeiten, fällt er wieder */
+  private stepSeize(b: Ent): void {
+    const n = Math.min(b.raiders, CAPTURE_CREW);
+    b.raiders = 0;
+    if (!n) { if (b.seized > 0) b.seized = Math.max(0, b.seized - TICK / 8); return; }
+    this.raise(b);
+    b.seized = Math.min(1, b.seized + (TICK / CAPTURE_TIME[b.kind as BuildingKind]) * (1 + 0.5 * (n - 1)));
+    if (b.seized < 1 - 1e-9) return;
+    this.handOver(b);
+  }
+
+  /** Gebäude wechselt die Seite. Aufträge verfallen, wer es angriff oder reparierte, hört auf. */
+  private handOver(b: Ent): void {
+    const side: Side = b.side === 0 ? 1 : 0;
+    b.side = side; b.seized = 0; b.queue = []; b.rally = null; b.targetId = null; b.jammed = false; b.rank = 0; b.state = 'idle';
+    for (const u of this.units) {
+      if (u.targetId === b.id) { if (u.order === Order.Attack || u.order === Order.Repair || u.order === Order.Capture) this.finish(u); else u.targetId = null; }
+      if (u.depotId === b.id && u.side !== side) { u.depotId = -1; if (u.haul === Haul.ToDepot || u.haul === Haul.Unload) this.headHome(u); }
+    }
+    for (const o of this.buildings) if (o.targetId === b.id) o.targetId = null;
+    this.refit(b);
+    this.recount();
+    this.emit({ type: 'captured', id: b.id, kind: b.kind as BuildingKind, side, x: b.x, z: b.z });
   }
 
   /** Zum Ziel laufen, ihm folgen und es reparieren bzw. versorgen */
@@ -1346,12 +1403,7 @@ export class World implements Game {
     t.hp -= dmg * dug * (t.isBuilding ? s.vsB : t.trupp ? s.vsT : 1);
     t.lastHit = now;
     if (t.side === s.side) { if (t.hp <= 0) this.kill(t, s.side); return; }
-    const al = this.alarm[t.side];
-    if (t.isBuilding || t.kind === 'laster' || now - al.t > 4) { al.t = now; al.x = t.x; al.z = t.z; }
-    if (now - this.lastWarn[t.side]! >= 8) {
-      this.lastWarn[t.side] = now;
-      this.emit({ type: 'underAttack', side: t.side, x: t.x, z: t.z });
-    }
+    this.raise(t);
     if (t.hp <= 0) { if (!t.dead && s.by) this.credit(s.by, t); this.kill(t, s.side); return; }
     if (!s.by || s.by.dead) return;
     // Zurückschießen, Nachbarn helfen mit
@@ -1518,6 +1570,7 @@ export class World implements Game {
 
   private updateBuilding(b: Ent): void {
     if (b.dead) return;
+    this.stepSeize(b);
     if (b.progress < 1) {
       if (!b.crew) return;
       const kind = b.kind as BuildingKind, f = (TICK / BUILDINGS[kind].time) * (1 + EXTRA_BUILDER * (b.crew - 1));
@@ -1629,11 +1682,12 @@ export class World implements Game {
 
   // ------------------------------------------------------------------ Befehle
 
-  requirement(side: Side, kind: Kind): Blocker {
+  /** at: Gebäude, das ausbilden soll; ohne Angabe zählt jedes eigene, auch ein erobertes */
+  requirement(side: Side, kind: Kind, at?: Ent): Blocker {
     const unit = isUnitKind(kind), fac = FACTIONS[this.state.factions[side]], rules = side === 0 ? this.mission : null;
     if (rules) {
       if (!rules.allows(kind)) return `Das kannst du in dieser Mission nicht ${unit ? 'ausbilden' : 'bauen'}.`;
-    } else if (unit && !fac.units.includes(kind)) return `${UNITS[kind].name} gibt es bei ${fac.name} nicht.`;
+    } else if (unit && !fac.units.includes(kind) && !(at ? [at] : this.buildings).some((b) => b.side === side && b.volk && b.kind === UNITS[kind].from && FACTIONS[b.volk].units.includes(kind))) return `${UNITS[kind].name} gibt es bei ${fac.name} nicht.`;
     // In Missionen zählen nur Voraussetzungen, die man dort auch bauen darf
     for (const b of defOf(kind).needs ?? []) if ((!rules || rules.allows(b)) && !this.owns(side, b)) return `Dafür brauchst du ${ARTICLE[b]} ${BUILDINGS[b].name}.`;
     return null;
@@ -1753,6 +1807,20 @@ export class World implements Game {
         }
         return OK;
       }
+      case 'capture': {
+        const t = this.ent(cmd.targetId), us = this.own(side, cmd.ids).filter((u) => u.repair);
+        if (!us.length) return no(`Gebäude übernehmen können nur ${UNITS.pioniere.name}.`);
+        if (!t || t.dead || !t.isBuilding || !this.tileSeen(side, t.x, t.z)) return no('Das Ziel gibt es nicht mehr.');
+        if (t.side === side) return no('Das gehört dir schon.');
+        if (t.progress < 1) return no('Baustellen lassen sich nicht übernehmen.');
+        for (const u of us) {
+          this.halt(u);
+          u.order = Order.Capture; u.state = 'capture'; u.targetId = t.id; u.hold = false;
+          u.goal = { x: t.x, z: t.z };
+          u.firing = u.chasing = false; u.repath = 0;
+        }
+        return OK;
+      }
       case 'stop': {
         const us = this.own(side, cmd.ids);
         if (!us.length) return no('Keine Einheiten ausgewählt.');
@@ -1794,7 +1862,7 @@ export class World implements Game {
         const b = this.ownBuilding(side, cmd.buildingId), d = UNITS[cmd.kind];
         if (!b || !d || d.from !== b.kind) return no('Das kann hier nicht gebaut werden.');
         if (b.progress < 1) return no('Das Gebäude ist noch im Bau.');
-        const why = this.requirement(side, cmd.kind);
+        const why = this.requirement(side, cmd.kind, b);
         if (why) return no(why);
         if (b.queue.length >= 5) return no('Die Warteschlange ist voll.');
         if (this.crew(side) >= p.unitCap) return no('Einheitenlimit erreicht.');

@@ -40,7 +40,7 @@ export interface Entity {
   radius: number;
   /** 0..1, Gebäude unter 1 sind im Bau und inaktiv; wächst nur, solange ein Baufahrzeug daran arbeitet */
   progress: number;
-  state: 'idle' | 'move' | 'attack' | 'harvest' | 'return' | 'build' | 'repair' | 'salvage';
+  state: 'idle' | 'move' | 'attack' | 'harvest' | 'return' | 'build' | 'repair' | 'salvage' | 'capture';
   /** getragenes Salz (nur Förderlaster) */
   cargo: number;
   targetId: number | null;
@@ -56,6 +56,10 @@ export interface Entity {
   rank: number;
   /** erforschte Stufe des Zweigs, zu dem diese Einheit oder dieses Gebäude gehört, 0..4 */
   tier: number;
+  /** nur Gebäude: Volk, das es gebaut hat. Erobert bildet es weiter dessen Einheiten aus. */
+  volk: FactionId | null;
+  /** nur Gebäude: wie weit gegnerische Pioniere es übernommen haben, 0..1 */
+  seized: number;
 }
 
 /** Wrack eines Fahrzeugs; Varnholt kann es bergen. Verschwindet nach WRECK_SECONDS. */
@@ -149,6 +153,8 @@ export type Command =
   | { type: 'harvest'; ids: number[]; saltId: number }
   /** nur Pioniere; Ziel ist eine eigene beschädigte Einheit oder ein eigenes Gebäude */
   | { type: 'repair'; ids: number[]; targetId: number }
+  /** Pioniere übernehmen ein fertiges gegnerisches Gebäude */
+  | { type: 'capture'; ids: number[]; targetId: number }
   | { type: 'stop'; ids: number[] }
   /** nur Baufahrzeuge: neuen Bau beginnen; Salz wird sofort abgezogen, der Bau startet bei Ankunft */
   | { type: 'build'; ids: number[]; kind: BuildingKind; at: Vec2 }
@@ -175,6 +181,8 @@ export type GameEvent =
   | { type: 'built'; id: number; kind: BuildingKind; side: Side }
   | { type: 'trained'; id: number; kind: UnitKind; side: Side }
   | { type: 'deposit'; side: Side; amount: number; x: number; z: number }
+  /** side: neuer Besitzer */
+  | { type: 'captured'; id: number; kind: BuildingKind; side: Side; x: number; z: number }
   | { type: 'underAttack'; side: Side; x: number; z: number }
   | { type: 'salvage'; side: Side; amount: number; x: number; z: number }
   | { type: 'researched'; side: Side; tech: TechId; tier: number }
