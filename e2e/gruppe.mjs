@@ -15,7 +15,8 @@ await Promise.all(Object.entries(formats).filter(([n]) => !want.length || want.i
   const built = await erect(page, ['kaserne', 'kaserne']);
   check('zwei Kasernen', Object.values(built).every(Boolean), built);
   // Truppen weg vom Bild, damit der Klick das Gebäude trifft
-  await page.evaluate(() => { const g = window.__gw.game, s = g.state, own = [...s.entities.values()].filter((e) => e.side === 0 && !e.isBuilding && e.kind !== 'laster'); g.command(0, { type: 'move', ids: own.map((e) => e.id), to: { x: s.map.size / 2, z: s.map.size / 2 } }); for (let i = 0; i < 300; i++) g.step(); s.players[0].salt = 9000; });
+  const weg = () => page.evaluate(() => { const g = window.__gw.game, s = g.state, own = [...s.entities.values()].filter((e) => e.side === 0 && !e.isBuilding && e.kind !== 'laster'); g.command(0, { type: 'move', ids: own.map((e) => e.id), to: { x: s.map.size / 2, z: s.map.size / 2 } }); for (let i = 0; i < 300; i++) g.step(); s.players[0].salt = 9000; });
+  await weg();
   const sel = () => page.evaluate(() => { const { game, ui } = window.__gw; return [...ui.view.selected].map((id) => game.state.entities.get(id)?.kind); });
   const aim = async (kind, n = 0) => {
     await page.evaluate(([k, i]) => { const { game, renderer: r } = window.__gw, e = [...game.state.entities.values()].filter((x) => x.side === 0 && x.kind === k)[i]; r.camera.x = e.x; r.camera.z = e.z + 3; }, [kind, n]);
@@ -45,6 +46,7 @@ await Promise.all(Object.entries(formats).filter(([n]) => !want.length || want.i
     await page.keyboard.down('Control'); await page.mouse.click(b.x, b.y); await page.keyboard.up('Control'); l = await sel(); check('Strg wählt alle', both(l, 'kaserne', 2), l);
   }
   await erect(page, ['kraftwerk']);
+  await weg(); // der eben ausgebildete Trupp könnte davorstehen
   await two(await aim('kraftwerk')); l = await sel(); check('beide Kraftwerke', both(l, 'kraftwerk', 2), l);
   await press('[data-ausbau=kraftwerk]');
   check('gemeinsamer Ausbau', await page.evaluate(() => [...window.__gw.game.state.entities.values()].filter((e) => e.side === 0 && e.kind === 'kraftwerk').every((e) => e.ausbau !== null)));
