@@ -1,10 +1,10 @@
 """Schneidet die Aufnahmen von ElevenLabs in einzelne Funksprüche und packt sie je Volk in src/render/ton/stimmen-<volk>.
 
   pip install numpy faster-whisper    (dazu ffmpeg)
-  python tools/ton/schneiden.py <Ordner>
+  python tools/ton/schneiden.py <Ordner>    (--teil packt auch unvollständige Völker, zum Probehören)
 
 Der Ordner enthält die Aufnahmen und aufnahmen.json: {"datei.mp3": ["varnholt", ["laster_wahl1", "laster_salz1", ...]]}.
-Die Schlüssel stehen in der gesprochenen Reihenfolge. Eine Spracherkennung ordnet die Stücke zwischen den Pausen
+Die Schlüssel stehen in der gesprochenen Reihenfolge. Eine Spracherkennung ordnet die gehörten Wörter
 den Sätzen zu und meldet, was undeutlich klingt. Spätere Dateien ersetzen frühere Fassungen desselben Spruchs.
 """
 import difflib, json, os, re, subprocess, sys
@@ -27,45 +27,53 @@ def lade(path, rate, filt='anull'):
     return np.frombuffer(raw, '<f4').copy()
 
 
-def stuecke(x, rate, luecke=0.22):
-    """[Beginn, Ende] in Sekunden aller Abschnitte zwischen Pausen"""
-    n = int(rate * 0.01)
-    e = np.sqrt(np.mean(x[:len(x) // n * n].reshape(-1, n) ** 2, axis=1))
-    an = np.flatnonzero(e > max(np.percentile(e, 95) * 0.04, 1e-4))
-    grenzen = np.flatnonzero(np.diff(an) > luecke * 100)
-    return [(an[a] * 0.01, an[b] * 0.01 + 0.01) for a, b in zip([0, *grenzen + 1], [*grenzen, len(an) - 1])]
-
-
 def hoere(x16):
-    x16 = np.concatenate([np.zeros(4000, 'f4'), x16, np.zeros(6000, 'f4')])
-    return ' '.join(s.text for s in ohr.transcribe(x16, language='de', beam_size=1, condition_on_previous_text=False)[0])
+    """alle Wörter mit Beginn und Ende in Sekunden"""
+    seg = ohr.transcribe(np.concatenate([x16, np.zeros(8000, 'f4')]), language='de', beam_size=5, word_timestamps=True, condition_on_previous_text=False)[0]
+    return [(w.word, w.start, w.end) for s in seg for w in s.words]
 
 
-def zuordnen(texte, gehoert):
-    """Teilt die Stücke der Reihe nach auf die Sätze auf, so dass die Texte am besten passen"""
-    n, m = len(texte), len(gehoert)
+def zuordnen(texte, woerter):
+    """Teilt die gehörten Wörter der Reihe nach auf die Sätze auf, so dass die Texte am besten passen"""
+    n, m = len(texte), len(woerter)
     best = np.full((n + 1, m + 1), -1e9); best[0, 0] = 0; woher = {}
     for i in range(n):
+        lang = len(texte[i].split())
         for j in range(i, m):
             if best[i, j] < -1e8: continue
-            for k in range(j + 1, min(j + 5, m) + 1):
-                g = best[i, j] + gleich(texte[i], ' '.join(gehoert[j:k])) + 0.001 * (j - k)
+            for k in range(j + 1, min(j + lang + 4, m) + 1):
+                g = best[i, j] + gleich(texte[i], ''.join(w[0] for w in woerter[j:k]))
                 if g > best[i + 1, k]: best[i + 1, k] = g; woher[i + 1, k] = j
-    if best[n, m] < -1e8: raise SystemExit(f'{m} Stücke für {n} Sätze: Pausen fehlen')
+    if best[n, m] < -1e8: raise SystemExit(f'{m} Wörter für {n} Sätze: Aufnahme anhören')
     teile, k = [], m
     for i in range(n, 0, -1): teile.insert(0, (woher[i, k], k)); k = woher[i, k]
     return teile
 
 
+def leiseste(x16, von, bis):
+    """Mitte der leisesten 40 ms zwischen zwei Wörtern, dort wird geschnitten"""
+    a, b, n = int(max(von - 0.1, 0) * 16000), int((bis + 0.1) * 16000), 640
+    e = np.convolve(x16[a:b] ** 2, np.ones(n) / n, 'valid')
+    stille = np.flatnonzero(e <= max(e.min() * 2, 1e-7))
+    return (a + stille[len(stille) // 2] + n // 2) / 16000
+
+
+def rand(y, grenze=0.02):
+    """Stille am Anfang und Ende weg"""
+    laut = np.flatnonzero(np.abs(y) > np.abs(y).max() * grenze)
+    return y[max(laut[0] - int(0.03 * SR), 0):laut[-1] + int(0.08 * SR)]
+
+
 fertig = {v: {} for v in SPRUECHE}
 for datei, (volk, keys) in json.load(open(f'{ORDNER}/aufnahmen.json')).items():
     x16, x = lade(f'{ORDNER}/{datei}', 16000), lade(f'{ORDNER}/{datei}', SR, FUNK)
-    st = stuecke(x16, 16000)
-    gehoert = [hoere(x16[int(a * 16000):int(b * 16000)]) for a, b in st]
-    for key, (j, k) in zip(keys, zuordnen([TEXTE[volk][k] for k in keys], gehoert)):
-        g = gleich(TEXTE[volk][key], ' '.join(gehoert[j:k]))
-        if g < 0.8: print(f'prüfen ({g:.2f}) {volk} {key}: „{TEXTE[volk][key]}“ gehört: „{" ".join(gehoert[j:k]).strip()}“')
-        y = x[int(max(st[j][0] - 0.04, 0) * SR):int((st[k - 1][1] + 0.08) * SR)]
+    woerter = hoere(x16); teile = zuordnen([TEXTE[volk][k] for k in keys], woerter)
+    schnitt = [0, *(leiseste(x16, woerter[k - 1][2], woerter[k][1]) for _, k in teile[:-1]), len(x16) / 16000]
+    for i, (key, (j, k)) in enumerate(zip(keys, teile)):
+        gehoert = ''.join(w[0] for w in woerter[j:k]).strip()
+        g = gleich(TEXTE[volk][key], gehoert)
+        if g < 0.85: print(f'prüfen ({g:.2f}) {volk} {key}: „{TEXTE[volk][key]}“ gehört: „{gehoert}“')
+        y = rand(x[int(schnitt[i] * SR):int(schnitt[i + 1] * SR)])
         # gleiche Lautheit für alle, Spitzen weich begrenzt; Ein- und Ausblenden gegen Knacken
         y = np.tanh(y / max(np.sqrt(np.mean(y ** 2)), 1e-5) * 0.2) * 0.9
         r = min(int(0.015 * SR), len(y) // 4); y[:r] *= np.linspace(0, 1, r); y[-r:] *= np.linspace(1, 0, r)
@@ -73,9 +81,9 @@ for datei, (volk, keys) in json.load(open(f'{ORDNER}/aufnahmen.json')).items():
 
 for volk, alle in fertig.items():
     fehlt = [k for k in TEXTE[volk] if k not in alle]
-    if fehlt: print(f'{volk}: {len(fehlt)} Sprüche fehlen noch: {", ".join(fehlt[:6])}'); continue
+    if fehlt and '--teil' not in sys.argv: print(f'{volk}: {len(fehlt)} Sprüche fehlen noch: {", ".join(fehlt[:6])}'); continue
     pos, teile, liste = 0, [], {}
-    for key in TEXTE[volk]:
+    for key in alle:
         y = alle[key]; liste[key] = [round(pos / SR, 3), round(len(y) / SR, 3)]
         teile += [y, np.zeros(int(0.08 * SR), 'f4')]; pos += len(y) + len(teile[-1])
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-c:a', 'libmp3lame', '-b:a', '40k', f'{OUT}/stimmen-{volk}.mp3'], input=np.concatenate(teile).astype('<f4').tobytes(), check=True)
