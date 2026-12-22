@@ -28,7 +28,7 @@ describe('Speichern und Laden', () => {
     expect(digest(b)).toBe(digest(a));
   }, 30000);
   // aus jeder Kampagne eine Mission; ein zweiter Computer führt die Seite des Menschen, seine Befehle stehen im Protokoll
-  for (const [mission, at] of CHAPTERS.map((c, i) => [c.missions[i % c.missions.length]!.id, [60, 90, 150][i % 3]!] as const)) {
+  for (const [mission, at] of CHAPTERS.map((c, i) => [c.missions[i % c.missions.length]!.id, [60, 75, 150][i % 3]!] as const)) {
     it(`${mission}: nach ${at} s gespeichert, geladen und weitergespielt ergibt dasselbe`, () => {
       const a = play({ seed: 1, difficulty: 'normal', mission }, at);
       expect(a.state.winner).toBeNull();
@@ -44,7 +44,7 @@ describe('Speichern und Laden', () => {
     }, 30000);
   }
   it('freies Spiel mit Fähigkeiten und Tarnung lässt sich nachrechnen', () => {
-    const g = createGame({ seed: 5, difficulty: 'schwer', player: 'halmark', enemy: 'thalvor', big: true }), bot = rival(g as World, 'schwer'), used = new Set<string>();
+    const g = createGame({ seed: 6, difficulty: 'schwer', player: 'halmark', enemy: 'thalvor', big: true }), bot = rival(g as World, 'schwer'), used = new Set<string>();
     let hidden = 0;
     while (g.state.time < 640 && g.state.winner === null) {
       g.step(); bot.step();

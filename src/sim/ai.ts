@@ -1,6 +1,7 @@
 import type { BuildingKind, Difficulty, FactionId, PowerId, Side, SonderbauKind, SuperId, TechId, UnitKind, Vec2 } from '../shared/types';
-import { BUILDINGS, FACTIONS, POWERS, SALVO, TECH_COST, TICK, UNITS, costOf, isSuper } from '../shared/data';
+import { BUILDINGS, FACTIONS, POWERS, SALVO, SPEZIAL, TECH_COST, TICK, UNITS, costOf, isSuper, isSonderbau } from '../shared/data';
 import { LANE, LANE_HALF, laneCoords } from '../shared/superwaffen';
+import { Aussen } from './aussen';
 import { TILE } from './map';
 import type { Rng } from './rng';
 import { CONVOY, type Ent, type World } from './world';
@@ -66,8 +67,10 @@ const CONFIG: Record<Difficulty, Config> = {
  * Eigenheiten der Völker: Anteil der Trupps an der Armee, gemessen in load(), Faktoren auf Wellengröße, Armee
  * und Wellenabstand; turm rückt die Ausbauzeiten der Türme vor (unter 1) oder zurück; pioniere kommen zur üblichen Zahl dazu
  */
+/** kennt der Computer nur im freien Gefecht, die Missionen sind ohne sie ausgewogen */
+const NEU: ReadonlySet<UnitKind> = new Set<UnitKind>(['werkstatt', 'sanitaeter', 'jaeger', 'brand', 'sprenger', 'drohne', 'soeldner']);
 const STYLE: Record<FactionId, { trupps: number; wave: number; army: number; gap: number; turm: number; pioniere: number }> = {
-  halmark: { trupps: 0.4, wave: 1, army: 1, gap: 1, turm: 0.75, pioniere: 0 },
+  halmark: { trupps: 0.32, wave: 1, army: 1, gap: 1, turm: 0.75, pioniere: 0 },
   varnholt: { trupps: 0.35, wave: 1.2, army: 1, gap: 1, turm: 1, pioniere: 1 },
   thalvor: { trupps: 0.25, wave: 1, army: 1, gap: 0.9, turm: 1.3, pioniere: 0 },
 };
@@ -120,6 +123,8 @@ export class Computer {
   /** Forschung: Salz, das er dafür zurücklegt, und frühester Zeitpunkt der nächsten Stufe */
   private grant = 0;
   private nextTech = 0;
+  /** Trupps an Rohstoffpunkten */
+  private aussen: Aussen;
 
   constructor(private w: World, private side: Side, level: Difficulty, private rng: Rng) {
     this.far = Math.sqrt(Math.max(1, w.size / 160));
@@ -132,6 +137,7 @@ export class Computer {
     this.home = w.starts[side];
     this.enemy = w.starts[side === 0 ? 1 : 0];
     this.front = this.toward(this.home, this.enemy, 19);
+    this.aussen = new Aussen(w, side, level, this.home, this.front, (at, r) => this.visibleFoes(at, r));
   }
 
   /** Missionszeit, zu der er eingeschaltet wurde: Ausbau und Wellen zählen ab hier */
@@ -265,6 +271,12 @@ export class Computer {
     if (!this.count('fabrik') && t >= cfg.fabrik[0]!) plan.push('fabrik');
     if (this.count('salzwerk') < Math.max(due(cfg.salzwerk), this.dry(t) ? 3 : 0)) plan.push('salzwerk');
     if (this.count('turm') < due(cfg.turm)) plan.push('turm');
+    // Spezialgebäude seines Volks; in Missionen steht nur, was das Drehbuch vorsieht
+    if (!w.state.mission) {
+      const n = due(cfg.turm);
+      if (this.fac === 'halmark') { if (this.count('bunker') < Math.min(2, Math.floor(n * 0.5)) && this.troops >= 6) plan.push('bunker'); if (t > 240 && this.troops >= 7 && this.count('minen') < Math.ceil(n * 0.5)) plan.push('minen'); }
+      if (this.fac === 'thalvor' && this.count('mast') < Math.min(2, Math.floor(n / 2))) plan.push('mast');
+    }
     if (this.count('fabrik') < due(cfg.fabrik)) plan.push('fabrik');
     if (this.count('kaserne') < due(cfg.kaserne)) plan.push('kaserne');
     if (this.count('lage') < due(cfg.lage)) plan.splice(margin < 0 ? 1 : 0, 0, 'lage');
@@ -294,7 +306,7 @@ export class Computer {
       if (b) w.command(side, { type: 'construct', ids: [u.id], targetId: b.id });
     }
     // Ohne Gebäude und ohne Salz ist nichts mehr zu retten: letzter Vorstoß statt Versteckspiel
-    if (!w.buildings.some((b) => b.side === side) && p.salt < BUILDINGS.kraftwerk.cost) for (const u of free) if (w.isIdle(u)) w.command(side, { type: 'move', ids: [u.id], to: this.enemy });
+    if (!w.buildings.some((b) => b.side === side && b.kind !== 'haus') && p.salt < BUILDINGS.kraftwerk.cost) for (const u of free) if (w.isIdle(u)) w.command(side, { type: 'move', ids: [u.id], to: this.enemy });
   }
   /** Rücklage für das Bauwerk der Superwaffe */
   private vault = 0;
@@ -303,7 +315,7 @@ export class Computer {
   private superSite(): SonderbauKind { return POWERS[this.superId()].site!; }
   /** Steht die Superwaffe des Gegners? Ihr Bauwerk ist für beide Seiten immer in Sicht. */
   private threatSite(kind?: SonderbauKind): Ent | undefined {
-    return this.w.buildings.find((b) => b.side !== this.side && !b.dead && b.progress >= 1 && (kind ? b.kind === kind : BUILDINGS[b.kind as BuildingKind].volk !== undefined));
+    return this.w.buildings.find((b) => b.side !== this.side && !b.dead && b.progress >= 1 && (kind ? b.kind === kind : isSonderbau(b.kind)));
   }
   /** Baustelle abseits der Basis, die ein paar Kämpfer decken sollen */
   private outpost: { at: Vec2; until: number; sent: boolean } | null = null;
@@ -325,7 +337,7 @@ export class Computer {
     const reach = kind === 'salzwerk' && t > 200 ? Math.max(88, this.w.size * 0.5) : 62;
     const salts = w.salts().filter((s) => s.amount > 200 && w.tileSeen(side, s.x, s.z));
     const mine = w.buildings.filter((b) => b.side === side);
-    const works = mine.filter((b) => b.kind === 'salzwerk'), towers = mine.filter((b) => b.kind === 'turm');
+    const works = mine.filter((b) => b.kind === 'salzwerk'), towers = mine.filter((b) => b.kind === 'turm' || SPEZIAL.has(b.kind as BuildingKind));
     for (let i = 0; i < this.w.n * this.w.n; i += 1) {
       const at = { x: (i % this.w.n) * TILE, z: Math.floor(i / this.w.n) * TILE };
       if ((i + Math.floor(i / this.w.n)) % 2 || Math.hypot(at.x - this.home.x, at.z - this.home.z) > reach) continue;
@@ -341,8 +353,10 @@ export class Computer {
         }
         if (s >= bs || (dHome > 45 && this.risky(at))) continue;
         if (this.lostAt.some((o) => w.state.time - o.t < 240 && Math.hypot(o.x - at.x, o.z - at.z) < 25)) continue;
-      } else if (kind === 'turm') {
-        s = Math.hypot(at.x - this.front.x, at.z - this.front.z);
+      } else if (kind === 'turm' || SPEZIAL.has(kind)) {
+        // Minen liegen ein Stück vor der Stellung, der Störmast dahinter
+        const v = this.toward(this.front, this.enemy, kind === 'minen' ? 9 : kind === 'mast' ? -7 : 0);
+        s = Math.hypot(at.x - v.x, at.z - v.z);
         for (const b of towers) s += Math.max(0, 16 - Math.hypot(b.x - at.x, b.z - at.z)) * 2;
       } else if (kind === 'fabrik' || kind === 'kaserne') s = Math.abs(dHome - 15) + Math.hypot(at.x - this.front.x, at.z - this.front.z) * 0.4;
       else s = Math.abs(dHome - 17) + Math.max(0, 40 - Math.hypot(at.x - this.front.x, at.z - this.front.z)) * 0.5;
@@ -411,7 +425,7 @@ export class Computer {
     const own = (kind: UnitKind): number => { let n = 0; for (const u of w.units) if (u.side === side && u.kind === kind && !u.script) n++; return n; };
     /** Gewichtete Wahl unter dem, was gerade geht */
     const draw = (mix: Partial<Record<UnitKind, number>>, last: UnitKind): UnitKind => {
-      const can = (Object.entries(mix) as [UnitKind, number][]).filter(([k, v]) => v > 0 && !w.requirement(side, k));
+      const can = (Object.entries(mix) as [UnitKind, number][]).filter(([k, v]) => v > 0 && !(NEU.has(k) && w.state.mission) && !w.requirement(side, k));
       let r = this.rng() * can.reduce((n, [, v]) => n + v, 0);
       for (const [k, v] of can) if ((r -= v) < 0) return k;
       return last;
@@ -426,12 +440,15 @@ export class Computer {
         scharf: own('scharf') < 1 + army / 8 ? 0.45 - 0.3 * heavy : 0,
         sturm: 0.35,
         saboteure: own('saboteure') < 1 + army / 5 ? 0.45 : 0,
+        brand: own('brand') < 1 + army / 7 ? 0.35 : 0,
+        soeldner: t > 300 ? 0.4 : 0,
+        sanitaeter: army >= 8 && own('sanitaeter') < 1 ? 0.35 : 0,
       }, 'schuetzen');
     }
-    const light = 0.45 - 0.35 * heavy;
-    if (fac === 'varnholt') return draw({ panzer: 0.6, moerser: t < 120 ? 0.2 : light, bastion: t > this.cfg.bastion && army >= 8 && own('bastion') < 3 ? 0.25 : 0 }, 'panzer');
-    if (fac === 'thalvor') return draw({ panzer: 0.55, geleit: light + 0.1, stoerer: army >= 6 && own('stoerer') < (army > 15 ? 2 : 1) ? 0.4 : 0 }, 'panzer');
-    return draw({ panzer: t < 120 ? 0.85 - light : 0.8 - light, spaeher: t < 120 ? light + 0.15 : light * 0.7, haubitze: 0.3 }, 'panzer');
+    const light = 0.45 - 0.35 * heavy, werkstatt = army >= 9 && own('werkstatt') < 1 + Math.floor(army / 25) ? 0.25 : 0;
+    if (fac === 'varnholt') return draw({ panzer: 0.6, moerser: t < 120 ? 0.2 : light, bastion: t > this.cfg.bastion && army >= 8 && own('bastion') < 3 ? 0.25 : 0, sprenger: army >= 6 && own('sprenger') < 3 ? 0.35 : 0, werkstatt }, 'panzer');
+    if (fac === 'thalvor') return draw({ panzer: 0.55, geleit: light + 0.1, stoerer: army >= 6 && own('stoerer') < (army > 15 ? 2 : 1) ? 0.4 : 0, drohne: army >= 4 && own('drohne') < (army > 15 ? 2 : 1) ? 0.3 : 0, werkstatt }, 'panzer');
+    return draw({ panzer: t < 120 ? 0.85 - light : 0.8 - light, spaeher: t < 120 ? light + 0.15 : light * 0.7, haubitze: 0.3, jaeger: t < 180 ? 0 : 0.1 + 0.3 * heavy, werkstatt }, 'panzer');
   }
 
   /** Im freien Spiel eine Stufe nach der anderen; in Missionen bleibt der Gegner, wie die Mission ihn stellt */
@@ -460,10 +477,10 @@ export class Computer {
     for (const b of w.buildings) if (b.side === side) for (const q of b.queue) tally(q.kind);
     this.troops = army;
     // Flugzeuge muss er sich mit mehr Salz verdienen, nicht auf Kosten der Bodentruppen
-    const want = Math.min(cfg.haulers + (this.count('flugplatz') ? 3 : 0), this.count('salzwerk') * 4, 2 + Math.floor(t / (cfg.retreat ? 22 : 40)));
+    const want = Math.min(cfg.haulers + (this.count('flugplatz') ? 3 : 0) + (cfg.retreat && !w.state.mission && t > 420 ? 4 : 0), this.count('salzwerk') * 4, 2 + Math.floor(t / (cfg.retreat ? 22 : 40)));
     // Flugzeuge sind teuer: steht der Flugplatz leer, wächst dafür nach und nach eine Rücklage, damit die Bodentruppen nicht stocken
     const next = this.pick.flugplatz;
-    this.wing = next && army >= 6 && w.buildings.some((b) => b.side === side && b.kind === 'flugplatz' && b.progress >= 1 && !b.queue.length) ? Math.min(costOf(this.fac, next), Math.max(0, t - this.lastWing) * cfg.fund) : 0;
+    this.wing = next && army >= 6 && w.buildings.some((b) => b.side === side && b.kind === 'flugplatz' && b.progress >= 1 && !b.queue.length) ? Math.min(costOf(this.fac, next, p.rabatt), Math.max(0, t - this.lastWing) * cfg.fund) : 0;
     const fabrik = w.buildings.some((b) => b.side === side && b.kind === 'fabrik' && b.progress >= 1);
     for (const b of w.buildings) {
       if (b.side !== side || b.progress < 1) continue;
@@ -479,7 +496,7 @@ export class Computer {
       if (from === 'flugplatz' && this.aloft('heli') >= cfg.air[0] && this.aloft('jet') >= cfg.air[1]) continue;
       if (!b.rally) w.command(side, { type: 'rally', buildingId: b.id, to: this.front });
       // wer für ein Gebäude spart, stellt die Produktion nicht ganz ein
-      const reserve = !builders && this.count('kommando') ? UNITS.bauwagen.cost : army < 3 ? 0 : this.vault + (from === 'flugplatz' ? (this.wing < costOf(this.fac, this.pick.flugplatz ?? 'jet') ? 200 : 0) : this.wing + Math.max(this.saving, this.hoard, army < cfg.army(t) * 0.5 ? 0 : this.grant) + (cfg.retreat && haulers < want ? UNITS.laster.cost : 0));
+      const reserve = !builders && this.count('kommando') ? UNITS.bauwagen.cost : army < 3 ? 0 : this.vault + (from === 'flugplatz' ? (this.wing < costOf(this.fac, this.pick.flugplatz ?? 'jet', p.rabatt) ? 200 : 0) : this.wing + Math.max(this.saving, this.hoard, army < cfg.army(t) * 0.5 ? 0 : this.grant) + (cfg.retreat && haulers < want ? UNITS.laster.cost : 0));
       // Ein Flakpanzer darf auch über die geplante Armeestärke und an den Rücklagen vorbei
       if (from === 'fabrik' && builders && b.queue.length < cfg.queue && this.needsFlak(army) && w.command(side, { type: 'train', buildingId: b.id, kind: 'flak' }).ok) { tally('flak'); continue; }
       while (b.queue.length < cfg.queue && army < cfg.army(t)) {
@@ -489,8 +506,8 @@ export class Computer {
         if (this.pick[from] && w.requirement(side, this.pick[from])) delete this.pick[from];
         const kind = this.pick[from] ??= this.choose(from, t, army);
         // Auf eine Bastion wird gespart, sonst kauft die Kaserne ihr das Salz weg und das Werk steht still
-        const spar = from === 'kaserne' && army >= 8 && this.pick.fabrik === 'bastion' ? costOf(this.fac, 'bastion') : 0;
-        if (p.salt < costOf(this.fac, kind) + reserve + spar || !w.command(side, { type: 'train', buildingId: b.id, kind }).ok) break;
+        const spar = from === 'kaserne' && army >= 8 && this.pick.fabrik === 'bastion' ? costOf(this.fac, 'bastion', p.rabatt) : 0;
+        if (p.salt < costOf(this.fac, kind, p.rabatt) + reserve + spar || !w.command(side, { type: 'train', buildingId: b.id, kind }).ok) break;
         delete this.pick[from];
         tally(kind);
         if (from === 'flugplatz') { this.lastWing = t; break; }
@@ -508,6 +525,7 @@ export class Computer {
     const home: Ent[] = [];
     for (const u of w.units) if (u.side === side && u.kind !== 'laster' && u.kind !== 'bauwagen' && u.kind !== 'jet' && !u.script && !away.has(u.id) && u.id !== this.scout && !this.raid.ids.has(u.id)) home.push(u);
 
+    this.aussen.abziehen(home);
     this.sendScout(t, home);
     this.harass(t, home);
 
@@ -518,7 +536,7 @@ export class Computer {
     if (t - al.t < 6 && Math.hypot(al.x - this.home.x, al.z - this.home.z) < 70) threat = al;
     if (!threat) for (const u of w.units) {
       if (u.side === side || !u.weapon || u.kind === 'jet' || !w.visible(side, u)) continue;
-      if (w.buildings.some((b) => b.side === side && Math.hypot(b.x - u.x, b.z - u.z) < 32) || crew.some((b) => Math.hypot(b.x - u.x, b.z - u.z) < 22)) { threat = u; break; }
+      if (w.buildings.some((b) => b.side === side && b.kind !== 'haus' && Math.hypot(b.x - u.x, b.z - u.z) < 32) || crew.some((b) => Math.hypot(b.x - u.x, b.z - u.z) < 22)) { threat = u; break; }
     }
     if (threat) {
       if (cfg.retreat && this.active.length) {
@@ -542,6 +560,8 @@ export class Computer {
       if (ids.length) w.command(side, { type: 'move', ids, to: this.front, attackMove: true });
     }
 
+    this.aussen.step(t, home, !threat);
+
     // Deckung für eine Baustelle abseits der Basis
     const post = this.outpost;
     if (post && t > post.until) this.outpost = null;
@@ -556,7 +576,7 @@ export class Computer {
       const size = Math.min(cfg.maxWave, (cfg.wave + cfg.grow * this.waves) * this.far);
       let ready = -(this.waves ? cfg.guard : 0);
       for (const u of home) ready += load(u.kind as UnitKind);
-      if (ready >= size || (t > this.nextWave + 45 && ready >= Math.max(2, size * 0.5)) || (!w.state.mission && t > this.nextWave + 180 && ready >= Math.max(4, size * 0.3))) {
+      if (ready >= size || (t > this.nextWave + 45 && ready >= Math.max(2, size * 0.5)) || (!w.state.mission && t > this.nextWave + 180 && ready >= Math.max(4, size * (t < 600 ? 0.3 : 0.4)))) {
         const ids: number[] = [];
         // Zieht sich die Partie hin, wirft er mehr in die Waagschale
         let room = cfg.retreat ? Math.max(size, Math.floor(ready * (w.state.mission || t < 1200 ? 0.7 : 0.9))) : size;
@@ -619,14 +639,15 @@ export class Computer {
     return { x: this.w.size - best.x, z: this.w.size - best.z };
   }
 
-  private nextGuard = 360;
+  private nextGuard = 60;
   /** Ein paar Trupps besetzen die Zentrale: sie schießen aus der Deckung und niemand kann sie übernehmen */
   private garrison(t: number): void {
     const { w, side, cfg } = this;
     if (!cfg.retreat || w.state.mission || t < this.nextGuard) return;
     this.nextGuard = t + 20;
-    const hq = w.buildings.find((b) => b.side === side && b.kind === 'kommando' && b.progress >= 1 && !b.dead);
-    if (!hq || hq.aboard >= (cfg.tech.max > 3 ? 2 : 1) || this.count('lage') < 1) return;
+    const bunker = w.buildings.find((b) => b.side === side && b.kind === 'bunker' && b.progress >= 1 && !b.dead && b.aboard < 2);
+    const hq = bunker ?? w.buildings.find((b) => b.side === side && b.kind === 'kommando' && b.progress >= 1 && !b.dead);
+    if (!hq || (!bunker && (hq.aboard >= (cfg.tech.max > 3 ? 2 : 1) || this.count('lage') < 1))) return;
     const u = w.units.find((o) => o.side === side && (o.kind === 'schuetzen' || o.kind === 'raketen') && !o.script && !o.dead && w.isIdle(o) && Math.hypot(o.x - hq.x, o.z - hq.z) < 40);
     if (u) w.command(side, { type: 'enter', ids: [u.id], targetId: hq.id });
   }
@@ -639,7 +660,7 @@ export class Computer {
       if (u.side !== side || u.kind !== 'pioniere' || u.script || u.dead || u.state === 'capture') continue;
       let best: Ent | null = null, bd = 30;
       for (const b of w.buildings) {
-        if (b.side === side || b.dead || b.progress < 1 || b.kind === 'turm' || !w.visible(side, b)) continue;
+        if (b.side === side || b.dead || b.progress < 1 || b.kind === 'turm' || b.kind === 'haus' || !w.visible(side, b)) continue;
         const d = Math.hypot(b.x - u.x, b.z - u.z);
         if (d < bd && !this.risky(b)) { bd = d; best = b; }
       }
@@ -750,7 +771,7 @@ export class Computer {
         const foes = [...w.units, ...w.buildings].filter((e) => e.side !== side && !e.dead && !e.air && w.visible(side, e));
         return best(foes, 650, (at) => {
           let n = 0;
-          for (const e of foes) if (near(e, at, r - 1)) n += e.isBuilding ? (e.weapon ? 350 : 150) : UNITS[e.kind as UnitKind].cost * (e.walking ? 0.3 : 1);
+          for (const e of foes) if (near(e, at, r - 1)) n += e.isBuilding ? (e.weapon ? 350 : e.kind === 'haus' ? 250 : 150) : UNITS[e.kind as UnitKind].cost * (e.walking ? 0.3 : 1);
           for (const u of mine) if (near(u, at, r + 2)) n -= UNITS[u.kind as UnitKind].cost;
           return n;
         });
@@ -761,7 +782,7 @@ export class Computer {
       }
       case 'konvoi': return w.crew(side) + CONVOY.length <= w.state.players[side].unitCap ? this.home : null;
       case 'funkstoerung': {
-        const foes = w.buildings.filter((b) => b.side !== side && !b.dead && b.progress >= 1 && !b.jammed && w.visible(side, b));
+        const foes = w.buildings.filter((b) => b.side !== side && b.kind !== 'haus' && !b.dead && b.progress >= 1 && !b.jammed && w.visible(side, b));
         return best(foes, 2, (at) => {
           if (mine.filter((u) => u.weapon && near(u, at, 30)).length < 3) return 0;
           return foes.reduce((n, b) => n + (near(b, at, r) ? (b.weapon ? 2 : b.queue.length ? 1 : 0) : 0), 0);
@@ -849,7 +870,7 @@ export class Computer {
   private pickTarget(from: Vec2): Vec2 {
     let best: Vec2 | null = null, bs = Infinity;
     for (const k of this.known.values()) {
-      const s = Math.hypot(k.x - from.x, k.z - from.z) + (k.kind === 'turm' ? 12 : 0) - (BUILDINGS[k.kind as BuildingKind].volk ? 40 : 0);
+      const s = Math.hypot(k.x - from.x, k.z - from.z) + (k.kind === 'turm' ? 12 : k.kind === 'haus' ? 40 : 0) - (isSonderbau(k.kind as BuildingKind) ? 40 : 0);
       if (s < bs) { bs = s; best = { x: k.x, z: k.z }; }
     }
     if (best) return best;

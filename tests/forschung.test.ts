@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RANK_AT, TECHS, TECH_COST, TECH_IDS, TECH_TIME, TICK, UNITS, boostOf, costOf } from '../src/shared/data';
+import { FACTIONS, RANK_AT, TECHS, TECH_COST, TECH_IDS, TECH_TIME, TICK, UNITS, boostOf, costOf } from '../src/shared/data';
 import type { FactionId, TechId } from '../src/shared/types';
 import { World } from '../src/sim/world';
 import { loadGame } from '../src/sim';
@@ -41,7 +41,7 @@ describe('Forschung', () => {
     learn(w, 'fahrzeuge');
     const neu = w.placeUnit('panzer', 0, w.starts[0].x + 24, w.starts[0].z + 20), b = boostOf('fahrzeuge', 4, 'halmark');
     for (const u of [alt, neu]) {
-      expect(u.maxHp).toBe(Math.round(UNITS.panzer.hp * b.hp));
+      expect(u.maxHp).toBe(Math.round(Math.round(UNITS.panzer.hp * FACTIONS.halmark.fahrzeugHp) * b.hp));
       expect(u.weapon!.damage).toBeCloseTo(UNITS.panzer.weapon!.damage * b.damage);
       expect(u.weapon!.range).toBeCloseTo(UNITS.panzer.weapon!.range * 1.12);
       expect(u.tier).toBe(4);

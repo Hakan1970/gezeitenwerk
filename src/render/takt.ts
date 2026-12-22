@@ -34,15 +34,15 @@ export class Takt {
 }
 
 /** Eine Stufe der Darstellung. Schatten bleiben immer an, sie machen das Licht aus. */
-export interface Stufe { dpr: number; schatten: number; /** Schatten nur jedes n-te Bild neu */ jedes: number; teilchen: number; klein: boolean; /** Pixel, unter denen ein Bauteil wegfällt */ fein: number }
+export interface Stufe { dpr: number; schatten: number; /** Schatten nur jedes n-te Bild neu */ jedes: number; teilchen: number; klein: boolean; /** Pixel, unter denen ein Bauteil wegfällt */ fein: number; /** Teilchen und Schwaden bei Sturm, 0 = nur noch gleichmäßiger Dunst */ wetter: number }
 export const STUFEN: readonly Stufe[] = [
-  { dpr: 2, schatten: 2048, jedes: 1, teilchen: 1, klein: true, fein: 2 },
-  { dpr: 1.6, schatten: 2048, jedes: 2, teilchen: 0.85, klein: true, fein: 2.5 },
-  { dpr: 1.5, schatten: 1024, jedes: 2, teilchen: 0.7, klein: false, fein: 3 },
-  { dpr: 1.25, schatten: 1024, jedes: 2, teilchen: 0.55, klein: false, fein: 4 },
-  { dpr: 1, schatten: 1024, jedes: 3, teilchen: 0.4, klein: false, fein: 5 },
-  { dpr: 0.8, schatten: 512, jedes: 3, teilchen: 0.3, klein: false, fein: 6 },
-  { dpr: 0.65, schatten: 512, jedes: 4, teilchen: 0.25, klein: false, fein: 7 },
+  { dpr: 2, schatten: 2048, jedes: 1, teilchen: 1, klein: true, fein: 2, wetter: 1 },
+  { dpr: 1.6, schatten: 2048, jedes: 2, teilchen: 0.85, klein: true, fein: 2.5, wetter: 0.85 },
+  { dpr: 1.5, schatten: 1024, jedes: 2, teilchen: 0.7, klein: false, fein: 3, wetter: 0.7 },
+  { dpr: 1.25, schatten: 1024, jedes: 2, teilchen: 0.55, klein: false, fein: 4, wetter: 0.5 },
+  { dpr: 1, schatten: 1024, jedes: 3, teilchen: 0.4, klein: false, fein: 5, wetter: 0.3 },
+  { dpr: 0.8, schatten: 512, jedes: 3, teilchen: 0.3, klein: false, fein: 6, wetter: 0 },
+  { dpr: 0.65, schatten: 512, jedes: 4, teilchen: 0.25, klein: false, fein: 7, wetter: 0 },
 ];
 /** Einstellung im Menü: die schönste erlaubte Stufe */
 export const START = { hoch: 0, mittel: 2, niedrig: 4 } as const;

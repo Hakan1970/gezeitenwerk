@@ -90,6 +90,8 @@ FUNKER = {
     'schuetzen': ('stimme', 4, 1.0, 0.86), 'raketen': ('kerstin', None, 0.97, 0.98), 'scharf': ('stimme', 4, 0.9, 1.05), 'sturm': ('stimme', 1, 0.97, 0.92), 'saboteure': ('kerstin', None, 0.96, 1.0),
     'pioniere': ('stimme', 4, 1.08, 0.94), 'bauwagen': ('stimme', 4, 0.94, 1.0), 'laster': ('stimme', 4, 0.97, 0.97), 'spaeher': ('stimme', 4, 1.15, 0.9), 'geleit': ('kerstin', None, 1.1, 0.96),
     'moerser': ('stimme', 0, 1.05, 0.98), 'stoerer': ('kerstin', None, 1.0, 1.0), 'panzer': ('stimme', 4, 0.87, 0.98), 'haubitze': ('stimme', 0, 0.94, 1.0), 'bastion': ('stimme', 4, 0.8, 1.02), 'flak': ('stimme', 0, 1.1, 0.94), 'heli': ('stimme', 4, 1.04, 0.9), 'jet': ('kerstin', None, 0.94, 0.94), 'lage': ('stimme', 4, 1.03, 0.88),
+    'werkstatt': ('stimme', 4, 0.91, 0.96), 'sanitaeter': ('kerstin', None, 1.05, 1.02), 'jaeger': ('stimme', 0, 0.88, 1.02), 'brand': ('stimme', 1, 0.89, 0.95),
+    'sprenger': ('stimme', 0, 1.15, 0.96), 'drohne': ('kerstin', None, 0.91, 1.0), 'soeldner': ('stimme', 4, 0.84, 1.0),
 }
 # Sprüche je Truppenart und Auftrag: wahl, los (fahren, gehen), feuer, dazu salz, bau, werkzeug (reparieren), bergen, erobern
 SPRUECHE = {
@@ -112,6 +114,13 @@ SPRUECHE = {
     'flak': {'wahl': ['Flugabwehr bereit.', 'Der Himmel ist klar.', 'Radar läuft.'], 'los': ['Wir fahren mit und schauen nach oben.', 'Neue Stellung, verstanden.', 'Radar bleibt an.'], 'feuer': ['Holt sie herunter!', 'Ziel auf dem Schirm!', 'Der Himmel gehört uns.']},
     'heli': {'wahl': ['Hubschrauber hört.', 'Rotor dreht.', 'Wo sollen wir hin?'], 'los': ['Wir fliegen los.', 'Im Tiefflug, verstanden.', 'Über den Berg geht es schneller.'], 'feuer': ['Wir greifen von oben an.', 'Raketen los!', 'Ziel liegt unter uns.']},
     'jet': {'wahl': ['Pilotin bereit zum Start.', 'Triebwerk läuft.', 'Nennen Sie mir das Ziel.'], 'los': ['Ich sehe mir das von oben an.', 'Startfreigabe erhalten.', 'Bin gleich dort.'], 'feuer': ['Anflug auf das Ziel.', 'Raketen sind scharf.', 'Zwei Raketen, ein Ziel.']},
+    'werkstatt': {'wahl': ['Werkstattwagen hier.', 'Was ist kaputt?', 'Ersatzteile sind an Bord.'], 'los': ['Wir fahren zur Panne.', 'Die Werkstatt rollt.'], 'werkzeug': ['Das ist schnell repariert.', 'Haube auf, wir schauen nach.', 'Neue Kette kommt drauf.']},
+    'sanitaeter': {'wahl': ['Sanitäter bereit.', 'Wer ist verletzt?', 'Verbandszeug ist gepackt.'], 'los': ['Wir kommen zu euch.', 'Haltet durch, wir laufen.'], 'werkzeug': ['Ganz ruhig, wir helfen dir.', 'Der Verband sitzt gleich.', 'Du bist bald wieder auf den Beinen.']},
+    'jaeger': {'wahl': ['Jagdpanzer wartet.', 'Tarnnetz liegt drüber.', 'Wir haben Geduld.'], 'los': ['Wir suchen uns eine Deckung.', 'Neuer Hinterhalt, verstanden.', 'Wir bleiben flach am Boden.'], 'feuer': ['Er ist in die Falle gefahren.', 'Panzer im Visier, Schuss!', 'Genau zwischen Turm und Wanne.']},
+    'brand': {'wahl': ['Brandtrupp hört.', 'Die Flaschen sind voll.', 'Riecht ihr das Benzin?'], 'los': ['Wir müssen näher heran.', 'Schutzanzug zu und los.', 'Abstand halten, wir gehen.'], 'feuer': ['Flamme an!', 'Wir räuchern sie aus.', 'Gleich brennt der Boden.']},
+    'sprenger': {'wahl': ['Fernlenkung steht.', 'Karren hört auf mein Signal.', 'Finger weg vom Zünder.'], 'los': ['Ich lenke ihn hin.', 'Der Karren rollt los.', 'Signal ist stabil.'], 'feuer': ['Er fährt genau hinein.', 'Zünder ist scharf!', 'Alle in Deckung!']},
+    'drohne': {'wahl': ['Drohne ist in der Luft.', 'Das Kamerabild ist klar.', 'Bodenstation hört.'], 'los': ['Neuer Kurs liegt an.', 'Ich fliege näher heran.', 'Drohne dreht ab.']},
+    'soeldner': {'wahl': ['Der Vertrag gilt.', 'Für wen arbeiten wir heute?', 'Profis am Apparat.'], 'los': ['Steht so im Vertrag.', 'Wir erledigen das.', 'Bezahlt ist bezahlt.'], 'feuer': ['Das kostet extra.', 'Sauber und ohne Aufsehen.', 'Ziel ist gebucht.']},
     'lage': {'fertig': ['Gebäude fertiggestellt.'], 'forschung': ['Forschung abgeschlossen.'], 'einheit': ['Verstärkung eingetroffen.'], 'angriff': ['Wir werden angegriffen!'], 'basis': ['Unsere Basis wird angegriffen!'],
              'verloren': ['Gebäude verloren.'], 'erobert': ['Gebäude übernommen.'], 'weg': ['Der Feind hat ein Gebäude übernommen!'], 'sieg': ['Auftrag erfüllt. Gute Arbeit.'], 'niederlage': ['Wir haben die Stellung verloren.']},
 }
