@@ -10,6 +10,7 @@ import { buildMenu } from './ui/menu';
 import { buildTech } from './ui/nation';
 import { buildGuide, buildLoading, buildSaves, buildSettings } from './ui/pages';
 import { clearSlot, markBad, readSlot, writeSlot, type Slot } from './ui/saves';
+import { playing } from './ui/progress';
 import type { Nav, Route } from './ui/screen';
 import type { GameUI, Session } from './ui/session';
 import { settings } from './ui/settings';
@@ -113,6 +114,7 @@ async function play(r: GameRoute): Promise<void> {
       return;
     }
   } else game = sim.createGame(opts);
+  if (opts.mission) playing(opts.mission);
   r.from = undefined; // „Neu starten“ beginnt von vorn
   begin(r, game, veil);
 }

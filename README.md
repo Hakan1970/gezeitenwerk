@@ -1,6 +1,6 @@
 # Gezeitenwerk
 
-Ein eigenes Echtzeit-Strategiespiel für Browser und Handy. Moderner Krieg um 2005 in erfundenen Ländern: Die Küstenrepublik Halmark, das Bergbauland Varnholt und der Konzern Thalvor kämpfen auf trockengefallenem Meeresboden um Salz. In festem Takt kommt die Flut, überspült die Senken und bremst alles, was dort unterwegs ist.
+Ein eigenes Echtzeit-Strategiespiel für Browser und Handy. Moderner Krieg um 2005 in erfundenen Ländern: Halmark, das Bergbauland Varnholt und der Konzern Thalvor kämpfen auf einer trockenen Hochebene um Salz, Pässe und die einzige Bahnlinie. Gebaut wird mit Baufahrzeugen, die zum Bauplatz fahren und dort arbeiten.
 
 Alle Modelle, Klänge, Icons, Porträts, Karten und Texte entstehen im Code dieses Projekts. Es werden keine Dateien oder Inhalte anderer Spiele verwendet. Länder, Abzeichen und Personen sind frei erfunden.
 
@@ -8,12 +8,13 @@ Alle Modelle, Klänge, Icons, Porträts, Karten und Texte entstehen im Code dies
 
 ## Was es gibt
 
-- **Kampagne:** drei Kapitel mit Lagekarte, Briefings, Funksprüchen, Haupt- und Nebenzielen und Auszeichnungen
+- **Kampagnen:** drei, je Volk eine, alle von Anfang an offen: „Die Wacht am Kaltjoch“ (Halmark), „Grubenluft“ (Varnholt) und „Nach Fahrplan“ (Thalvor). Jede hat eigene Lagekarte, Briefings, Funksprüche, Haupt- und Nebenziele und Auszeichnungen
+- **Baufahrzeuge:** Gebäude entstehen nur, wo ein Baufahrzeug arbeitet. Mehrere bauen schneller, weitere Aufträge werden vorgemerkt. Zieht das Fahrzeug ab, ruht der Bau
 - **Gefecht:** freie Partie auf einer gewürfelten oder selbst gewählten Karte. Du wählst dein Volk und den Gegner, dazu einen von drei Schwierigkeitsgraden
-- **Drei Völker:** Halmark setzt auf Aufklärung und Reichweite, Varnholt auf Masse und Panzerung, Thalvor auf Tempo und die Flut. Jedes Volk hat acht Einheiten und zwei Kommandofähigkeiten
+- **Drei Völker:** Halmark setzt auf Stellungen und Reichweite, Varnholt auf schwere Fahrzeuge und das Bergen von Wracks, Thalvor auf Tempo, Konvois und Störfunk. Jedes Volk hat neun Einheiten und zwei Kommandofähigkeiten
 - **Technikbaum:** Kaserne, Fahrzeugwerk und Lagezentrum schalten nacheinander stärkere Einheiten frei. Die Übersicht gibt es im Gefecht, in der Pause und in der Anleitung
 - **Statistik:** Am Ende einer Partie stehen Zahlen beider Seiten und der Verlauf der Truppenstärke
-- **Tutorial:** führt Schritt für Schritt vom ersten Laster über das Lagezentrum und die erste Fähigkeit bis zum Angriff
+- **Tutorial:** führt Schritt für Schritt vom ersten Förderlaster und Baufahrzeug über das Lagezentrum und die erste Fähigkeit bis zum Angriff
 - **Spielstände:** drei feste Plätze und ein automatischer Stand, gespeichert im Browser
 
 ## Starten
@@ -31,7 +32,7 @@ Browsertests in PC- und Handyformat, mit Bildschirmfotos in `e2e/shots`:
 ```bash
 npx playwright install chromium
 npm run build && npx vite preview --port 5190
-node e2e/play.mjs      # Gefecht mit jedem Volk samt Fähigkeit, dann Kampagne mit Speichern und Laden (zweites Terminal)
+node e2e/play.mjs      # je Format ein Volk: Basis mit Baufahrzeugen, Fähigkeit, Bergung, erste Mission, Speichern und Laden (zweites Terminal)
 node e2e/battle.mjs    # Handy: Angriff, Abriss und Sieg mit Touch
 node e2e/layout.mjs    # vermisst das HUD in sieben Formaten; einzelne Formate als Argument, z. B. "hoch quer"
 ```
@@ -47,8 +48,9 @@ Eine andere Adresse geht mit `URL=http://localhost:5204/ node e2e/play.mjs`.
 | Auswählen | antippen | Linksklick |
 | Alle gleichen auswählen | doppelt tippen | Doppelklick |
 | Mehrere auswählen | lange drücken und ziehen | ziehen |
-| Bewegen, angreifen, Salz abbauen | Ziel antippen | Rechtsklick |
-| Gebäude bauen | „Bauen“ | T, Z, U und G, H, J |
+| Bewegen, angreifen, Salz abbauen, Wrack bergen, weiterbauen | Ziel antippen | Rechtsklick |
+| Gebäude bauen | Baufahrzeug wählen oder „Bauen“, Bauplatz ziehen und bestätigen | Z, U, I, O und H, J, K, L, dann Linksklick auf den Bauplatz |
+| Nächstes Baufahrzeug ohne Arbeit | „Baufahrzeug“ | D |
 | Einheiten bestellen | „Bauen“, dann „Einheiten“, oder das Gebäude antippen | Q, W, E, R und Y, X, C, V |
 | Kommandofähigkeit einsetzen | runder Knopf, Kreis auf das Ziel ziehen, „Auslösen“ | N und M, dann Linksklick auf das Ziel |
 | Zwischen Gebäuden und Einheiten wechseln | Reiter im Baumenü | B |
@@ -67,9 +69,9 @@ Jede Bautaste steht für genau eine Karte und gilt immer, egal welcher Reiter of
 - `src/render`: 3D-Darstellung mit three.js, Effekte und Ton
 - `src/ui`: alles, was über der Karte liegt
   - `menu.ts`, `campaign.ts`, `briefing.ts`, `skirmish.ts`, `nation.ts`, `pages.ts`, `ending.ts`: Bildschirme vom Hauptmenü bis zum Abschluss
-  - `hud.ts`, `minimap.ts`, `tide.ts`, `objectives.ts`, `radio.ts`, `coach.ts`: Anzeigen in der Partie
+  - `hud.ts`, `minimap.ts`, `objectives.ts`, `radio.ts`, `coach.ts`: Anzeigen in der Partie
   - `controller.ts`, `input.ts`, `camera.ts`: Auswahl, Befehle, Maus, Tastatur und Touch
-  - `chart.ts`, `hand.ts`, `portraits.ts`: Seekarte, handschriftliche Markierungen und Porträts als SVG
+  - `chart.ts`, `hand.ts`, `portraits.ts`: Geländekarte, handschriftliche Markierungen und Porträts als SVG
   - `chronicle.ts`: Mitschrift und Verlauf für die Statistik
   - `saves.ts`, `progress.ts`, `settings.ts`: Spielstände, Kampagnenfortschritt und Einstellungen
 - `src/main.ts`: Weg durch die Bildschirme, Zurück-Taste und Spielschleife

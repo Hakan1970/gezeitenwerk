@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Condition, MissionDef, Spot } from '../src/campaign/types';
-import { MISSIONS } from '../src/campaign/missions';
+import { CHAPTERS, MISSIONS } from '../src/campaign/missions';
+import { FACTIONS, isUnitKind } from '../src/shared/data';
 import type { Difficulty, Vec2 } from '../src/shared/types';
 import { flood } from '../src/sim/map';
 import type { MissionRun } from '../src/sim/mission';
@@ -17,6 +18,29 @@ const timed = (m: MissionDef): boolean => m.objectives.some((o) => !o.optional &
 
 it('Mission-Ids sind eindeutig', () => expect(new Set(MISSIONS.map((m) => m.id)).size).toBe(MISSIONS.length));
 
+it('drei Kampagnen mit je vier Missionen, jede aus Sicht ihres Volks', () => {
+  expect(CHAPTERS.map((c) => c.missions.length)).toEqual([4, 4, 4]);
+  for (const c of CHAPTERS) for (const m of c.missions) { expect(m.player).toBe(c.player); expect(m.enemy).not.toBe(m.player); }
+});
+it('Technik wächst: Lagezentrum ab der dritten Mission, Baufahrzeug überall, wo gebaut werden darf', () => {
+  for (const c of CHAPTERS) c.missions.forEach((m, i) => {
+    const unlocked = m.triggers.flatMap((t) => t.actions).flatMap((a) => (a.type === 'unlock' ? a.kinds : []));
+    if (i >= 2) expect(m.allowed.buildings).toContain('lage');
+    if (m.start.player === 'basis' || m.allowed.units.length) expect(m.allowed.units).toContain('bauwagen');
+    for (const k of [...m.allowed.units, ...unlocked]) if (isUnitKind(k)) expect(FACTIONS[m.player].units).toContain(k);
+    for (const p of m.place) if (isUnitKind(p.kind) && p.side === 1) expect(FACTIONS[m.enemy].units).toContain(p.kind);
+    for (const a of m.triggers.flatMap((t) => t.actions)) if (a.type === 'spawn') for (const k of Object.keys(a.units)) {
+      // Verbündete dürfen aus einem anderen Volk kommen
+      if (a.side === 1) expect(FACTIONS[m.enemy].units).toContain(k);
+    }
+  });
+});
+it('die Texte passen zum Hochland und zur Schreibweise', () => {
+  const text = JSON.stringify(CHAPTERS);
+  expect(text.match(/\b(Watt|Ebbe|Flut|Küste|Meer|Deich|Gezeiten|Muschel|Koralle|Schleuse|Sperrwerk)\w*/gi)).toBeNull();
+  expect(text.match(/[–—\u{1F300}-\u{1FAFF}]/gu)).toBeNull();
+});
+
 describe.each(MISSIONS.map((m) => [m.id, m] as const))('Mission %s', (_, m) => {
   it('verweist nur auf vorhandene Ziele, Auslöser und Marken', () => {
     const goals = m.objectives.map((o) => o.id), triggers = m.triggers.map((t) => t.id), acts = m.triggers.flatMap((t) => t.actions);
@@ -27,8 +51,14 @@ describe.each(MISSIONS.map((m) => [m.id, m] as const))('Mission %s', (_, m) => {
     for (const c of conds(m)) {
       if (c.type === 'objective') expect(goals).toContain(c.id);
       if (c.type === 'after') expect(triggers).toContain(c.trigger);
+      if (c.type === 'dead' && c.count !== undefined) {
+        // ein Zähler darf nicht über das hinausgehen, was es je gibt
+        const total = m.place.reduce((n, p) => n + (p.tag === c.tag ? p.count ?? 1 : 0), 0) + acts.reduce((n, a) => n + (a.type === 'spawn' && a.tag === c.tag ? Object.values(a.units).reduce((x, y) => x + y, 0) : 0), 0);
+        expect(total).toBeGreaterThanOrEqual(c.count);
+      }
       if (c.type === 'dead' || (c.type === 'inZone' && c.tag !== undefined)) expect([...tags]).toContain(c.tag);
     }
+    for (const a of acts) if (a.type === 'send') expect([...tags]).toContain(a.tag);
     const revealed = acts.flatMap((a) => (a.type === 'reveal' ? [a.objective] : []));
     for (const r of revealed) expect(goals).toContain(r);
     for (const o of m.objectives) if (o.hidden) expect(revealed).toContain(o.id);
@@ -42,7 +72,10 @@ describe.each(MISSIONS.map((m) => [m.id, m] as const))('Mission %s', (_, m) => {
     const near = (p: Vec2, r: number): boolean => reach.some((v, t) => v === 1 && Math.hypot((t % 64 + 0.5) * 2.5 - p.x, (Math.floor(t / 64) + 0.5) * 2.5 - p.z) <= r);
     for (const u of w.units) expect(reach[tile(u)]).toBe(1);
     for (const b of w.buildings) expect(near(b, b.half * 1.5 + 2.5)).toBe(true);
-    for (const c of conds(m)) if (c.type === 'inZone' || c.type === 'hold') expect(near(spot(c.at), c.r)).toBe(true);
+    for (const c of conds(m)) {
+      if (c.type === 'inZone' || c.type === 'hold') expect(near(spot(c.at), c.r)).toBe(true);
+      if (c.type === 'have' && c.at) expect(near(spot(c.at), c.r ?? 14)).toBe(true);
+    }
     for (const o of m.objectives) if (o.marker) {
       expect(near(spot(o.marker.at), o.marker.r)).toBe(true);
       for (const c of leaves(o.done)) if ((c.type === 'inZone' || c.type === 'hold') && String(c.at) === String(o.marker.at)) {
@@ -51,6 +84,9 @@ describe.each(MISSIONS.map((m) => [m.id, m] as const))('Mission %s', (_, m) => {
       }
     }
     for (const a of m.triggers.flatMap((t) => t.actions)) if (a.type === 'spawn' || a.type === 'scout' || a.type === 'focus') expect(near(spot(a.at), 12)).toBe(true);
+    for (const a of m.triggers.flatMap((t) => t.actions)) {
+      if (a.type === 'send' || (a.type === 'spawn' && a.to)) expect(near(spot(a.to!), 12)).toBe(true);
+    }
   });
 
   it.each(LEVELS)('startet auf Stufe %s fehlerfrei', (level) => {
@@ -72,3 +108,9 @@ describe.each(MISSIONS.map((m) => [m.id, m] as const))('Mission %s', (_, m) => {
     expect(r.won).toBe(true);
   }, 60000);
 });
+
+it('auf normal gewinnt der Test-Bot mindestens acht Missionen', () => {
+  const runs = MISSIONS.map((m) => ({ id: m.id, ...playMission(m.id, 'normal') }));
+  console.log(runs.map((r) => `normal ${r.id}: ${r.won ? 'Sieg' : 'NIEDERLAGE'} nach ${r.time} s, ${r.lost} Verluste`).join('\n'));
+  expect(runs.filter((r) => r.won).length).toBeGreaterThanOrEqual(8);
+}, 240000);

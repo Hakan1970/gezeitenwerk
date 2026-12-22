@@ -15,15 +15,13 @@ const cz = (t: number): number => (((t / N) | 0) + 0.5) * TILE;
 
 /**
  * Wegsuche: A* für Einzelne, gemeinsames Richtungsfeld (Dijkstra vom Ziel) für Gruppen.
- * mode 0 = Wasser egal, mode 1 = überflutete Kacheln sind teurer.
  */
 export class Nav {
   /** Fels oder Gebäude */
   readonly solid = new Uint8Array(T);
   readonly salt = new Uint8Array(T);
-  readonly wet = new Uint8Array(T);
   readonly comp = new Int16Array(T);
-  private cost = [new Float32Array(T).fill(1), new Float32Array(T).fill(1)] as const;
+  private cost = new Float32Array(T).fill(1);
   private g = new Float32Array(T);
   private from = new Int16Array(T);
   private stamp = new Int32Array(T);
@@ -33,7 +31,7 @@ export class Nav {
   private hf = new Float32Array(T * 8);
   private hs = 0;
   private raw = new Int32Array(T);
-  private fields: { goal: number; mode: number; used: number; next: Int16Array }[] = [];
+  private fields: { goal: number; used: number; next: Int16Array }[] = [];
   private clock = 0;
   /** seit dem letzten Zurücksetzen besuchte Kacheln, für das Budget je Tick */
   work = 0;
@@ -65,9 +63,7 @@ export class Nav {
         const nx = x + DX[k]!, u = t + DX[k]! + DZ[k]! * N;
         if (nx < 0 || nx >= N || u < 0 || u >= T || solid[u]) { wall = 0.35; break; }
       }
-      const b = 1 + wall + (this.salt[t] ? 2.5 : 0);
-      this.cost[0][t] = b;
-      this.cost[1][t] = b * (this.wet[t] ? 1.75 : 1);
+      this.cost[t] = 1 + wall + (this.salt[t] ? 2.5 : 0);
     }
     for (const f of this.fields) f.goal = -1;
   }
@@ -82,6 +78,36 @@ export class Nav {
     let best = 0;
     for (let c = 1; c < n.length; c++) if (n[c]! > n[best]!) best = c;
     return [best, n[best] ?? 0];
+  }
+
+  /**
+   * Zerfällt das begehbare Gebiet, wenn die Grundfläche ab Kachel (x0, z0) mit f Kacheln Kantenlänge zugebaut wird?
+   * Schaut zuerst nur auf den Rand und sucht erst dann weiträumig, wenn er nicht zusammenhängt.
+   */
+  splits(x0: number, z0: number, f: number): boolean {
+    const free = (x: number, z: number): boolean => x >= 0 && z >= 0 && x < N && z < N && !this.solid[z * N + x];
+    const ring: [number, number][] = [];
+    for (let k = -1; k < f; k++) ring.push([x0 + k, z0 - 1]);
+    for (let k = -1; k < f; k++) ring.push([x0 + f, z0 + k]);
+    for (let k = f; k >= 0; k--) ring.push([x0 + k, z0 + f]);
+    for (let k = f; k >= 0; k--) ring.push([x0 - 1, z0 + k]);
+    const starts: number[] = [];
+    ring.forEach(([x, z], i) => { const [px, pz] = ring[(i + ring.length - 1) % ring.length]!; if (free(x, z) && !free(px, pz)) starts.push(z * N + x); });
+    if (starts.length < 2) return false;
+    const inSite = (t: number): boolean => { const x = t % N, z = (t / N) | 0; return x >= x0 && x < x0 + f && z >= z0 && z < z0 + f; };
+    const seen = new Uint8Array(T), stack = this.raw;
+    let sp = 0, open = starts.length - 1;
+    stack[sp++] = starts[0]!; seen[starts[0]!] = 1;
+    while (sp && open) {
+      const t = stack[--sp]!, x = t % N;
+      for (let k = 0; k < 4; k++) {
+        const nx = x + DX[k]!, u = t + DX[k]! + DZ[k]! * N;
+        if (nx < 0 || nx >= N || u < 0 || u >= T || seen[u] || this.solid[u] || inSite(u)) continue;
+        seen[u] = 1; stack[sp++] = u;
+        if (starts.includes(u)) open--;
+      }
+    }
+    return open > 0;
   }
 
   isSolid(x: number, z: number): boolean { return this.solid[tileOf(x, z)] !== 0; }
@@ -111,13 +137,13 @@ export class Nav {
   centerX(t: number): number { return cx(t); }
   centerZ(t: number): number { return cz(t); }
 
-  /** Freie Gerade mit etwas Breite; limit begrenzt die Kachelkosten (Salz, Wasser) */
-  clear(ax: number, az: number, bx: number, bz: number, wide: number, mode = -1): boolean {
+  /** Freie Gerade mit etwas Breite; costly = false meidet teure Kacheln (Salz, Engstellen) */
+  clear(ax: number, az: number, bx: number, bz: number, wide: number, costly = true): boolean {
     const dx = bx - ax, dz = bz - az, len = Math.sqrt(dx * dx + dz * dz);
     if (len < 0.01) return true;
     const ox = (-dz / len) * wide, oz = (dx / len) * wide;
     const n = Math.ceil(len / 0.7);
-    const c = mode < 0 ? null : this.cost[mode as 0 | 1];
+    const c = costly ? null : this.cost;
     const lim = c ? Math.max(c[tileOf(ax, az)]!, c[tileOf(bx, bz)]!, 1.36) + 0.01 : 0;
     for (let i = 0; i <= n; i++) {
       const x = ax + (dx * i) / n, z = az + (dz * i) / n;
@@ -155,9 +181,9 @@ export class Nav {
   }
 
   /** Sucht von s aus; goal = -1 füllt das ganze Feld. from zeigt danach zum Startpunkt der Suche. */
-  private search(s: number, goal: number, mode: 0 | 1): boolean {
+  private search(s: number, goal: number): boolean {
     const run = ++this.run;
-    const { g, from, stamp, done, solid } = this, cost = this.cost[mode];
+    const { g, from, stamp, done, solid, cost } = this;
     const gx = goal % N, gz = (goal / N) | 0;
     this.hs = 0;
     g[s] = 0; from[s] = -1; stamp[s] = run;
@@ -189,18 +215,18 @@ export class Nav {
   }
 
   /** Richtungsfeld vorbereiten, damit eine Gruppe es teilen kann */
-  prepareField(x: number, z: number, comp: number, mode: 0 | 1): void {
+  prepareField(x: number, z: number, comp: number): void {
     const goal = this.nearestFree(x, z, comp);
-    if (goal < 0 || this.findField(goal, mode)) return;
+    if (goal < 0 || this.findField(goal)) return;
     let f = this.fields.length < MAX_FIELDS ? undefined : this.fields.reduce((a, b) => (a.used <= b.used ? a : b));
-    if (!f) { f = { goal: -1, mode, used: 0, next: new Int16Array(T) }; this.fields.push(f); }
+    if (!f) { f = { goal: -1, used: 0, next: new Int16Array(T) }; this.fields.push(f); }
     f.next.fill(-1);
-    this.search(goal, -1, mode);
+    this.search(goal, -1);
     for (let t = 0; t < T; t++) if (this.stamp[t] === this.run) f.next[t] = this.from[t]!;
-    f.goal = goal; f.mode = mode; f.used = ++this.clock;
+    f.goal = goal; f.used = ++this.clock;
   }
-  private findField(goal: number, mode: number): { used: number; next: Int16Array } | undefined {
-    for (const f of this.fields) if (f.goal === goal && f.mode === mode) return f;
+  private findField(goal: number): { used: number; next: Int16Array } | undefined {
+    for (const f of this.fields) if (f.goal === goal) return f;
     return undefined;
   }
 
@@ -208,7 +234,7 @@ export class Nav {
    * Schreibt Wegpunkte (x,z abwechselnd) nach out. hintX/Z: gemeinsamer Zielpunkt der Gruppe,
    * dessen Richtungsfeld benutzt wird, falls vorhanden.
    */
-  findPath(sx: number, sz: number, gx: number, gz: number, mode: 0 | 1, out: number[], hintX = gx, hintZ = gz): boolean {
+  findPath(sx: number, sz: number, gx: number, gz: number, out: number[], hintX = gx, hintZ = gz): boolean {
     out.length = 0;
     const s = this.nearestFree(sx, sz);
     if (s < 0) return false;
@@ -216,12 +242,12 @@ export class Nav {
     const goal = this.nearestFree(gx, gz, comp);
     if (goal !== tileOf(gx, gz)) { gx = cx(goal); gz = cz(goal); }
     this.work += 20;
-    if (s === goal || this.clear(sx, sz, gx, gz, 0.8, mode)) { out.push(gx, gz); return true; }
+    if (s === goal || this.clear(sx, sz, gx, gz, 0.8, false)) { out.push(gx, gz); return true; }
 
     const raw = this.raw;
     let len = 0;
     const hint = this.nearestFree(hintX, hintZ, comp);
-    const f = this.findField(hint, mode);
+    const f = this.findField(hint);
     if (f) {
       f.used = ++this.clock;
       for (let t = s; t >= 0 && len < T; t = f.next[t]!) {
@@ -232,17 +258,17 @@ export class Nav {
       if (raw[len - 1] !== goal && !this.clear(cx(raw[len - 1]!), cz(raw[len - 1]!), gx, gz, 0)) len = 0;
     }
     if (!len) {
-      if (!this.search(s, goal, mode)) return false;
+      if (!this.search(s, goal)) return false;
       for (let t = goal; t >= 0; t = this.from[t]!) raw[len++] = t;
       for (let a = 0, b = len - 1; a < b; a++, b--) { const h = raw[a]!; raw[a] = raw[b]!; raw[b] = h; }
     }
     // Glätten: so weit wie möglich geradeaus
     let ax = sx, az = sz, i = 0;
     while (i < len) {
-      if (this.clear(ax, az, gx, gz, 0.8, mode)) break;
+      if (this.clear(ax, az, gx, gz, 0.8, false)) break;
       let k = i + 1;
       if (k >= len) break;
-      while (k + 1 < len && this.clear(ax, az, cx(raw[k + 1]!), cz(raw[k + 1]!), 0.8, mode)) k++;
+      while (k + 1 < len && this.clear(ax, az, cx(raw[k + 1]!), cz(raw[k + 1]!), 0.8, false)) k++;
       ax = cx(raw[k]!); az = cz(raw[k]!);
       out.push(ax, az);
       i = k;

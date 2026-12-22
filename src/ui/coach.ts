@@ -1,6 +1,6 @@
 import { BUILDINGS, POWERS, UNITS } from '../shared/data';
 import type { BuildingKind, UnitKind } from '../shared/types';
-import type { Controller } from './controller';
+import { builder, type Controller } from './controller';
 import { h, txt } from './dom';
 import { icon } from './icons';
 import { button } from './overlay';
@@ -8,11 +8,15 @@ import { save, settings } from './settings';
 
 interface Step { touch: string | ((c: Controller) => string); mouse: string | ((c: Controller) => string); /** hervorgehobenes Bedienelement */ hint?: string; needs?: BuildingKind | UnitKind; /** zählt erst, wenn der Tipp an der Reihe ist */ live?: boolean; done(c: Controller): boolean }
 const mine = (c: Controller, k: BuildingKind) => c.own(e => e.kind === k).length;
-const L = UNITS.laster.name, K = BUILDINGS.kaserne.name, F = BUILDINGS.fabrik.name;
+const L = UNITS.laster.name, W = UNITS.bauwagen.name, K = BUILDINGS.kaserne.name, F = BUILDINGS.fabrik.name;
+
+/** Kann gerade jemand bauen? Sonst sagt der Tipp, worauf man wartet. */
+const idle = (c: Controller): boolean => !c.builders().length || !!c.crew().length || c.freeBuilders().length > 0;
+const BUSY = `Dein ${W} arbeitet noch. Sobald es fertig ist, geht es mit dem nächsten Gebäude weiter.`;
 
 const build = (kind: BuildingKind, why: string): Step => ({
-  touch: `${why} Tippe auf „Bauen“, dann auf „${BUILDINGS[kind].name}“, und wähle einen Platz in der Nähe deiner Basis.`,
-  mouse: `${why} Klicke unten auf „${BUILDINGS[kind].name}“ und wähle einen Platz in der Nähe deiner Basis.`,
+  touch: c => (idle(c) ? `${why} Tippe ${c.crew().length ? '' : 'auf „Bauen“, dann '}auf „${BUILDINGS[kind].name}“ und bestätige den Platz. Das ${W} fährt hin und baut.` : BUSY),
+  mouse: c => (idle(c) ? `${why} Klicke unten auf „${BUILDINGS[kind].name}“ und dann auf einen freien Platz. Das ${W} fährt hin und baut.` : BUSY),
   hint: kind, needs: kind, done: c => mine(c, kind) > 0,
 });
 const order = (kind: UnitKind, from: string): Step => ({
@@ -28,10 +32,11 @@ function power(c: Controller, touch: boolean): string {
   return `Die Fähigkeit ${name} ist bereit. ${touch ? 'Tippe auf den runden Knopf rechts' : 'Klicke auf den Knopf rechts unten oder drücke die Taste N'}${p.r ? `, setze den Kreis auf ein dunkles Gebiet und ${touch ? 'tippe auf „Auslösen“' : 'klicke dort'}.` : '.'}`;
 }
 const STEPS: Step[] = [
-  { touch: `Tippe unten auf „Laster“. Damit wählst du einen deiner ${L} aus.`, mouse: `Klicke unten auf „Laster“. Damit wählst du einen deiner ${L} aus.`, hint: 'idle', done: c => c.did.harvest || c.units().some(e => e.kind === 'laster') },
-  { touch: 'Tippe jetzt auf Salzkristalle. Der Laster baut sie ab und bringt sie zur Basis.', mouse: 'Klicke jetzt mit rechts auf Salzkristalle. Der Laster baut sie ab und bringt sie zur Basis.', done: c => c.did.harvest },
-  build('kaserne', 'Jetzt brauchst du Soldaten.'),
+  { touch: `Tippe unten auf „${W}“. Jedes Gebäude errichtest du mit so einem Fahrzeug.`, mouse: `Klicke unten auf „${W}“ oder drücke die Taste D. Jedes Gebäude errichtest du mit so einem Fahrzeug.`, hint: 'crew', needs: 'kaserne', done: c => c.units().some(builder) || mine(c, 'kaserne') > 0 },
+  build('kaserne', 'Zuerst brauchst du Soldaten.'),
   order('schuetzen', K),
+  { touch: `Tippe unten auf „Laster“. Das wählt einen ${L} aus.`, mouse: `Klicke unten auf „Laster“. Das wählt einen ${L} aus.`, hint: 'idle', done: c => c.did.harvest || c.units().some(e => e.kind === 'laster') },
+  { touch: 'Tippe jetzt auf Salzkristalle. Der Laster baut sie ab und bringt sie zur Basis.', mouse: 'Klicke jetzt mit rechts auf Salzkristalle. Der Laster baut sie ab und bringt sie zur Basis.', done: c => c.did.harvest },
   build('fabrik', 'Nun fehlen noch Fahrzeuge.'),
   order('spaeher', F),
   { ...build('kraftwerk', 'Die Basis wächst und braucht mehr Strom.'), needs: 'lage', live: true, done: c => c.state.players[0].powerMade - c.state.players[0].powerUsed >= -BUILDINGS.lage.power || mine(c, 'lage') > 0 },
@@ -72,7 +77,7 @@ export function createCoach(ctl: Controller, slot: HTMLElement, hint: (id: strin
       if (!s) { finish(); return; }
       txt(n, `Tipp ${i + 1} von ${steps.length}`); const say = ctl.touch ? s.touch : s.mouse; txt(t, typeof say === 'string' ? say : say(ctl));
       hint(s.hint ?? null);
-      if (moved) { el.classList.remove('step'); requestAnimationFrame(() => el.classList.add('step')); }
+      if (moved) { el.classList.remove('coach-pop'); requestAnimationFrame(() => el.classList.add('coach-pop')); }
     },
   };
 }

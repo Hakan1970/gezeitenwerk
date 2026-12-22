@@ -1,4 +1,4 @@
-import type { BuildingKind, Difficulty, Kind, MissionState, ObjectiveState, Side, TidePhase, UnitKind, Vec2 } from '../shared/types';
+import type { BuildingKind, Difficulty, Kind, MissionState, ObjectiveState, Side, UnitKind, Vec2 } from '../shared/types';
 import { TICK, isUnitKind } from '../shared/data';
 import type { Action, Condition, MissionDef, ObjectiveDef, Spot } from '../campaign/types';
 import { N, TILE, uv } from './map';
@@ -8,7 +8,7 @@ import type { Ent, World } from './world';
 export const HEART = 'herz';
 
 /** Faktor auf die Anzahl gegnerischer Einheiten in place und spawn */
-const FOES: Record<Difficulty, number> = { leicht: 1, normal: 1.25, schwer: 1.5 };
+const FOES: Record<Difficulty, number> = { leicht: 1, normal: 1.25, schwer: 1.8 };
 
 /** Marken, deren Verluste eine Bedingung einzeln zählt: ihre Anzahl darf sich nicht ändern */
 function countedTags(def: MissionDef): Set<string> {
@@ -35,8 +35,6 @@ export class MissionRun {
   private fired = new Map<string, number>();
   /** Ids aller Einheiten und Gebäude, die eine Marke je getragen haben */
   private tags = new Map<string, number[]>();
-  private phases: Record<TidePhase, number> = { ebbe: 0, steigt: 0, flut: 0, faellt: 0 };
-  private phase: TidePhase = 'ebbe';
   /** gehaltene Sekunden je hold-Bedingung und der Schritt, in dem zuletzt gezählt wurde */
   private holds = new Map<Condition, { t: number; tick: number }>();
   private spots = new Map<string, Vec2>();
@@ -54,6 +52,11 @@ export class MissionRun {
     // erst alle Gebäude, damit keine Einheit darunter landet
     for (const p of def.place) if (!isUnitKind(p.kind)) {
       for (let i = 0; i < (p.count ?? 1); i++) this.mark(p.tag, w.placeBuilding(p.kind, p.side, this.spot(p.at)));
+    }
+    // die Startbasis hat ihre Einheiten schon aufgestellt: beiseite rücken, wo jetzt ein Gebäude steht
+    for (const u of w.units) if (w.nav.isSolid(u.x, u.z)) {
+      const t = w.nav.nearestFree(u.x, u.z, w.nav.mainComp());
+      u.x = u.px = u.ox = w.nav.centerX(t); u.z = u.pz = u.oz = w.nav.centerZ(t); u.eject = false;
     }
     for (const p of def.place) if (isUnitKind(p.kind)) {
       const at = this.spot(p.at), n = this.strength(p.side, p.count ?? 1, p.tag);
@@ -95,8 +98,7 @@ export class MissionRun {
   }
 
   step(): void {
-    const { w } = this, tide = w.state.tide.phase;
-    if (tide !== this.phase) { this.phase = tide; this.phases[tide]++; }
+    const { w } = this;
     if (w.state.tick % 20 === 0) this.lead();
 
     // Ziele und Auslöser hängen voneinander ab: wiederholen, bis sich in diesem Schritt nichts mehr ändert
@@ -135,8 +137,10 @@ export class MissionRun {
 
   private lost(): boolean {
     if (this.goals.some((g) => !g.state.optional && g.state.status === 'gescheitert')) return true;
-    const own = this.def.start.player === 'basis' ? this.w.buildings : this.w.units;
-    return !own.some((e) => e.side === 0);
+    const mine = (es: Ent[]): boolean => es.some((e) => e.side === 0);
+    if (this.def.start.player === 'basis') return !mine(this.w.buildings);
+    // Ohne Startbasis zählen die Einheiten; eine unterwegs gegründete Basis hält die Mission am Leben, solange sie ausbilden darf
+    return !mine(this.w.units) && !(this.state.allowed.units.length > 0 && mine(this.w.buildings));
   }
 
   private list(): void { this.state.objectives = this.goals.filter((g) => g.known).map((g) => g.state); }
@@ -166,7 +170,7 @@ export class MissionRun {
     const many = (now: number, goal: number): [number, number] | null => (goal > 1 ? [now, goal] : null);
     switch (c.type) {
       case 'mined': return [this.w.state.players[0].stats.mined, c.amount];
-      case 'have': return many(this.owned(c.kind, c.side ?? 0), c.count);
+      case 'have': return many(this.owned(c), c.count);
       case 'dead': return many(this.fallen(c.tag), c.count ?? this.tags.get(c.tag)?.length ?? 0);
       case 'inZone': return many(this.inside(this.spot(c.at), c.r, c.side ?? 0, c.tag), c.count);
       case 'hold': return [this.holds.get(c)?.t ?? 0, c.seconds];
@@ -198,11 +202,10 @@ export class MissionRun {
       case 'after': { const t = this.fired.get(c.trigger); return t !== undefined && now >= t + c.seconds; }
       case 'objective': return this.goals.some((g) => g.def.id === c.id && g.state.status === c.status);
       case 'mined': return w.state.players[0].stats.mined >= c.amount;
-      case 'have': return this.owned(c.kind, c.side ?? 0) >= c.count;
+      case 'have': return this.owned(c) >= c.count;
       case 'dead': { const all = this.tags.get(c.tag)?.length ?? 0; return all > 0 && this.fallen(c.tag) >= (c.count ?? all); }
       case 'inZone': return this.inside(this.spot(c.at), c.r, c.side ?? 0, c.tag) >= c.count;
       case 'hold': return this.held(c);
-      case 'tide': return this.phases[c.phase] >= (c.nth ?? 1);
       // nicht vorzeitig abbrechen: jede Haltezeit muss in jedem Schritt gezählt werden
       case 'all': return c.of.map((o) => this.test(o)).every(Boolean);
       case 'any': return c.of.map((o) => this.test(o)).some(Boolean);
@@ -224,9 +227,12 @@ export class MissionRun {
     return h.t >= c.seconds - 1e-6;
   }
 
-  private owned(kind: Kind, side: Side): number {
+  private owned(c: Condition & { type: 'have' }): number {
+    const { kind, side = 0 } = c, p = c.at && this.spot(c.at), r = c.r ?? 14;
     let n = 0;
-    for (const e of isUnitKind(kind) ? this.w.units : this.w.buildings) if (e.side === side && e.kind === kind && e.progress >= 1) n++;
+    for (const e of isUnitKind(kind) ? this.w.units : this.w.buildings) {
+      if (e.side === side && e.kind === kind && e.progress >= 1 && (!p || Math.hypot(e.x - p.x, e.z - p.z) <= r)) n++;
+    }
     return n;
   }
 
@@ -270,6 +276,12 @@ export class MissionRun {
         return;
       }
       case 'spawn': this.reinforce(a); return;
+      case 'send': {
+        const us = (this.tags.get(a.tag) ?? []).map((id) => w.ent(id)).filter((e): e is Ent => e !== undefined && !e.isBuilding), to = this.spot(a.to);
+        for (const u of us) { u.script = 'angriff'; u.scriptTo = to; }
+        if (us.length) w.moveGroup(us, to.x, to.z, false);
+        return;
+      }
       case 'unlock':
         for (const kind of a.kinds) {
           if (this.allows(kind)) continue;
@@ -278,7 +290,6 @@ export class MissionRun {
         }
         return;
       case 'salt': w.state.players[0].salt = Math.max(0, w.state.players[0].salt + a.amount); return;
-      case 'tideHigh': w.raiseTide(a.level); return;
       case 'ai': w.setAi(a.on); return;
       case 'focus': { const p = this.spot(a.at); w.emit({ type: 'focus', x: p.x, z: p.z }); return; }
       case 'scout': { const p = this.spot(a.at); w.scoutArea(p.x, p.z, a.r); }

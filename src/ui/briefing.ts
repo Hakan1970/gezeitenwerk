@@ -1,4 +1,5 @@
 import { MISSIONS, SPEAKERS, missionById } from '../campaign/missions';
+import { FACTIONS } from '../shared/data';
 import type { MissionDef } from '../campaign/types';
 import type { SpeakerId } from '../shared/types';
 import { chartSvg, frameAt, toChart } from './chart';
@@ -6,10 +7,10 @@ import { h, mmss } from './dom';
 import { handText, handWidth, ring } from './hand';
 import { icon } from './icons';
 import { difficulty } from './overlay';
-import { hasExtras, medals } from './progress';
+import { chapterOf, hasExtras, medals } from './progress';
 import { medalRow, screen, type Nav } from './screen';
 import { portrait } from './portraits';
-import { sicon } from './screen-icons';
+import { flag, sicon } from './screen-icons';
 import { settings } from './settings';
 
 type Line = { speaker: SpeakerId; text: string };
@@ -51,19 +52,22 @@ export function goalList(m: MissionDef): HTMLElement {
 /** Kartenausschnitt mit eingekreistem Einsatzort */
 function sketch(m: MissionDef): HTMLElement {
   const f = frameAt(m.id), p = toChart(m.mapPos), east = p.x + 9 + handWidth(m.region, 3) < f.x + f.w - 2, el = h('div', { class: 'sketch', 'aria-hidden': 'true' });
-  const x = p.x + (east ? 8 : -8), y = p.y - 5 < f.y + 4 ? p.y + 8 : p.y - 3;
-  el.innerHTML = chartSvg(f, 0, false).replace('</svg>', `<g class="pen" color="#b3261e" stroke-width="3"><path d="${ring(p.x, p.y, 4.6, 1.3, 2.1)}"/>${handText(m.region, x, y, 3, east ? 'start' : 'end')}</g></svg>`);
+  // passt der Name weder rechts noch links neben den Ring, steht er darunter oder darüber
+  const wide = handWidth(m.region, 3), west = p.x - 9 - wide > f.x + 2, half = Math.min(Math.max(p.x, f.x + 3 + wide / 2), f.x + f.w - 3 - wide / 2);
+  const x = east ? p.x + 8 : west ? p.x - 8 : half, y = !east && !west ? (p.y + 13 < f.y + f.h ? p.y + 11 : p.y - 8) : p.y - 5 < f.y + 4 ? p.y + 8 : p.y - 3;
+  el.innerHTML = chartSvg(f).replace('</svg>', `<g class="pen" color="#b3261e" stroke-width="3"><path d="${ring(p.x, p.y, 4.6, 1.3, 2.1)}"/>${handText(m.region, x, y, 3, east ? 'start' : west ? 'end' : 'middle')}</g></svg>`);
   return el;
 }
 
 export function buildBriefing(nav: Nav, id: string): HTMLElement {
   const m = missionById(id) ?? MISSIONS[0]!;
-  const start = () => nav.go({ s: 'game', mode: 'kampagne', opts: { seed: m.seed, difficulty: settings.difficulty, enemy: m.enemy, mission: m.id } });
+  const start = () => nav.go({ s: 'game', mode: 'kampagne', opts: { seed: m.seed, difficulty: settings.difficulty, player: m.player, enemy: m.enemy, mission: m.id } });
   return screen(nav, m.title, 'briefing', [
     h('div', { class: 'brief' },
       h('div', { class: 'brief-s' }, talk(m.briefing), sketch(m)),
       h('div', { class: 'order paper' },
-        h('p', { class: 'order-h' }, h('span', {}, `Einsatzbefehl ${MISSIONS.indexOf(m) + 1}`), h('span', {}, m.region)),
+        h('p', { class: 'order-h' }, h('span', {}, `Einsatzbefehl ${chapterOf(m.id).missions.indexOf(m) + 1}`), h('span', {}, m.region)),
+        h('p', { class: 'order-v' }, h('span', {}, flag(m.player), h('span', {}, 'Du führst ', h('b', {}, FACTIONS[m.player].name))), h('span', {}, flag(m.enemy), h('span', {}, 'Gegner ', h('b', {}, FACTIONS[m.enemy].name)))),
         h('section', {}, h('h2', {}, 'Ziele'), goalList(m)),
         h('section', {}, h('h2', {}, 'Auszeichnungen'), medalRow(m, medals(m.id), true),
           h('p', { class: 'soft' }, `Schaffe die Mission${hasExtras(m) ? ', erfülle alle Nebenziele' : ''} und bleibe unter ${mmss(m.par)} Minuten.`)),

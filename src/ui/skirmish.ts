@@ -1,8 +1,9 @@
-import { FACTIONS, TIDE_HIGH, TIDE_LOW } from '../shared/data';
+import { FACTIONS } from '../shared/data';
 import type { FactionId } from '../shared/types';
 import { generateMap, type World0 } from '../sim/map';
 import { h } from './dom';
 import { icon } from './icons';
+import { drawRail, groundTone, ROCK } from './minimap';
 import { difficulty } from './overlay';
 import { screen, type Nav, type Route } from './screen';
 import { sicon } from './screen-icons';
@@ -12,27 +13,25 @@ import { save, settings } from './settings';
 const MAX = 9999;
 const roll = (): number => 1 + Math.floor(Math.random() * MAX);
 
-/** Vorschau wie auf der Minikarte: trockener Grund hell, Flutsenken blau, Fels dunkel */
+/** Vorschau wie auf der Minikarte: Salzpfannen hell, Hochflächen ocker, Fels dunkel, dazu die Bahnlinie */
 function drawMap(cv: HTMLCanvasElement, w: World0, own: FactionId, enemy: FactionId): void {
   const g = cv.getContext('2d'); if (!g) return;
   const m = w.map, n = m.n, row = n + 1, k = 4, S = n * k, img = g.createImageData(S, S), px = img.data;
   cv.width = cv.height = S;
   const at = (ix: number, iz: number) => m.heights[iz * row + ix]!;
+  const lo = m.heights.reduce((a, b) => Math.min(a, b), Infinity), hi = m.heights.reduce((a, b) => Math.max(a, b), -Infinity);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const ix = x >> 2, iz = y >> 2, tx = (x & 3) / k, tz = (y & 3) / k;
     const a = at(ix, iz), b = at(ix + 1, iz), c = at(ix, iz + 1), d = at(ix + 1, iz + 1);
     const e = (a * (1 - tx) + b * tx) * (1 - tz) + (c * (1 - tx) + d * tx) * tz;
     const lit = 1 + Math.max(-0.22, Math.min(0.22, (a - d) * 0.12));
-    let r: number, gr: number, bl: number;
-    if (m.blocked[iz * n + ix]) { r = 66; gr = 70; bl = 68; }
-    else if (e < TIDE_LOW) { r = 24; gr = 96; bl = 112; }
-    else if (e < TIDE_HIGH) { const t = (e - TIDE_LOW) / (TIDE_HIGH - TIDE_LOW); r = 52 + t * 58; gr = 118 + t * 14; bl = 122 - t * 14; }
-    else { r = 196; gr = 168; bl = 116; }
+    const [r, gr, bl] = m.blocked[iz * n + ix] ? ROCK : groundTone((e - lo) / Math.max(hi - lo, 0.1));
     const i = (y * S + x) * 4;
     px[i] = r * lit; px[i + 1] = gr * lit; px[i + 2] = bl * lit; px[i + 3] = 255;
   }
   g.putImageData(img, 0, 0);
   const s = S / m.size;
+  drawRail(g, m.rail ?? [], s, 3);
   g.fillStyle = '#dcc8ff'; g.strokeStyle = '#3b2a63'; g.lineWidth = 1;
   for (const p of w.salts) { const x = p.x * s, y = p.z * s; g.beginPath(); g.moveTo(x, y - 4); g.lineTo(x + 3, y); g.lineTo(x, y + 4); g.lineTo(x - 3, y); g.closePath(); g.fill(); g.stroke(); }
   w.starts.forEach((p, i) => {
@@ -70,7 +69,7 @@ export function buildSkirmish(nav: Nav, r: Extract<Route, { s: 'skirmish' }>): H
     h('div', { class: 'skir' },
       h('section', { class: 'block sk-o' }, own, foe, more),
       h('section', { class: 'block sk-m' }, h('div', { class: 'prev' }, cv),
-        h('ul', { class: 'key' }, ...dots.map((d, i) => h('li', {}, d, names[i]!)), h('li', {}, h('i', { class: 'k-salt' }), 'Salz'), h('li', {}, h('i', { class: 'k-tide' }), 'Bei Flut unter Wasser')),
+        h('ul', { class: 'key' }, ...dots.map((d, i) => h('li', {}, d, names[i]!)), h('li', {}, h('i', { class: 'k-salt' }), 'Salz'), h('li', {}, h('i', { class: 'k-rail' }), 'Bahnlinie')),
         h('div', { class: 'seed' }, h('label', { class: 'lab', for: 'kartennummer' }, 'Kartennummer'), num,
           h('button', { type: 'button', class: 'btn', click: () => { r.seed = roll(); num.value = String(r.seed); make(); } }, sicon('wuerfel'), h('span', {}, 'Würfeln'))),
         h('p', { class: 'soft' }, 'Du gewinnst, wenn alle Gebäude des Gegners zerstört sind. Dieselbe Kartennummer ergibt immer dieselbe Karte.')))],

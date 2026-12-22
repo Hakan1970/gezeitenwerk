@@ -1,4 +1,4 @@
-import { FACTIONS, TIDE_LOW } from '../shared/data';
+import { FACTIONS } from '../shared/data';
 import { tileIndex } from '../shared/terrain';
 import type { GameState, Vec2 } from '../shared/types';
 import type { Cam } from './camera';
@@ -7,6 +7,20 @@ import { h, reducedMotion } from './dom';
 
 type RGB = [number, number, number];
 const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+/** Farben der gedruckten Karte: t = 0 ist die tiefste Stelle, 1 die höchste */
+export const ROCK: RGB = [66, 63, 56];
+const TONES: [number, RGB][] = [[0, [226, 219, 200]], [0.22, [199, 180, 138]], [0.55, [168, 142, 98]], [1, [126, 108, 80]]];
+export function groundTone(t: number): RGB {
+  const k = Math.max(1, TONES.findIndex(([at]) => t <= at)), [a, ca] = TONES[k - 1]!, [b, cb] = TONES[k]!;
+  return mix(ca, cb, Math.min(Math.max((t - a) / (b - a), 0), 1));
+}
+/** Bahnlinie mit Schwellen, s = Pixel je Meter */
+export function drawRail(g: CanvasRenderingContext2D, rail: readonly Vec2[], s: number, w: number): void {
+  if (rail.length < 2) return;
+  const line = () => { g.beginPath(); rail.forEach((p, i) => (i ? g.lineTo(p.x * s, p.z * s) : g.moveTo(p.x * s, p.z * s))); g.stroke(); };
+  g.setLineDash([]); g.lineWidth = w * 1.7; g.strokeStyle = '#2a2620'; line();
+  g.setLineDash([w * 2.4, w * 2.4]); g.lineWidth = w * 0.8; g.strokeStyle = '#f1ead6'; line(); g.setLineDash([]);
+}
 
 export function createMinimap(ctl: Controller, cam: Cam): { el: HTMLElement; draw(): void; pulse(at: Vec2): void; dispose(): void } {
   const cv = h('canvas', { 'aria-label': 'Karte: Antippen bewegt die Kamera', role: 'img' });
@@ -18,19 +32,15 @@ export function createMinimap(ctl: Controller, cam: Cam): { el: HTMLElement; dra
   const og = off.getContext('2d')!;
   const img = og.createImageData(n, n), px = img.data;
 
-  // Geländefarben nur neu berechnen, wenn eine Mission den Höchststand ändert
-  const land = new Uint8Array(n * n * 3), hgt = new Float32Array(n * n);
-  let highAt = NaN;
-  function paintLand(): void {
-    const lo = Math.min(TIDE_LOW, st.tide.low), hi = highAt = st.tide.high;
+  // Geländefarben einmal berechnen: Salzpfannen fast weiß, Hochflächen ocker, Fels dunkel
+  const land = new Uint8Array(n * n * 3);
+  {
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < map.heights.length; i++) { const y = map.heights[i]!; if (y < lo) lo = y; if (y > hi) hi = y; }
     for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
       const i = z * n + x, a = z * (n + 1) + x, H = map.heights;
       const y = (H[a]! + H[a + 1]! + H[a + n + 1]! + H[a + n + 2]!) / 4;
-      hgt[i] = y;
-      const low = Math.min(Math.max((y - lo) / (hi - lo), 0), 1), up = Math.min(Math.max((y - hi) / 6, 0), 1);
-      let c: RGB = mix(mix([92, 100, 92], [150, 142, 112], low), [206, 192, 150], up);
-      if (y > hi) c = mix(c, [214, 200, 158], 0.35);
-      if (map.blocked[i]) c = [58, 60, 60];
+      const c = map.blocked[i] ? ROCK : groundTone((y - lo) / Math.max(hi - lo, 0.1));
       land.set(c.map(Math.round), i * 3);
     }
   }
@@ -45,14 +55,11 @@ export function createMinimap(ctl: Controller, cam: Cam): { el: HTMLElement; dra
 
   function draw(): void {
     if (!size) return;
-    if (highAt !== st.tide.high) paintLand();
-    const lvl = st.tide.level, fog = st.fog;
+    const fog = st.fog;
     for (let i = 0, p = 0, q = 0; i < fog.length; i++, p += 4, q += 3) {
       const f = fog[i]!;
-      if (!f) { px[p] = 9; px[p + 1] = 26; px[p + 2] = 34; px[p + 3] = 255; continue; }
-      let r = land[q]!, gg = land[q + 1]!, b = land[q + 2]!;
-      const deep = lvl - hgt[i]!;
-      if (deep > 0) { const t = Math.min(0.62 + deep * 0.12, 0.88); r += (22 - r) * t; gg += (104 - gg) * t; b += (124 - b) * t; }
+      if (!f) { px[p] = 20; px[p + 1] = 25; px[p + 2] = 19; px[p + 3] = 255; continue; }
+      const r = land[q]!, gg = land[q + 1]!, b = land[q + 2]!;
       const k = f === 2 ? 1 : 0.55;
       px[p] = r * k; px[p + 1] = gg * k; px[p + 2] = b * k + (f === 2 ? 0 : 8); px[p + 3] = 255;
     }
@@ -60,6 +67,7 @@ export function createMinimap(ctl: Controller, cam: Cam): { el: HTMLElement; dra
     const s = size / map.size, big = size > 260 ? 1.7 : 1; // aufgeklappt: Zeichen mitwachsen lassen
     g.imageSmoothingEnabled = true;
     g.drawImage(off, 0, 0, size, size);
+    drawRail(g, map.rail ?? [], s, size > 260 ? 2.6 : 1.5);
     g.fillStyle = '#dcc8ff';
     for (const n2 of st.salts.values()) {
       if (n2.amount <= 0 || !fog[tileIndex(map, n2.x, n2.z)]) continue;

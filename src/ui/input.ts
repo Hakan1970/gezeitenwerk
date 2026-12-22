@@ -1,5 +1,5 @@
 import type { Cam } from './camera';
-import { armed, mender, type Controller } from './controller';
+import { armed, mender, type Controller, type Pick } from './controller';
 import { css, reducedMotion, vibrate } from './dom';
 import { settings } from './settings';
 
@@ -11,6 +11,8 @@ export interface InputHooks {
   /** Taste nach ihrer Lage (KeyboardEvent.code) */
   hotkey(code: string): boolean;
   setTouch(on: boolean): void;
+  /** Mauszeiger über einem Wrack, null wenn nicht */
+  wreck(w: Pick['wreck'], x: number, y: number): void;
 }
 interface P { x: number; y: number; sx: number; sy: number }
 
@@ -106,7 +108,7 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
     if (ctl.mode === 'rally') { ctl.order(x, y, p); return; }
     const units = ctl.units();
     if (ctl.mode !== 'normal' && units.length) { ctl.order(x, y, p); return; }
-    if (ctl.wantsRepair(p)) { ctl.order(x, y, p); return; }
+    if (ctl.wantsRepair(p) || ctl.wantsBuild(p)) { ctl.order(x, y, p); return; }
     if (p.own) { last.id = p.own.id; ctl.select([p.own.id]); return; }
     if (units.length) {
       if ((p.enemy && units.some(armed)) || (p.salt && units.some(e => e.kind === 'laster'))) { ctl.order(x, y, p); return; }
@@ -114,6 +116,7 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
       ctl.order(x, y, p); return;
     }
     const o = p.enemy ?? p.ownB;
+    if (!o && p.wreck) hooks.wreck(p.wreck, x, y);
     if (o) ctl.select([o.id]); else ctl.clear();
   }
 
@@ -208,6 +211,7 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
     else if (k === 'f') { if (ctl.units().some(mender)) ctl.setMode('repair'); }
     else if (k === 's') ctl.stop();
     else if (k === 'b') hooks.toggleBuild();
+    else if (k === 'd') ctl.nextBuilder();
     else hooks.hotkey(e.code);
   }, false);
   on<KeyboardEvent>(window, 'keyup', e => { keys.delete(e.key); });
@@ -238,11 +242,12 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
       hoverT -= dt;
       if (hoverT > 0) return;
       hoverT = 0.06;
-      if (!m || ctl.touch || !overCanvas || hooks.blocked()) { ctl.view.hoverId = null; return; }
+      if (!m || ctl.touch || !overCanvas || hooks.blocked()) { ctl.view.hoverId = null; if (!ctl.touch) hooks.wreck(null, 0, 0); return; }
       const p = ctl.pick(m.x, m.y, MOUSE_R), o = p.own ?? p.enemy ?? p.ownB;
       ctl.view.hoverId = o?.id ?? null;
       const us = ctl.units(), fight = us.some(armed);
-      css(canvas, 'cursor', mid ? 'grabbing' : ctl.view.aim ? 'crosshair' : ctl.view.ghost ? 'copy' : ctl.mode === 'repair' || (ctl.mode === 'normal' && us.some(mender) && ctl.canRepair(p)) ? 'cell' : ctl.mode !== 'normal' || (p.enemy && fight) ? 'crosshair'
+      hooks.wreck(o || ctl.placing || press?.box ? null : p.wreck, m.x, m.y);
+      css(canvas, 'cursor', mid ? 'grabbing' : ctl.view.aim ? 'crosshair' : ctl.view.ghost ? 'copy' : ctl.mode === 'repair' || (ctl.mode === 'normal' && us.some(mender) && ctl.canRepair(p)) || (ctl.mode === 'normal' && (ctl.canSalvage(p) || ctl.wantsBuild(p))) ? 'cell' : ctl.mode !== 'normal' || (p.enemy && fight) ? 'crosshair'
         : o || (p.salt && us.some(e => e.kind === 'laster')) ? 'pointer' : 'default');
     },
     dispose() { stopTimer(); ac.abort(); },

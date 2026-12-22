@@ -39,20 +39,20 @@ const premul = (vs: string, fs: string, uniforms: Record<string, THREE.IUniform>
   blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
 });
 
-export const SHAPE = { ring: 0, disc: 1, tile: 2, dash: 3, ping: 4, glow: 5, wave: 6, chevron: 7, tarn: 8, flieger: 9, gischt: 10, feuer: 11 } as const;
+export const SHAPE = { ring: 0, disc: 1, tile: 2, dash: 3, ping: 4, glow: 5, wave: 6, chevron: 7, tarn: 8, flieger: 9, pfeil: 7, feuer: 11 } as const;
 
 /** Markierungen am Boden: Auswahlringe, Schatten, Pings, Reichweite, Brandflecken */
 export class Decals {
   private readonly q: Quads;
   // zeitlich begrenzte Marken
-  private readonly live = new Float32Array(96 * 12); // x y z r0 r1 age life shape r g b a
+  private readonly live = new Float32Array(96 * 12); // x Drehung z r0 r1 age life shape r g b a
   private liveN = 0;
   constructor(sh: Shared, private readonly map: GameMap) {
     this.q = new Quads(['aP', 'aR', 'aC'], 900, premul(
       /* glsl */ `attribute vec4 aP, aR, aC; varying vec2 vU; varying vec4 vC; varying float vS, vRad; varying vec3 vWP;
       void main(){ vec3 n = normalize(vec3(aR.x, 1., aR.y)); float c = cos(aR.z), s = sin(aR.z);
         vec3 f = normalize(vec3(s, 0., c) - n * dot(vec3(s,0.,c), n)); vec3 r = cross(n, f);
-        float ax = aR.w > 2.5 && aR.w < 3.5 ? .42 : aR.w > 9.5 && aR.w < 10.5 ? 1.9 : 1.;
+        float ax = aR.w > 2.5 && aR.w < 3.5 ? .42 : 1.;
         vU = position.xy; vC = aC; vS = aR.w; vRad = aP.w;
         vec3 w = aP.xyz + (r * position.x * ax + f * position.y) * aP.w; vWP = w;
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); gl_Position.z -= .0025 * gl_Position.w; }`,
@@ -72,7 +72,6 @@ export class Decals {
         else if (s == 6) { a = smoothstep(.55, .92, l) * (1. - smoothstep(.92, 1., l)); }
         else if (s == 8) { float q = fract((gl_FragCoord.x + gl_FragCoord.y) * .125); a = band(l - .9, max(.03, fwidth(l) * .7)) + step(l, .9) * step(q, .4) * .3; }
         else if (s == 9) { vec2 q = vec2(abs(vU.x), vU.y); a = step(q.x, 1.) * step(abs(q.y - .1), .14) + step(q.x, .13) * step(-.2, q.y) * step(q.y, .72) + step(abs(q.x - .28), .035) * step(-.8, q.y) * step(q.y, .1) + step(q.x, .3) * step(abs(q.y + .74), .08); a = min(a, 1.); }
-        else if (s == 10) { float n = texture2D(uNoise, vWP.xz * .11 + uTime * .02).r, k = vU.y + (n - .5) * 1.1; a = smoothstep(-1., .55, k) * (1. - smoothstep(.55, .72, k)) * (.35 + .9 * smoothstep(.0, .6, k)) * smoothstep(1., .55, abs(vU.x)); }
         else if (s == 11) { vec2 q = vec2(vU.x + vU.y, vU.x - vU.y) * .7071; float m = min(abs(q.x), abs(q.y)); a = max(step(m, .1) * step(.2, l) * step(l, .72), band(l - .88, .08)); }
         else { float y = vU.y + abs(vU.x) * .8; a = band(y - .25, .22) * step(abs(vU.x), .8); }
         a *= vC.a; if (a < .004) discard;
@@ -89,26 +88,25 @@ export class Decals {
     const i = q.n++;
     q.set(0, i, x, y, z, r); q.set(1, i, nx, nz, rot, shape); q.set(2, i, cr, cg, cb, ca);
   }
-  /** liegt auf dem Gelände (oder auf dem Wasser, wenn das höher steht) */
-  onGround(shape: number, x: number, z: number, r: number, rot: number, level: number, cr: number, cg: number, cb: number, ca: number): void {
+  /** liegt auf dem Gelände */
+  onGround(shape: number, x: number, z: number, r: number, rot: number, cr: number, cg: number, cb: number, ca: number): void {
     const m = this.map, e = Math.min(Math.max(r, 0.6), 3), h = heightAt(m, x, z);
-    if (h < level) { this.put(shape, x, level + 0.05, z, r, rot, 0, 0, cr, cg, cb, ca); return; }
     const nx = (heightAt(m, x - e, z) - heightAt(m, x + e, z)) / (2 * e), nz = (heightAt(m, x, z - e) - heightAt(m, x, z + e)) / (2 * e);
     this.put(shape, x, h + 0.08, z, r, rot, nx, nz, cr, cg, cb, ca);
   }
-  timed(shape: number, x: number, z: number, r0: number, r1: number, life: number, cr: number, cg: number, cb: number, ca: number): void {
+  timed(shape: number, x: number, z: number, r0: number, r1: number, life: number, cr: number, cg: number, cb: number, ca: number, rot = 0): void {
     let i = this.liveN;
     if (i >= 96) i = Math.floor(Math.random() * 96); else this.liveN++;
     const t = this.live, o = i * 12;
-    t[o] = x; t[o + 1] = 0; t[o + 2] = z; t[o + 3] = r0; t[o + 4] = r1; t[o + 5] = 0; t[o + 6] = life; t[o + 7] = shape; t[o + 8] = cr; t[o + 9] = cg; t[o + 10] = cb; t[o + 11] = ca;
+    t[o] = x; t[o + 1] = rot; t[o + 2] = z; t[o + 3] = r0; t[o + 4] = r1; t[o + 5] = 0; t[o + 6] = life; t[o + 7] = shape; t[o + 8] = cr; t[o + 9] = cg; t[o + 10] = cb; t[o + 11] = ca;
   }
-  flush(dt: number, level: number): void {
+  flush(dt: number): void {
     const t = this.live;
     for (let i = 0; i < this.liveN; i++) {
       const o = i * 12, k = (t[o + 5]! += dt) / t[o + 6]!;
       if (k >= 1) { this.liveN--; t.copyWithin(o, this.liveN * 12, this.liveN * 12 + 12); i--; continue; }
       const e = 1 - (1 - k) * (1 - k), fade = t[o + 7] === SHAPE.disc ? Math.min((1 - k) * 2, 1) : 1 - k * k;
-      this.onGround(t[o + 7]!, t[o]!, t[o + 2]!, t[o + 3]! + (t[o + 4]! - t[o + 3]!) * e, 0, level, t[o + 8]!, t[o + 9]!, t[o + 10]!, t[o + 11]! * fade);
+      this.onGround(t[o + 7]!, t[o]!, t[o + 2]!, t[o + 3]! + (t[o + 4]! - t[o + 3]!) * e, t[o + 1]!, t[o + 8]!, t[o + 9]!, t[o + 10]!, t[o + 11]! * fade);
     }
     this.q.flush();
   }
@@ -129,6 +127,12 @@ export class Bars {
           c.xy += position.xy * vSz / uPx * c.w; gl_Position = c; }`,
       fragmentShader: /* glsl */ `varying vec2 vQ; varying vec4 vD, vC; varying vec2 vSz;
         void main(){
+          if (vD.w > 1.5) { // Bau ruht: Warndreieck mit Bagger wäre zu klein, darum zwei Balken im gelben Rautenschild
+            vec2 q = vQ / vSz * 2. - 1.; float m = abs(q.x) + abs(q.y), e = 2.4 / vSz.x; if (m > 1.) discard;
+            vec3 c = mix(vec3(1.,.55,.05), vec3(.03,.02,.01), max(step(1. - e * 1.3, m), step(abs(abs(q.x) - .2), .1) * step(abs(q.y), .36)));
+            gl_FragColor = vec4(c, vD.x);
+            #include <colorspace_fragment>
+            return; }
           if (vD.w > .5) { // Funkstörung: Mast mit Wellen, durchgestrichen, auf dunkler Scheibe
             vec2 q = vQ / vSz * 2. - 1.; float l = length(q), w = 2.6 / vSz.x; if (l > 1.) discard;
             vec2 k = q - vec2(0., .15); float kl = length(k), m = 0.;
@@ -162,10 +166,10 @@ export class Bars {
     else if (hp > 0.28) q.set(2, i, 0.95, 0.55, 0.06, salt ? 1 : 0);
     else q.set(2, i, 0.95, 0.12, 0.05, salt ? 1 : 0);
   }
-  /** Zeichen „gestört“ über einem Gebäude, w in Pixeln */
-  sign(x: number, y: number, z: number, w: number, a: number): void {
+  /** Zeichen über einem Gebäude, w in Pixeln: 1 = gestört, 2 = Bau ruht */
+  sign(x: number, y: number, z: number, w: number, a: number, art = 1): void {
     const q = this.q; if (q.n >= q.cap) return;
-    const i = q.n++; q.set(0, i, x, y, z, w * this.scale); q.set(1, i, a, -1, 0, 1); q.set(2, i, 1, 1, 1, 0);
+    const i = q.n++; q.set(0, i, x, y, z, w * this.scale); q.set(1, i, a, -1, 0, art); q.set(2, i, 1, 1, 1, 0);
   }
   flush(): void { this.q.flush(); }
   dispose(): void { this.q.dispose(); }
@@ -185,8 +189,8 @@ const AMMO: Partial<Record<Kind, Ammo>> = {
   schuetzen: { v: 90, w: 0.05, l: 1.3, flash: 0.32, boom: 0 }, spaeher: { v: 90, w: 0.07, l: 1.7, flash: 0.45, boom: 0 },
   raketen: { v: 38, w: 1, l: 1, flash: 0.75, boom: 0.65 }, panzer: { v: 60, w: 0.14, l: 1.5, flash: 1.2, boom: 0.8 }, turm: { v: 55, w: 0.14, l: 1.5, flash: 1.1, boom: 0.6 },
   bastion: { v: 45, w: 0.22, l: 1.7, flash: 1.9, boom: 1.3 }, haubitze: { v: 30, w: 0.24, l: 0.8, flash: 1.6, boom: 1.4 },
-  scharf: { v: 140, w: 0.06, l: 2.6, flash: 0.4, boom: 0 }, sturm: { v: 45, w: 0.07, l: 1.1, flash: 0.42, boom: 0 }, taucher: { v: 45, w: 0.05, l: 1.1, flash: 0.26, boom: 0 },
-  moerser: { v: 24, w: 0.18, l: 0.6, flash: 1.05, boom: 1.1 }, gleiter: { v: 90, w: 0.08, l: 1.6, flash: 0.5, boom: 0 },
+  scharf: { v: 140, w: 0.06, l: 2.6, flash: 0.4, boom: 0 }, sturm: { v: 45, w: 0.07, l: 1.1, flash: 0.42, boom: 0 }, saboteure: { v: 45, w: 0.05, l: 1.1, flash: 0.26, boom: 0 },
+  moerser: { v: 24, w: 0.18, l: 0.6, flash: 1.05, boom: 1.1 }, geleit: { v: 90, w: 0.1, l: 1.7, flash: 0.62, boom: 0 },
 };
 const TRACER = [1, 0.5, 0.12], GRANATE = [0.5, 0.2, 0.06];
 
@@ -240,11 +244,21 @@ export class Effects {
   dust(x: number, y: number, z: number, s: number): void {
     this.part(x, y + 0.15, z, rand(-0.5, 0.5), rand(0.3, 0.9), rand(-0.5, 0.5), rand(0.7, 1.3), s * 0.35, s, 0.62, 0.42, 0.28, 0.3, 0, 0.2);
   }
-  splash(x: number, y: number, z: number, s: number): void {
-    for (let i = 0; i < 2; i++) this.part(x + rand(-0.3, 0.3), y, z + rand(-0.3, 0.3), rand(-1, 1) * s, rand(1.6, 3) * s, rand(-1, 1) * s, 0.5, 0.12 * s, 0.4 * s, 0.85, 0.95, 0.95, 0.7, 0, -9);
-  }
   spark(x: number, y: number, z: number, n: number, v: number): void {
     for (let i = 0; i < n; i++) { const a = rand(0, 6.28); this.part(x, y, z, Math.cos(a) * v * rand(0.4, 1), rand(0.3, 1.1) * v, Math.sin(a) * v * rand(0.4, 1), rand(0.25, 0.6), 0.2, 0.06, 1, 0.78, 0.35, 1, 0.8, -14); }
+  }
+  /** Elektroschweißen am Bau: blauweißer Blitz, gelbe Funken */
+  schweissen(x: number, y: number, z: number): void {
+    this.part(x, y, z, 0, 0, 0, 0.1, 1.1, 0.7, 0.7, 0.85, 1, 0.9, 1, 0); this.spark(x, y, z, 5, 3.2);
+  }
+  /** Schneidbrenner am Wrack: gelber Kern, lange Funken nach unten, etwas Qualm */
+  schneiden(x: number, y: number, z: number): void {
+    this.part(x, y, z, 0, 0, 0, 0.14, 0.75, 0.4, 1, 0.8, 0.45, 0.85, 1, 0); this.spark(x, y, z, 6, 4.2);
+    this.part(x, y + 0.2, z, 0.3, 1, 0, 1.2, 0.2, 0.9, 0.28, 0.25, 0.23, 0.35, 0, 0);
+  }
+  /** Salz steigt aus einem Wrack auf */
+  gewinn(x: number, y: number, z: number, n: number): void {
+    for (let i = 0; i < n; i++) { const a = i * 2.4; this.part(x + Math.sin(a) * 0.9, y, z + Math.cos(a) * 0.9, 0, 2.2 + (i % 3) * 0.7, 0, 0.9, 0.2, 0.05, 1, 0.94, 1, 0.85, 0.5, -3); }
   }
   /** kurze violette Entladung an gestörten Gebäuden */
   zisch(x: number, y: number, z: number): void {
@@ -263,18 +277,18 @@ export class Effects {
     const f = 1 - Math.hypot(x - this.cx, z - this.cz) / (this.cd * 0.9);
     if (f > 0) this.shake = Math.min(this.shake + amt * f, 0.9);
   }
-  explode(x: number, z: number, s: number, level: number): void {
-    const g = heightAt(this.map, x, z), wet = g < level - 0.2, y = Math.max(g, level) + 0.4 * s;
+  explode(x: number, z: number, s: number): void {
+    const g = heightAt(this.map, x, z), y = g + 0.4 * s;
     this.part(x, y + 0.3, z, 0, 0, 0, 0.16, 2.2 * s, 3.2 * s, 1, 0.72, 0.36, 0.9, 1, 0);
     const n = Math.round(5 + s * 3);
     for (let i = 0; i < n; i++) {
       const a = rand(0, 6.28), v = rand(0.6, 2.6) * s;
       this.part(x + Math.cos(a) * 0.3 * s, y, z + Math.sin(a) * 0.3 * s, Math.cos(a) * v, rand(1, 3.4) * s, Math.sin(a) * v, rand(0.3, 0.6), 0.62 * s, 1.15 * s, 1.0, rand(0.34, 0.62), 0.1, 0.95, 0.35, 0);
-      if (!wet) this.part(x, y, z, Math.cos(a) * v * 1.3, rand(1.2, 3) * s, Math.sin(a) * v * 1.3, rand(0.9, 1.8), 0.6 * s, 1.9 * s, 0.10, 0.085, 0.085, 0.6, 0, 0.6);
+      this.part(x, y, z, Math.cos(a) * v * 1.3, rand(1.2, 3) * s, Math.sin(a) * v * 1.3, rand(0.9, 1.8), 0.6 * s, 1.9 * s, 0.10, 0.085, 0.085, 0.6, 0, 0.6);
     }
     this.spark(x, y, z, Math.round(5 + s * 4), 7 + s * 2);
-    if (wet) for (let i = 0; i < 4 + s * 2; i++) this.splash(x + rand(-1, 1) * s, level, z + rand(-1, 1) * s, 1.4 + s * 0.6);
-    else { for (let i = 0; i < 3 + s * 2; i++) this.dust(x + rand(-1, 1) * s, g, z + rand(-1, 1) * s, 1.6 * s); this.dec.timed(SHAPE.disc, x, z, 1.3 * s, 1.5 * s, 9, 0.2, 0.16, 0.14, 0.62); }
+    for (let i = 0; i < 3 + s * 2; i++) this.dust(x + rand(-1, 1) * s, g, z + rand(-1, 1) * s, 1.6 * s);
+    this.dec.timed(SHAPE.disc, x, z, 1.3 * s, 1.5 * s, 9, 0.2, 0.16, 0.14, 0.62);
     this.dec.timed(SHAPE.wave, x, z, 0.5 * s, 3.2 * s, 0.4, 1, 0.9, 0.75, 0.32);
     this.bump(x, z, 0.07 * s * s);
   }
@@ -303,13 +317,13 @@ export class Effects {
     s.t = 0; s.boom = 0; s.trail = 0; s.arc = arc; s.dur = dist / m.v;
   }
   /** Einschlag: läuft noch ein passendes Geschoss, knallt es erst bei dessen Ankunft (dann true) */
-  hit(x: number, z: number, splash: number, level: number, seen: boolean): boolean {
+  hit(x: number, z: number, splash: number, seen: boolean): boolean {
     const s = splash >= 3 ? 1.5 : splash > 0 ? 0.85 : 0;
     for (let i = 0; i < SMAX; i++) {
       const p = this.shots[i]!;
       if (p.on && p.boom === 0 && p.t < p.dur * 1.2 && Math.abs(p.x1 - x) < 2 && Math.abs(p.z1 - z) < 2 && (splash > 0) === (p.arc > 0 || p.kind === 'panzer' || p.kind === 'bastion')) { p.boom = s || -1; return true; }
     }
-    if (seen && s > 0) this.impact(x, z, s, level);
+    if (seen && s > 0) this.impact(x, z, s);
     return false;
   }
   /** Schweißfunken und Dunst an der Reparaturstelle; trupp: Verbandszeug statt Funken */
@@ -318,8 +332,8 @@ export class Effects {
     this.part(x, y, z, 0, 0, 0, 0.16, 0.9, 0.5, 0.7, 0.85, 1, 0.8, 1, 0); this.spark(x, y, z, 7, 3.4);
     this.part(x, y + 0.2, z, 0.3, 0.9, 0, 1.1, 0.2, 0.8, 0.5, 0.5, 0.5, 0.3, 0, 0);
   }
-  private impact(x: number, z: number, s: number, level: number, y = Math.max(heightAt(this.map, x, z), level) + 0.7): void {
-    if (s > 0) { this.explode(x, z, s, level); return; }
+  private impact(x: number, z: number, s: number, y = heightAt(this.map, x, z) + 0.7): void {
+    if (s > 0) { this.explode(x, z, s); return; }
     this.spark(x, y - 0.3, z, 2, 3.6);
     if (Math.random() < 0.6) this.part(x, y - 0.4, z, 0, 0.8, 0, 0.5, 0.15, 0.55, 0.6, 0.45, 0.32, 0.4, 0, 0);
   }
@@ -329,7 +343,7 @@ export class Effects {
     s.trail = 0; this.part(x, y, z, 0.1, 0.25, 0, life * rand(0.8, 1.2), s0, s1, c, c * 0.95, c * 0.9, 0.5, 0, 0);
   }
 
-  update(dt: number, level: number, bolt: Batch, rocket: Batch, chunk: Batch, tints: ArrayLike<number>[]): void {
+  update(dt: number, bolt: Batch, rocket: Batch, chunk: Batch, tints: ArrayLike<number>[]): void {
     for (let i = 0; i < SMAX; i++) {
       const s = this.shots[i]!; if (!s.on) continue;
       s.t += dt; if (s.t < 0) continue;
@@ -338,7 +352,7 @@ export class Effects {
       P.set(s.x0 + (s.x1 - s.x0) * k, y, s.z0 + (s.z1 - s.z0) * k);
       const m = AMMO[s.kind] ?? AMMO.panzer!;
       // Das Treffer-Ereignis kommt auf den Tick genau, das Geschoss darf darum kurz darauf warten
-      if (k >= 1) { if (s.boom === 0 && s.t < s.dur + 0.06) continue; s.on = false; if (s.seen) this.impact(s.x1, s.z1, s.boom === 0 ? 0 : Math.max(s.boom, m.boom), level, s.y1); continue; }
+      if (k >= 1) { if (s.boom === 0 && s.t < s.dur + 0.06) continue; s.on = false; if (s.seen) this.impact(s.x1, s.z1, s.boom === 0 ? 0 : Math.max(s.boom, m.boom), s.y1); continue; }
       if (!s.seen) continue;
       D.set(s.x1 - s.x0, s.y1 - s.y0 + s.arc * 4 * (1 - 2 * k), s.z1 - s.z0).normalize();
       Q.setFromUnitVectors(FWD, D);
@@ -354,7 +368,7 @@ export class Effects {
       if ((q[o + 2]! -= dt) > 0) continue;
       const x = q[o]!, z = q[o + 1]!, s = q[o + 3]!, side = q[o + 4]!;
       this.pn--; q.copyWithin(o, this.pn * 5, this.pn * 5 + 5); i--;
-      this.explode(x, z, s, level); this.debris(x, heightAt(this.map, x, z) + 1.5, z, 5, side, s);
+      this.explode(x, z, s); this.debris(x, heightAt(this.map, x, z) + 1.5, z, 5, side, s);
     }
     const d = this.d;
     for (let i = 0; i < this.dn; i++) {

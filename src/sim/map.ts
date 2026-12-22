@@ -1,6 +1,5 @@
 import type { GameMap, Vec2 } from '../shared/types';
-import { TIDE_HIGH } from '../shared/data';
-import { heightAt, tileIndex } from '../shared/terrain';
+import { tileIndex } from '../shared/terrain';
 import { makeRng, type Rng } from './rng';
 
 export const N = 64;
@@ -33,10 +32,16 @@ function makeNoise(rng: Rng, cells: number): (x: number, z: number) => number {
 
 interface Capsule { ax: number; az: number; bx: number; bz: number; r: number; h: number }
 
-function capsuleDist(c: Capsule, x: number, z: number): number {
+function capsuleDist(c: { ax: number; az: number; bx: number; bz: number }, x: number, z: number): number {
   const dx = c.bx - c.ax, dz = c.bz - c.az;
   const t = Math.min(Math.max(((x - c.ax) * dx + (z - c.az) * dz) / (dx * dx + dz * dz || 1), 0), 1);
   return Math.hypot(x - c.ax - dx * t, z - c.az - dz * t);
+}
+/** Abstand eines Punkts zu einem Linienzug, zum Beispiel zur Bahnlinie */
+export function lineDist(line: readonly Vec2[], x: number, z: number): number {
+  let d = Infinity;
+  for (let i = 1; i < line.length; i++) d = Math.min(d, capsuleDist({ ax: line[i - 1]!.x, az: line[i - 1]!.z, bx: line[i]!.x, bz: line[i]!.z }, x, z));
+  return d;
 }
 
 const R2 = Math.SQRT1_2;
@@ -44,50 +49,104 @@ const R2 = Math.SQRT1_2;
 export const uv = (u: number, v: number): Vec2 => ({ x: SIZE / 2 + (u + v) * R2, z: SIZE / 2 + (v - u) * R2 });
 const mirror = (p: Vec2): Vec2 => ({ x: SIZE - p.x, z: SIZE - p.z });
 
+/** Abstand der beiden Gebirgszüge von der Mittelachse; dazwischen liegt das Bahntal */
+export const RIDGE = 27;
+/** Breite des Streifens, den die Bahnlinie frei hält */
+export const RAIL_CLEAR = 2.2;
+
+/**
+ * Die Bahn läuft durch das Tal zwischen den Gebirgszügen, leicht geschwungen von einem Kartenrand zum anderen.
+ * Der Linienzug ist punktsymmetrisch und endet genau auf dem Rand.
+ */
+function layRail(lean: number, bend: number): Vec2[] {
+  const at = (v: number): Vec2 => uv(-lean * (v / 104) + bend * Math.sin((v / 104) * Math.PI * 2), v);
+  const inside = (p: Vec2): boolean => p.x >= 0 && p.z >= 0 && p.x <= SIZE && p.z <= SIZE;
+  let end = 90;
+  while (inside(at(end + 0.05))) end += 0.05;
+  const half: Vec2[] = [];
+  for (let k = 1; k <= 26; k++) half.push(at((end * k) / 26));
+  const rim = half[25]!;
+  // letzten Punkt exakt auf die Kante legen
+  if (SIZE - rim.x < SIZE - rim.z) rim.x = SIZE; else rim.z = SIZE;
+  return [...half.map(mirror).reverse(), { x: SIZE / 2, z: SIZE / 2 }, ...half];
+}
+
 function attempt(seed: number): World0 | null {
   const rng = makeRng(seed);
   const m = N + 1;
-  const start0: Vec2 = { x: 31.25, z: SIZE - 31.25 };
+  // auf einer Kachelecke, damit beide Kommandozentralen spiegelgleich einrasten
+  const start0: Vec2 = { x: 32.5, z: SIZE - 32.5 };
   const flip = rng() < 0.5; // welche Flanke das sichere und das nahe Feld bekommt
+  const j = (a: number): number => (rng() * 2 - 1) * a;
+  const s = flip ? 1 : -1;
+
+  const rail = layRail((rng() < 0.5 ? 1 : -1) * (7 + rng() * 4), j(3));
 
   // --- Felsrücken (immer paarweise gespiegelt) ---
   const caps: Capsule[] = [];
-  const addPair = (cu: number, cv: number, len: number, ang: number, r: number, h: number): void => {
-    const du = Math.cos(ang) * len / 2, dv = Math.sin(ang) * len / 2;
-    const a = uv(cu - du, cv - dv), b = uv(cu + du, cv + dv);
+  const addPair = (au: number, av: number, bu: number, bv: number, r: number, h: number): void => {
+    const a = uv(au, av), b = uv(bu, bv);
     caps.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, r, h });
     const a2 = mirror(a), b2 = mirror(b);
     caps.push({ ax: a2.x, az: a2.z, bx: b2.x, bz: b2.z, r, h });
   };
-  const j = (a: number): number => (rng() * 2 - 1) * a;
-  const s = flip ? 1 : -1;
-  // Mitte: Riegel quer zur Hauptachse
-  addPair(0, 0, 20 + rng() * 14, Math.PI / 2 + j(0.5), 7 + rng() * 2, 5 + rng() * 1.5);
-  // Flankenrücken trennen Mittel- und Außenweg
-  addPair(-8 + j(6), s * (44 + j(4)), 20 + rng() * 10, j(0.7), 6.5 + rng() * 1.5, 4.5 + rng() * 1.5);
-  // Riegel vor der Basis: teilt die Ausgänge
-  addPair(-30 + j(3), -s * (14 + j(4)), 12 + rng() * 6, Math.PI / 2 + j(0.5), 5.5 + rng(), 3.8 + rng());
-  // kleine Klippe im Außenbereich
-  addPair(-14 + j(5), -s * (70 + j(5)), 6 + rng() * 6, j(1.5), 5.5 + rng(), 4 + rng());
+  // Zwei bis drei Pässe je Gebirgszug. Der mittlere liegt neben der Hauptachse, damit niemand von Basis zu Basis sieht.
+  const three = rng() < 0.6;
+  const passes = three
+    ? [{ v: -52 + j(5), w: 9 + rng() * 2 }, { v: s * (9 + rng() * 5), w: 10 + rng() * 2 }, { v: 52 + j(5), w: 9 + rng() * 2 }]
+    : [{ v: -34 + j(6), w: 11 + rng() * 2 }, { v: 34 + j(6), w: 11 + rng() * 2 }];
+  const phase = rng() * 6.28;
+  const bendU = (v: number): number => -RIDGE + 2.5 * Math.sin(v / 17 + phase);
+  let from = -100;
+  const wall = (a: number, b: number): void => {
+    // in kurzen, versetzten Stücken, damit der Grat nicht wie eine Mauer wirkt
+    const n = Math.max(1, Math.round((b - a) / 14));
+    for (let k = 0; k < n; k++) {
+      const v0 = a + ((b - a) * k) / n, v1 = a + ((b - a) * (k + 1)) / n;
+      addPair(bendU(v0), v0, bendU(v1), v1, 6 + rng() * 2, 5 + rng() * 2.5);
+    }
+  };
+  const R = 7;
+  for (const p of passes) { wall(from, p.v - p.w - R * 0.7); from = p.v + p.w + R * 0.7; }
+  wall(from, 100);
+  // einzelne Felsen auf der Hochebene hinter den Pässen
+  addPair(-50 + j(3), -s * (48 + j(4)), -46 + j(3), -s * (54 + j(4)), 4.5 + rng(), 3.6 + rng());
+  addPair(-66 + j(4), s * (62 + j(3)), -60 + j(4), s * (66 + j(3)), 5 + rng(), 4 + rng());
 
-  // --- trockene Inseln ---
-  const isles: { x: number; z: number; r: number; h: number }[] = [];
-  const isle = (p: Vec2, r: number, h: number): void => { isles.push({ ...p, r, h }, { ...mirror(p), r, h }); };
-  isle(uv(-20 + j(4), s * (24 + j(4))), 9 + rng() * 3, 1.7 + rng() * 0.3);
-  isle(uv(j(6), s * (88 + j(4))), 14 + rng() * 4, 1.8 + rng() * 0.4);
+  // --- Salz ---
+  const home = flip ? { x: start0.x - 20, z: start0.z + 3 } : { x: start0.x - 3, z: start0.z + 20 };
+  // nahes Feld vor der Basis, auf der eigenen Seite der Pässe
+  const near = uv(-46 + j(2), s * (37 + j(3)));
+  const mid = uv(-11 + j(2), -s * (28 + j(4))), outer = uv(-11 + j(2), s * (62 + j(4)));
+
+  /** Salzpfannen: flache, etwas eingesenkte Teller */
+  const pans: { x: number; z: number; r: number; h: number }[] = [];
+  const pan = (p: Vec2, r: number, h: number): void => { pans.push({ ...p, r, h }, { ...mirror(p), r, h }); };
+  pan(near, 9, 0.9); pan(mid, 9, -0.35); pan(outer, 9, -0.35);
+
+  // --- Trockentäler: gewundene Rinnen von der Hochebene durch die Pässe zur Bahn ---
+  const wadis: Capsule[] = [];
+  for (const p of passes) {
+    const sway = j(5);
+    const pts = [uv(-52, p.v * 0.75 + sway), uv(-40, p.v + sway * 0.5), uv(-RIDGE, p.v), uv(-15, p.v - sway * 0.6), uv(-6, p.v - sway)];
+    for (let k = 1; k < pts.length; k++) {
+      const a = pts[k - 1]!, b = pts[k]!, a2 = mirror(a), b2 = mirror(b);
+      wadis.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, r: 3.5, h: 0.45 }, { ax: a2.x, az: a2.z, bx: b2.x, bz: b2.z, r: 3.5, h: 0.45 });
+    }
+  }
 
   const n1 = makeNoise(rng, 5), n2 = makeNoise(rng, 11), n3 = makeNoise(rng, 24);
   const baseH = 2.3 + rng() * 0.3;
   const raw = (x: number, z: number): number => {
     const noise = n1(x, z) * 0.75 + n2(x, z) * 0.4 + n3(x, z) * 0.1;
-    let h = -0.1 + Math.tanh(noise * 1.3) * 0.85;
-    for (const i of isles) {
-      const k = 1 - smooth((Math.hypot(x - i.x, z - i.z) - i.r) / 11);
-      h += (i.h + noise * 0.15 - h) * k;
-    }
+    // die Hochebene fällt von den Basen über die Pässe sanft zum Bahntal ab
+    const u = Math.abs((x - z) * R2);
+    let h = 0.15 + 1.55 * smooth((u - 14) / 30) + Math.tanh(noise * 1.3) * 0.7;
+    for (const c of wadis) h -= c.h * (1 - smooth(capsuleDist(c, x, z) / c.r)) * 0.6;
+    for (const p of pans) h += (p.h + noise * 0.08 - h) * (1 - smooth((Math.hypot(x - p.x, z - p.z) - p.r) / 6));
     for (const [bx, bz] of [[start0.x, start0.z], [SIZE - start0.x, SIZE - start0.z]] as const) {
       const d = Math.pow(Math.pow(Math.abs(x - bx), 4) + Math.pow(Math.abs(z - bz), 4), 0.25);
-      const k = 1 - smooth((d - 29) / 15);
+      const k = 1 - smooth((d - 29) / 13);
       h += (baseH + noise * 0.22 - h) * k;
     }
     return h;
@@ -105,12 +164,15 @@ function attempt(seed: number): World0 | null {
     if (o < i) { heights[i] = heights[o]!; ridges[i] = ridges[o]!; continue; }
     const x = ix * TILE, z = iz * TILE;
     const rough = (n3(x, z) + n3(SIZE - x, SIZE - z)) / 2;
+    // die Bahn liegt eben und schneidet durch alles, was ihr im Weg steht
+    const track = 1 - smooth((lineDist(rail, x, z) - 3.2) / 5);
     let r = (ridge(x, z) + ridge(SIZE - x, SIZE - z)) / 2;
-    r *= 1 + rough * 0.35;
+    r *= (1 + rough * 0.35) * (1 - track);
     const edge = Math.min(ix, iz, N - ix, N - iz);
-    const rim = edge === 0 ? 2.6 + rough * 1.2 : edge === 1 ? 0.7 + rough * 0.3 : 0;
+    const rim = (edge === 0 ? 2.6 + rough * 1.2 : edge === 1 ? 0.7 + rough * 0.3 : 0) * (1 - track);
     ridges[i] = r;
-    heights[i] = (raw(x, z) + raw(SIZE - x, SIZE - z)) / 2 + r + rim;
+    const h = (raw(x, z) + raw(SIZE - x, SIZE - z)) / 2;
+    heights[i] = h + (0.35 - h) * track + r + rim;
   }
 
   const blocked = new Uint8Array(N * N);
@@ -121,9 +183,13 @@ function attempt(seed: number): World0 | null {
     const rock = (ridges[i]! + ridges[i + 1]! + ridges[i + m]! + ridges[i + m + 1]!) / 4 > 1.5;
     if (steep || rock || ix === 0 || iz === 0 || ix === N - 1 || iz === N - 1) blocked[iz * N + ix] = 1;
   }
-  const map: GameMap = { size: SIZE, tile: TILE, n: N, heights, blocked, rocks: [] };
+  const map: GameMap = { size: SIZE, tile: TILE, n: N, heights, blocked, rocks: [], rail };
   const start1 = mirror(start0);
   const t0 = tileIndex(map, start0.x, start0.z), t1 = tileIndex(map, start1.x, start1.z);
+  for (let i = 0; i < N * N; i++) {
+    const ix = i % N, iz = (i - ix) / N, edge = Math.min(ix, iz, N - 1 - ix, N - 1 - iz);
+    if (edge > 0 && blocked[i] && lineDist(rail, (ix + 0.5) * TILE, (iz + 0.5) * TILE) < RAIL_CLEAR) return null;
+  }
 
   // Wege müssen mindestens drei Kacheln breit sein: mit aufgeblasenem Fels prüfen
   const fat = new Uint8Array(N * N);
@@ -151,34 +217,32 @@ function attempt(seed: number): World0 | null {
       let ok = true;
       for (let dz = -1; dz <= 1 && ok; dz++) for (let dx = -1; dx <= 1; dx++) if (blocked[tileIndex(map, x + dx * TILE, z + dz * TILE)]) { ok = false; break; }
       for (const p of placed) if (Math.hypot(p.x - x, p.z - z) < 3.6) ok = false;
+      if (lineDist(rail, x, z) < 5) ok = false;
       if (ok) placed.push({ x, z });
     }
     if (placed.length < count) return false;
     for (const p of placed) salts.push({ ...p, amount }, { ...mirror(p), amount });
     return true;
   };
-  const home = flip ? { x: start0.x - 20, z: start0.z + 3 } : { x: start0.x - 3, z: start0.z + 20 };
   homeFields.push(home, mirror(home));
-  // nahes Feld am Fuß des Plateaus, auf der anderen Flanke als der Basisriegel
-  const near = flip ? { x: start0.x + 52 + j(3), z: start0.z + 4 + j(5) } : { x: start0.x - 4 + j(5), z: start0.z - 52 + j(3) };
-  const mid = uv(-9 + j(4), -s * (30 + j(4)));
-  const outer = uv(j(6), s * (62 + j(3)));
   if (!field(home, 6, 1000, 6)) return null;
   if (!field(near, 5, 1300, 7)) return null;
   if (!field(mid, 5, 1500, 7)) return null;
   if (!field(outer, 5, 1500, 7)) return null;
 
-  // Bauland rund um die Basis muss flutsicher sein
-  let dry = 0;
+  // rund um die Basis muss genug ebenes Bauland liegen
+  let land = 0;
   for (let i = 0; i < N * N; i++) {
-    const x = (i % N + 0.5) * TILE, z = (Math.floor(i / N) + 0.5) * TILE;
-    if (!blocked[i] && Math.abs(x - start0.x) < 28 && Math.abs(z - start0.z) < 28 && heightAt(map, x, z) > TIDE_HIGH + 0.2) dry++;
+    const ix = i % N, iz = (i - ix) / N, k = iz * m + ix;
+    if (blocked[i] || Math.abs((ix + 0.5) * TILE - start0.x) > 28 || Math.abs((iz + 0.5) * TILE - start0.z) > 28) continue;
+    const h = [heights[k]!, heights[k + 1]!, heights[k + m]!, heights[k + m + 1]!];
+    if (Math.max(...h) - Math.min(...h) < 0.45) land++;
   }
-  if (dry < 330) return null;
+  if (land < 330) return null;
 
   for (let i = 0; i < N * N; i++) if (blocked[i]) {
     const ix = i % N, iz = (i - ix) / N, edge = ix === 0 || iz === 0 || ix === N - 1 || iz === N - 1;
-    if (rng() < (edge ? 0.3 : 0.42)) {
+    if (rng() < (edge ? 0.3 : 0.42) && lineDist(rail, (ix + 0.5) * TILE, (iz + 0.5) * TILE) > 4) {
       map.rocks.push({ x: (ix + 0.2 + rng() * 0.6) * TILE, z: (iz + 0.2 + rng() * 0.6) * TILE, r: 0.7 + rng() * 1.3, seed: Math.floor(rng() * 1e6) });
     }
   }

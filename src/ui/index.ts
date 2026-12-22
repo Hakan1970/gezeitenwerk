@@ -1,5 +1,5 @@
 import { BUILDINGS, BUILD_ORDER, POWERS, defOf } from '../shared/data';
-import { MISSIONS } from '../campaign/missions';
+import { CHAPTERS } from '../campaign/missions';
 import { tileIndex } from '../shared/terrain';
 import type { BuildingKind, Entity, GameEvent, UIContext } from '../shared/types';
 import { speaker } from './briefing';
@@ -7,7 +7,7 @@ import { Cam } from './camera';
 import { createChronicle } from './chronicle';
 import { createCoach } from './coach';
 import { Controller } from './controller';
-import { cls, attr, h, vibrate } from './dom';
+import { attr, h, vibrate } from './dom';
 import { ending } from './ending';
 import { createHud } from './hud';
 import { bindInput } from './input';
@@ -20,7 +20,6 @@ import { createRadio } from './radio';
 import { SLOTS, slotList } from './saves';
 import type { GameUI, Session } from './session';
 import { settings } from './settings';
-import { createTide, WARN_AT } from './tide';
 
 /** Startblick: Basis, sonst die eigene Truppe, sonst die Kartenmitte */
 function lookAt(ctx: UIContext): { x: number; z: number } {
@@ -37,17 +36,17 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
   const base = lookAt(ctx);
   const cam = new Cam(renderer, st.map, base, innerWidth < innerHeight ? 56 : innerHeight < 500 ? 38 : 46);
   const ctl = new Controller(ctx, cam);
-  const tide = createTide(), map = createMinimap(ctl, cam);
+  const map = createMinimap(ctl, cam);
   let speed = settings.speed, over: { el: HTMLElement; close(): void } | null = null, ended = false, endTimer = 0;
 
-  const hud = createHud(ctl, tide.el, map.el, { pause, jump: p => cam.goTo(p) });
+  const hud = createHud(ctl, map.el, { pause, jump: p => cam.goTo(p) });
   const box = h('div', { class: 'box', hidden: true }), hold = h('div', { class: 'hold', hidden: true });
   root.append(box, hold, ...hud.els);
   const dirty = { v: true };
   ctl.changed = () => { dirty.v = true; };
   ctl.notify = hud.toast;
   const jump = (p: { x: number; z: number }) => { sound.ui('click'); cam.goTo(p); };
-  const coach = createCoach(ctl, hud.notes, hud.hint, ses.mode === 'tutorial' ? 'tutorial' : ctx.opts.mission && ctx.opts.mission === MISSIONS[0]?.id ? 'mission' : null, ctx.onCampaign);
+  const coach = createCoach(ctl, hud.notes, hud.hint, ses.mode === 'tutorial' ? 'tutorial' : CHAPTERS.some(c => c.missions[0]?.id === ctx.opts.mission) ? 'mission' : null, ctx.onCampaign);
   const goals = createObjectives(st, hud.notes, jump), radio = createRadio(hud.notes);
   const chronicle = createChronicle(st);
   sound.setVolume(settings.volume); renderer.setQuality(settings.quality); hud.speed(speed);
@@ -99,6 +98,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
     },
     toggleBuild: () => hud.toggleSheet(),
     hotkey: hud.hotkey,
+    wreck: hud.wreck,
     setTouch(on) { if (ctl.touch !== on) { ctl.touch = on; dirty.v = true; } },
   });
   const onHide = () => { if (document.hidden) pause(); };
@@ -107,7 +107,9 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
   addEventListener('pointerdown', unlock, { once: true });
   addEventListener('keydown', unlock, { once: true });
 
-  let tHud = 0, tMap = 0, warned = false, lastAlarm = -1e9, lastPulse = -1e9;
+  /** Bergungen kurz sammeln, damit die Großbergung nur eine Meldung gibt */
+  const haul = { n: 0, salt: 0, t: 0 };
+  let tHud = 0, tMap = 0, lastAlarm = -1e9, lastPulse = -1e9;
   return {
     view: ctl.view,
     get paused() { return !!over; },
@@ -118,18 +120,14 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
       ctl.prune();
       tMap -= dt;
       if (tMap <= 0) { tMap = 0.16; map.draw(); } // vor cam.update: Projektion passt noch zur Kamera
-      cam.update(dt);
+      cam.update(dt); hud.track();
       if (!over) radio.update(dt);
       tHud -= dt;
       if (tHud <= 0 || dirty.v) {
-        if (tHud <= 0) { ctl.checkGhost(); hud.update(); tide.draw(st.tide); coach.update(); goals.update(); tHud = 0.125; } else hud.paint();
+        if (tHud <= 0) { ctl.checkGhost(); hud.update(); coach.update(); goals.update(); tHud = 0.125; } else hud.paint();
         dirty.v = false;
         attr(root, 'data-input', ctl.touch ? 'touch' : 'mouse'); attr(root, 'data-mode', ctl.placing ? 'place' : ctl.mode);
-        cls(root, 'bld-open', !!ctl.building() && !ctl.placing);
-      }
-      const t = st.tide, soon = t.phase === 'ebbe' && t.nextIn <= WARN_AT;
-      if (soon && !warned) { hud.toast(`Flut in ${Math.ceil(t.nextIn)} Sekunden. Verlasse die Senken.`, 'warn'); vibrate(60); }
-      warned = soon;
+              }
       if (st.winner !== null) finish(st.winner === 0);
     },
     handleEvents(ev: GameEvent[]) {
@@ -148,6 +146,11 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
           if (known) { ctl.lastAlert = at; map.pulse(at); }
           hud.toast(`${nominative(st.factions[1])} setzt ein: ${p.name}.`, fire ? 'alarm' : 'warn', known ? at : undefined);
           if (fire) vibrate([60, 60, 60]);
+        } else if (e.type === 'power' && e.power === 'konvoi') {
+          hud.toast('Der Konvoi fährt zur Basis.', 'info', { x: e.x, z: e.z });
+        } else if (e.type === 'salvage' && e.side === 0) {
+          haul.n++; haul.salt += e.amount;
+          clearTimeout(haul.t); haul.t = window.setTimeout(() => { hud.toast(`${haul.n === 1 ? 'Wrack geborgen' : `${haul.n} Wracks geborgen`}: ${Math.round(haul.salt)} Salz.`); haul.n = haul.salt = 0; }, 500);
         } else if (e.type === 'built' && e.side === 0 && st.time > 1) {
           hud.toast(`Fertig gebaut: ${BUILDINGS[e.kind].name}.`);
         } else if (e.type === 'radio') radio.push(e);
@@ -166,7 +169,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
     },
     notify: t => hud.toast(t, 'warn'),
     dispose() {
-      clearTimeout(endTimer); input.dispose(); hud.dispose(); tide.dispose(); map.dispose();
+      clearTimeout(endTimer); clearTimeout(haul.t); input.dispose(); hud.dispose(); map.dispose();
       document.removeEventListener('visibilitychange', onHide);
       removeEventListener('pointerdown', unlock); removeEventListener('keydown', unlock);
       root.replaceChildren(); root.classList.remove('hud');

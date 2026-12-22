@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDINGS, START_SALT, TIDE_HIGH, TIDE_LOW, UNITS } from '../src/shared/data';
-import type { GameEvent } from '../src/shared/types';
-import { grant, inner, make, mine, run, site, solidAt } from './helpers';
+import { SALT_REGROW, START_BUILDERS, START_SALT, UNITS } from '../src/shared/data';
+import { erect, grant, inner, make, mine, run, site, solidAt } from './helpers';
 
 const reason = (r: { ok: boolean; reason?: string }): string => r.reason ?? 'ok';
 
@@ -9,7 +8,7 @@ describe('Start und Wirtschaft', () => {
   it('beide Seiten starten gleich', () => {
     const w = make();
     for (const s of [0, 1] as const) {
-      expect(['kommando', 'kraftwerk', 'salzwerk', 'laster'].map((k) => mine(w, s, k).length)).toEqual([1, 1, 1, 2]);
+      expect(['kommando', 'kraftwerk', 'salzwerk', 'laster', 'bauwagen'].map((k) => mine(w, s, k).length)).toEqual([1, 1, 1, 2, START_BUILDERS]);
       expect(w.state.players[s].salt).toBe(START_SALT);
     }
   });
@@ -29,11 +28,11 @@ describe('Start und Wirtschaft', () => {
     expect(['harvest', 'return']).toContain(a!.state);
     expect(b!.state).toBe('idle');
   });
-  it('die Flut füllt Salz nach', () => {
+  it('Salzfelder wachsen langsam nach', () => {
     const w = make(), s = w.salts()[20]!;
     s.amount = 0;
-    run(w, 130);
-    expect(s.amount).toBeGreaterThan(0);
+    run(w, 60);
+    expect(s.amount / s.max).toBeCloseTo(SALT_REGROW, 2);
   });
 });
 
@@ -43,32 +42,22 @@ describe('Bauen', () => {
     expect(reason(w.canPlace(0, 'kraftwerk', { x: -20, z: 50 }))).toContain('Außerhalb');
     expect(reason(w.canPlace(0, 'kraftwerk', w.starts[1]))).toContain('erkundet');
     expect(reason(w.canPlace(0, 'kraftwerk', h))).toContain('anderen Gebäude');
-    expect(reason(w.canPlace(0, 'kommando', h))).toContain('nicht gebaut');
-    w.fogs[0].fill(1);
-    expect(reason(w.canPlace(0, 'kraftwerk', w.starts[1]))).toContain('Zu weit');
     w.state.players[0].salt = 10;
-    expect(reason(w.command(0, { type: 'build', kind: 'turm', at: site(w, 'turm') }))).toContain('Nicht genug Salz');
+    expect(reason(w.command(0, { type: 'build', ids: mine(w, 0, 'bauwagen').map((u) => u.id), kind: 'turm', at: site(w, 'turm') }))).toContain('Nicht genug Salz');
   });
-  it('lehnt Flutland, Fels und Salzfelder ab', () => {
+  it('lehnt Fels, Salzfelder, Bahnlinie und Steilhänge ab, erlaubt aber Plätze fern der Basis', () => {
     const seen = new Set<string>();
     for (const seed of [1, 2, 3, 4]) {
       const w = make(seed);
       w.fogs[0].fill(1);
-      // Basis künstlich in der Kartenmitte, damit jede Bodenart in Reichweite liegt
-      for (let x = 30; x < 130; x += 10) (w as unknown as { addBuilding(...a: unknown[]): void }).addBuilding('kraftwerk', 0, { x, z: 80 }, true);
       for (let z = 5; z < 155; z += 2.5) for (let x = 5; x < 155; x += 2.5) seen.add(reason(w.canPlace(0, 'turm', { x, z })));
     }
     const all = [...seen].join('|');
-    for (const t of ['Fels', 'Flut', 'Salzfeld', 'ok']) expect(all).toContain(t);
+    for (const t of ['Fels', 'Bahnlinie', 'Salzfeld', 'steil', 'versperren', 'ok']) expect(all).toContain(t);
   });
-  it('baut über die Zeit, Salzwerk bringt einen Förderlaster, Verkauf gibt die Hälfte zurück', () => {
+  it('Salzwerk bringt einen Förderlaster, Verkauf gibt die Hälfte zurück', () => {
     const w = make(), p = w.state.players[0];
-    expect(w.command(0, { type: 'build', kind: 'salzwerk', at: site(w, 'salzwerk') }).ok).toBe(true);
-    expect(p.salt).toBe(START_SALT - BUILDINGS.salzwerk.cost);
-    const b = mine(w, 0, 'salzwerk')[1]!;
-    run(w, 7);
-    expect(b.progress).toBeGreaterThan(0.4); expect(b.progress).toBeLessThan(0.6);
-    run(w, 9);
+    const b = erect(w, 'salzwerk');
     expect(b.progress).toBe(1); expect(b.hp).toBeCloseTo(b.maxHp, 3);
     expect(mine(w, 0, 'laster').length).toBe(3);
     const before = p.salt;
@@ -82,8 +71,8 @@ describe('Bauen', () => {
     grant(w, 0, 'kaserne');
     const at = site(w, 'fabrik');
     const us = [0, 1, 2, 3].map((i) => inner(w).addUnit('panzer', 0, at.x + i - 1.5, at.z + 0.5));
-    expect(w.command(0, { type: 'build', kind: 'fabrik', at }).ok).toBe(true);
-    run(w, 1.5);
+    const b = erect(w, 'fabrik', 0, at);
+    expect(b).toBeDefined();
     for (const u of us) expect(solidAt(w, u)).toBe(false);
   });
   it('Warteschlange: höchstens 5, Abbruch erstattet, fertige Einheit erscheint', () => {
@@ -102,9 +91,7 @@ describe('Bauen', () => {
   it('Kaserne: bildet Trupps aus, hat einen Sammelpunkt, baut keine Fahrzeuge', () => {
     const w = make(), p = w.state.players[0];
     p.salt = 5000;
-    expect(w.command(0, { type: 'build', kind: 'kaserne', at: site(w, 'kaserne') }).ok).toBe(true);
-    run(w, BUILDINGS.kaserne.time + 1);
-    const b = mine(w, 0, 'kaserne')[0]!, to = { x: w.starts[0].x + 26, z: w.starts[0].z - 20 };
+    const b = erect(w, 'kaserne'), to = { x: w.starts[0].x + 26, z: w.starts[0].z - 20 };
     expect(w.command(0, { type: 'rally', buildingId: b.id, to }).ok).toBe(true);
     expect(reason(w.command(0, { type: 'rally', buildingId: mine(w, 0, 'kraftwerk')[0]!.id, to }))).toContain('Sammelpunkt');
     expect(w.command(0, { type: 'train', buildingId: b.id, kind: 'panzer' }).ok).toBe(false);
@@ -135,44 +122,10 @@ describe('Bauen', () => {
     w.command(1, { type: 'stop', ids: [foe.id] });
     run(w, 5);
     expect(foe.hp).toBe(foe.maxHp);
-    w.command(0, { type: 'build', kind: 'kraftwerk', at: site(w, 'kraftwerk') });
-    run(w, 16);
+    erect(w, 'kraftwerk');
+    run(w, 6);
     expect(foe.hp).toBeLessThan(foe.maxHp);
     expect(h).toBeDefined();
-  });
-});
-
-describe('Gezeiten', () => {
-  it('durchläuft alle Phasen, stetig und mit Ereignissen', () => {
-    const w = make(), phases: string[] = [];
-    let last = w.state.tide.level, jump = 0;
-    run(w, 135, () => {
-      jump = Math.max(jump, Math.abs(w.state.tide.level - last)); last = w.state.tide.level;
-      for (const e of w.drainEvents() as GameEvent[]) if (e.type === 'tide') { phases.push(e.phase); }
-      if (w.state.tide.phase === 'flut') expect(w.state.tide.level).toBe(TIDE_HIGH);
-      if (w.state.tide.phase === 'ebbe') expect(w.state.tide.level).toBe(TIDE_LOW);
-    });
-    expect(phases).toEqual(['steigt', 'flut', 'faellt', 'ebbe']);
-    expect(jump).toBeLessThan(0.03);
-  });
-  it('Waten bremst Fahrzeuge und Trupps, Spähwagen nicht', () => {
-    const w = make(2);
-    run(w, 90);
-    // größte tiefe Wasserfläche suchen
-    let p: { x: number; z: number } | null = null;
-    for (let z = 10; z < 150 && !p; z += 2.5) for (let x = 10; x < 130 && !p; x += 2.5) {
-      let ok = true;
-      for (let d = 0; d <= 20; d += 2.5) if (w.nav.isSolid(x + d, z) || !w.nav.wet[Math.floor(z / 2.5) * 64 + Math.floor((x + d) / 2.5)] || w.nav.salt[Math.floor(z / 2.5) * 64 + Math.floor((x + d) / 2.5)]) ok = false;
-      if (ok) p = { x, z };
-    }
-    expect(p).not.toBeNull();
-    const k = inner(w).addUnit('panzer', 0, p!.x, p!.z), l = inner(w).addUnit('spaeher', 0, p!.x, p!.z), t = inner(w).addUnit('schuetzen', 0, p!.x, p!.z);
-    for (const u of [k, l, t]) { u.heading = Math.PI / 2; w.command(0, { type: 'move', ids: [u.id], to: { x: p!.x + 20, z: p!.z } }); }
-    run(w, 1.5);
-    expect(k.wading).toBe(true);
-    expect(k.vel).toBeLessThan(UNITS.panzer.speed * 0.6);
-    expect(t.vel).toBeLessThan(UNITS.schuetzen.speed * 0.6);
-    expect(l.vel).toBeGreaterThan(UNITS.spaeher.speed * 0.9);
   });
 });
 
@@ -265,9 +218,12 @@ describe('Kampf und Nebel', () => {
 });
 
 describe('Spielende', () => {
-  it('ohne Gebäude verloren, genau eine Meldung, danach steht die Zeit', () => {
+  it('ohne Gebäude und Baufahrzeuge verloren, genau eine Meldung, danach steht die Zeit', () => {
     const w = make();
     for (const b of w.buildings) if (b.side === 1) w.kill(b, 0);
+    run(w, 1);
+    expect(w.state.winner).toBeNull(); // ein Baufahrzeug kann neu anfangen
+    for (const u of mine(w, 1, 'bauwagen')) w.kill(u, 0);
     run(w, 1);
     expect(w.state.winner).toBe(0);
     const t = w.state.time;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FACTIONS, TICK, UNITS } from '../src/shared/data';
+import { FACTIONS, TICK, UNITS, costOf } from '../src/shared/data';
 import type { FactionId, Side, UnitKind, Vec2 } from '../src/shared/types';
 import { World } from '../src/sim/world';
 import { grant, inner, make, mine, run, site, solidAt } from './helpers';
@@ -35,7 +35,7 @@ describe('Pioniere', () => {
     far.hp = 10;
     w.state.players[0].salt = 5000;
     grant(w, 0, 'kaserne');
-    expect(w.command(0, { type: 'build', kind: 'fabrik', at: site(w, 'fabrik') }).ok).toBe(true);
+    expect(w.command(0, { type: 'build', ids: mine(w, 0, 'bauwagen').map((u) => u.id), kind: 'fabrik', at: site(w, 'fabrik') }).ok).toBe(true);
     run(w, 8);
     expect(far.hp).toBe(10);
     expect(f.state).toBe('idle');
@@ -142,28 +142,16 @@ describe('Bastion', () => {
 });
 
 describe('Länder', () => {
-  const wade = (enemy: FactionId, kind: UnitKind = 'panzer'): { hp: number; slow: number } => {
-    const w = new World({ seed: 2, difficulty: 'normal', enemy });
-    inner(w).ai.step = () => {};
-    run(w, 90);
-    for (let z = 10; z < 150; z += 2.5) for (let x = 10; x < 130; x += 2.5) {
-      let ok = true;
-      for (let d = 0; d <= 20; d += 2.5) { const t = Math.floor(z / 2.5) * 64 + Math.floor((x + d) / 2.5); if (w.nav.solid[t] || !w.nav.wet[t] || w.nav.salt[t]) ok = false; }
-      if (!ok) continue;
-      const k = inner(w).addUnit(kind, 1, x, z);
-      k.heading = Math.PI / 2;
-      w.command(1, { type: 'move', ids: [k.id], to: { x: x + 20, z } });
-      run(w, 1.5);
-      expect(k.wading).toBe(true);
-      return { hp: k.maxHp / UNITS[kind].hp, slow: k.vel / UNITS[kind].speed };
+  it('Lebenspunkte und Preise gelten nur für Kampffahrzeuge, Tempo für alle Einheiten', () => {
+    for (const f of Object.keys(FACTIONS) as FactionId[]) {
+      const w = make(1, 'normal', false, { player: f }), fac = FACTIONS[f];
+      for (const [kind, hp, price] of [['panzer', fac.fahrzeugHp, fac.fahrzeugCost], ['laster', 1, 1], ['bauwagen', 1, 1], ['schuetzen', 1, 1]] as [UnitKind, number, number][]) {
+        const u = add(w, kind, 14, -14);
+        expect(u.maxHp).toBe(Math.round(UNITS[kind].hp * hp));
+        expect(u.speed).toBeCloseTo(UNITS[kind].speed * fac.speed, 6);
+        expect(costOf(f, kind)).toBe(Math.round((UNITS[kind].cost * price) / 5) * 5);
+      }
     }
-    throw new Error('kein Wasser');
-  };
-  it('Thalvor fährt durchs Wasser ohne Tempoverlust (Trupps nicht) und ist zerbrechlicher, Varnholt nicht', () => {
-    const t = wade('thalvor'), r = wade('varnholt');
-    expect(t.hp).toBeCloseTo(FACTIONS.thalvor.hp, 2); expect(t.slow).toBeGreaterThan(0.9);
-    expect(r.hp).toBe(1); expect(r.slow).toBeLessThan(0.6);
-    expect(wade('thalvor', 'schuetzen').slow).toBeLessThan(0.6);
   });
   it('freies Spiel ohne Angabe: Varnholt', () => {
     expect(new World({ seed: 1, difficulty: 'leicht' }).state.factions).toEqual(['halmark', 'varnholt']);
@@ -173,7 +161,7 @@ describe('Länder', () => {
 describe('Duelle', () => {
   /** Zwei Gruppen im Angriffsmarsch auf freiem Feld; Rest an Lebenspunkten von a minus b, jeweils 0..1 */
   const duel = (a: UnitKind, na: number, b: UnitKind, nb: number): number => {
-    const w = make(1);
+    const w = make(1, 'normal', false, { enemy: 'halmark' });
     w.nav.solid.fill(0); w.nav.rebuild();
     for (const u of w.units) w.kill(u, null);
     const put = (k: UnitKind, n: number, s: Side): number[] => Array.from({ length: n }, (_, i) => inner(w).addUnit(k, s, 80 + (s ? 12 : -12), 80 + (i - (n - 1) / 2) * 3).id);
@@ -191,7 +179,6 @@ describe('Duelle', () => {
     ['panzer', 4, 'schuetzen', 14, 'gleiche Kosten'],
     ['schuetzen', 2, 'raketen', 1, 'gleiche Kosten'],
     ['schuetzen', 8, 'raketen', 4, 'gleiche Kosten'],
-    ['spaeher', 1, 'raketen', 1, 'einer gegen einen'],
     ['spaeher', 4, 'raketen', 3, 'gleiche Kosten'],
   ] as [UnitKind, number, UnitKind, number, string][])('%s (%i) schlägt %s (%i), %s, von beiden Seiten', (a, na, b, nb) => {
     const x = duel(a, na, b, nb), y = -duel(b, nb, a, na);
@@ -253,7 +240,7 @@ describe('Computergegner', () => {
   for (const level of ['leicht', 'normal', 'schwer'] as const) it(`${level}: mischt Trupps und Fahrzeuge`, () => {
     const w = make(2, level, true), n = { trupp: 0, fahrzeug: 0 };
     for (const b of w.buildings) if (b.side === 0) b.maxHp = b.hp = 1e9;
-    run(w, 600, () => { for (const e of w.drainEvents()) if (e.type === 'trained' && e.side === 1 && e.kind !== 'laster') n[UNITS[e.kind].armor]++; });
+    run(w, 600, () => { for (const e of w.drainEvents()) if (e.type === 'trained' && e.side === 1 && e.kind !== 'laster' && e.kind !== 'bauwagen') n[UNITS[e.kind].armor]++; });
     console.log(`KI ${level}, 10 min: ${n.trupp} Trupps, ${n.fahrzeug} Fahrzeuge`);
     expect(mine(w, 1, 'kaserne').length).toBeGreaterThan(0);
     expect(n.trupp / (n.trupp + n.fahrzeug)).toBeGreaterThan(0.25);

@@ -1,24 +1,24 @@
 import * as THREE from 'three';
-import { BUILDINGS, FACTIONS, TICK, UNITS } from '../shared/data';
+import { BUILDINGS, FACTIONS, TICK, UNITS, WRECK_SECONDS } from '../shared/data';
 import { heightAt, tileIndex } from '../shared/terrain';
-import type { BuildingKind, Entity, FactionId, GameState, Kind, UnitKind, ViewState } from '../shared/types';
+import type { BuildingKind, Entity, FactionId, GameState, Kind, UnitKind, ViewState, Wreck } from '../shared/types';
 import { SHAPE, type Bars, type Decals, type Effects } from './fx';
 import type { Ground } from './ground';
-import { Batch, VOLK, ghostMaterial, soldatDepth } from './materials';
+import { Batch, VOLK, WRACK, bauDepth, ghostMaterial, soldatDepth } from './materials';
 import { DIM, EXTRA, buildParts, type PartName } from './models';
 
 const CAP: Record<PartName, number> = {
-  schuetze: 600, raketner: 280, pionier: 400, laster: 60, rad: 720, schaufel: 60, ladung: 160, spaeher: 130, mg: 130,
-  panzer: 130, panzerturm: 130, haubitze: 130, haubitzturm: 130, bastion: 60, bastionturm: 60, kette: 520, rohr: 320, panzerung: 200, schwimmer: 200,
-  kommando: 8, radar: 8, kraftwerk: 40, turbine: 40, salzwerk: 24, kaserne: 24, fabrik: 24, tor: 24, turm: 48, turmkopf: 48, lage: 16, zierH: 90, zierV: 90, zierT: 90,
-  scharf: 260, stuermer: 640, taucher: 390, moerser: 130, gleiter: 130, propeller: 134, stoerer: 130, stoerant: 130, flieger: 4, kiste: 16,
+  schuetze: 600, raketner: 280, pionier: 400, laster: 60, rad: 1040, schaufel: 60, ladung: 160, spaeher: 130, mg: 130,
+  panzer: 130, panzerturm: 130, haubitze: 130, haubitzturm: 130, bastion: 60, bastionturm: 60, kette: 520, rohr: 320, panzerung: 200, verkleidung: 200,
+  kommando: 8, radar: 8, kraftwerk: 40, salzwerk: 24, kaserne: 24, fabrik: 24, turm: 48, turmkopf: 48, lage: 16, zierH: 90, zierV: 90, zierT: 90,
+  scharf: 260, stuermer: 640, saboteur: 390, moerser: 130, geleit: 130, geleitturm: 130, bauwagen: 60, ausleger: 60, propeller: 4, stoerer: 130, stoerant: 130, flieger: 4, kiste: 64,
   geruest: 24, salz: 80, truemmer: 90, geschoss: 128, rakete: 128, flagge: 48,
 };
-const NOSHADOW: PartName[] = ['geschoss', 'rakete', 'truemmer', 'ladung', 'rad', 'schaufel', 'mg', 'radar', 'tor', 'turbine', 'flagge', 'panzerung', 'schwimmer', 'propeller', 'stoerant', 'flieger', 'kiste', 'zierH', 'zierV', 'zierT'];
-const SOLDATEN: PartName[] = ['schuetze', 'raketner', 'pionier', 'scharf', 'stuermer', 'taucher'];
-/** so tief dürfen Einheiten höchstens eintauchen, danach treiben sie auf */
-const SINK: Record<UnitKind, number> = { laster: 0.85, schuetzen: 0.95, raketen: 0.95, spaeher: 0.8, panzer: 0.85, haubitze: 0.9, pioniere: 0.95, bastion: 1.2, scharf: 0.95, sturm: 0.95, taucher: 0.55, moerser: 0.8, gleiter: 0.12, stoerer: 0.9 };
-const TOP: Record<Kind, number> = { laster: 2.8, schuetzen: 2.5, raketen: 2.5, spaeher: 2.7, panzer: 2.7, haubitze: 3.0, pioniere: 2.5, bastion: 3.9, kommando: 8.4, kraftwerk: 5, salzwerk: 5.2, kaserne: 3.4, fabrik: 5.4, turm: 4.0, scharf: 2.4, sturm: 2.5, taucher: 2.4, moerser: 2.8, gleiter: 2.8, stoerer: 4.6, lage: 5.6 };
+const NOSHADOW: PartName[] = ['geschoss', 'rakete', 'truemmer', 'ladung', 'rad', 'schaufel', 'mg', 'radar', 'flagge', 'panzerung', 'verkleidung', 'propeller', 'geleitturm', 'kette', 'stoerant', 'flieger', 'kiste', 'zierH', 'zierV', 'zierT'];
+const SOLDATEN: PartName[] = ['schuetze', 'raketner', 'pionier', 'scharf', 'stuermer', 'saboteur'];
+/** Gebäude, die im Bau auf ihre Bauhöhe gekappt werden, auch im Schatten */
+const ROHBAU: PartName[] = ['kommando', 'kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'turm', 'lage'];
+const TOP: Record<Kind, number> = { laster: 2.8, schuetzen: 2.5, raketen: 2.5, spaeher: 2.7, panzer: 2.7, haubitze: 3.0, pioniere: 2.5, bastion: 3.9, kommando: 8.4, kraftwerk: 5, salzwerk: 5.2, kaserne: 3.4, fabrik: 5.4, turm: 4.0, scharf: 2.4, sturm: 2.5, saboteure: 2.4, moerser: 2.8, geleit: 2.7, bauwagen: 4.2, stoerer: 4.6, lage: 5.6 };
 
 /** Fahrzeuge aus Baukastenteilen. gun: Höhe und Vorlauf ab Turmmitte, Dicke, Länge, Ruhewinkel */
 interface Wagen { turm: PartName; ty: number; tz: number; gun: [number, number, number, number, number]; ketten: number[]; ks: [number, number, number]; kick: number }
@@ -28,7 +28,7 @@ const WAGEN: Partial<Record<UnitKind, Wagen>> = {
   bastion: { turm: 'bastionturm', ty: 1.86, tz: -0.3, gun: [0.5, 1.9, 0.2, 2.8, 0.02], ketten: [0.98, 1.72], ks: [1.15, 1.2, 1.36], kick: 0.6 },
 };
 /** Anbauteile je Volk: Breite, Länge, Höhe über Grund */
-const ANBAU: Partial<Record<UnitKind, [number, number, number]>> = { laster: [2.1, 4.1, 0.98], spaeher: [1.75, 3.05, 0.82], panzer: [2.75, 3.9, 0.78], haubitze: [2.6, 4.0, 0.8], bastion: [4.4, 5.5, 1.05], moerser: [1.8, 3.5, 0.78], stoerer: [2.0, 4.2, 0.98] };
+const ANBAU: Partial<Record<UnitKind, [number, number, number]>> = { laster: [2.1, 4.1, 0.98], spaeher: [1.75, 3.05, 0.82], panzer: [2.75, 3.9, 0.78], haubitze: [2.6, 4.0, 0.8], bastion: [4.4, 5.5, 1.05], moerser: [1.8, 3.5, 0.78], stoerer: [2.0, 4.2, 0.98], bauwagen: [2.55, 3.7, 0.86], geleit: [2.1, 3.9, 0.98] };
 
 /** Trupps: Stärke, Teil je Mann, Aufstellung (seitlich, vor). Verluste trifft es von hinten nach vorn. */
 interface Trupp { wer: PartName[]; platz: [number, number][]; arms: number; mz: [number, number, number] }
@@ -37,7 +37,7 @@ const TRUPP: Partial<Record<UnitKind, Trupp>> = {
   raketen: { wer: ['raketner', 'raketner', 'schuetze'], platz: [[-0.68, 0.46], [0.8, 0.2], [-0.05, -0.92]], arms: 0.3, mz: [0.22, 1.0, 1.52] },
   scharf: { wer: ['scharf', 'scharf'], platz: [[-0.5, 0.35], [0.55, -0.35]], arms: -0.5, mz: [0.1, 1.95, 1.34] },
   sturm: { wer: ['stuermer', 'stuermer', 'stuermer', 'stuermer', 'stuermer'], platz: [[0, 0.95], [-0.95, 0.35], [0.95, 0.3], [-0.55, -0.75], [0.6, -0.8]], arms: -0.45, mz: [0.1, 0.95, 1.34] },
-  taucher: { wer: ['taucher', 'taucher', 'taucher'], platz: [[0, 0.8], [-0.85, -0.3], [0.85, -0.4]], arms: -0.5, mz: [0.1, 0.95, 1.34] },
+  saboteure: { wer: ['saboteur', 'saboteur', 'saboteur'], platz: [[0, 0.8], [-0.85, -0.3], [0.85, -0.4]], arms: -0.75, mz: [0.1, 0.95, 1.34] },
   pioniere: { wer: ['pionier', 'pionier', 'pionier'], platz: [[-0.72, 0.38], [0.74, 0.46], [0.02, -0.8]], arms: -0.35, mz: [0, 0, 0] },
 };
 const MANN = 1.14; // Maßstab der Soldaten
@@ -49,7 +49,9 @@ const TURM_MZ: [number, number] = [2.9, 2.58];
 interface Vis {
   phase: number; speed: number; recoil: number; aim: number; nx: number; nz: number; y: number; stamp: number; spin: number; turn: number; lh: number; smoke: number; step: number; cargo: number; born: boolean;
   /** Trupp: sichtbare Männer (-1 = noch nicht gezeichnet), Blickrichtung, Haltung, letzter Schütze */
-  men: number; face: number; kneel: number; up: number; gun: number; x: number; z: number; nick: number; open: number; lie: number;
+  men: number; face: number; kneel: number; up: number; gun: number; x: number; z: number; nick: number; open: number;
+  /** Baustelle: zuletzt gesehener Fortschritt und Sekunden, die noch als Arbeit gelten; Baufahrzeug: wie weit der Ausleger im Einsatz ist */
+  prog: number; busy: number; work: number;
 }
 /** Umfallende Soldaten: x y z Blick Seite Teil Alter Richtung */
 const FMAX = 64, FF = 8;
@@ -68,6 +70,7 @@ export class Army {
   private readonly ghosts = {} as Record<BuildingKind, THREE.Group>;
   private readonly ghostMat = ghostMaterial();
   private readonly depth = soldatDepth();
+  private readonly bau = bauDepth();
   private readonly fallen = new Float32Array(FMAX * FF);
   private fn = 0;
   blobs = false;
@@ -86,7 +89,7 @@ export class Army {
     const geos = buildParts();
     for (const k of Object.keys(geos) as PartName[]) {
       const s = SOLDATEN.includes(k);
-      this.parts[k] = new Batch(geos[k], s ? soldat : mat, CAP[k], !NOSHADOW.includes(k), s ? this.depth : undefined);
+      this.parts[k] = new Batch(geos[k], s ? soldat : mat, CAP[k], !NOSHADOW.includes(k), s ? this.depth : ROHBAU.includes(k) || k === 'ausleger' ? this.bau : undefined, s);
       this.group.add(this.parts[k].mesh);
     }
     for (const k of Object.keys(BUILDINGS) as BuildingKind[]) {
@@ -114,7 +117,7 @@ export class Army {
     let v = this.vis.get(e.id);
     if (!v) {
       v = { phase: (e.id * 0.37) % 1, speed: 0, recoil: 0, aim: e.aim, nx: 0, nz: 0, y: NaN, stamp: 0, spin: (e.id * 1.7) % 6.28, turn: 0, lh: e.heading, smoke: 0, step: 0, cargo: e.cargo, born: false,
-        men: -1, face: e.heading, kneel: 0, up: 0, gun: 0, x: e.x, z: e.z, nick: 0, open: 0, lie: 0 };
+        men: -1, face: e.heading, kneel: 0, up: 0, gun: 0, x: e.x, z: e.z, nick: 0, open: 0, prog: -1, busy: 0, work: 0 };
       this.vis.set(e.id, v);
       if (e.isBuilding) this.ground.clear(e.x, e.z, DIM[e.kind as BuildingKind].w * 0.62);
     }
@@ -133,11 +136,10 @@ export class Army {
       x += (p[0] * c + p[1] * s); z += (p[1] * c - p[0] * s);
       const lie = kind === 'scharf' && v.gun === 0 ? v.kneel : 0;
       side = t.mz[0] * MANN; fwd = t.mz[1] * MANN; up = (t.mz[2] - (lie ? 1.1 * lie : v.gun < 2 ? 0.43 * v.kneel : 0)) * MANN;
-      if (kind === 'taucher' && v.lie > 0.5) up = 0.75;
     } else if (w) { const g = w.gun, p = kind === 'haubitze' ? 0.5 : g[4]; fwd = w.tz + g[1] + g[3] * Math.cos(p); up = w.ty + g[0] + g[3] * Math.sin(p); }
     else if (kind === 'spaeher') { fwd = 0.95; up = 1.68; }
-    else if (kind === 'moerser') { fwd = -0.15; up = 2.75; } else if (kind === 'gleiter') { fwd = 2.2; up = 1.5; }
-    this.fx.shot(kind, x + dx * fwd + dz * side, base + up, z + dz * fwd - dx * side, tx, Math.max(heightAt(state.map, tx, tz), state.tide.level) + 0.9, tz, seen);
+    else if (kind === 'moerser') { fwd = -0.15; up = 2.75; } else if (kind === 'geleit') { fwd = 2.0; up = 2.05; }
+    this.fx.shot(kind, x + dx * fwd + dz * side, base + up, z + dz * fwd - dx * side, tx, heightAt(state.map, tx, tz) + 0.9, tz, seen);
   }
 
   private fall(x: number, y: number, z: number, face: number, side: number, part: number): void {
@@ -154,12 +156,12 @@ export class Army {
     const p = t.platz[i]!, c = Math.cos(v.face), s = Math.sin(v.face);
     this.fall(v.x + p[0] * c + p[1] * s, v.y, v.z + p[1] * c - p[0] * s, v.face + (Math.random() - 0.5), side, SOLDATEN.indexOf(t.wer[i]!));
   }
-  private drawFallen(dt: number, map: GameState['map'], level: number): void {
+  private drawFallen(dt: number, map: GameState['map']): void {
     const f = this.fallen;
     for (let i = 0; i < this.fn; i++) {
       const o = i * FF, age = (f[o + 6]! += dt);
       if (age > 2.4) { this.fn--; f.copyWithin(o, this.fn * FF, this.fn * FF + FF); i--; continue; }
-      const k = clamp(age / 0.5, 0, 1), y = Math.max(heightAt(map, f[o]!, f[o + 2]!), level - 0.5) + 0.12 * k;
+      const k = clamp(age / 0.5, 0, 1), y = heightAt(map, f[o]!, f[o + 2]!) + 0.12 * k;
       E.makeTranslation(f[o]!, y, f[o + 2]!);
       const part = this.parts[SOLDATEN[f[o + 5]!]!];
       L.compose(P.set(0, 0, 0), Q.setFromEuler(EU.set(k * k * 1.5 * f[o + 7]!, f[o + 3]!, k * 0.25, 'YXZ')), S.setScalar(this.mann));
@@ -168,7 +170,7 @@ export class Army {
   }
 
   draw(state: GameState, view: ViewState, alpha: number, dt: number, real: number, time: number, vx0: number, vx1: number, vz0: number, vz1: number): void {
-    const { map } = state, level = state.tide.level, stamp = ++this.stamp;
+    const { map } = state, stamp = ++this.stamp;
     const lack0 = state.players[0].powerUsed > state.players[0].powerMade, lack1 = state.players[1].powerUsed > state.players[1].powerMade;
     for (const e of state.entities.values()) {
       const v = this.getVis(e); v.stamp = stamp;
@@ -186,10 +188,10 @@ export class Army {
       const gy = heightAt(map, x, z);
       let y = gy;
       if (e.isBuilding) y = this.building(e, v, x, z, gy, heading, tint, lack, dt, time, live);
-      else y = this.unit(e, v, x, z, gy, heading, tint, dt, time, level, state);
+      else y = this.unit(e, v, x, z, gy, heading, tint, dt, time, state);
       v.y = y;
       if (e.jammed && live) this.stoerung(e, x, y, z, dt, time);
-      if (e.hidden) this.dec.put(SHAPE.tarn, x, Math.max(gy, level) + 0.1, z, e.radius * 1.5 + 0.2, time * 0.15, v.nx, v.nz, 0.75, 0.95, 1, 0.75);
+      if (e.hidden) this.dec.put(SHAPE.tarn, x, gy + 0.1, z, e.radius * 1.5 + 0.2, time * 0.15, v.nx, v.nz, 0.75, 0.95, 1, 0.75);
       // Rauch und Feuer bei schweren Schäden
       if (frac < 0.4 && live && e.progress >= 1 && !(e.kind in TRUPP)) {
         v.smoke += dt * (e.isBuilding ? 9 : 5) * (1.3 - frac);
@@ -200,10 +202,10 @@ export class Army {
           if (frac < 0.25 || e.isBuilding) this.fx.fire(ox, oy - 0.2, oz, e.isBuilding ? 1.0 : 0.5);
         }
       }
-      if (this.blobs) this.dec.put(SHAPE.disc, x + 0.3, Math.max(gy, level) + 0.06, z + 0.15, e.isBuilding ? e.radius * 1.75 : e.radius * 1.5, 0, v.nx, v.nz, 0.17, 0.14, 0.17, 0.55);
+      if (this.blobs) this.dec.put(SHAPE.disc, x + 0.3, gy + 0.06, z + 0.15, e.isBuilding ? e.radius * 1.75 : e.radius * 1.5, 0, v.nx, v.nz, 0.17, 0.14, 0.17, 0.55);
       if (sel || hov) {
         const k = e.side === 0 ? 1 : 0, a = sel ? 1 : 0.55, r = e.radius * (e.isBuilding ? 1.32 : 1.35) + 0.25 + (sel ? 0 : 0.1);
-        this.dec.put(SHAPE.ring, x, Math.max(gy, level) + (e.isBuilding ? 0.35 : 0.1), z, r, time * 0.25, e.isBuilding ? 0 : v.nx, e.isBuilding ? 0 : v.nz, k ? 0.55 : 1, k ? 1 : 0.25, k ? 0.86 : 0.12, a);
+        this.dec.put(SHAPE.ring, x, gy + (e.isBuilding ? 0.35 : 0.1), z, r, time * 0.25, e.isBuilding ? 0 : v.nx, e.isBuilding ? 0 : v.nz, k ? 0.55 : 1, k ? 1 : 0.25, k ? 0.86 : 0.12, a);
       }
       const building = e.progress < 1;
       if (sel || hov || frac < 0.999 || building) {
@@ -212,12 +214,13 @@ export class Army {
         this.bars.put(x, y + (building ? Math.max(TOP[e.kind] * 0.6, 3) : TOP[e.kind]), z, e.isBuilding ? 58 : e.kind === 'bastion' ? 54 : e.kind in TRUPP ? 28 : 36, frac, second, e.isBuilding ? 8 : 4, e.side, e.kind === 'laster');
       }
       if (sel && e.rally && e.side === 0) this.rally(e, x, z, state, time, tint);
-      if (sel && e.kind === 'stoerer') this.circle(x, z, UNITS.stoerer.jam!, level, time, 0.72, 0.5, 1, 0.55);
-      if (sel && e.kind === 'turm') this.circle(x, z, BUILDINGS.turm.weapon!.range * FACTIONS[this.volk[e.side]!].turmRange, level, time, 0.55, 1, 0.86, 0.5);
+      if (sel && e.kind === 'stoerer') this.circle(x, z, UNITS.stoerer.jam!, time, 0.72, 0.5, 1, 0.55);
+      if (sel && e.kind === 'turm') this.circle(x, z, BUILDINGS.turm.weapon!.range * FACTIONS[this.volk[e.side]!].turmRange, time, 0.55, 1, 0.86, 0.5);
     }
     for (const [id, v] of this.vis) if (v.stamp !== stamp) this.vis.delete(id);
-    this.drawFallen(dt, map, level);
-    this.ziele(state, time, level, vx0, vx1, vz0, vz1);
+    this.drawFallen(dt, map);
+    this.wracks(state, dt, time, vx0, vx1, vz0, vz1);
+    this.ziele(state, time, vx0, vx1, vz0, vz1);
 
     for (const s of state.salts.values()) {
       if (s.amount <= 0 || state.fog[tileIndex(map, s.x, s.z)]! < 1) continue;
@@ -226,35 +229,28 @@ export class Army {
       L.compose(P.set(s.x, y - 0.05, s.z), Q.setFromEuler(EU.set(0, s.id * 2.4, 0, 'YXZ')), S.set(k, k, k));
       this.parts.salz.push(L, WHITE, pulse);
       const lit = state.fog[tileIndex(map, s.x, s.z)] === 2;
-      if (lit) this.dec.onGround(SHAPE.glow, s.x, s.z, 3.6 * k, 0, level, 0.85, 0.78, 0.95, 0.2 * pulse);
+      if (lit) this.dec.onGround(SHAPE.glow, s.x, s.z, 3.6 * k, 0, 0.85, 0.78, 0.95, 0.2 * pulse);
       if (lit && Math.random() < real * 0.5) this.fx.part(s.x + (Math.random() - 0.5) * 2.4, y + 0.8 + Math.random() * 1.4 * k, s.z + (Math.random() - 0.5) * 2, 0, 0, 0, 0.5, 0.05, 0.24, 1, 0.95, 1, 0.9, 1, 0);
     }
-    this.ghost(state, view, time, level);
-    if (view.aim) this.zielen(view.aim, level, time);
+    this.ghost(state, view, time);
+    if (view.aim) this.zielen(view.aim, time);
     for (const k in this.parts) this.parts[k as PartName].flush();
     this.bars.flush();
   }
 
-  private unit(e: Entity, v: Vis, x: number, z: number, gy: number, heading: number, tint: number[], dt: number, time: number, level: number, state: GameState): number {
+  private unit(e: Entity, v: Vis, x: number, z: number, gy: number, heading: number, tint: number[], dt: number, time: number, state: GameState): number {
     const map = state.map, kind = e.kind as UnitKind, trupp = TRUPP[kind];
-    const deep = level - gy, swim = deep > SINK[kind];
-    const bob = swim ? Math.sin(time * 1.7 + e.id) * 0.06 : 0, y = swim ? level - SINK[kind] + bob : gy;
+    const y = gy;
     const raw = Math.min(Math.hypot(e.x - e.px, e.z - e.pz) / TICK, 16), was = v.speed;
     v.speed += (raw - v.speed) * Math.min(dt * 10, 1);
     const moving = v.speed > 0.4, sp = v.speed, r = e.radius;
     const s = Math.min(dt * 8, 1);
-    if (trupp) { v.nx = v.nz = 0; this.trupp(e, v, trupp, x, z, heading, tint, dt, time, level, state, swim, moving); this.wake(kind, v, x, z, gy, Math.sin(heading), Math.cos(heading), r, deep, moving, sp, dt, level); return y; }
+    if (trupp) { v.nx = v.nz = 0; this.trupp(e, v, trupp, x, z, heading, tint, dt, time, state, moving); this.staub(kind, v, x, z, gy, Math.sin(heading), Math.cos(heading), r, moving, sp, dt); return y; }
 
-    const gx = swim ? 0 : (heightAt(map, x - r, z) - heightAt(map, x + r, z)) / (2 * r), gz = swim ? 0 : (heightAt(map, x, z - r) - heightAt(map, x, z + r)) / (2 * r);
+    const gx = (heightAt(map, x - r, z) - heightAt(map, x + r, z)) / (2 * r), gz = (heightAt(map, x, z - r) - heightAt(map, x, z + r)) / (2 * r);
     v.nx += (gx - v.nx) * s; v.nz += (gz - v.nz) * s;
-    // Basis aus Bodennormale und Blickrichtung
-    const nl = Math.sqrt(v.nx * v.nx + 1 + v.nz * v.nz), ux = v.nx / nl, uy = 1 / nl, uz = v.nz / nl;
-    let fx = Math.sin(heading), fy = 0, fz = Math.cos(heading);
-    const k = fx * ux + fz * uz; fx -= ux * k; fy -= uy * k; fz -= uz * k;
-    const fl = Math.sqrt(fx * fx + fy * fy + fz * fz); fx /= fl; fy /= fl; fz /= fl;
-    const rx = uy * fz - uz * fy, ry = uz * fx - ux * fz, rz = ux * fy - uy * fx;
-    E.set(rx, ux, fx, x, ry, uy, fy, y, rz, uz, fz, z, 0, 0, 0, 1);
-    this.wake(kind, v, x, z, gy, fx, fz, r, deep, moving, sp, dt, level);
+    const { fx, fz, rx, rz } = this.basis(x, y, z, heading, v.nx, v.nz);
+    this.staub(kind, v, x, z, gy, fx, fz, r, moving, sp, dt);
 
     const aim = wrap(v.aim - heading), rec = v.recoil * v.recoil, dh = wrap(heading - v.lh); v.lh = heading;
     v.spin = (v.spin + sp * dt) % 1000; v.turn = (v.turn + clamp(dh, -0.3, 0.3)) % 1000;
@@ -262,7 +258,7 @@ export class Army {
     v.nick += (clamp((v.speed - was) / Math.max(dt, 0.01) * -0.006, -0.06, 0.06) - v.nick) * Math.min(dt * 6, 1);
     const jig = Math.sin(time * 31 + e.id) * (moving ? 0.012 : 0.004);
     const extra = ANBAU[kind], volk = this.volk[e.side];
-    if (extra && volk !== 'halmark') this.put(volk === 'thalvor' ? 'schwimmer' : 'panzerung', tint, 1, 0, extra[2] + jig, 0, v.nick, 0, 0, extra[0], 1, extra[1]);
+    if (extra && volk !== 'halmark') this.put(volk === 'thalvor' ? 'verkleidung' : 'panzerung', tint, 1, 0, extra[2] + jig, 0, v.nick, 0, 0, extra[0], 1, extra[1]);
 
     const w = WAGEN[kind];
     if (w) {
@@ -288,15 +284,32 @@ export class Army {
       if (work && Math.random() < dt * 12) this.fx.part(x + fx * 2.7, y + 0.5, z + fz * 2.7, (Math.random() - 0.5) * 2.4, 2.2, (Math.random() - 0.5) * 2.4, 0.5, 0.13, 0.05, 0.95, 0.9, 1, 1, 0.3, -9);
       return y;
     }
-    if (kind === 'gleiter') {
-      // schwebt auf dem Luftpolster, neigt sich in Kurven und wirft ringsum Staub oder Gischt auf
-      const h = 0.1 + Math.sin(time * 5 + e.id) * 0.03, roll = -clamp(dh / Math.max(dt, 0.01), -3, 3) * 0.05;
-      v.phase = (v.phase + dt * (moving ? 21 : 9)) % 6.2832;
-      this.put('gleiter', tint, 1, 0, h, 0, v.nick * 1.5, 0, roll); this.put('propeller', tint, 1, 0, 1.42 + h, -1.5, 0, 0, v.phase);
-      this.put('mg', tint, 1, 0, 0.72 + h, 0.98, -rec * 0.03, aim, 0, 0.92);
-      if (Math.random() < dt * (moving ? 26 : 7)) {
-        const a = Math.random() * 6.2832, c = Math.sin(a) * 1.3, d = Math.cos(a) * 2.1, bx = x + rx * c + fx * d, bz = z + rz * c + fz * d;
-        if (deep > 0.05) this.fx.splash(bx, level + 0.1, bz, moving ? 0.75 : 0.4); else this.fx.dust(bx, gy, bz, moving ? 1.35 : 0.8);
+    if (kind === 'geleit') {
+      const ca = Math.cos(aim), sa = Math.sin(aim), nick = v.nick * 1.2 - ca * rec * 0.02, f = 0.5 - rec * 0.12;
+      this.put('geleit', tint, 1, 0, jig, 0, nick, 0, -clamp(dh / Math.max(dt, 0.01), -3, 3) * 0.015);
+      this.put('geleitturm', tint, 1, 0, 1.6 + jig, 0.05, nick * 0.5, aim);
+      this.put('rohr', tint, 1, sa * f, 1.94 + jig, 0.05 + ca * f, -0.03, aim, 0, 0.07, 0.07, 1.5);
+      const lenk = clamp(dh / Math.max(dt, 0.01) * 0.2, -0.38, 0.38); v.open += (lenk - v.open) * s; // die beiden vorderen Achsen lenken
+      for (const sx of LR) GACHSE.forEach((az, i) => this.put('rad', tint, 1, sx * 0.94, 0.44, az, v.spin / 0.45, i < 2 ? v.open * (i ? 0.6 : 1) : 0, 0, 0.92, 0.9, 0.9));
+      return y;
+    }
+    if (kind === 'bauwagen') {
+      // Fahrt: Ausleger gefaltet über dem Dach. Arbeit: graben, heben, schwenken, absetzen
+      const work = e.state === 'build' && !moving; v.work += ((work ? 1 : 0) - v.work) * Math.min(dt * 3, 1);
+      const k = v.work; if (work) v.phase = (v.phase + dt * 0.27) % 1;
+      const p = v.phase * 6.2832, hub = 0.5 - 0.5 * Math.cos(p * 2), yaw = k * Math.sin(p) * 0.6;
+      const a = 1.05 + k * (0.3 + 0.42 * hub - 1.05), b = -1.25 + k * (-0.72 - 0.25 * hub + 1.25);
+      this.put('bauwagen', tint, 0.55 + 0.45 * (Math.sin(time * 6 + e.id) > 0 ? 1 : 0), 0, jig, 0, v.nick + k * 0.012 * Math.sin(p * 2));
+      for (const sd of LR) this.put('kette', tint, 60 + sd * (((v.spin - sd * v.turn) / 0.244) % 40), sd * 1.02, 0, 0, 0, sd < 0 ? Math.PI : 0, 0, 1.1, 1, 0.94);
+      this.put('schaufel', tint, 1, 0, 0.62 + jig, 1.7, k > 0.5 ? 0.12 : -0.3, 0, 0, 1.12, 1.1, 1);
+      this.put('ausleger', tint, 10 + a - b, ARM.x, ARM.y + jig, ARM.z, -a, yaw); // zweiter Winkel: Stiel
+      const ca = Math.cos(a) * ARM.l, tx = ARM.x + Math.sin(yaw) * ca, tz = ARM.z + Math.cos(yaw) * ca;
+      if (work) {
+        const l = 2.0 * Math.cos(b), ox = tx + Math.sin(yaw) * l, oz = tz + Math.cos(yaw) * l, wx = x + rx * ox + fx * oz, wz = z + rz * ox + fz * oz, wy = heightAt(map, wx, wz);
+        if (hub < 0.3 && Math.random() < dt * 16) this.fx.dust(wx, wy, wz, 1.4);
+        if (hub < 0.3 && Math.random() < dt * 14) this.fx.part(wx, wy + 0.3, wz, (Math.random() - 0.5) * 2, 2.4, (Math.random() - 0.5) * 2, 0.55, 0.14, 0.08, 0.4, 0.28, 0.18, 1, 0, -9);
+        // Schweißer am Bau: grelles Licht mit Funkenregen, etwas neben der Schaufel
+        if (Math.sin(time * 1.9 + e.id) > -0.2 && Math.random() < dt * 9) { const q = Math.sin(e.id + Math.floor(time * 0.7) * 2.1) * 1.5; this.fx.schweissen(x + fx * 3 + rx * q, y + 0.9 + Math.abs(q) * 0.7, z + fz * 3 + rz * q); }
       }
       return y;
     }
@@ -323,92 +336,152 @@ export class Army {
     return y;
   }
 
-  /** Staub an Land, Gischt und Ringe im Wasser */
-  private wake(kind: UnitKind, v: Vis, x: number, z: number, gy: number, fx: number, fz: number, r: number, deep: number, moving: boolean, sp: number, dt: number, level: number): void {
+  /** Grundmatrix E aus Bodenneigung und Blickrichtung; liefert Vorwärts- und Seitenrichtung am Boden */
+  private readonly dir = { fx: 0, fz: 1, rx: 1, rz: 0 };
+  private basis(x: number, y: number, z: number, heading: number, nx: number, nz: number): { fx: number; fz: number; rx: number; rz: number } {
+    const nl = Math.sqrt(nx * nx + 1 + nz * nz), ux = nx / nl, uy = 1 / nl, uz = nz / nl;
+    let fx = Math.sin(heading), fy = 0, fz = Math.cos(heading);
+    const k = fx * ux + fz * uz; fx -= ux * k; fy -= uy * k; fz -= uz * k;
+    const fl = Math.sqrt(fx * fx + fy * fy + fz * fz); fx /= fl; fy /= fl; fz /= fl;
+    const rx = uy * fz - uz * fy, ry = uz * fx - ux * fz, rz = ux * fy - uy * fx;
+    E.set(rx, ux, fx, x, ry, uy, fy, y, rz, uz, fz, z, 0, 0, 0, 1);
+    const d = this.dir; d.fx = fx; d.fz = fz; d.rx = rx; d.rz = rz; return d;
+  }
+
+  /** Wracks: verkohlte Reste aus denselben Bauteilen, darum ohne eigene Zeichenaufrufe. Am Ende versanden sie. */
+  private wracks(state: GameState, dt: number, time: number, vx0: number, vx1: number, vz0: number, vz1: number): void {
+    const { map } = state, ruhe = Math.min(1, 12 / Math.max(state.wrecks.size, 1));
+    for (const w of state.wrecks.values()) {
+      if (w.x < vx0 - 3 || w.x > vx1 + 3 || w.z < vz0 - 3 || w.z > vz1 + 3 || state.fog[tileIndex(map, w.x, w.z)] !== 2) continue;
+      const rest = w.until - state.time, alt = Math.max(WRECK_SECONDS - rest, 0), weg = clamp(1 - rest / 9, 0, 1), r = UNITS[w.kind].radius;
+      const y = heightAt(map, w.x, w.z), nx = (heightAt(map, w.x - r, w.z) - heightAt(map, w.x + r, w.z)) / (2 * r), nz = (heightAt(map, w.x, w.z - r) - heightAt(map, w.x, w.z + r)) / (2 * r);
+      // leicht verkantet, eingesackt und zum Schluss im Sand verschwindend
+      this.basis(w.x, y - 0.12 - weg * weg * 1.5, w.z, w.heading, nx + Math.sin(w.id * 2.3) * 0.1, nz + Math.cos(w.id * 3.1) * 0.1);
+      const glut = clamp(1 - alt / 22, 0, 1) * (0.8 + 0.2 * Math.sin(time * 5 + w.id)); WT[1] = weg;
+      this.wrack(w, glut);
+      this.dec.put(SHAPE.disc, w.x, y + 0.07, w.z, r * 2.1, 0, nx, nz, 0.1, 0.085, 0.08, 0.7 * (1 - weg));
+      const f = (1 - alt / WRECK_SECONDS) * ruhe;
+      if (Math.random() < dt * (0.8 + 5 * f * f)) this.fx.smoke(w.x + (Math.random() - 0.5) * r, y + 1.1, w.z + (Math.random() - 0.5) * r, 0.6 + 0.9 * f, 0.55 + 0.4 * f);
+      if (alt < 14 && Math.random() < dt * 6 * ruhe) this.fx.fire(w.x + (Math.random() - 0.5) * r, y + 1, w.z + (Math.random() - 0.5) * r, 0.75);
+    }
+  }
+  private wrack(w: Wreck, g: number): void {
+    const kind = w.kind, a = w.id % 3, q = WAGEN[kind], s = w.id % 2 ? 1 : -1;
+    if (q) {
+      const [kx, ky, kz] = q.ks, lift = -0.16;
+      this.put(kind as PartName, WT, g, 0, 0, 0, 0, 0, 0.03 * s);
+      // eine Kette ist abgesprungen und liegt neben der Wanne
+      q.ketten.forEach((o, i) => { for (const sd of LR) if (i || sd !== s) this.put('kette', WT, 60, sd * o, 0, 0, 0, sd < 0 ? Math.PI : 0, 0, kx, ky, kz); });
+      this.put('kette', WT, 60, s * (q.ketten[q.ketten.length - 1]! + 0.95), 0.2, -0.3, 0, 0.25 * s, 1.45, kx, ky * 0.6, kz * 0.9);
+      if (a === 0) { this.put(q.turm, WT, g, -s * 0.5, q.ty + 0.18, q.tz - 0.7, -0.3, 2.4, 0.42 * s); return; } // Turm abgehoben, Rohr weggerissen
+      const yaw = (a === 1 ? 0.5 : -0.8), f = q.gun[1] - 0.2;
+      this.put(q.turm, WT, g, 0, q.ty - 0.06, q.tz, 0.07, yaw, 0.05);
+      this.put('rohr', WT, 1, Math.sin(yaw) * f, q.ty + q.gun[0] - 0.1, q.tz + Math.cos(yaw) * f, -lift, yaw, 0, q.gun[2], q.gun[2], q.gun[3]);
+      return;
+    }
+    const x: [PartName, number, number, number, number, number, number, number][] = kind === 'laster' ? [['laster', 0, -0.12, 0, 0.03, 0, 0.05 * s, 1], ['schaufel', 0.4 * s, 0.35, 2.3, 0.4, 0.5 * s, 0, 1]]
+      : kind === 'bauwagen' ? [['bauwagen', 0, -0.05, 0, 0, 0, 0.05 * s, 1], ['ausleger', ARM.x, ARM.y, ARM.z, -0.22, 0.7 * s, 0, 1]]
+      : kind === 'geleit' ? [['geleit', 0, -0.2, 0, 0.02, 0, 0.06 * s, 1], ['geleitturm', 0.1, 1.42, 0.05, 0.12, 0.9 * s, 0.1, 1]]
+      : kind === 'moerser' ? [['moerser', 0, -0.12, 0, 0.03, 0, 0.05 * s, 1], ['rohr', 0.3 * s, 0.95, -1.0, -0.25, 1.3 * s, 0, 0.17]]
+      : kind === 'stoerer' ? [['stoerer', 0, -0.12, 0, 0.03, 0, 0.06 * s, 1], ['stoerant', -1.7 * s, 0.25, -1.2, 1.2, 0.5, 0.3, 1]] : [['spaeher', 0, -0.15, 0, 0.02, 0, 0.09 * s, 1]];
+    for (const [p, px, py, pz, rx, ry, rz, k] of x) this.put(p, WT, g, px, py, pz, rx, ry, rz, k, k, p === 'rohr' ? 1.9 : k);
+    if (kind === 'bauwagen') { this.put('kette', WT, 60, -s * 1.02, 0, 0, 0, s > 0 ? Math.PI : 0, 0, 1.1, 1, 0.94); this.put('kette', WT, 60, s * 1.9, 0.2, -0.4, 0, 0.3, 1.45, 1, 0.6, 0.85); return; }
+    const [bx, by, achsen] = RAD[kind] ?? RAD.spaeher!;
+    achsen.forEach((z, i) => { for (const sd of LR) if ((i * 2 + (sd > 0 ? 1 : 0) + w.id) % 3) this.put('rad', WT, g, sd * bx, by - 0.12, z, i, 0, sd * 0.18, 0.85, 0.82, 0.82); });
+    this.put('rad', WT, 0, s * (bx + 1.1), 0.16, 0.8, 0, 0.4, 1.4, 0.85, 0.82, 0.82);
+  }
+
+  /** Staub hinter Rädern, Ketten und Stiefeln */
+  private staub(kind: UnitKind, v: Vis, x: number, z: number, gy: number, fx: number, fz: number, r: number, moving: boolean, sp: number, dt: number): void {
+    if (!moving) return;
     const fuss = kind in TRUPP;
-    if (moving) {
-      v.step += sp * dt;
-      if (v.step > (kind === 'spaeher' || kind === 'gleiter' ? 1.6 : fuss ? 1.5 : 1.1)) {
-        v.step = 0;
-        const bx = x - fx * r * 0.9 + (Math.random() - 0.5) * r, bz = z - fz * r * 0.9 + (Math.random() - 0.5) * r;
-        if (deep > 0.1) { this.fx.splash(bx, level + 0.05, bz, fuss ? 0.5 : 0.9); this.dec.timed(SHAPE.wave, x, z, r * 0.6, r * 1.9, 0.9, 0.9, 0.95, 0.92, fuss ? 0.22 : 0.35); }
-        else if (gy - level > 0.25) this.fx.dust(bx, gy, bz, fuss ? 0.55 : r * 1.15);
-      }
-    } else if (deep > 0.15) { v.step += dt; if (v.step > 1.4) { v.step = 0; this.dec.timed(SHAPE.wave, x, z, r * 0.7, r * 1.7, 1.6, 0.9, 0.95, 0.92, 0.2); } }
+    v.step += sp * dt;
+    if (v.step < (kind === 'spaeher' || kind === 'geleit' ? 1.6 : fuss ? 1.5 : 1.1)) return;
+    v.step = 0;
+    this.fx.dust(x - fx * r * 0.9 + (Math.random() - 0.5) * r, gy, z - fz * r * 0.9 + (Math.random() - 0.5) * r, fuss ? 0.55 : r * 1.15);
   }
 
   /** Ein Trupp: jeder Mann steht auf eigenem Boden, läuft in eigenem Takt und feuert reihum */
-  private trupp(e: Entity, v: Vis, t: Trupp, x: number, z: number, heading: number, tint: number[], dt: number, time: number, level: number, state: GameState, swim: boolean, moving: boolean): void {
+  private trupp(e: Entity, v: Vis, t: Trupp, x: number, z: number, heading: number, tint: number[], dt: number, time: number, state: GameState, moving: boolean): void {
     const map = state.map, full = t.wer.length, n = clamp(Math.ceil((e.hp / e.maxHp) * full - 0.02), 1, full);
     v.x = x; v.z = z; if (Number.isNaN(v.y)) v.y = heightAt(map, x, z);
     if (v.men < 0 || n > v.men) v.men = n;
     while (v.men > n) this.drop(v, t, --v.men, e.side);
-    const scharf = e.kind === 'scharf', taucht = e.kind === 'taucher' && swim;
-    const fight = e.targetId !== null && e.kind !== 'pioniere', fix = e.state === 'repair' && !moving;
+    const scharf = e.kind === 'scharf', birgt = e.state === 'salvage' && !moving;
+    const fight = e.targetId !== null && e.kind !== 'pioniere', fix = (e.state === 'repair' || birgt) && !moving;
     const want = moving ? heading : fight || fix ? v.aim : heading;
     v.face += wrap(want - v.face) * Math.min(dt * 8, 1);
     const near = Math.min(dt * 7, 1);
-    v.kneel += ((!moving && (fight || fix || scharf) && !swim ? 1 : 0) - v.kneel) * (scharf ? near * 0.5 : near);
-    v.lie += ((taucht ? 1 : 0) - v.lie) * near * 0.6;
+    v.kneel += ((!moving && (fight || fix || scharf) ? 1 : 0) - v.kneel) * (scharf ? near * 0.5 : near);
     v.up += ((fight ? 1 : 0) - v.up) * near;
-    const amp = Math.min(v.speed / 2.2, 1) * (level - heightAt(map, x, z) > 0.4 ? 0.75 : 1);
+    const amp = Math.min(v.speed / 2.2, 1);
+    if (birgt && Math.random() < dt * 9) { // Schneidbrenner am Wrack
+      const quer = (Math.random() - 0.5) * 1.2; // die Blickrichtung zeigt beim Bergen aufs Wrack
+      this.fx.schneiden(x + Math.sin(v.aim) * 2 + Math.cos(v.aim) * quer, v.y + 0.5 + Math.random() * 0.8, z + Math.cos(v.aim) * 2 - Math.sin(v.aim) * quer);
+    }
     if (moving) v.phase = (v.phase + (v.speed * dt) / 2.45) % 1; // Schrittlänge passt zur Beinschwingung, die Füße rutschen nicht
     const twist = moving && fight ? clamp(wrap(v.aim - heading), -1.3, 1.3) : 0, c = Math.cos(v.face), s = Math.sin(v.face);
     for (let i = 0; i < v.men; i++) {
       const p = t.platz[i]!, mx = x + p[0] * c + p[1] * s, mz = z + p[1] * c - p[0] * s, g = heightAt(map, mx, mz), own = Math.sin(e.id * 7.3 + i * 2.1);
-      const my = Math.max(g, level - SINK[e.kind as UnitKind] + (swim ? Math.sin(time * 1.9 + i) * 0.04 : 0));
-      // liegen: Schütze am Boden, Kampfschwimmer flach unter der Oberfläche; gekippt wird um die Füße
-      const lie = taucht || v.lie > 0.02 ? v.lie : scharf && i === 0 ? v.kneel : 0, yaw = v.face + own * (moving ? 0.06 : (scharf ? 0.12 : 0.28) * (1 - v.up)), M1 = this.mann * (1 + own * 0.03);
-      const back = lie * 1.05 * M1, hoch = lie * (taucht ? 0.12 : 0.24);
-      if (lie > 0) Q.setFromEuler(EU.set(lie * (taucht ? 1.42 : 1.5), yaw, 0, 'YXZ')); else Q.setFromAxisAngle(UP, yaw);
-      L.compose(P.set(mx - Math.sin(yaw) * back, (taucht ? my + (level - 0.36 - my) * lie : my) + hoch, mz - Math.cos(yaw) * back), Q, S.setScalar(M1));
+      // der erste Scharfschütze liegt am Boden; gekippt wird um die Füße
+      const lie = scharf && i === 0 ? v.kneel : 0, yaw = v.face + own * (moving ? 0.06 : (scharf ? 0.12 : 0.28) * (1 - v.up)), M1 = this.mann * (1 + own * 0.03);
+      const back = lie * 1.05 * M1, hoch = lie * 0.24;
+      if (lie > 0) Q.setFromEuler(EU.set(lie * 1.5, yaw, 0, 'YXZ')); else Q.setFromAxisAngle(UP, yaw);
+      L.compose(P.set(mx - Math.sin(yaw) * back, g + hoch, mz - Math.cos(yaw) * back), Q, S.setScalar(M1));
       const kick = i === v.gun ? v.recoil * v.recoil : 0;
       const kn = lie > 0 ? 0 : i < 2 || fix ? v.kneel : 0;
-      // im Wasser hoch mit der Waffe; Pioniere hämmern; sonst atmet die Haltung nur leicht
-      const arms = lie > 0.3 ? 1.45 * lie : swim ? 0.55 : fix ? -0.35 + Math.max(Math.sin(time * 7 + i * 2), -0.4) * 0.6 : t.arms * (1 - Math.max(v.up, scharf ? v.kneel : 0)) + Math.sin(time * 1.6 + own * 5) * 0.03;
+      // Pioniere hämmern; sonst atmet die Haltung nur leicht
+      const arms = lie > 0.3 ? 1.45 * lie : fix ? -0.35 + Math.max(Math.sin(time * 7 + i * 2), -0.4) * 0.6 : t.arms * (1 - Math.max(v.up, scharf ? v.kneel : 0)) + Math.sin(time * 1.6 + own * 5) * 0.03;
       const part = this.parts[t.wer[i]!];
-      if (part.push(L, tint, e.hidden ? 2 : 1)) part.setPose(lie > 0.3 ? (time * (moving ? 1.1 : 0.35) + i * 0.3) % 1 : (v.phase + i * 0.29) % 1, lie > 0.3 ? (taucht ? 0.32 : 0) : amp, kn, arms, lie > 0 ? 0 : twist, kick, moving || lie > 0 ? 0 : 0.05 + 0.1 * v.up * (1 - kn) + (fix ? 0.25 : 0));
+      if (part.push(L, tint, e.hidden ? 2 : 1)) part.setPose((v.phase + i * 0.29) % 1, lie > 0.3 ? 0 : amp, kn, arms, lie > 0 ? 0 : twist, kick, moving || lie > 0 ? 0 : 0.05 + 0.1 * v.up * (1 - kn) + (fix ? 0.25 : 0));
     }
   }
 
   private building(e: Entity, v: Vis, x: number, z: number, gy: number, heading: number, tint: number[], lack: boolean, dt: number, time: number, live: boolean): number {
     const kind = e.kind as BuildingKind, dim = DIM[kind], p = e.progress, done = p >= 1;
-    // aus dem Boden wachsen; das Gerüst steht, bis alles fertig ist
-    const rise = done ? 0 : -(1 - p) * (dim.h + 0.4), glow = !done || lack ? 0.05 : 1;
+    if (e.progress > v.prog + 1e-6) { if (v.prog >= 0) v.busy = 0.8; v.prog = e.progress; } else v.busy = Math.max(v.busy - dt, 0);
+    E.makeRotationY(heading).setPosition(x, gy, z);
+    // Der Bau wächst in fünf Stufen von unten nach oben: der Shader kappt das Modell auf die Bauhöhe und lässt den Rohbau grau
+    let glow = lack ? 0.05 : 1;
     if (!done) {
-      E.makeRotationY(heading).setPosition(x, gy, z);
-      this.put('geruest', tint, 1, 0, 0, 0, 0, 0, 0, dim.w, dim.h * Math.min(0.35 + p * 0.75, 0.95), dim.w);
-      if (live && Math.random() < dt * 7) { const a = Math.random() * 6.28; this.fx.dust(x + Math.cos(a) * dim.w * 0.5, gy, z + Math.sin(a) * dim.w * 0.5, 1.5); }
-      if (live && Math.random() < dt * 3) this.fx.spark(x + (Math.random() - 0.5) * dim.w * 0.7, gy + p * dim.h * 0.8 + 0.4, z + dim.w * 0.3, 3, 3);
-      v.born = true;
-    } else if (v.born) v.born = false;
-    E.makeRotationY(heading).setPosition(x, gy + rise, z);
-    this.put(kind, tint, glow, 0, 0, 0);
-    if (kind !== 'turm') this.put(ZIER[this.volk[e.side]!], tint, glow, 0, FLACH[kind] ?? 0, 0, 0, 0, 0, dim.w * (kind === 'kommando' ? 1.02 : 1), 1, dim.w * (kind === 'kommando' ? 1 : 1));
+      const s = p * 5, f = s - Math.floor(s), stufe = (Math.floor(s) + clamp((f - 0.55) / 0.45, 0, 1)) / 5;
+      const hoch = 0.16 + Math.min(p * 9, 1) * 0.36 + stufe * dim.h * 1.35, aktiv = v.busy > 0, w = dim.w;
+      glow = -(1 + hoch);
+      this.put('geruest', tint, 1, 0, 0, 0, 0, 0, 0, w, Math.min(hoch + 1.1, dim.h * 1.05), w);
+      // Material am Rand: wird mit jeder Stufe weniger
+      for (let i = Math.floor(stufe * 5); i < 4; i++) this.put('kiste', tint, 1, w * (0.62 - (i % 2) * 0.05), 0, w * (0.4 - i * 0.2), 0, i * 0.7, 0, 0.95);
+      if (live && aktiv) {
+        if (Math.random() < dt * 9) { const a = Math.random() * 6.28; this.fx.dust(x + Math.cos(a) * w * 0.5, gy, z + Math.sin(a) * w * 0.5, 1.7); }
+        if (Math.random() < dt * 5) this.fx.schweissen(x + (Math.random() - 0.5) * w * 0.8, gy + hoch * 0.9 + 0.2, z + (Math.random() - 0.2) * w * 0.5);
+      } else if (e.side === 0) this.bars.sign(x, gy + Math.max(TOP[kind] * 0.6, 3) + 1.1, z, 32, 0.95, 2); // ruht: Bauzeichen, bis wieder ein Baufahrzeug anpackt
+      this.put(kind, tint, glow, 0, 0, 0);
+      return gy;
+    }
+    this.put(kind, tint, kind === 'kraftwerk' ? 10 + v.spin : kind === 'fabrik' ? 10 + v.open : glow, 0, 0, 0); // Lüfter und Rolltor bewegen sich im Shader
+    if (kind !== 'turm') this.put(ZIER[this.volk[e.side]!], tint, glow, 0, FLACH[kind] ?? 0, 0, 0, 0, 0, dim.w * (kind === 'kommando' ? 1.02 : 1), 1, dim.w);
     const a = EXTRA[kind][0], q = e.queue[0];
     if (kind === 'kommando') {
-      if (done && !lack) v.spin = (v.spin + dt * 0.9) % 6.2832;
+      if (!lack) v.spin = (v.spin + dt * 0.9) % 6.2832;
       this.put('radar', tint, glow, a![1], a![2], a![3], 0, v.spin);
       this.put('flagge', tint, glow, -3.55, 0.5, 0.95, 0, Math.sin(time * 0.9 + e.id) * 0.18, 0, 1.15);
     } else if (kind === 'kraftwerk') {
-      if (done && !lack) v.spin = (v.spin + dt * 2.2) % 6.2832;
-      this.put('turbine', tint, glow, a![1], a![2], a![3], 0, 0, v.spin);
-      if (live && done && !lack && Math.random() < dt * 5) this.fx.splash(x - 0.45 + (Math.random() - 0.5) * 2.2, gy + 0.6, z + 1.2, 0.45);
+      if (!lack) v.spin = (v.spin + dt * 7) % 6.2832;
+      // Dieselqualm aus dem Schornstein
+      if (live && !lack && Math.random() < dt * 5) this.fx.part(x + SCHLOT[0], gy + SCHLOT[1], z + SCHLOT[2], 0.6 + Math.random() * 0.4, 1.7, -0.15, 2.6, 0.26, 1.25, 0.2, 0.19, 0.18, 0.42, 0, 0);
     } else if (kind === 'lage') {
-      if (done && !lack) v.spin = (v.spin + dt * 0.5) % 6.2832;
+      if (!lack) v.spin = (v.spin + dt * 0.5) % 6.2832;
       this.put('radar', tint, glow, a![1], a![2], a![3], 0, Math.sin(v.spin) * 1.2 + 0.4, 0, a![4]);
     } else if (kind === 'kaserne') this.put('flagge', tint, glow, a![1], a![2], a![3], 0, Math.sin(time * 1.1 + e.id) * 0.18);
     else if (kind === 'fabrik') {
-      const busy = done && !!q && !lack;
+      const busy = !!q && !lack;
       v.open += ((busy && q!.progress > 0.88 ? 1 : 0) - v.open) * Math.min(dt * 1.6, 1);
-      this.put('tor', tint, glow, a![1], a![2], a![3], 0, 0, 0, 1, a![5] * (1 - 0.86 * v.open), 1);
       if (busy && live && Math.random() < dt * 3) this.fx.spark(x + 2.45 + (Math.random() - 0.5) * 0.7, gy + 1.4, z + 1.7, 3, 2.6);
       if (busy && live && Math.random() < dt * 2.5) this.fx.part(x + 2.9, gy + 4.5, z - 2.6, 0.7, 1.4, -0.1, 2.2, 0.25, 1.0, 0.34, 0.31, 0.29, 0.4, 0, 0);
     } else if (kind === 'turm') {
-      const rec = v.recoil * v.recoil, y = wrap(v.aim - heading) + (e.targetId === null && done && !lack ? Math.sin(time * 0.4 + e.id) * 0.3 : 0), g = EXTRA.turm[1]!, f = g[3] - rec * 0.3;
+      const rec = v.recoil * v.recoil, y = wrap(v.aim - heading) + (e.targetId === null && !lack ? Math.sin(time * 0.4 + e.id) * 0.3 : 0), g = EXTRA.turm[1]!, f = g[3] - rec * 0.3;
       this.put('turmkopf', tint, glow, 0, a![2], 0, 0, y);
       this.put('rohr', tint, 1, Math.sin(y) * f, g[2], Math.cos(y) * f, lack ? 0.2 : -0.02, y, 0, g[4], g[5], g[6]);
-    } else if (kind === 'salzwerk' && done) {
+    } else if (kind === 'salzwerk') {
       // Brocken auf dem Förderband
       for (let i = 0; i < 4; i++) {
         const k = lack ? i / 4 : (time * 0.28 + i / 4) % 1;
@@ -426,58 +499,66 @@ export class Army {
   }
 
   /** Zielvorschau der Oberfläche: Doppelring mit Fadenkreuz */
-  private zielen(a: NonNullable<ViewState['aim']>, level: number, time: number): void {
+  private zielen(a: NonNullable<ViewState['aim']>, time: number): void {
     const col = a.color ?? '#ffd27a'; if (col !== this.aimS) { this.aimS = col; this.aimC.set(col); }
     const c = this.aimC, r = Math.sqrt(c.r), g = Math.sqrt(c.g), b = Math.sqrt(c.b), k = Math.max(a.r, 1.5);
-    this.circle(a.x, a.z, k, level, time * 6, r, g, b, 1, 0.75);
-    this.circle(a.x, a.z, k * 0.93, level, -time * 6, r, g, b, 0.35, 0.5);
-    this.dec.onGround(SHAPE.ping, a.x, a.z, 1.6 + 0.15 * Math.sin(time * 5), 0, level, r, g, b, 0.95);
-    for (let i = 0; i < 4; i++) { const w = (i * Math.PI) / 2, s = Math.sin(w), d = Math.cos(w); this.dec.onGround(SHAPE.chevron, a.x + s * k * 0.8, a.z + d * k * 0.8, 0.85, w + Math.PI, level, r, g, b, 0.9); }
+    this.circle(a.x, a.z, k, time * 6, r, g, b, 1, 0.75);
+    this.circle(a.x, a.z, k * 0.93, -time * 6, r, g, b, 0.35, 0.5);
+    this.dec.onGround(SHAPE.ping, a.x, a.z, 1.6 + 0.15 * Math.sin(time * 5), 0, r, g, b, 0.95);
+    for (let i = 0; i < 4; i++) { const w = (i * Math.PI) / 2, s = Math.sin(w), d = Math.cos(w); this.dec.onGround(SHAPE.chevron, a.x + s * k * 0.8, a.z + d * k * 0.8, 0.85, w + Math.PI, r, g, b, 0.9); }
   }
 
   /** Offene Zielgebiete der Mission: gestrichelter Kreis am Boden, Pflicht bernstein, Nebenziel hell */
-  private ziele(state: GameState, time: number, level: number, vx0: number, vx1: number, vz0: number, vz1: number): void {
+  private ziele(state: GameState, time: number, vx0: number, vx1: number, vz0: number, vz1: number): void {
     const o = state.mission?.objectives; if (!o) return;
     for (let i = 0; i < o.length; i++) {
       const q = o[i]!, m = q.marker;
       if (!m || q.status !== 'offen' || m.x < vx0 - m.r || m.x > vx1 + m.r || m.z < vz0 - m.r || m.z > vz1 + m.r) continue;
       const puls = 0.5 + 0.5 * Math.sin(time * 2.4), cr = 1, cg = q.optional ? 0.96 : 0.8, cb = q.optional ? 0.88 : 0.36;
-      this.circle(m.x, m.z, m.r, level, time, cr, cg, cb, 0.4 + 0.3 * puls);
-      this.dec.onGround(SHAPE.ping, m.x, m.z, 1.5 + 0.2 * puls, 0, level, cr, cg, cb, 0.4 + 0.25 * puls);
+      this.circle(m.x, m.z, m.r, time, cr, cg, cb, 0.4 + 0.3 * puls);
+      this.dec.onGround(SHAPE.ping, m.x, m.z, 1.5 + 0.2 * puls, 0, cr, cg, cb, 0.4 + 0.25 * puls);
     }
   }
 
   private rally(e: Entity, x: number, z: number, state: GameState, time: number, tint: number[]): void {
-    const r = e.rally!, dx = r.x - x, dz = r.z - z, d = Math.hypot(dx, dz), level = state.tide.level, a = Math.atan2(dx, dz);
-    const y = Math.max(heightAt(state.map, r.x, r.z), level - 1.2);
+    const r = e.rally!, dx = r.x - x, dz = r.z - z, d = Math.hypot(dx, dz), a = Math.atan2(dx, dz);
+    const y = heightAt(state.map, r.x, r.z);
     E.makeRotationY(Math.sin(time * 1.4) * 0.12).setPosition(r.x, y, r.z);
     this.put('flagge', tint, 1, 0, 0, 0);
-    for (let s = e.radius + 0.6 + ((time * 2.4) % 1.5); s < d - 0.6 && s < 90; s += 1.5) this.dec.onGround(SHAPE.chevron, x + (dx / d) * s, z + (dz / d) * s, 0.42, a, level, 0.55, 1, 0.86, 0.85);
+    for (let s = e.radius + 0.6 + ((time * 2.4) % 1.5); s < d - 0.6 && s < 90; s += 1.5) this.dec.onGround(SHAPE.chevron, x + (dx / d) * s, z + (dz / d) * s, 0.42, a, 0.55, 1, 0.86, 0.85);
   }
-  circle(x: number, z: number, r: number, level: number, time: number, cr: number, cg: number, cb: number, ca: number, dick = 0.62): void {
+  circle(x: number, z: number, r: number, time: number, cr: number, cg: number, cb: number, ca: number, dick = 0.62): void {
     const n = Math.round(r * 2.4);
-    for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832 + time * 0.03; this.dec.onGround(SHAPE.dash, x + Math.sin(a) * r, z + Math.cos(a) * r, dick * this.strich, a + Math.PI / 2, level, cr, cg, cb, ca); }
+    for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832 + time * 0.03; this.dec.onGround(SHAPE.dash, x + Math.sin(a) * r, z + Math.cos(a) * r, dick * this.strich, a + Math.PI / 2, cr, cg, cb, ca); }
   }
 
-  private ghost(state: GameState, view: ViewState, time: number, level: number): void {
+  private ghost(state: GameState, view: ViewState, time: number): void {
     for (const k in this.ghosts) this.ghosts[k as BuildingKind].visible = false;
     const g = view.ghost; if (!g) return;
     const o = this.ghosts[g.kind], u = this.ghostMat.uniforms, t = state.map.tile, f = BUILDINGS[g.kind].footprint;
     o.visible = true; o.position.set(g.x, heightAt(state.map, g.x, g.z) + 0.05, g.z);
     (u.uC!.value as THREE.Color).setRGB(g.ok ? 0.25 : 1.0, g.ok ? 0.95 : 0.2, g.ok ? 0.62 : 0.12); u.uT!.value = time;
     const cr = g.ok ? 0.3 : 1, cg = g.ok ? 1 : 0.22, cb = g.ok ? 0.6 : 0.12;
-    for (let i = 0; i < f; i++) for (let j = 0; j < f; j++) this.dec.onGround(SHAPE.tile, g.x + (i - (f - 1) / 2) * t, g.z + (j - (f - 1) / 2) * t, t / 2, 0, level, cr, cg, cb, 0.8);
+    for (let i = 0; i < f; i++) for (let j = 0; j < f; j++) this.dec.onGround(SHAPE.tile, g.x + (i - (f - 1) / 2) * t, g.z + (j - (f - 1) / 2) * t, t / 2, 0, cr, cg, cb, 0.8);
     const range = BUILDINGS[g.kind].weapon?.range;
-    if (range) this.circle(g.x, g.z, range, level, time, cr, cg, cb, 0.75);
+    if (range) this.circle(g.x, g.z, range, time, cr, cg, cb, 0.75);
   }
 
   dispose(): void {
     for (const k in this.parts) this.parts[k as PartName].dispose();
     for (const k in this.ghosts) this.ghosts[k as BuildingKind].traverse((o) => { if (o instanceof THREE.Mesh) (o.geometry as THREE.BufferGeometry).dispose(); });
-    this.ghostMat.dispose(); this.depth.dispose(); this.vis.clear();
+    this.ghostMat.dispose(); this.depth.dispose(); this.bau.dispose(); this.vis.clear();
   }
 }
-const MACHSE = [1.35, -1.2], SACHSE = [1.4, -0.9, -1.9];
+const MACHSE = [1.35, -1.2], SACHSE = [1.4, -0.9, -1.9], GACHSE = [1.5, 0.52, -0.5, -1.48];
+/** Drehpunkt des Auslegers am Baufahrzeug und Länge bis zum Stielgelenk */
+const ARM = { x: 0.42, y: 1.45, z: -0.95, l: 2.7 };
+/** Schornstein des Kraftwerks */
+const SCHLOT = [1.45, 4.75, -1.3] as const;
+/** Farbe der Wracks: Kennung statt Volk, Grünkanal = wie weit schon versandet */
+const WT = [WRACK, 0, 0];
+/** Räder der Wracks: seitlicher Abstand, Höhe, Achsen */
+const RAD: Partial<Record<UnitKind, [number, number, number[]]>> = { spaeher: [0.72, 0.42, [0.98, -0.98]], laster: [0.86, 0.48, [1.2, -0.6, -1.7]], geleit: [0.94, 0.44, GACHSE], moerser: [0.76, 0.44, MACHSE], stoerer: [0.86, 0.48, SACHSE] };
 /** niedrigere Bodenplatten */
 const FLACH: Partial<Record<Kind, number>> = { kaserne: -0.15, lage: -0.15, kraftwerk: -0.1 };
 const LR = [-1, 1], ACHSEN = [1.2, -0.6, -1.7], UP = new THREE.Vector3(0, 1, 0);

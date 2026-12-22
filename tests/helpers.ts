@@ -39,3 +39,11 @@ export function site(w: World, kind: BuildingKind, side: Side = 0): Vec2 {
   }
   throw new Error('kein Bauplatz');
 }
+/** gibt den Bauauftrag an die Baufahrzeuge der Seite und wartet, bis das Gebäude steht */
+export function erect(w: World, kind: BuildingKind, side: Side = 0, at = site(w, kind, side)): Ent {
+  const n = new Set(mine(w, side, kind)), r = w.command(side, { type: 'build', ids: mine(w, side, 'bauwagen').map((u) => u.id), kind, at });
+  if (!r.ok) throw new Error(r.reason);
+  const done = (): Ent | undefined => mine(w, side, kind).find((b) => !n.has(b) && b.progress >= 1);
+  for (let i = 0; i < 100 && !done(); i++) run(w, 1);
+  return done()!;
+}
