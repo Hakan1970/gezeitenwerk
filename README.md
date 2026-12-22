@@ -4,7 +4,7 @@ Ein eigenes Echtzeit-Strategiespiel für Browser und Handy. Moderner Krieg um 20
 
 Das Spiel hieß früher Gezeitenwerk, Repository und Adresse tragen noch den alten Namen.
 
-Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projekts. Waffen, Explosionen und Motoren sind gemeinfreie Aufnahmen (CC0), Musik und Funksprüche eigene Stücke und Texte, siehe [Quellen](tools/ton/quellen.md). Es werden keine Dateien oder Inhalte anderer Spiele verwendet. Das Titelbild ist eine Aufnahme aus dem Spiel selbst. Schrift: Barlow von Jeremy Tribby, [SIL Open Font License](src/ui/schrift/LICENSE). Länder, Abzeichen und Personen sind frei erfunden.
+Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projekts. Waffen, Explosionen und Motoren sind gemeinfreie Aufnahmen (CC0), Musik eigene Stücke, die Funksprüche eigene Texte mit Stimmen von [elevenlabs.io](https://elevenlabs.io) (nur nicht-kommerziell nutzbar), siehe [Quellen](tools/ton/quellen.md). Es werden keine Dateien oder Inhalte anderer Spiele verwendet. Das Titelbild ist eine Aufnahme aus dem Spiel selbst. Schrift: Barlow von Jeremy Tribby, [SIL Open Font License](src/ui/schrift/LICENSE). Länder, Abzeichen und Personen sind frei erfunden.
 
 **[Jetzt im Browser spielen](https://hakan1970.github.io/gezeitenwerk/)**, am PC oder am Handy.
 
@@ -66,7 +66,7 @@ node e2e/karten.mjs    # startet die neuen Landschaften über das Menü, abwechs
 node e2e/layout.mjs    # vermisst das HUD in acht Formaten; einzelne Formate als Argument, z. B. "hoch quer"; TEIL=basis oder TEIL=voelker prüft nur eine Hälfte
 ```
 
-`VOLK=thalvor node e2e/musik.mjs` prüft im Browser, dass die Musik der Lage folgt und auf dem Takt wechselt. `node e2e/umgebung.mjs` prüft die Umgebungsklänge je Landschaft und Wetter, `node e2e/umgebung-karten.mjs` in echten Partien auf den vier neuen Landschaften.
+`VOLK=thalvor node e2e/musik.mjs` prüft im Browser, dass die Musik der Lage folgt und auf dem Takt wechselt. `VOLK=varnholt node e2e/funk.mjs` prüft, dass die passenden Funksprüche kommen und nur das eigene Volk lädt. `node e2e/umgebung.mjs` prüft die Umgebungsklänge je Landschaft und Wetter, `node e2e/umgebung-karten.mjs` in echten Partien auf den vier neuen Landschaften.
 
 Eine andere Adresse geht mit `URL=http://localhost:5204/ node e2e/play.mjs`.
 
