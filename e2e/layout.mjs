@@ -261,7 +261,7 @@ for (const [fmt, opts] of formats) {
     await press('.tabs button:nth-child(2)');
     await check(`${nation}-einheiten`, 0.2);
     const r = await page.evaluate(() => { const c = [...document.querySelectorAll('.sheet .fams .card')].filter((e) => e.checkVisibility()), keys = c.map((e) => e.querySelector(':scope > kbd').textContent).filter(Boolean); return { cards: c.length, shut: c.filter((e) => e.classList.contains('barred')).length, keys, side: window.__gw.game.state.factions[0] }; });
-    if (r.cards !== 9 || r.shut !== 7 || r.side !== nation || (!finger && new Set(r.keys).size !== 9)) { failed++; console.log(`FEHLT ${fmt} ${nation} Karten: ${JSON.stringify(r)}`); }
+    if (r.cards !== 10 || r.shut !== 8 || r.side !== nation || (!finger && new Set(r.keys).size !== 10)) { failed++; console.log(`FEHLT ${fmt} ${nation} Karten: ${JSON.stringify(r)}`); }
   }
   await ctx.close();
 }

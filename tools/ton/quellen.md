@@ -30,6 +30,8 @@ Alle Aufnahmen stammen von Freesound, bezogen über den Datensatz FSD50K, und st
 | 239138 | 50 Cal MG | qubodup | https://freesound.org/s/239138/ |
 | 396240 | Welding_Electric Sparks.wav | weaveofkev | https://freesound.org/s/396240/ |
 
+Rotor und Triebwerk der Flugzeuge sind künstlich erzeugt, siehe `rotor()` und `duese()` in `bauen.py`.
+
 ## Funksprüche
 
 Eigene Texte, gesprochen von der Sprachsynthese [Piper](https://github.com/OHF-Voice/piper1-gpl) mit den Stimmen `de_DE-thorsten_emotional-medium` und `de_DE-kerstin-low`, je Truppenart in eigener Tonlage. Die Stimme beruht auf dem Datensatz [Thorsten-Voice](https://github.com/thorstenMueller/Thorsten-Voice) (CC0), Kerstin auf dem Datensatz [dataset-voice-kerstin](https://github.com/rhasspy/dataset-voice-kerstin) (CC0).

@@ -61,12 +61,12 @@ export function buildParts(): Record<PartName, THREE.BufferGeometry> {
 
 /** Höhe und Grundfläche für Gerüst, Balken und Bauvorschau */
 export const DIM: Record<BuildingKind, { h: number; w: number }> = {
-  kommando: { h: 7.4, w: 7.8 }, kraftwerk: { h: 3.6, w: 4.4 }, salzwerk: { h: 4.4, w: 6.6 }, kaserne: { h: 2.6, w: 4.4 }, fabrik: { h: 4.6, w: 7 }, turm: { h: 3.2, w: 4.2 }, lage: { h: 4.4, w: 4.4 },
+  kommando: { h: 7.4, w: 7.8 }, kraftwerk: { h: 3.6, w: 4.4 }, salzwerk: { h: 4.4, w: 6.6 }, kaserne: { h: 2.6, w: 4.4 }, fabrik: { h: 4.6, w: 7 }, turm: { h: 3.2, w: 4.2 }, lage: { h: 4.4, w: 4.4 }, flugplatz: { h: 4.6, w: 9.4 },
 };
 /** Zusatzteile der Gebäude in Ruhelage, für die Bauvorschau: Teil, x, y, z, Maßstab x/y/z */
 export const EXTRA: Record<BuildingKind, [PartName, number, number, number, number, number, number][]> = {
   kommando: [['radar', -0.2, 2.98, -1.7, 1, 1, 1]], kraftwerk: [], salzwerk: [], kaserne: [['flagge', 0.95, 0.35, -0.3, 1, 1, 1]],
-  fabrik: [], turm: [['turmkopf', 0, 2.08, 0, 1, 1, 1], ['rohr', 0, 2.58, 1.0, 0.14, 0.14, 1.9]], lage: [['radar', -1.35, 1.72, 0.45, 0.82, 0.82, 0.82]],
+  fabrik: [], turm: [['turmkopf', 0, 2.08, 0, 1, 1, 1], ['rohr', 0, 2.58, 1.0, 0.14, 0.14, 1.9]], lage: [['radar', -1.35, 1.72, 0.45, 0.82, 0.82, 0.82]], flugplatz: [['radar', -3.4, 3.95, -3.6, 0.6, 0.6, 0.6]],
 };
 /** Trockengras mit Steinen, Busch, geschichteter Fels */
 export function buildProps(): Record<'gras' | 'busch' | 'felsA' | 'felsB', THREE.BufferGeometry> {

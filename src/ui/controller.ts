@@ -1,4 +1,4 @@
-import { BUILDINGS, FACTIONS, POWERS, TECH_COST, UNITS, boostOf, costOf, defOf, isUnitKind } from '../shared/data';
+import { BUILDINGS, FACTIONS, POWERS, TECH_COST, UNITS, boostOf, costOf, defOf, isUnitKind, liftOf } from '../shared/data';
 import { heightAt, tileIndex } from '../shared/terrain';
 import type { Funk, BuildingKind, Command, Entity, FactionId, Kind, PowerId, SaltNode, TechId, UIContext, UnitKind, Vec2, Wreck } from '../shared/types';
 import type { Cam } from './camera';
@@ -84,8 +84,8 @@ export class Controller {
   building(): Entity | null { const l = this.list(); return l.length === 1 && l[0]!.side === 0 && l[0]!.isBuilding ? l[0]! : null; }
   producer(): Entity | null { const b = this.building(); return b && b.progress >= 1 && this.trainables(b).length ? b : null; }
   own(f: (e: Entity) => boolean): Entity[] { const o: Entity[] = []; for (const e of this.state.entities.values()) if (e.side === 0 && f(e)) o.push(e); return o; }
-  project(e: { x: number; z: number; radius?: number }): { x: number; y: number; r: number; visible: boolean } {
-    const y = heightAt(this.state.map, e.x, e.z), r = e.radius ?? 1.6, R = this.ctx.renderer;
+  project(e: { x: number; z: number; radius?: number; kind?: Kind; alt?: number }): { x: number; y: number; r: number; visible: boolean } {
+    const y = heightAt(this.state.map, e.x, e.z) + liftOf(e), r = e.radius ?? 1.6, R = this.ctx.renderer;
     const p = R.worldToScreen(e.x, y + r * 0.6, e.z), q = R.worldToScreen(e.x + r, y + r * 0.6, e.z), q2 = R.worldToScreen(e.x, y + r * 0.6, e.z + r);
     return { x: p.x, y: p.y, r: Math.max(Math.hypot(q.x - p.x, q.y - p.y), Math.hypot(q2.x - p.x, q2.y - p.y)), visible: p.visible };
   }
