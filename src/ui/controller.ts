@@ -429,7 +429,7 @@ export class Controller {
   /** nächste Stufe beginnen; auf die laufende Forschung getippt bricht sie ab */
   research(t: TechId): void {
     const run = this.state.players[0].research;
-    if (this.send(run?.tech === t ? { type: 'cancelResearch' } : { type: 'research', tech: t })) this.ctx.sound.ui('click');
+    if (this.send(run?.tech === t ? { type: 'cancelResearch' } : { type: 'research', tech: t })) this.ctx.sound.ui('queue');
     this.changed();
   }
 
@@ -510,7 +510,7 @@ export class Controller {
       : this.own(e => this.trains(e, kind) && e.progress >= 1).sort((a, z) => a.queue.length - z.queue.length)[0];
     const why = this.whyNotTrain(kind, buildingId);
     if (!b || why) { this.fail(why || 'Dieses Gebäude gibt es nicht mehr.'); return; }
-    if (this.send({ type: 'train', buildingId: b.id, kind })) { this.did.trained.add(kind); this.ctx.sound.ui('click'); }
+    if (this.send({ type: 'train', buildingId: b.id, kind })) { this.did.trained.add(kind); this.ctx.sound.ui('queue'); }
   }
 
   // ---- Bauplatz ----------------------------------------------------------

@@ -71,7 +71,8 @@ addEventListener('keydown', e => {
 app.addEventListener('click', e => {
   if (running?.ui) return; // in der Partie macht das HUD seine Töne selbst
   sound.unlock();
-  if ((e.target as Element).closest('button')) sound.ui('click');
+  const b = (e.target as Element).closest('button');
+  if (b) sound.ui(b.matches('.go, .prime') ? 'start' : b.matches('[role=tab], [role=radio], .seg *') ? 'tab' : b.matches('[aria-label="Zurück"]') ? 'close' : 'click');
 });
 
 function show(): void {

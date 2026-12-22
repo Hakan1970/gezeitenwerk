@@ -4,7 +4,7 @@ Ein eigenes Echtzeit-Strategiespiel für Browser und Handy. Moderner Krieg um 20
 
 Das Spiel hieß früher Gezeitenwerk, Repository und Adresse tragen noch den alten Namen.
 
-Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projekts. Waffen, Explosionen und Motoren sind gemeinfreie Aufnahmen (CC0), Musik und Funksprüche eigene Stücke und Texte, siehe [Quellen](tools/ton/quellen.md). Es werden keine Dateien oder Inhalte anderer Spiele verwendet. Länder, Abzeichen und Personen sind frei erfunden.
+Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projekts. Waffen, Explosionen und Motoren sind gemeinfreie Aufnahmen (CC0), Musik und Funksprüche eigene Stücke und Texte, siehe [Quellen](tools/ton/quellen.md). Es werden keine Dateien oder Inhalte anderer Spiele verwendet. Das Titelbild ist eine Aufnahme aus dem Spiel selbst. Schrift: Barlow von Jeremy Tribby, [SIL Open Font License](src/ui/schrift/LICENSE). Länder, Abzeichen und Personen sind frei erfunden.
 
 **[Jetzt im Browser spielen](https://hakan1970.github.io/gezeitenwerk/)**, am PC oder am Handy.
 
@@ -40,7 +40,7 @@ npx playwright install chromium
 npm run build && npx vite preview --port 5190
 node e2e/play.mjs      # je Format ein Volk: Basis mit Baufahrzeugen, Fähigkeit, Bergung, erste Mission, Speichern und Laden (zweites Terminal)
 node e2e/battle.mjs    # Handy: Angriff, Abriss und Sieg mit Touch
-node e2e/layout.mjs    # vermisst das HUD in sieben Formaten; einzelne Formate als Argument, z. B. "hoch quer"
+node e2e/layout.mjs    # vermisst das HUD in sieben Formaten; einzelne Formate als Argument, z. B. "hoch quer"; TEIL=basis oder TEIL=voelker prüft nur eine Hälfte
 ```
 
 Eine andere Adresse geht mit `URL=http://localhost:5204/ node e2e/play.mjs`.

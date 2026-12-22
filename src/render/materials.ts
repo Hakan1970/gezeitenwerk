@@ -5,6 +5,15 @@ import { rng } from './geo';
 export const SUN = new THREE.Vector3(-0.72, 0.6, -0.28).normalize();
 export const HAZE = new THREE.Color(0.04, 0.03, 0.027);
 
+/** Lichtstimmung: Sonne, Himmelslicht und wie hell die Fenster leuchten */
+export interface Stimmung { sonne: [number, number, number]; farbe: number; kraft: number; himmel: number; boden: number; umgebung: number; gegen: number; belichtung: number; fenster: number; dunst: [number, number, number]; ferne: [number, number, number] }
+export type StimmungName = 'tag' | 'abend' | 'daemmerung';
+export const STIMMUNG: Record<StimmungName, Stimmung> = {
+  tag: { sonne: [-0.72, 0.6, -0.28], farbe: 0xffc68c, kraft: 4.1, himmel: 0xa9c4e6, boden: 0xb06a4a, umgebung: 1.55, gegen: 0.65, belichtung: 1.05, fenster: 0, dunst: [0.04, 0.03, 0.027], ferne: [0.62, 0.4, 0.28] },
+  abend: { sonne: [-0.82, 0.4, -0.34], farbe: 0xffb066, kraft: 5.4, himmel: 0x8fb2ea, boden: 0x9a5a44, umgebung: 1.25, gegen: 0.55, belichtung: 1.08, fenster: 0.9, dunst: [0.03, 0.032, 0.042], ferne: [0.7, 0.42, 0.26] },
+  daemmerung: { sonne: [-0.86, 0.3, -0.16], farbe: 0xff8a48, kraft: 1.7, himmel: 0x6a96dc, boden: 0x3c4a66, umgebung: 1.3, gegen: 0.7, belichtung: 1.12, fenster: 1.5, dunst: [0.02, 0.026, 0.045], ferne: [0.26, 0.3, 0.44] },
+};
+
 /** Uniforms, die sich alle Materialien teilen */
 export interface Shared {
   uFow: { value: THREE.Texture };
@@ -13,6 +22,9 @@ export interface Shared {
   uTime: { value: number };
   uSun: { value: THREE.Vector3 };
   uHaze: { value: THREE.Color };
+  /** Dunst in der Ferne und Helligkeit der Fenster */
+  uFern: { value: THREE.Color };
+  uFenster: { value: number };
 }
 
 /** Kachelbares Rauschen: R/G zwei Wolkenfelder, B/A Gefälle von R */
@@ -57,13 +69,13 @@ export function noiseTexture(): THREE.DataTexture {
 
 /** Kriegsnebel + Dunst; wird in jedes Material eingesetzt */
 export const FOW_GLSL = /* glsl */ `
-uniform sampler2D uFow; uniform float uSize; uniform vec3 uHaze; uniform float uTime; uniform sampler2D uNoise;
+uniform sampler2D uFow; uniform vec3 uFern; uniform float uFenster; uniform float uSize; uniform vec3 uHaze; uniform float uTime; uniform sampler2D uNoise;
 vec3 gwFow(vec3 c, vec3 p){
   float f = texture2D(uFow, p.xz / uSize).r;
   vec2 o = max(max(-p.xz, p.xz - uSize), 0.);
   f *= 1. - smoothstep(12., 58., length(o));
   float cd = distance(cameraPosition, p);
-  c = mix(c, vec3(.62,.40,.28), smoothstep(55., 170., cd) * .30);
+  c = mix(c, uFern, smoothstep(55., 170., cd) * .30);
   float seen = smoothstep(.06, .46, f), lit = smoothstep(.52, .96, f);
   float l = dot(c, vec3(.3,.55,.15));
   vec3 dim = mix(vec3(l), c, .5) * vec3(.34,.42,.56) + vec3(.004,.010,.020);
@@ -170,7 +182,7 @@ export function machineMaterial(sh: Shared, soldat = false): THREE.MeshPhongMate
           diffuseColor.rgb *= mix(mix(1.35, .35, smoothstep(.5 - w, .5 + w, abs(q * 2. - 1.))), .8, smoothstep(.4, 1., w)); }`}`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (vTint.w < -.5) normal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));')
       .replace('#include <specularmap_fragment>', 'float specularStrength = vMask.z * 1.1 + gLk * step(2.5, gVk) * .12;')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gVk > 3.5 ? vec3(1.6, .28, .04) * smoothstep(.60, .74, gD.g) * step(vTint.w, 1.5) * vTint.w * (1. - smoothstep(.4, 2.2, vLP.y)) : diffuseColor.rgb * vMask.y * max(vTint.w, 0.) * 1.5;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(1., .43, .11) * uFenster * step(abs(vMask.z - .77), .004) * step(gVk, 3.5) * step(-.5, vTint.w) * (.7 + .5 * gD.r);\ntotalEmissiveRadiance += gVk > 3.5 ? vec3(1.6, .28, .04) * smoothstep(.60, .74, gD.g) * step(vTint.w, 1.5) * vTint.w * (1. - smoothstep(.4, 2.2, vLP.y)) : diffuseColor.rgb * vMask.y * max(vTint.w, 0.) * 1.5;')
       .replace('/*POST*/', /* glsl */ `
         vec3 gN = inverseTransformDirection(normal, viewMatrix);
         vec3 gV = normalize(cameraPosition - vWP);

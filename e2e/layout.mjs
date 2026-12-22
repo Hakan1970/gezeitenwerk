@@ -26,6 +26,8 @@ const FORMATS = {
   quer: { viewport: { width: 844, height: 390 }, ...touch },
   'quer-klein': { viewport: { width: 667, height: 375 }, ...touch },
 };
+// TEIL=basis oder TEIL=voelker prüft nur eine Hälfte, damit beide nebeneinander laufen können
+const teil = process.env.TEIL;
 const want = process.argv.slice(2), formats = Object.entries(FORMATS).filter(([n]) => !want.length || want.includes(n));
 
 /** im Browser: Fehlerliste */
@@ -56,7 +58,7 @@ function measure({ min, field }) {
     const top = document.elementFromPoint((a.l + a.r) / 2, (a.t + a.b) / 2);
     if (top && !a.e.contains(top) && !top.contains(a.e)) out.push(`verdeckt: ${name(a.e)} von ${name(top)}`);
   }
-  for (const e of scope.querySelectorAll('button span, button b, .fam-h > span, .chip b, .who b, .sub, .place-t span')) if (e.checkVisibility() && !e.closest('.vh, .notes') && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') out.push(`Text abgeschnitten: ${name(e)}`);
+  for (const e of scope.querySelectorAll('button span, button b, .fam-h > span, .chip b, .who b, .sub, .place-t span')) if (e.checkVisibility() && !e.closest('.vh, .notes') && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline' && getComputedStyle(e).clipPath === 'none') out.push(`Text abgeschnitten: ${name(e)}`);
   // Vorräte und Kartenknopf brauchen sichtbar Luft
   const res = root.querySelector('.res'), bmap = root.querySelector('.bmap');
   if (!big && res?.checkVisibility() && bmap?.checkVisibility()) { const gap = bmap.getBoundingClientRect().left - res.getBoundingClientRect().right; if (gap < 6) out.push(`Vorräte stoßen an den Kartenknopf: ${gap.toFixed(1)} px`); if (res.scrollWidth > res.clientWidth + 1) out.push('Vorräte laufen über'); }
@@ -108,153 +110,155 @@ for (const [fmt, opts] of formats) {
     for (const o of r.out) console.log('        ', o);
   };
 
-  await check('start', 0.5);
-  if (!wide) { await press('.dock .main'); await check('gebaeude', 0.2); }
-  await press('.tabs button:nth-child(2)');
-  await check('einheiten', 0.2);
-  if (!wide) await press('.sheet .shut');
+  if (teil !== 'voelker') {
+    await check('start', 0.5);
+    if (!wide) { await press('.dock .main'); await check('gebaeude', 0.2); }
+    await press('.tabs button:nth-child(2)');
+    await check('einheiten', 0.2);
+    if (!wide) await press('.sheet .shut');
 
-  // Technikbaum in der Pause
-  await press('.sys button[aria-label=Pause]');
-  await press('.tech-d summary');
-  await page.waitForTimeout(500);
-  await page.screenshot({ path: `${dir}/${fmt}-pause-technik.png`, timeout: 120000 });
-  const wide2 = await page.evaluate(() => { const d = document.querySelector('.dlg'); return d.scrollWidth > d.clientWidth + 1 || document.querySelectorAll('.tech .step').length < 4; });
-  if (wide2) { failed++; console.log(`FEHLT ${fmt} Technikbaum passt nicht in die Pause`); }
-  await press('.over .prime');
+    // Technikbaum in der Pause
+    await press('.sys button[aria-label=Pause]');
+    await press('.tech-d summary');
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `${dir}/${fmt}-pause-technik.png`, timeout: 120000 });
+    const wide2 = await page.evaluate(() => { const d = document.querySelector('.dlg'); return d.scrollWidth > d.clientWidth + 1 || document.querySelectorAll('.tech .step').length < 4; });
+    if (wide2) { failed++; console.log(`FEHLT ${fmt} Technikbaum passt nicht in die Pause`); }
+    await press('.over .prime');
 
-  // Baufahrzeug wählen: am Handy stehen die Gebäudekarten in der Auswahl, in der Kommandoleiste links
-  await press('.dock .crew');
-  await check('baufahrzeug', 0.15);
-  const plans = await page.locator(wide ? '.sheet .card[data-kind=kraftwerk]' : '.sel .card[data-kind=kraftwerk]').first().isVisible();
-  if (!plans) { failed++; console.log(`FEHLT ${fmt} Baufahrzeug zeigt keine Gebäudekarten`); }
-  await press(wide ? '.sheet .card[data-kind=kraftwerk]' : '.sel .card[data-kind=kraftwerk]');
-  if (!finger) { const at = await page.evaluate(() => { const { game, renderer } = window.__gw, hq = [...game.state.entities.values()].find((e) => e.side === 0 && e.kind === 'kommando'); for (let r = 7; r < 24; r++) for (let a = 0; a < 6.28; a += 0.3) { const x = hq.x + Math.cos(a) * r, z = hq.z + Math.sin(a) * r, p = renderer.worldToScreen(x, 1, z); if (p.y > 120 && p.y < innerHeight - 260 && p.x > 380 && p.x < innerWidth - 60 && game.canPlace(0, 'kraftwerk', { x, z }).ok) return p; } }); await page.mouse.move(at.x, at.y); await page.waitForTimeout(200); await page.mouse.click(at.x, at.y); }
-  else await press('.place .tool.main');
-  await page.waitForTimeout(500);
-  const sent = await page.evaluate(() => [...window.__gw.game.state.entities.values()].filter((e) => e.side === 0 && e.kind === 'bauwagen' && e.state === 'build').length);
-  if (!sent) { failed++; console.log(`FEHLT ${fmt} kein Baufahrzeug unterwegs zum Bauplatz`); }
-  await check('bau-unterwegs', 0.15);
-  // Bau beginnen lassen, alle abziehen: die Baustelle ruht und trägt ein Schild
-  await page.evaluate(() => { const g = window.__gw.game, s = g.state, crew = () => [...s.entities.values()].filter((e) => e.side === 0 && e.kind === 'bauwagen'); for (let i = 0; i < 20 * 60 && ![...s.entities.values()].some((e) => e.side === 0 && e.isBuilding && e.progress > 0.2 && e.progress < 1); i++) g.step(); g.command(0, { type: 'stop', ids: crew().map((e) => e.id) }); for (let i = 0; i < 80; i++) g.step(); });
-  await check('bau-ruht', 0.15);
-  if (!(await page.locator('.sign').count())) { failed++; console.log(`FEHLT ${fmt} kein Schild über der ruhenden Baustelle`); }
-  const site = await page.evaluate(() => { const { game, renderer } = window.__gw, e = [...game.state.entities.values()].find((x) => x.side === 0 && x.isBuilding && x.progress < 1); renderer.camera.x = e.x; renderer.camera.z = e.z + 4; return e.id; });
-  // Kamera schieben, bis die Baustelle neben den Tafeln frei liegt
-  for (const [dx, dz] of [[0, 4], [0, 10], [0, 16], [8, 4], [14, 4], [14, 12]]) {
-    await page.evaluate(([id, x, z]) => { const { game, renderer } = window.__gw, e = game.state.entities.get(id); renderer.camera.x = e.x + x; renderer.camera.z = e.z + z; }, [site, dx, dz]);
-    await page.waitForTimeout(700);
-    if (await page.evaluate((id) => { const { game, renderer } = window.__gw, e = game.state.entities.get(id), p = renderer.worldToScreen(e.x, 1, e.z); return document.elementFromPoint(p.x, p.y)?.id === 'view'; }, site)) break;
-  }
-  // Kontextbefehl auf die eigene Baustelle: weiterbauen
-  // Der Boden ist uneben: die Bildzeile suchen, die wirklich auf die Baustelle fällt
-  const sp = await page.evaluate((id) => { const { game, renderer } = window.__gw, e = game.state.entities.get(id), p = renderer.worldToScreen(e.x, 1, e.z); let best = 1e9, y = p.y; for (let d = -90; d < 60; d += 2) { const g = renderer.screenToGround(p.x, p.y + d), f = g ? Math.hypot(g.x - e.x, g.z - e.z) : 1e9; if (f < best) { best = f; y = p.y + d; } } return { x: p.x, y: y - 6 }; }, site);
-  await (finger ? page.touchscreen.tap(sp.x, sp.y) : page.mouse.click(sp.x, sp.y, { button: 'right' }));
-  await page.waitForTimeout(300);
-  if (!(await page.evaluate((id) => [...window.__gw.game.state.entities.values()].some((e) => e.kind === 'bauwagen' && e.targetId === id && e.state === 'build'), site))) { failed++; console.log(`FEHLT ${fmt} Befehl auf die Baustelle baut nicht weiter`, await page.evaluate(([id, p]) => { const { game, ui } = window.__gw, e = game.state.entities.get(id); return JSON.stringify({ p, oben: document.elementFromPoint(p.x, p.y)?.className || document.elementFromPoint(p.x, p.y)?.id, wahl: [...ui.view.selected].map((i) => game.state.entities.get(i)?.kind), bau: [e.x, e.z, e.progress], wagen: [...game.state.entities.values()].filter((x) => x.side === 0 && x.kind === 'bauwagen').map((x) => [x.x, x.z, x.state, x.targetId]) }); }, [site, sp])); await page.screenshot({ path: `${dir}/${fmt}-FEHLT-weiterbauen.png` }); }
-  await press('.sel .mini');
-
-  // Alles bauen, dann eine gemischte Truppe
-  const built = await erect(page, ['kraftwerk', 'kraftwerk', 'kaserne', 'fabrik', 'lage']);
-  if (Object.values(built).some((v) => !v)) { failed++; console.log(`FEHLT ${fmt} Basis: ${JSON.stringify(built)}`); }
-  // Forschung im Lagezentrum, bevor Truppen davorstehen
-  await page.evaluate(() => { const g = window.__gw.game, p = g.state.players[0], t = p.tech; p.salt = 9000; g.command(0, { type: 'research', tech: 'versorgung' }); t.gebaeude = 2; t.fahrzeuge = 4; });
-  await poke('lage');
-  await check('forschung', 0.15);
-  if ((await page.locator('.tech-c').count()) !== 4) { failed++; console.log(`FEHLT ${fmt} Forschungskarten`); }
-  await press('.sel .mini');
-  await page.evaluate(() => {
-    const g = window.__gw.game, s = g.state, me = s.players[0];
-    const run = (sec) => { for (let i = 0; i < sec * 20; i++) g.step(); };
-    me.salt = 60000;
-    const from = { schuetzen: 'kaserne', raketen: 'kaserne', pioniere: 'kaserne', scharf: 'kaserne', spaeher: 'fabrik', panzer: 'fabrik', haubitze: 'fabrik' };
-    const order = () => { for (const [kind, b] of Object.entries(from)) { const w = [...s.entities.values()].find((e) => e.side === 0 && e.kind === b); g.command(0, { type: 'train', buildingId: w.id, kind }); } };
-    order(); run(75); order();
-    me.salt = 12345;
-  });
-  await press('.dock .army');
-  await check('armee');
-  // Gruppen speichern: am Handy lange drücken, am PC Umschalt + Zahl
-  if (finger) for (const n of [1, 2]) await longPress(`.group:nth-child(${n})`);
-  else for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) await page.keyboard.press(`Shift+Digit${n}`);
-  await check('gruppen');
-  await press('.sel .unit[data-kind=pioniere]');
-  await check('pioniere');
-  await press('.sel .mini');
-  if (finger) { await press('.group:nth-child(1)'); const n = await page.locator('.unit').count(); if (n < 7) { failed++; console.log(`FEHLT ${fmt} Gruppe 1 holt nur ${n} Arten zurück`); } await press('.sel .mini'); }
-  for (const b of ['kommando', 'kaserne', 'fabrik']) {
-    // auf langsamen Rechnern ist die Warteschlange sonst schon leer
-    await page.evaluate((k) => { const g = window.__gw.game, e = [...g.state.entities.values()].find((x) => x.side === 0 && x.kind === k); if (k !== 'kommando') while (e.queue.length < 3 && g.command(0, { type: 'train', buildingId: e.id, kind: k === 'kaserne' ? 'pioniere' : 'panzer' }).ok); }, b);
-    await poke(b);
-    await check(b, 0.15);
-    if (b !== 'kommando' && !(await page.locator('.slot:not(.free)').count())) { failed++; console.log(`FEHLT ${fmt} Warteschlange nicht zu sehen: ${b}`); }
-    if (finger && b === 'fabrik') {
-      // Tooltip durch langes Drücken, muss danach von selbst verschwinden
-      await longPress(wide ? '.sheet .fam .card' : '.sel .card');
-      if (!(await page.locator('.hud > .tip').isVisible())) { failed++; console.log(`FEHLT ${fmt} langes Drücken zeigt keinen Tooltip`); }
-      await check('tooltip', 0.1);
-      await page.waitForTimeout(1800);
-      if (await page.locator('.hud > .tip').isVisible()) { failed++; console.log(`FEHLT ${fmt} Tooltip bleibt offen`); }
+    // Baufahrzeug wählen: am Handy stehen die Gebäudekarten in der Auswahl, in der Kommandoleiste links
+    await press('.dock .crew');
+    await check('baufahrzeug', 0.15);
+    const plans = await page.locator(wide ? '.sheet .card[data-kind=kraftwerk]' : '.sel .card[data-kind=kraftwerk]').first().isVisible();
+    if (!plans) { failed++; console.log(`FEHLT ${fmt} Baufahrzeug zeigt keine Gebäudekarten`); }
+    await press(wide ? '.sheet .card[data-kind=kraftwerk]' : '.sel .card[data-kind=kraftwerk]');
+    if (!finger) { const at = await page.evaluate(() => { const { game, renderer } = window.__gw, hq = [...game.state.entities.values()].find((e) => e.side === 0 && e.kind === 'kommando'); for (let r = 7; r < 24; r++) for (let a = 0; a < 6.28; a += 0.3) { const x = hq.x + Math.cos(a) * r, z = hq.z + Math.sin(a) * r, p = renderer.worldToScreen(x, 1, z); if (p.y > 120 && p.y < innerHeight - 260 && p.x > 380 && p.x < innerWidth - 60 && game.canPlace(0, 'kraftwerk', { x, z }).ok) return p; } }); await page.mouse.move(at.x, at.y); await page.waitForTimeout(200); await page.mouse.click(at.x, at.y); }
+    else await press('.place .tool.main');
+    await page.waitForTimeout(500);
+    const sent = await page.evaluate(() => [...window.__gw.game.state.entities.values()].filter((e) => e.side === 0 && e.kind === 'bauwagen' && e.state === 'build').length);
+    if (!sent) { failed++; console.log(`FEHLT ${fmt} kein Baufahrzeug unterwegs zum Bauplatz`); }
+    await check('bau-unterwegs', 0.15);
+    // Bau beginnen lassen, alle abziehen: die Baustelle ruht und trägt ein Schild
+    await page.evaluate(() => { const g = window.__gw.game, s = g.state, crew = () => [...s.entities.values()].filter((e) => e.side === 0 && e.kind === 'bauwagen'); for (let i = 0; i < 20 * 60 && ![...s.entities.values()].some((e) => e.side === 0 && e.isBuilding && e.progress > 0.2 && e.progress < 1); i++) g.step(); g.command(0, { type: 'stop', ids: crew().map((e) => e.id) }); for (let i = 0; i < 80; i++) g.step(); });
+    await check('bau-ruht', 0.15);
+    if (!(await page.locator('.sign').count())) { failed++; console.log(`FEHLT ${fmt} kein Schild über der ruhenden Baustelle`); }
+    const site = await page.evaluate(() => { const { game, renderer } = window.__gw, e = [...game.state.entities.values()].find((x) => x.side === 0 && x.isBuilding && x.progress < 1); renderer.camera.x = e.x; renderer.camera.z = e.z + 4; return e.id; });
+    // Kamera schieben, bis die Baustelle neben den Tafeln frei liegt
+    for (const [dx, dz] of [[0, 4], [0, 10], [0, 16], [8, 4], [14, 4], [14, 12]]) {
+      await page.evaluate(([id, x, z]) => { const { game, renderer } = window.__gw, e = game.state.entities.get(id); renderer.camera.x = e.x + x; renderer.camera.z = e.z + z; }, [site, dx, dz]);
+      await page.waitForTimeout(700);
+      if (await page.evaluate((id) => { const { game, renderer } = window.__gw, e = game.state.entities.get(id), p = renderer.worldToScreen(e.x, 1, e.z); return document.elementFromPoint(p.x, p.y)?.id === 'view'; }, site)) break;
     }
+    // Kontextbefehl auf die eigene Baustelle: weiterbauen
+    // Der Boden ist uneben: die Bildzeile suchen, die wirklich auf die Baustelle fällt
+    const sp = await page.evaluate((id) => { const { game, renderer } = window.__gw, e = game.state.entities.get(id), p = renderer.worldToScreen(e.x, 1, e.z); let best = 1e9, y = p.y; for (let d = -90; d < 60; d += 2) { const g = renderer.screenToGround(p.x, p.y + d), f = g ? Math.hypot(g.x - e.x, g.z - e.z) : 1e9; if (f < best) { best = f; y = p.y + d; } } return { x: p.x, y: y - 6 }; }, site);
+    await (finger ? page.touchscreen.tap(sp.x, sp.y) : page.mouse.click(sp.x, sp.y, { button: 'right' }));
+    await page.waitForTimeout(300);
+    if (!(await page.evaluate((id) => [...window.__gw.game.state.entities.values()].some((e) => e.kind === 'bauwagen' && e.targetId === id && e.state === 'build'), site))) { failed++; console.log(`FEHLT ${fmt} Befehl auf die Baustelle baut nicht weiter`, await page.evaluate(([id, p]) => { const { game, ui } = window.__gw, e = game.state.entities.get(id); return JSON.stringify({ p, oben: document.elementFromPoint(p.x, p.y)?.className || document.elementFromPoint(p.x, p.y)?.id, wahl: [...ui.view.selected].map((i) => game.state.entities.get(i)?.kind), bau: [e.x, e.z, e.progress], wagen: [...game.state.entities.values()].filter((x) => x.side === 0 && x.kind === 'bauwagen').map((x) => [x.x, x.z, x.state, x.targetId]) }); }, [site, sp])); await page.screenshot({ path: `${dir}/${fmt}-FEHLT-weiterbauen.png` }); }
     await press('.sel .mini');
+
+    // Alles bauen, dann eine gemischte Truppe
+    const built = await erect(page, ['kraftwerk', 'kraftwerk', 'kaserne', 'fabrik', 'lage']);
+    if (Object.values(built).some((v) => !v)) { failed++; console.log(`FEHLT ${fmt} Basis: ${JSON.stringify(built)}`); }
+    // Forschung im Lagezentrum, bevor Truppen davorstehen
+    await page.evaluate(() => { const g = window.__gw.game, p = g.state.players[0], t = p.tech; p.salt = 9000; g.command(0, { type: 'research', tech: 'versorgung' }); t.gebaeude = 2; t.fahrzeuge = 4; });
+    await poke('lage');
+    await check('forschung', 0.15);
+    if ((await page.locator('.tech-c').count()) !== 4) { failed++; console.log(`FEHLT ${fmt} Forschungskarten`); }
+    await press('.sel .mini');
+    await page.evaluate(() => {
+      const g = window.__gw.game, s = g.state, me = s.players[0];
+      const run = (sec) => { for (let i = 0; i < sec * 20; i++) g.step(); };
+      me.salt = 60000;
+      const from = { schuetzen: 'kaserne', raketen: 'kaserne', pioniere: 'kaserne', scharf: 'kaserne', spaeher: 'fabrik', panzer: 'fabrik', haubitze: 'fabrik' };
+      const order = () => { for (const [kind, b] of Object.entries(from)) { const w = [...s.entities.values()].find((e) => e.side === 0 && e.kind === b); g.command(0, { type: 'train', buildingId: w.id, kind }); } };
+      order(); run(75); order();
+      me.salt = 12345;
+    });
+    await press('.dock .army');
+    await check('armee');
+    // Gruppen speichern: am Handy lange drücken, am PC Umschalt + Zahl
+    if (finger) for (const n of [1, 2]) await longPress(`.group:nth-child(${n})`);
+    else for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) await page.keyboard.press(`Shift+Digit${n}`);
+    await check('gruppen');
+    await press('.sel .unit[data-kind=pioniere]');
+    await check('pioniere');
+    await press('.sel .mini');
+    if (finger) { await press('.group:nth-child(1)'); const n = await page.locator('.unit').count(); if (n < 7) { failed++; console.log(`FEHLT ${fmt} Gruppe 1 holt nur ${n} Arten zurück`); } await press('.sel .mini'); }
+    for (const b of ['kommando', 'kaserne', 'fabrik']) {
+      // auf langsamen Rechnern ist die Warteschlange sonst schon leer
+      await page.evaluate((k) => { const g = window.__gw.game, e = [...g.state.entities.values()].find((x) => x.side === 0 && x.kind === k); if (k !== 'kommando') while (e.queue.length < 3 && g.command(0, { type: 'train', buildingId: e.id, kind: k === 'kaserne' ? 'pioniere' : 'panzer' }).ok); }, b);
+      await poke(b);
+      await check(b, 0.15);
+      if (b !== 'kommando' && !(await page.locator('.slot:not(.free)').count())) { failed++; console.log(`FEHLT ${fmt} Warteschlange nicht zu sehen: ${b}`); }
+      if (finger && b === 'fabrik') {
+        // Tooltip durch langes Drücken, muss danach von selbst verschwinden
+        await longPress(wide ? '.sheet .fam .card' : '.sel .card');
+        if (!(await page.locator('.hud > .tip').isVisible())) { failed++; console.log(`FEHLT ${fmt} langes Drücken zeigt keinen Tooltip`); }
+        await check('tooltip', 0.1);
+        await page.waitForTimeout(1800);
+        if (await page.locator('.hud > .tip').isVisible()) { failed++; console.log(`FEHLT ${fmt} Tooltip bleibt offen`); }
+      }
+      await press('.sel .mini');
+    }
+
+    // Kommandofähigkeiten: Abklingzeit, bereit, Zielwahl
+    await check('faehigkeiten-warten');
+    await page.evaluate(() => { const { game, renderer } = window.__gw, s = game.state, me = s.players[0], hq = [...s.entities.values()].find((e) => e.side === 0 && e.kind === 'kommando'); for (let i = 0; i < 20 * 80 && me.powers.some((p) => p.ready > 0); i++) game.step(); me.salt = 9000; renderer.camera.x = hq.x; renderer.camera.z = hq.z; });
+    await check('faehigkeiten-bereit');
+    await press('.power[data-power=aufklaerung]');
+    if (!finger) await page.mouse.move(opts.viewport.width / 2, opts.viewport.height / 3);
+    await check('faehigkeit-ziel');
+    if (finger) await press('.place .tool.main'); else await page.mouse.click(opts.viewport.width / 2, opts.viewport.height / 3);
+    await page.waitForTimeout(400);
+    if (!(await page.evaluate(() => window.__gw.game.state.players[0].powers[0].ready > 0))) { failed++; console.log(`FEHLT ${fmt} Fähigkeit wurde nicht ausgelöst`); }
+    await check('faehigkeit-laeuft');
+    await page.evaluate(() => { const { game, ui, renderer } = window.__gw, c = renderer.camera; ui.handleEvents([{ type: 'power', side: 1, power: 'trommelfeuer', x: c.x, z: c.z }, { type: 'power', side: 1, power: 'konvoi', x: 5, z: 5 }]); void game; });
+    await check('faehigkeit-gegner');
+
+    // Bauplatz
+    if (wide) await page.keyboard.press('b').then(() => page.keyboard.press('b')); else await press('.dock .main');
+    if (!(await page.locator('.card[data-kind=turm]').first().isVisible())) await press('.tabs button:nth-child(1)');
+    await press('.card[data-kind=turm]');
+    if (!finger) await page.mouse.move(opts.viewport.width / 2, opts.viewport.height / 3);
+    await check('bauplatz');
+    if (finger) await press('.place .tool'); else await page.keyboard.press('Escape');
+
+    if (!wide) { await press('.bmap'); await check('karte-gross'); await press('.map-x'); }
+    else if (!finger) { await page.locator('.card').first().hover(); await check('tooltip'); await page.mouse.move(600, 300); }
+
+    // Mission: Ziele rundum, Funk und Meldungen zugleich
+    await page.evaluate(() => {
+      const { game, ui } = window.__gw, s = game.state, m = s.map.size, c = window.__gw.renderer.camera;
+      const o = (id, text, x, z, optional = false) => ({ id, text, optional, status: 'offen', progress: { now: 1, goal: 4 }, timeLeft: id === 'a' ? 95 : null, marker: { x, z, r: 9 } });
+      s.mission = {
+        id: 'weisse-pfanne', allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'turm'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'spaeher', 'panzer', 'haubitze', 'pioniere', 'bastion'] },
+        objectives: [o('a', 'Halte die alte Funkstation bis zum nächsten Zug', 12, 12), o('b', 'Zerstöre den Vorposten', m - 12, 14), o('c', 'Bringe zwei Förderlaster zum Sammelplatz', m - 14, m - 14, true), { ...o('d', 'Verliere keinen Förderlaster', 0, 0, true), marker: null }],
+      };
+      c.x = m / 2; c.z = m / 2;
+      ui.handleEvents([{ type: 'radio', speaker: 'brandt', text: 'Der Zug steht noch am Pass. Halte die Weiche frei, bis er vorbei ist, dann rückst du nach.' }, { type: 'underAttack', side: 0, x: 20, z: 20 }]);
+    });
+    await press('.dock .army');
+    await check('mission', 0.25);
+    if (await page.locator('.mark:visible').count() === 0) { failed++; console.log(`FEHLT ${fmt} kein Richtungspfeil`); }
+    // Ein Druck auf den Funkspruch schließt ihn
+    const rb = await page.locator('.radio').boundingBox();
+    if (!rb) { failed++; console.log(`FEHLT ${fmt} Funkspruch nicht zu sehen`); }
+    else {
+      await (finger ? page.touchscreen.tap(rb.x + rb.width / 2, rb.y + rb.height / 2) : page.mouse.click(rb.x + rb.width / 2, rb.y + rb.height / 2));
+      await page.waitForTimeout(200);
+      if (await page.locator('.radio').count()) { failed++; console.log(`FEHLT ${fmt} Funkspruch lässt sich nicht schließen`); }
+    }
+    const head = page.locator('.objs button').first();
+    if (await head.count() && (await head.getAttribute('aria-expanded')) !== 'true') { await press('.objs button'); await check('mission-ziele', 0.2); }
+    if (!wide) { await page.evaluate(() => { const h = document.querySelector('.objs button[aria-expanded=true]'); h?.click(); }); await press('.dock .main'); await check('mission-bauen', 0.15); await press('.sheet .shut'); }
+    await page.evaluate(() => { const g = window.__gw.game, m = g.state.mission; m.allowed = { buildings: [], units: [] }; for (const e of g.state.entities.values()) if (e.side === 0 && e.isBuilding) g.command(0, { type: 'sell', buildingId: e.id }); });
+    await check('mission-ohne-bau');
+    const left = await page.evaluate(() => ['.sheet', '.dock .main', '.salt'].filter((q) => document.querySelector(q)?.checkVisibility()));
+    if (left.length) { failed++; console.log(`FEHLT ${fmt} ohne Bauerlaubnis noch sichtbar: ${left}`); }
   }
-
-  // Kommandofähigkeiten: Abklingzeit, bereit, Zielwahl
-  await check('faehigkeiten-warten');
-  await page.evaluate(() => { const { game, renderer } = window.__gw, s = game.state, me = s.players[0], hq = [...s.entities.values()].find((e) => e.side === 0 && e.kind === 'kommando'); for (let i = 0; i < 20 * 80 && me.powers.some((p) => p.ready > 0); i++) game.step(); me.salt = 9000; renderer.camera.x = hq.x; renderer.camera.z = hq.z; });
-  await check('faehigkeiten-bereit');
-  await press('.power[data-power=aufklaerung]');
-  if (!finger) await page.mouse.move(opts.viewport.width / 2, opts.viewport.height / 3);
-  await check('faehigkeit-ziel');
-  if (finger) await press('.place .tool.main'); else await page.mouse.click(opts.viewport.width / 2, opts.viewport.height / 3);
-  await page.waitForTimeout(400);
-  if (!(await page.evaluate(() => window.__gw.game.state.players[0].powers[0].ready > 0))) { failed++; console.log(`FEHLT ${fmt} Fähigkeit wurde nicht ausgelöst`); }
-  await check('faehigkeit-laeuft');
-  await page.evaluate(() => { const { game, ui, renderer } = window.__gw, c = renderer.camera; ui.handleEvents([{ type: 'power', side: 1, power: 'trommelfeuer', x: c.x, z: c.z }, { type: 'power', side: 1, power: 'konvoi', x: 5, z: 5 }]); void game; });
-  await check('faehigkeit-gegner');
-
-  // Bauplatz
-  if (wide) await page.keyboard.press('b').then(() => page.keyboard.press('b')); else await press('.dock .main');
-  if (!(await page.locator('.card[data-kind=turm]').first().isVisible())) await press('.tabs button:nth-child(1)');
-  await press('.card[data-kind=turm]');
-  if (!finger) await page.mouse.move(opts.viewport.width / 2, opts.viewport.height / 3);
-  await check('bauplatz');
-  if (finger) await press('.place .tool'); else await page.keyboard.press('Escape');
-
-  if (!wide) { await press('.bmap'); await check('karte-gross'); await press('.map-x'); }
-  else if (!finger) { await page.locator('.card').first().hover(); await check('tooltip'); await page.mouse.move(600, 300); }
-
-  // Mission: Ziele rundum, Funk und Meldungen zugleich
-  await page.evaluate(() => {
-    const { game, ui } = window.__gw, s = game.state, m = s.map.size, c = window.__gw.renderer.camera;
-    const o = (id, text, x, z, optional = false) => ({ id, text, optional, status: 'offen', progress: { now: 1, goal: 4 }, timeLeft: id === 'a' ? 95 : null, marker: { x, z, r: 9 } });
-    s.mission = {
-      id: 'weisse-pfanne', allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'turm'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'spaeher', 'panzer', 'haubitze', 'pioniere', 'bastion'] },
-      objectives: [o('a', 'Halte die alte Funkstation bis zum nächsten Zug', 12, 12), o('b', 'Zerstöre den Vorposten', m - 12, 14), o('c', 'Bringe zwei Förderlaster zum Sammelplatz', m - 14, m - 14, true), { ...o('d', 'Verliere keinen Förderlaster', 0, 0, true), marker: null }],
-    };
-    c.x = m / 2; c.z = m / 2;
-    ui.handleEvents([{ type: 'radio', speaker: 'brandt', text: 'Der Zug steht noch am Pass. Halte die Weiche frei, bis er vorbei ist, dann rückst du nach.' }, { type: 'underAttack', side: 0, x: 20, z: 20 }]);
-  });
-  await press('.dock .army');
-  await check('mission', 0.25);
-  if (await page.locator('.mark:visible').count() === 0) { failed++; console.log(`FEHLT ${fmt} kein Richtungspfeil`); }
-  // Ein Druck auf den Funkspruch schließt ihn
-  const rb = await page.locator('.radio').boundingBox();
-  if (!rb) { failed++; console.log(`FEHLT ${fmt} Funkspruch nicht zu sehen`); }
-  else {
-    await (finger ? page.touchscreen.tap(rb.x + rb.width / 2, rb.y + rb.height / 2) : page.mouse.click(rb.x + rb.width / 2, rb.y + rb.height / 2));
-    await page.waitForTimeout(200);
-    if (await page.locator('.radio').count()) { failed++; console.log(`FEHLT ${fmt} Funkspruch lässt sich nicht schließen`); }
-  }
-  const head = page.locator('.objs button').first();
-  if (await head.count() && (await head.getAttribute('aria-expanded')) !== 'true') { await press('.objs button'); await check('mission-ziele', 0.2); }
-  if (!wide) { await page.evaluate(() => { const h = document.querySelector('.objs button[aria-expanded=true]'); h?.click(); }); await press('.dock .main'); await check('mission-bauen', 0.15); await press('.sheet .shut'); }
-  await page.evaluate(() => { const g = window.__gw.game, m = g.state.mission; m.allowed = { buildings: [], units: [] }; for (const e of g.state.entities.values()) if (e.side === 0 && e.isBuilding) g.command(0, { type: 'sell', buildingId: e.id }); });
-  await check('mission-ohne-bau');
-  const left = await page.evaluate(() => ['.sheet', '.dock .main', '.salt'].filter((q) => document.querySelector(q)?.checkVisibility()));
-  if (left.length) { failed++; console.log(`FEHLT ${fmt} ohne Bauerlaubnis noch sichtbar: ${left}`); }
   // Andere Völker: Karten, Tasten und gesperrte Einheiten am Anfang
-  for (const nation of ['varnholt', 'thalvor']) {
+  if (teil !== 'basis') for (const nation of ['varnholt', 'thalvor']) {
     await page.goto('about:blank'); await page.goto(url); await enter(page, nation);
     await check(`${nation}-start`, 0.45);
     if (!wide) await press('.dock .main');

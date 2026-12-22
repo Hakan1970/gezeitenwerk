@@ -270,6 +270,8 @@ export interface CameraState {
   x: number; z: number;
   /** Abstand in Metern, MIN_ZOOM..MAX_ZOOM */
   dist: number;
+  /** Feste Kamera für Szenen: Neigung, Drehung und Öffnungswinkel in Grad */
+  szene?: { neigung: number; drehung: number; winkel: number };
 }
 
 export type Quality = 'niedrig' | 'mittel' | 'hoch';
@@ -295,7 +297,7 @@ export interface Sound {
   unlock(): void;
   setVolume(v: number): void;
   handleEvents(events: GameEvent[], state: GameState, cam: CameraState): void;
-  ui(kind: 'click' | 'select' | 'order' | 'error' | 'place'): void;
+  ui(kind: 'click' | 'select' | 'order' | 'error' | 'place' | 'tab' | 'open' | 'close' | 'start' | 'queue'): void;
   setMusic(v: number): void;
   /** Menümusik oder Musik der Partie */
   scene(s: 'menue' | 'spiel'): void;

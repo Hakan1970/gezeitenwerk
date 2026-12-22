@@ -51,10 +51,10 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
   const chronicle = createChronicle(st);
   sound.setVolume(settings.volume); renderer.setQuality(settings.quality); hud.speed(speed);
 
-  function resume(): void { over?.close(); over = null; sound.ui('click'); }
+  function resume(): void { over?.close(); over = null; sound.ui('close'); }
   function pause(): void {
     if (over || ended) return;
-    sound.ui('click');
+    sound.ui('open');
     const leaveNote = h('p', { class: 'slot-note', role: 'status' });
     let stuck = false;
     const leave = button('Sichern und beenden', '', () => {
