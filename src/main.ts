@@ -130,6 +130,7 @@ function begin(r: GameRoute, game: Game, veil: HTMLElement): void {
   app.append(canvas, root); // unter dem Ladebild, bis das erste Bild steht
 
   const renderer: Renderer = createRenderer(canvas, game.state);
+  sound.handleEvents([], game.state, renderer.camera); // damit die Musik gleich weiß, um welche Partie es geht
   const saveTo = (s: Slot): boolean => {
     if (game.state.winner !== null) return true; // nichts mehr zu sichern
     let save: SaveGame;
