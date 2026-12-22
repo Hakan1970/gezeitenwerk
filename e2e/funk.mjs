@@ -39,13 +39,16 @@ const zahl = async () => (await gesagt()).length;
 await page.waitForTimeout(2500);
 
 for (const kind of ['laster', 'bauwagen']) {
+  // anhalten, sonst fährt der Laster unter dem Klick weg
+  await page.evaluate((k) => { const g = window.__gw.game; g.command(0, { type: 'stop', ids: [...g.state.entities.values()].filter((e) => e.side === 0 && e.kind === k).map((e) => e.id) }); }, kind);
+  await page.waitForTimeout(800);
   let ab = await zahl(); const p = await ziel(kind);
   await page.mouse.click(p.x, p.y);
   check(`${kind} meldet sich`, !!await kommt(new RegExp(`^${kind}_wahl`), ab), (await gesagt()).slice(ab).join(' '));
   await page.waitForTimeout(3000);
   ab = await zahl(); await page.mouse.click(p.x + 150, p.y + 130, { button: 'right' });
   check(`${kind} bestätigt die Fahrt`, !!await kommt(new RegExp(`^${kind}_(los|salz)`), ab), (await gesagt()).slice(ab).join(' '));
-  await page.keyboard.press('Escape'); await page.waitForTimeout(3000);
+  await page.waitForTimeout(3000);
 }
 let ab = await zahl(); await melde({ type: 'researched', side: 0, tech: 'trupps', tier: 1 });
 check('Forschung wird gemeldet', !!await kommt(/^lage_forschung/, ab));

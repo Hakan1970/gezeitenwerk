@@ -56,10 +56,14 @@ SPRUECHE = {
         'geschuetz': {
             'haubitze': {'wahl': ['Haubitze, ich brauche Koordinaten.', 'Karte liegt auf dem Tisch.'], 'los': ['Sporne hoch, Stellungswechsel.', 'Das dauert, aber wir kommen.'], 'feuer': ['Über den Berg, Schuss!', 'Einschlag in zwölf Sekunden.', 'Zwei Grad höher. Feuer!']},
             'flak': {'wahl': ['Flugabwehr, Radar dreht.', 'Himmel ist leer.'], 'los': ['Wir sichern den Weg nach oben.', 'Flakpanzer rollt.'], 'feuer': ['Flieger im Tal, Feuer!', 'Holt ihn vom Himmel!']},
+            'werfer': {'wahl': ['Acht Rohre geladen.'], 'los': ['Werfer rollt.'], 'feuer': ['Salve, los!']},
+            'belagerer': {'wahl': ['Großes Rohr hört.'], 'los': ['Schritt für Schritt.'], 'feuer': ['Mauern weg, Schuss!']},
         },
         'pilot': {
             'heli': {'wahl': ['Bergflieger hört.', 'Rotor läuft warm.'], 'los': ['Ich fliege durch die Schlucht.', 'Aufwind ist gut, ich komme.'], 'feuer': ['Anflug aus der Sonne!', 'Raketen frei!']},
             'jet': {'wahl': ['Jagdbomber startklar.', 'Welches Tal?'], 'los': ['Über den Wolken, verstanden.', 'Ich drehe ein.'], 'feuer': ['Ziel liegt im Kreuz.', 'Zwei Raketen, ein Anflug.']},
+            'transport': {'wahl': ['Tür ist offen.'], 'los': ['Drei Trupps, ein Flug.'], 'feuer': ['Türschütze, Feuer!']},
+            'kundschafter': {'wahl': ['Späher in der Luft.'], 'los': ['Ich sehe nach.']},
         },
         'leitstelle': {
             'lage': {'fertig': ['Gebäude steht.', 'Bau abgeschlossen.'], 'forschung': ['Neue Technik freigegeben.'], 'einheit': ['Verstärkung ist am Pass.'], 'angriff': ['Unsere Truppen werden angegriffen!', 'Feindkontakt!'], 'basis': ['Angriff auf unser Lager!', 'Feind an den Mauern!'], 'verloren': ['Wir haben ein Gebäude verloren.'], 'erobert': ['Das Gebäude gehört jetzt uns.'], 'weg': ['Der Feind hat ein Gebäude besetzt!'], 'sieg': ['Der Pass ist gehalten. Gute Arbeit.'], 'niederlage': ['Der Pass ist gefallen. Rückzug.']},
@@ -79,6 +83,7 @@ SPRUECHE = {
             'moerser': {'wahl': ['Mörserwagen steht krumm, trifft aber.', 'Granaten sind warm.'], 'los': ['Festhalten, es holpert.', 'Wir rumpeln rüber.'], 'feuer': ['Schön steil, Feuer!', 'Es hagelt gleich!']},
             'sprenger': {'wahl': ['Sprengkarren am Draht.'], 'los': ['Karren rollt, keiner sitzt drin.', 'Ich lenke von hier.'], 'feuer': ['Letzte Fahrt, volle Ladung!', 'Weg vom Karren!']},
             'flak': {'wahl': ['Flak hört, alles ruhig oben.', 'Vier Rohre, frisch geölt.'], 'los': ['Wir kommen mit.', 'Blick nach oben, Fuß aufs Gas.'], 'feuer': ['Komm runter da!', 'Vögel in Sicht, Feuer!']},
+            'flakburg': {'wahl': ['Flakburg hört.'], 'los': ['Die Burg zieht um.'], 'feuer': ['Himmel zu, Feuer!']},
         },
         'pionier': {
             'pioniere': {'wahl': ['Pioniere, was ist kaputt?', 'Hammer dabei, Draht dabei.'], 'los': ['Kiste zu, wir laufen.', 'Kommen schon.'], 'werkzeug': ['Ein Schlag, dann läuft es.', 'Das flicken wir mit Schrott.'], 'bergen': ['Schrott ist bares Geld.', 'Alles muss raus aus dem Wrack.'], 'erobern': ['Die Bude gehört jetzt uns.', 'Rein da und Sicherung raus.']},
@@ -93,6 +98,8 @@ SPRUECHE = {
         },
         'panzer': {
             'panzer': {'wahl': ['Panzer hört.', 'Vierzig Tonnen, gut gelaunt.'], 'los': ['Aus dem Weg, wir rollen.', 'Ketten durch den Schotter.'], 'feuer': ['Dicke Granate, Feuer!', 'Den drücken wir platt!', 'Rohr heiß, weiter!'], 'beschuss': ['Hat da wer geklopft?', 'Das gibt eine Beule!']},
+            'bohrer': {'wahl': ['Bohrer ist warm.'], 'los': ['Immer geradeaus.'], 'feuer': ['Mitten durch!']},
+            'schlacke': {'wahl': ['Schlacke glüht.'], 'los': ['Heiße Ladung rollt.'], 'feuer': ['Da, heiße Suppe!']},
         },
         'koloss': {
             'bastion': {'wahl': ['Bastion. Sprich.', 'Der Berg ist wach.'], 'los': ['Der Berg bewegt sich.', 'Wir brauchen keine Straße.'], 'feuer': ['Alle Rohre, jetzt!', 'Danach steht hier nichts mehr.'], 'beschuss': ['Das kitzelt.']},
@@ -138,6 +145,9 @@ SPRUECHE = {
             'flak': {'wahl': ['Luftraumkontrolle.', 'Keine Flüge gemeldet.'], 'los': ['Kontrollpunkt wird verlegt.', 'Wir begleiten Sie.'], 'feuer': ['Ihr Flug ist gestrichen!', 'Keine Landeerlaubnis!']},
             'heli': {'wahl': ['Luftfracht, wohin?', 'Bitte anschnallen.'], 'los': ['Direktflug, ohne Halt.', 'Wir heben pünktlich ab.'], 'feuer': ['Abwurf über dem Ziel!', 'Lieferung von oben!']},
             'jet': {'wahl': ['Expressflug ist startklar.', 'Nennen Sie mir das Ziel.'], 'los': ['Ankunft früher als geplant.', 'Kurs ist gesetzt.'], 'feuer': ['Zwei Sendungen, ein Empfänger.', 'Ziel bestätigt, Abwurf!']},
+            'abfang': {'wahl': ['Abfangdienst.'], 'los': ['Vor dem Schall da.'], 'feuer': ['Flug storniert!']},
+            'raketer': {'wahl': ['Sechs Pakete.'], 'los': ['Eilflug läuft.'], 'feuer': ['Sechsmal Express!']},
+            'frachter': {'wahl': ['Frachtflug hört.'], 'los': ['Fallschirme gepackt.']},
         },
         'leitstelle': {
             'lage': {'fertig': ['Gebäude betriebsbereit.', 'Bauabnahme erfolgt.'], 'forschung': ['Entwicklung abgeschlossen.'], 'einheit': ['Neues Personal eingetroffen.'], 'angriff': ['Unser Personal wird angegriffen!', 'Störung im Betriebsablauf!'], 'basis': ['Angriff auf das Betriebsgelände!', 'Unbefugte im Depot!'], 'verloren': ['Ein Standort wurde aufgegeben.'], 'erobert': ['Übernahme abgeschlossen.'], 'weg': ['Ein Standort wurde feindlich übernommen!'], 'sieg': ['Auftrag erfüllt. Der Vorstand dankt.'], 'niederlage': ['Der Betrieb wird eingestellt.']},
