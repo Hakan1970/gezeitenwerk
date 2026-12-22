@@ -17,7 +17,7 @@ const CAP: Record<PartName, number> = {
   flak: 90, flakturm: 90, heli: 70, rotor: 180, jet: 40, bombe: 320, flugplatz: 12,
   sani: 260, flammer: 390, soeldner: 520, werkstatt: 60, kran: 60, jaeger: 130, sprenger: 90, drohne: 70, bunker: 48, minen: 80, mine: 320, stollen: 24, mast: 24, gitter: 24,
   blockwerk: 4, grubenkopf: 4, schwarmhof: 4, hubplatz: 12, windsack: 12, geschuetz: 12, katze: 12, schmiede: 12, brocken: 40, seilrad: 8, frachtdrohne: 220,
-  abfang: 40, raketer: 40, frachter: 40, transport: 60, kundschafter: 60, belagerer: 60, belagerturm: 60, werfer: 90, werferkasten: 90, bohrer: 60, bohrkopf: 72, flakburg: 60, flakburgturm: 60, schlacke: 90, kuebel: 90,
+  schirm: 60, abfang: 40, raketer: 40, frachter: 40, transport: 60, kundschafter: 60, belagerer: 60, belagerturm: 60, werfer: 90, werferkasten: 90, bohrer: 60, bohrkopf: 72, flakburg: 60, flakburgturm: 60, schlacke: 90, kuebel: 90,
   geruest: 24, salz: 80, truemmer: 120, geschoss: 300, rakete: 128, flagge: 48,
 };
 const NOSHADOW: PartName[] = ['windsack', 'katze', 'geschoss', 'rakete', 'truemmer', 'ladung', 'rad', 'schaufel', 'mg', 'radar', 'flagge', 'panzerung', 'verkleidung', 'zusatz', 'abzeichen', 'antenne', 'schutz', 'mine', 'minen', 'propeller', 'geleitturm', 'kette', 'stoerant', 'flieger', 'kiste', 'rotor', 'bombe', 'seilrad', 'frachtdrohne', 'zierH', 'zierV', 'zierT'];
@@ -91,6 +91,8 @@ const FEDER: Partial<Record<Kind, number>> = { panzer: 0.075, bastion: 0.07, hau
 /** Waffen, die Hülsen auswerfen, mit deren Größe */
 const HUELSE: Partial<Record<Kind, number>> = { schuetzen: 0.055, spaeher: 0.075, sturm: 0.055, scharf: 0.07, geleit: 0.1, flak: 0.1, haubitze: 0.2, soeldner: 0.055, flakburg: 0.13 };
 /** Umfallende Soldaten: x y z Blick Seite Teil Alter Richtung */
+/** Sekunden am Fallschirm */
+const SPRUNG = 2.4;
 const FMAX = 64, FF = 8;
 /** Flugzeit abgesprengter Teile am Wrack */
 const WURF = 1;
@@ -246,6 +248,7 @@ export class Army {
   }
 
   draw(state: GameState, view: ViewState, alpha: number, dt: number, real: number, time: number, vx0: number, vx1: number, vz0: number, vz1: number): void {
+    this.uhr = time;
     const { map } = state, stamp = ++this.stamp; this.jetzt = state.time + (alpha - 1) * TICK;
     this.dec.drawBoden(dt, vx0, vx1, vz0, vz1);
     const lack0 = state.players[0].powerUsed > state.players[0].powerMade, lack1 = state.players[1].powerUsed > state.players[1].powerMade;
@@ -640,6 +643,11 @@ export class Army {
     this.fx.dust(x - fx * r * 0.9 + (Math.random() - 0.5) * r, gy, z - fz * r * 0.9 + (Math.random() - 0.5) * r, fuss ? 0.55 : r * 1.15);
   }
 
+  /** Trupps am Fallschirm: Kennung und Beginn des Sprungs */
+  private springt = new Map<number, number>();
+  private uhr = 0;
+  absprung(ids: readonly number[]): void { ids.forEach((id, i) => this.springt.set(id, this.uhr + i * 0.25)); }
+
   /** Ein Trupp: jeder Mann steht auf eigenem Boden, läuft in eigenem Takt und feuert reihum */
   private trupp(e: Entity, v: Vis, t: Trupp, x: number, z: number, heading: number, tint: number[], dt: number, time: number, state: GameState, moving: boolean): void {
     const map = state.map, full = t.wer.length, n = clamp(Math.ceil((e.hp / e.maxHp) * full - 0.02), 1, full);
@@ -660,8 +668,11 @@ export class Army {
     }
     if (moving) v.phase = (v.phase + (v.speed * dt) / 2.45) % 1; // Schrittlänge passt zur Beinschwingung, die Füße rutschen nicht
     const twist = moving && fight ? clamp(wrap(v.aim - heading), -1.3, 1.3) : 0, c = Math.cos(v.face), s = Math.sin(v.face);
+    const seit = this.springt.get(e.id), faellt = seit === undefined ? 0 : 1 - (time - seit) / SPRUNG;
+    if (faellt < 0) { this.springt.delete(e.id); for (let i = 0; i < 4; i++) this.fx.dust(x + (Math.random() - 0.5) * 2, v.y, z + (Math.random() - 0.5) * 2, 1); }
     for (let i = 0; i < v.men; i++) {
-      const p = t.platz[i]!, mx = x + p[0] * c + p[1] * s, mz = z + p[1] * c - p[0] * s, g = heightAt(map, mx, mz), own = Math.sin(e.id * 7.3 + i * 2.1);
+      const p = t.platz[i]!, mx = x + p[0] * c + p[1] * s, mz = z + p[1] * c - p[0] * s, own = Math.sin(e.id * 7.3 + i * 2.1), luft = faellt > 0 ? Math.min(faellt, 1) * 8 * (1 + own * 0.12) : 0, g = heightAt(map, mx, mz) + luft;
+      if (luft > 0.15) { E.makeRotationY(own * 3 + time * 0.3).setPosition(mx, g, mz); this.put('schirm', tint, 1, 0, 0, 0, Math.sin(time * 2 + i) * 0.08); }
       // der erste Scharfschütze liegt am Boden; gekippt wird um die Füße
       const lie = scharf && i === 0 ? v.kneel : 0, yaw = v.face + own * (moving ? 0.06 : (scharf ? 0.12 : 0.28) * (1 - v.up)), M1 = this.mann * (1 + own * 0.03);
       const back = lie * 1.05 * M1, hoch = lie * 0.24;

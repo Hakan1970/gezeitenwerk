@@ -225,6 +225,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
             dec.timed(SHAPE.wave, b.x, b.z, b.radius, b.radius * 2.3, 0.8, 1, 0.9, 0.7, 0.7);
             break;
           }
+          case 'absprung': army.absprung(e.ids); break;
           case 'trained': {
             const u = st.entities.get(e.id); if (!u || !seen(u.x, u.z)) break;
             const c = army.farbe[e.side]!; dec.timed(SHAPE.wave, u.x, u.z, 0.6, 3.2, 0.7, c[0]! * 1.3, c[1]! * 1.3, c[2]! * 1.3, 0.8);

@@ -300,8 +300,8 @@ export class Computer {
       if (kind !== 'kraftwerk' && margin + BUILDINGS[kind].power < 0) kind = 'kraftwerk';
       if ((this.noSite.get(kind) ?? -99) > t - 25) continue;
       this.saving = BUILDINGS[kind].cost;
-      // Strom, Salz und Zentrale gehen an die Rücklage, alles andere nicht
-      if (p.salt < BUILDINGS[kind].cost + (kind === site || kind === 'kraftwerk' || kind === 'salzwerk' || kind === 'kommando' ? 0 : this.vault)) return;
+      // Strom, Salz und Zentrale gehen an die Rücklage für Superwaffe und eigene Waffen, alles andere nicht
+      if (p.salt < BUILDINGS[kind].cost + (kind === site || kind === 'kraftwerk' || kind === 'salzwerk' || kind === 'kommando' ? 0 : Math.max(this.vault, this.wing))) return;
       const at = this.site(kind, t);
       if (!at) { this.noSite.set(kind, t); continue; }
       const u = free.reduce((a, b) => (Math.hypot(a.x - at.x, a.z - at.z) <= Math.hypot(b.x - at.x, b.z - at.z) ? a : b));
@@ -409,16 +409,22 @@ export class Computer {
     const { w, side, cfg } = this;
     if (t < this.nextSortie) return;
     const jets = w.units.filter((u) => u.side === side && (u.kind === 'jet' || u.kind === 'raketer') && !u.dead && !u.script), ready = jets.filter((u) => u.parked && u.ammo === JETS[u.kind] && u.hp > u.maxHp * 0.7 && w.isIdle(u));
-    if (!ready.length || ready.length < Math.min(jets.length, 2)) return;
+    if (ready.length < 2) return;
+    // Geschütztürme und Flugabwehr rund um ein Ziel schrecken ab
+    const abwehr = (x: number, z: number): number => {
+      let n = 0;
+      for (const k of this.known.values()) if (k.kind === 'turm' && Math.hypot(k.x - x, k.z - z) < 22) n += 1;
+      for (const f of w.units) if (f.side !== side && !f.dead && (f.kind === 'flak' || f.kind === 'flakburg') && Math.hypot(f.x - x, f.z - z) < 26 && w.visible(side, f)) n += f.kind === 'flak' ? 1 : 1.6;
+      return n;
+    };
     const hunters = ready.filter((u) => u.kind === 'raketer'), bombers = ready.filter((u) => u.kind === 'jet');
     let flown = false;
     if (hunters.length) {
       // das wertvollste sichtbare Fahrzeug, um das keine Flugabwehr steht
-      let best: Ent | undefined, bs = 0;
+      let best: Ent | undefined, bs = 60;
       for (const o of w.units) {
         if (o.side === side || o.dead || o.trupp || o.flying || !w.visible(side, o)) continue;
-        let v = UNITS[o.kind as UnitKind].cost * (0.8 + this.rng() * 0.4);
-        for (const f of w.units) if (f.side === o.side && (f.kind === 'flak' || f.kind === 'flakburg') && Math.hypot(f.x - o.x, f.z - o.z) < 24) v *= 0.45;
+        const v = (UNITS[o.kind as UnitKind].cost * (0.8 + this.rng() * 0.4)) / (1 + abwehr(o.x, o.z));
         if (v > bs) { bs = v; best = o; }
       }
       if (best) flown = w.command(side, { type: 'attack', ids: hunters.map((u) => u.id), targetId: best.id }).ok;
@@ -428,13 +434,14 @@ export class Computer {
     for (const [id, k] of this.known) {
       let s = (worth[k.kind] ?? 10) + this.rng() * 14 - Math.hypot(k.x - this.home.x, k.z - this.home.z) * 0.05;
       for (const a of this.active) { const at = a.target ?? a.stage; if (at && Math.hypot(at.x - k.x, at.z - k.z) < 34) s += k.kind === 'turm' ? 30 : 8; }
+      s -= abwehr(k.x, k.z) * 11;
       if (s > bs) { bs = s; best = id; }
     }
-    const goes = flown ? bombers : ready;
+    const goes = bombers;
     if (best >= 0 && goes.length) {
       if (w.command(side, { type: 'attack', ids: goes.map((u) => u.id), targetId: best }).ok) flown = true; else this.known.delete(best);
     }
-    if (flown) { this.nextSortie = t + (cfg.tech.max > 3 ? 25 : 45); this.sent = { t, ids: ready.map((u) => u.id) }; }
+    if (flown) { this.nextSortie = t + (cfg.tech.max > 3 ? 20 : 32); this.sent = { t, ids: (flown ? ready : goes).map((u) => u.id) }; }
   }
 
   /** Luftlandung: zwei Trupps steigen in Frachtflugzeug oder Transporthubschrauber und werden neben einem abgelegenen Gebäude abgesetzt */
@@ -514,7 +521,7 @@ export class Computer {
     const [helis, planes] = this.cfg.air, attack = this.aloft('jet', 'raketer');
     if (from === 'flugplatz') return draw({
       frachter: this.aloft('frachter') < (attack ? 2 : 1) ? (attack ? 0.3 : 0.6) : 0,
-      abfang: this.aloft('abfang') < Math.ceil(air * 8) ? 0.4 + 2 * air : 0,
+      abfang: this.aloft('abfang') < Math.ceil(air * 5) ? 0.4 + 2 * air : 0,
       raketer: attack < planes ? 0.2 + 0.7 * heavy : 0, jet: attack < planes ? 0.5 : 0, heli: this.aloft('heli') < helis ? 0.6 : 0,
     }, 'heli');
     if (from === 'hubplatz') return draw({ kundschafter: own('kundschafter') < 1 ? 1 : 0, transport: own('transport') < 1 ? 0.8 : 0, heli: this.aloft('heli') < helis ? 1.2 : 0 }, 'kundschafter');
@@ -592,10 +599,10 @@ export class Computer {
       if (!b.rally) w.command(side, { type: 'rally', buildingId: b.id, to: this.front });
       // wer für ein Gebäude spart, stellt die Produktion nicht ganz ein
       // Das Werk mit den eigenen Waffen geht dabei vor
-      const reserve = !builders && this.count('kommando') ? UNITS.bauwagen.cost : army < 3 ? 0 : this.vault * (from in soll ? 0.3 : 1) + (from in soll ? 60 : this.wing + Math.max(this.saving, this.hoard, army < cfg.army(t) * 0.5 ? 0 : this.grant) + (cfg.retreat && haulers < want ? UNITS.laster.cost : 0));
+      const reserve = !builders && this.count('kommando') ? UNITS.bauwagen.cost : army < 3 ? 0 : this.vault * (from in soll ? 0.85 : 1) + (from in soll ? 60 : this.wing + Math.max(this.saving, this.hoard, army < cfg.army(t) * 0.5 ? 0 : this.grant) + (cfg.retreat && haulers < want ? UNITS.laster.cost : 0));
       // Ein Flakpanzer darf auch über die geplante Armeestärke und an den Rücklagen vorbei
       const flak = from === 'schmiede' ? 'flakburg' : 'flak';
-      if ((from === 'fabrik' || from === 'schmiede') && builders && b.queue.length < cfg.queue && this.needsFlak(army) && !w.requirement(side, flak, b) && w.command(side, { type: 'train', buildingId: b.id, kind: flak }).ok) { tally(flak); continue; }
+      if ((from === 'schmiede' || (from === 'fabrik' && !this.count('schmiede'))) && builders && b.queue.length < cfg.queue && this.needsFlak(army) && !w.requirement(side, flak, b) && w.command(side, { type: 'train', buildingId: b.id, kind: flak }).ok) { tally(flak); continue; }
       if (soll[from] === false) continue;
       while (b.queue.length < cfg.queue && army < cfg.army(t) * (from in soll ? 1.3 : 1)) {
         // Trupps sind schnell ausgebildet: sie dürfen den Fahrzeugen nicht alle Plätze wegnehmen

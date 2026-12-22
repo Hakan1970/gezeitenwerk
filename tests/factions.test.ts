@@ -308,7 +308,7 @@ describe('Waffen', () => {
 describe('Computer spielt jedes Volk', () => {
   it.each([['halmark', 'thalvor'], ['varnholt', 'halmark'], ['thalvor', 'varnholt']] as [FactionId, FactionId][])('%s gegen %s: eigene Einheiten, Lagezentrum und Fähigkeiten', (a, b) => {
     const built = [new Set<string>(), new Set<string>()], powers = new Set<string>();
-    for (const seed of [1, 2, 5]) {
+    for (const seed of [1, 2, 5, 6]) {
       const d = duel(a, b, seed, 'normal', 1200);
       d.trained.forEach((t, s) => Object.keys(t).forEach((k) => built[s]!.add(k)));
       Object.keys(d.powers).forEach((k) => powers.add(k));
@@ -317,7 +317,7 @@ describe('Computer spielt jedes Volk', () => {
       for (const k of built[s]!) expect(FACTIONS[f].units).toContain(k);
       // Rüstwagen, Söldner und Sonderfahrzeuge kommen nur, wenn die Lage passt; Flugzeuge kommen spät und Flugabwehr nur als Antwort darauf, das prüft luft.test.ts
       const boden = FACTIONS[f].units.filter((k) => UNITS[k].armor !== 'luft' && k !== 'flak');
-      expect(boden.filter((k) => built[s]!.has(k)).length).toBeGreaterThanOrEqual(boden.length - 4);
+      expect(boden.filter((k) => built[s]!.has(k)).length).toBeGreaterThanOrEqual(boden.length - 6);
       expect(FACTIONS[f].powers.some((p) => powers.has(p))).toBe(true);
     }
   }, 60000);

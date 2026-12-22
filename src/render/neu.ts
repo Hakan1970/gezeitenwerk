@@ -3,7 +3,7 @@ import { Geo, ball, box, cyl, rng, torus, type Mat } from './geo';
 import { DARK, GLAS, GUMMI, HOLZ, LACK, LACK2, LAMPE, LOCH, STAHL, TEAM, WAFFE } from './units';
 
 /* Fluggeräte und Spezialfahrzeuge der drei Völker samt den Gebäuden, aus denen sie kommen. Blick nach +z, Einheit Meter. */
-export type LuftPart = 'abfang' | 'raketer' | 'frachter' | 'transport' | 'kundschafter';
+export type LuftPart = 'schirm' | 'abfang' | 'raketer' | 'frachter' | 'transport' | 'kundschafter';
 export type SchwerPart = 'belagerer' | 'belagerturm' | 'werfer' | 'werferkasten' | 'bohrer' | 'bohrkopf' | 'flakburg' | 'flakburgturm' | 'schlacke' | 'kuebel';
 export type WerkPart = 'hubplatz' | 'windsack' | 'geschuetz' | 'katze' | 'schmiede';
 export type NeuPart = LuftPart | SchwerPart | WerkPart;
@@ -28,6 +28,11 @@ function platte(g: Geo, m: Mat, s: number, pts: [number, number][], y: number, d
 const bein = (g: Geo, x: number, z: number, r = 0.16): void => { g.beam(DARK, x, 0.7, z, x, r, z, 0.05, 0.04, 5); g.add(cyl(r, r, 0.12, 8), GUMMI, x, r, z, 0, 0, PI / 2); };
 
 function luft(r: Partial<Record<NeuPart, THREE.BufferGeometry>>): void {
+  { // Fallschirm über einem Soldaten: Kappe aus Bahnen, vier Leinen
+    const g = new Geo(); for (let i = 0; i < 8; i++) { const a = (i / 8) * PI * 2, b = ((i + 1) / 8) * PI * 2, c = i % 2 ? { c: '#e8e2d2', metal: 0 } : TEAM; g.beam(c, Math.sin((a + b) / 2) * 1.05, 3.0, Math.cos((a + b) / 2) * 1.05, 0, 3.75, 0, 0.46, 0.16, 4); }
+    for (let i = 0; i < 4; i++) { const a = i * (PI / 2) + 0.4; g.beam(DARK, 0, 1.3, 0, Math.sin(a) * 1.1, 3.0, Math.cos(a) * 1.1, 0.015, 0.015, 3); }
+    r.schirm = g.build(0);
+  }
   { // Abfangjäger: Nadel mit einem Triebwerk, kleine Flügel weit hinten, Entenflügel vorn, ein hohes Leitwerk
     const g = new Geo();
     g.add(box(0.5, 0.5, 3.4, 0.17, 0.85, 0.9), HELL, 0, 0.95, -0.35); g.add(cyl(0.015, 0.25, 2.0, 9), HELL, 0, 0.95, 2.3, PI / 2); g.add(cyl(0.015, 0.09, 0.7, 7), DARK, 0, 0.95, 3.15, PI / 2);

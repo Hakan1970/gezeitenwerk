@@ -201,6 +201,8 @@ const HEAVY: ReadonlySet<Kind> = new Set<Kind>(['panzer', 'haubitze', 'bastion',
 const CRUSH_SPEED = 2.5, CRUSH = 1.9, DODGE = 0.07;
 /** Steilfeuer: schießt auf den vorhergesagten Punkt statt auf das Ziel selbst */
 const ARC: ReadonlySet<Kind> = new Set<Kind>(['haubitze', 'moerser', 'belagerer', 'werfer', 'schlacke']);
+/** ohne drehbaren Turm: im Stand dreht sich das ganze Fahrzeug zum Ziel */
+const STARR: ReadonlySet<Kind> = new Set<Kind>(['haubitze', 'jaeger', 'belagerer', 'bohrer']);
 /** Umkreis der eigenen Basis, in dem Abfangjäger von selbst aufsteigen, und wie nah am Zielpunkt ein Flugzeug als angekommen gilt */
 const ABFANG = 62, NAH = 7;
 /** so lange muss eine im Stand getarnte Einheit stehen, und so lange verrät ein Schuss jede Tarnung */
@@ -1780,7 +1782,7 @@ export class World implements Game {
       u.firing = true;
       if (u.walking) this.halt(u);
       if (u.trupp || u.air) u.heading = turnTo(u.heading, Math.atan2(t.x - u.x, t.z - u.z), u.turn * TICK);
-      else if (u.kind === 'haubitze' || u.kind === 'jaeger') u.heading = turnTo(u.heading, Math.atan2(t.x - u.x, t.z - u.z), u.turn * TICK * (u.kind === 'jaeger' ? 0.5 : 0.6));
+      else if (STARR.has(u.kind)) u.heading = turnTo(u.heading, Math.atan2(t.x - u.x, t.z - u.z), u.turn * TICK * (u.kind === 'jaeger' ? 0.5 : 0.6));
       this.aimAndFire(u, t, wpn);
       return true;
     }
