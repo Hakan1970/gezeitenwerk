@@ -30,7 +30,7 @@ export const HALMARK: MissionDef[] = [
       {
         id: 'stille',
         aktionen: [
-          { type: 'zug', id: '904', wagen: ['lok', 'luefter', 'luefter', 'luefter', 'luefter', 'luefter', 'luefter', 'luefter', 'luefter'], ab: 0.6, hp: 900 },
+          { type: 'zug', id: '904', wagen: ['lok', 'luefter', 'luefter', 'luefter', 'luefter', 'luefter', 'luefter', 'luefter', 'luefter'], ab: 0.6 },
           { type: 'zug', id: 'rest', wagen: ['leer', 'leer', 'leer', 'leer'], ab: 0.26, licht: false },
         ],
         bilder: [
@@ -46,14 +46,14 @@ export const HALMARK: MissionDef[] = [
       },
       {
         id: 'gruen',
-        aktionen: [{ type: 'fahr', id: '904', tempo: 0.12 }],
+        aktionen: [{ type: 'fahr', id: '904', tempo: 0.12, hp: 900 }],
         bilder: [
           { dauer: 4, blick: { zug: '904', versatz: -2 }, dist: [17, 14], neigung: [18, 20], drehung: [150, 135] },
-          { dauer: 5, blick: { zug: '904', versatz: 0 }, nach: [2, 46], dist: [30, 40], neigung: [34, 40], drehung: [30, 15] },
+          { dauer: 5.7, blick: { zug: '904', versatz: 0 }, nach: [2, 46], dist: [30, 40], neigung: [34, 40], drehung: [30, 15] },
         ],
         zeilen: [
           { ab: 0.4, speaker: 'veit', text: 'Der Strom ist da, das Signal springt auf Grün. Herr Oberst, der Zug bewegt sich!' },
-          { ab: 4.2, speaker: 'brandt', text: 'Ohne Lokführer, bergab, ins Tal? Die Bremsen halten höchstens zwei Minuten. Nehmt die Weiche!' },
+          { ab: 4.8, speaker: 'brandt', text: 'Ohne Lokführer, bergab, ins Tal? Die Bremsen halten höchstens zwei Minuten. Nehmt die Weiche!' },
         ],
       },
       {
@@ -164,11 +164,11 @@ export const HALMARK: MissionDef[] = [
         bilder: [
           { dauer: 3.4, blick: [-24, 0], nach: [-20, 0], dist: [42, 38], neigung: [22, 22], drehung: [60, 50] },
           { dauer: 6.6, blick: [-14, 0], nach: [0, 0], dist: [46, 58], neigung: [26, 34], drehung: [50, 35] },
-          { dauer: 5, blick: [2, 0], dist: [34, 30], neigung: [24, 22], drehung: [35, 30] },
+          { dauer: 5.3, blick: [2, 0], dist: [34, 30], neigung: [24, 22], drehung: [35, 30] },
         ],
         zeilen: [
           { ab: 0.3, speaker: 'veit', text: 'Artillerie von oben! Das sind nicht wir, das ist die Zweite Brigade!' },
-          { ab: 4, speaker: 'brandt', text: 'Feuer einstellen! Der Hang! Alle weg vom Hang!' },
+          { ab: 4.3, speaker: 'brandt', text: 'Feuer einstellen! Der Hang! Alle weg vom Hang!' },
           { ab: 10.2, speaker: 'grat', text: 'Hier Grat. Meine Verwundeten waren in diesen Wagen. Und jetzt liegt alles unter dem Berg, eure und meine.' },
         ],
       },
@@ -210,16 +210,16 @@ export const HALMARK: MissionDef[] = [
       ] },
       { id: 'w1', when: { type: 'time', at: 80 }, actions: [
         funk('veit', 'Erste Welle auf der linken Schulter. Trupps und ein paar Fahrzeuge.'),
-        { type: 'spawn', side: 1, units: { schuetzen: 3, panzer: 1 }, at: [36, -36], order: 'angriff', to: [-42, -40] },
+        { type: 'spawn', side: 1, units: { schuetzen: 3, panzer: 2 }, at: [36, -36], order: 'angriff', to: [-42, -40] },
       ] },
       { id: 'w2', when: { type: 'time', at: 155 }, actions: [
         funk('grat', 'Hier Grat. Gebt die Strecke frei, dann drehe ich um. Ich frage nur einmal.'),
         funk('brandt', 'Die Strecke bleibt zu, Major. Drehen Sie trotzdem um.'),
-        { type: 'spawn', side: 1, units: { panzer: 2, moerser: 1, schuetzen: 2 }, at: [36, 39], order: 'angriff', to: [-42, 38] },
+        { type: 'spawn', side: 1, units: { panzer: 3, moerser: 2, schuetzen: 2 }, at: [36, 39], order: 'angriff', to: [-42, 38] },
       ] },
       { id: 'w3', when: { type: 'time', at: 225 }, actions: [
-        { type: 'spawn', side: 1, units: { sturm: 2, panzer: 2 }, at: [40, 38], order: 'angriff', to: [-42, -40] },
-        { type: 'spawn', side: 1, units: { brand: 1, schuetzen: 2 }, at: [36, -36], order: 'angriff', to: [-42, -40] },
+        { type: 'spawn', side: 1, units: { sturm: 2, panzer: 3 }, at: [40, 38], order: 'angriff', to: [-42, -40] },
+        { type: 'spawn', side: 1, units: { brand: 2, panzer: 2, schuetzen: 2 }, at: [36, -36], order: 'angriff', to: [-42, -40] },
       ] },
       { id: 'lampen', when: { type: 'time', at: 300 }, actions: [
         { type: 'spawn', side: 1, units: { laster: 3 }, at: [10, 34], tag: 'lampen', order: 'posten', schutz: true }, { type: 'send', tag: 'lampen', to: [-7, 0] },
@@ -264,8 +264,8 @@ export const HALMARK: MissionDef[] = [
       { speaker: 'veit', text: 'Dann schicken Sie mich inoffiziell. Drei kleine Trupps, keine Karte, kein Nachschub. Wir folgen dem Rauschen.' },
     ],
     tips: [
-      'Die Ringe am Boden zeigen, wie weit die Wachen sehen. Deine Leute schießen nur auf Befehl.',
-      'Eine einzelne Wache lässt sich lautlos ausschalten. Steht eine zweite in der Nähe, gibt es Alarm.',
+      'Die Ringe am Boden zeigen, wie weit die Wachen sehen. Steht Veit still, ist er getarnt, solange ihm niemand zu nahe kommt.',
+      'Deine Leute schießen nur auf Befehl. Eine einzelne Wache lässt sich lautlos ausschalten. Steht eine zweite in der Nähe, gibt es Alarm.',
       'Je lauter das Rauschen, desto näher ist der Sender. Veit muss das Ziel selbst erreichen.',
     ],
     debriefing: [
@@ -274,8 +274,8 @@ export const HALMARK: MissionDef[] = [
       { speaker: 'veit', text: 'Das Studio steht an einem Gleis. Immer. Wenn es läutet, spricht der Falsche.' },
       { speaker: 'brandt', text: 'Dann hören wir ab jetzt genauer hin, Leutnant.' },
     ],
-    par: 540, seed: 14, player: 'halmark', enemy: 'thalvor', tageszeit: 'nacht', jahreszeit: 'herbst', start: { player: 'keine', enemy: 'keine' }, salt: 0, ai: { on: false },
-    ohneKarte: true, schleichen: { r: 11, sekunden: 1.8 }, sender: 'relais',
+    par: 360, seed: 14, player: 'halmark', enemy: 'thalvor', tageszeit: 'nacht', jahreszeit: 'herbst', start: { player: 'keine', enemy: 'keine' }, salt: 0, ai: { on: false },
+    ohneKarte: true, schleichen: { r: 10, sekunden: 2 }, sender: 'relais',
     allowed: { buildings: [], units: [] },
     anfang: 'aufbruch', schluss: 'band',
     szenen: [
@@ -296,14 +296,14 @@ export const HALMARK: MissionDef[] = [
         bilder: [
           { dauer: 6, blick: { tag: 'relais' }, dist: [26, 20], neigung: [24, 20], drehung: [-30, -10] },
           { dauer: 6, blick: { tag: 'veit' }, dist: [15, 12], neigung: [20, 18], drehung: [30, 40] },
-          { dauer: 7, blick: { tag: 'relais' }, dist: [22, 34], neigung: [20, 30], drehung: [40, 60] },
+          { dauer: 7.5, blick: { tag: 'relais' }, dist: [22, 34], neigung: [20, 30], drehung: [40, 60] },
         ],
         zeilen: [
           { ab: 0.4, speaker: 'veit', text: 'Tonbänder, vom Boden bis zur Decke. Und eines läuft noch.' },
           { ab: 4, speaker: 'brandt', text: 'Hier Brandt. An alle Posten: Leutnant Veit ist übergelaufen. Auf Sicht festnehmen.', falsch: true },
           { ab: 9.5, speaker: 'veit', text: 'Herr Oberst? Sind Sie noch am Feldtelefon?' },
-          { ab: 12, speaker: 'brandt', text: 'Ich sitze hier und halte den Hörer. Wer redet da?' },
-          { ab: 15.5, speaker: 'veit', text: 'Sie. Hören Sie die Glocke dahinter? Das war am Kaltjoch genauso.' },
+          { ab: 12.5, speaker: 'brandt', text: 'Ich sitze hier und halte den Hörer. Wer redet da?' },
+          { ab: 15.7, speaker: 'veit', text: 'Sie. Hören Sie die Glocke dahinter? Das war am Kaltjoch genauso.' },
         ],
       },
       {
@@ -326,7 +326,7 @@ export const HALMARK: MissionDef[] = [
       { side: 0, kind: 'raketen', at: [-70, -36], tag: 'trupp' },
       { side: 1, kind: 'lage', at: [50, 2], tag: 'relais', schutz: true },
       { side: 1, kind: 'kraftwerk', at: [60, 10], schutz: true },
-      { side: 1, kind: 'schuetzen', at: [-30, -46], tag: 'wache', order: 'streife', route: [[-28, -30], [-30, -46]] },
+      { side: 1, kind: 'schuetzen', at: [-30, -46], tag: 'wache', order: 'streife', route: [[-28, -30], [-12, -52]] },
       { side: 1, kind: 'schuetzen', at: [-26, 32], tag: 'wache', order: 'streife', route: [[-26, 44], [-26, 30]] },
       { side: 1, kind: 'schuetzen', at: [-4, -44], tag: 'wache', order: 'streife', route: [[-2, -12], [-4, -44]] },
       { side: 1, kind: 'schuetzen', at: [-6, 14], tag: 'wache', order: 'streife', route: [[2, 44], [-6, 14]] },
@@ -401,12 +401,12 @@ export const HALMARK: MissionDef[] = [
         ],
         zeilen: [
           { ab: 0.5, speaker: 'veit', text: 'Dreital. In den Fenstern brennt Licht. Geräumt sieht das nicht aus.' },
-          { ab: 6.2, speaker: 'marrek', text: 'Alle Blockwerke laden. In fünfzehn Minuten ist die Strecke Geschichte.' },
+          { ab: 6.2, speaker: 'marrek', text: 'Alle Blockwerke laden. In zwanzig Minuten ist die Strecke Geschichte.' },
         ],
       },
       {
         id: 'verrat',
-        aktionen: [{ type: 'seite', tag: 'kompanie', side: 1 }],
+        aktionen: [{ type: 'schutz', tag: 'kompanie', an: true }, { type: 'seite', tag: 'kompanie', side: 1 }, { type: 'send', tag: 'kompanie', to: [14, 12] }],
         bilder: [{ dauer: 9, blick: { tag: 'kompanie' }, dist: [30, 24], neigung: [26, 24], drehung: [20, 0] }],
         zeilen: [
           { ab: 0.4, speaker: 'brandt', text: 'Hier Brandt. Dreital ist geräumt. Wer die Blockwerke angreift, ist ein Verräter. Feuer frei.', falsch: true },
@@ -433,27 +433,34 @@ export const HALMARK: MissionDef[] = [
       { side: 0, kind: 'fabrik', at: [-52, 6] },
       { side: 0, kind: 'kaserne', at: [-54, -16] },
       { side: 0, kind: 'kraftwerk', at: [-74, 12] },
-      { side: 0, kind: 'panzer', at: [-46, 2], count: 2 },
-      { side: 0, kind: 'pioniere', at: [-50, -6], count: 3 },
+      { side: 0, kind: 'panzer', at: [-46, 2] },
+      { side: 0, kind: 'pioniere', at: [-50, -6] },
       { side: 0, kind: 'panzer', at: [-44, -10], count: 2, tag: 'kompanie' },
       { side: 0, kind: 'schuetzen', at: [-42, -14], count: 2, tag: 'kompanie' },
       { side: 1, kind: 'blockwerk', at: [6, -62], tag: 'werk', schutz: true },
-      { side: 1, kind: 'turm', at: [-6, -56] },
+      { side: 1, kind: 'turm', at: [-8, -58] },
+      { side: 1, kind: 'turm', at: [4, -50] },
       { side: 1, kind: 'schuetzen', at: [-4, -50], count: 3, order: 'posten' },
-      { side: 1, kind: 'raketen', at: [4, -52], count: 1, order: 'posten' },
+      { side: 1, kind: 'raketen', at: [2, -54], count: 2, order: 'posten' },
+      { side: 1, kind: 'panzer', at: [-2, -46], count: 3, order: 'posten' },
+      { side: 1, kind: 'bunker', at: [-10, -50] },
       { side: 1, kind: 'blockwerk', at: [-2, 62], tag: 'werk', schutz: true },
-      { side: 1, kind: 'turm', at: [-12, 56] },
-      { side: 1, kind: 'schuetzen', at: [-8, 50], count: 2, order: 'posten' },
-      { side: 1, kind: 'panzer', at: [0, 50], count: 2, order: 'posten' },
+      { side: 1, kind: 'turm', at: [-14, 58] },
+      { side: 1, kind: 'turm', at: [-4, 50] },
+      { side: 1, kind: 'schuetzen', at: [-10, 50], count: 3, order: 'posten' },
+      { side: 1, kind: 'raketen', at: [-6, 54], count: 2, order: 'posten' },
+      { side: 1, kind: 'panzer', at: [2, 48], count: 4, order: 'posten' },
       { side: 1, kind: 'blockwerk', at: [62, 0], tag: 'werk', schutz: true },
       { side: 1, kind: 'turm', at: [50, 8] },
       { side: 1, kind: 'turm', at: [50, -10] },
       { side: 1, kind: 'schuetzen', at: [46, 2], count: 3, order: 'posten' },
       { side: 1, kind: 'raketen', at: [50, 14], count: 2, order: 'posten' },
-      { side: 1, kind: 'panzer', at: [48, -4], count: 2, order: 'posten' },
+      { side: 1, kind: 'panzer', at: [46, -4], count: 4, order: 'posten' },
+      { side: 1, kind: 'bunker', at: [46, -2] },
+      { side: 1, kind: 'haubitze', at: [68, -10], order: 'posten' },
     ],
     objectives: [
-      { id: 'werke', text: 'Nimm die drei Blockwerke mit Pionieren ein', frist: 960, done: { type: 'erobert', tag: 'werk' }, marker: { at: [6, -62], r: 10 } },
+      { id: 'werke', text: 'Nimm die drei Blockwerke mit Pionieren ein', frist: 1200, done: { type: 'erobert', tag: 'werk' }, marker: { at: [6, -62], r: 10 } },
       { id: 'mast', text: 'Erobere den Funkmast und hol die Dritte Kompanie zurück', hidden: true, done: { type: 'erobert', tag: 'mast' }, marker: { at: [-26, 34], r: 9 } },
       { id: 'bunker', text: 'Baue östlich der Stadt einen Bunker, bevor Marrek von Hand zündet', hidden: true, frist: 150, done: { type: 'have', kind: 'bunker', count: 1, at: [40, 0], r: 14 }, marker: { at: [40, 0], r: 14 } },
       { id: 'alle', text: 'Bring mindestens zwei der getäuschten Trupps lebend zurück', optional: true, hidden: true, done: { type: 'after', trigger: 'zurueck', seconds: 1 }, fail: { type: 'dead', tag: 'kompanie', count: 3 } },
@@ -468,18 +475,27 @@ export const HALMARK: MissionDef[] = [
         { type: 'spawn', side: 0, units: { panzer: 3 }, at: [-60, 32] },
         funk('grat', 'Drei Kampfpanzer. Ich möchte sie zurück.'),
       ] },
-      { id: 'stoss1', when: { type: 'time', at: 240 }, actions: [
+      { id: 'stoss1', when: { type: 'time', at: 130 }, actions: [
         funk('marrek', 'Der Oberst ist verwirrt. Bringt ihn zur Vernunft.'),
-        { type: 'spawn', side: 1, units: { panzer: 2, schuetzen: 2 }, at: [40, -40], order: 'angriff' },
+        { type: 'spawn', side: 1, units: { panzer: 2, schuetzen: 3 }, at: [40, -40], order: 'angriff' },
+      ] },
+      { id: 'stoss1b', when: { type: 'time', at: 260 }, actions: [
+        { type: 'spawn', side: 1, units: { panzer: 3, raketen: 2 }, at: [30, 50], order: 'angriff' },
+      ] },
+      { id: 'stoss1c', when: { type: 'time', at: 400 }, actions: [
+        funk('veit', 'Die Zweite Brigade kommt über beide Flanken. Sie hat es eilig.'),
+        { type: 'spawn', side: 1, units: { panzer: 2, schuetzen: 3 }, at: [40, -40], order: 'angriff' },
+        { type: 'spawn', side: 1, units: { panzer: 2, spaeher: 2 }, at: [40, 44], order: 'angriff' },
       ] },
       { id: 'luege', when: { type: 'erobert', tag: 'werk', count: 1 }, actions: [
         { type: 'szene', id: 'verrat' }, { type: 'baue', side: 1, kind: 'lage', at: [-26, 34], tag: 'mast', schutz: true }, { type: 'scout', at: [-26, 34], r: 10 },
-        { type: 'spawn', side: 1, units: { schuetzen: 2 }, at: [-20, 38], order: 'posten' },
+        { type: 'spawn', side: 1, units: { schuetzen: 2, panzer: 1 }, at: [-20, 38], order: 'posten' },
         { type: 'reveal', objective: 'mast' }, { type: 'reveal', objective: 'alle' },
       ] },
       { id: 'luege-danach', when: { type: 'after', trigger: 'luege', seconds: 1 }, actions: [
         funk('brandt', 'Hier Brandt, der echte. Ihr Funk läuft über einen Mast südwestlich der Stadt. Nehmt den Mast, dann hören sie mich wieder. Und schießt so wenig wie möglich.'),
       ] },
+      { id: 'verwundbar', when: { type: 'after', trigger: 'luege', seconds: 25 }, actions: [{ type: 'schutz', tag: 'kompanie', an: false }] },
       { id: 'zurueck', when: { type: 'objective', id: 'mast', status: 'erfuellt' }, actions: [
         { type: 'seite', tag: 'kompanie', side: 0 },
         funk('brandt', 'Hier Brandt. Hört ihr eine Glocke? Nein? Dann bin ich es wirklich. Kommt zurück.'),

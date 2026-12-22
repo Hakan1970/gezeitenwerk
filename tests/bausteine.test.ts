@@ -1,0 +1,225 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { MISSIONS, missionById } from '../src/campaign/missions';
+import type { Action, MissionDef } from '../src/campaign/types';
+import { TICK } from '../src/shared/data';
+import { laenge, zugStrecke } from '../src/shared/gleise';
+import { createGame, loadGame } from '../src/sim';
+import { World } from '../src/sim/world';
+import { run } from './helpers';
+
+const LEER: MissionDef = {
+  id: 'probe', title: 'Probe', region: '', mapPos: { x: 0, y: 0 }, teaser: '', briefing: [], tips: [], debriefing: [], par: 60, seed: 3, player: 'halmark', enemy: 'varnholt',
+  start: { player: 'basis', enemy: 'keine' }, salt: 1000, ai: { on: false }, allowed: { buildings: [], units: ['bauwagen'] }, place: [],
+  objectives: [{ id: 'nie', text: 'Warten', done: { type: 'time', at: 9999 } }], triggers: [],
+};
+/** Mission nur für diesen Test anmelden */
+const probe = (m: Partial<MissionDef>, folgen?: string[]): World => {
+  const i = MISSIONS.findIndex((x) => x.id === 'probe');
+  if (i >= 0) MISSIONS.splice(i, 1);
+  MISSIONS.push({ ...LEER, ...m });
+  return new World({ seed: 1, difficulty: 'normal', mission: 'probe', folgen });
+};
+afterEach(() => { const i = MISSIONS.findIndex((x) => x.id === 'probe'); if (i >= 0) MISSIONS.splice(i, 1); });
+const los = { type: 'time', at: 0 } as const;
+const status = (w: World, id: string): string | undefined => w.state.mission!.objectives.find((o) => o.id === id)?.status;
+const marke = (w: World, kind: string, side = 0) => w.units.filter((u) => u.kind === kind && u.side === side);
+
+describe('Züge', () => {
+  const gleise: MissionDef['gleise'] = [{ id: 'neben', ab: 0.6, seite: -1, laenge: 50 }];
+  const zug: Extract<Action, { type: 'zug' }> = { type: 'zug', id: 'z', wagen: ['lok', 'fracht'], ab: 0.4, tempo: 10 };
+  it('biegt bei gestellter Weiche ab und hält vor dem Prellbock', () => {
+    const w = probe({ gleise, triggers: [{ id: 'a', when: los, actions: [{ type: 'weiche', gleis: 'neben', an: true }, zug] }] });
+    run(w, 30);
+    const z = w.state.zuege[0]!;
+    expect(z.gleis).toBe('neben');
+    expect(z.v).toBe(0);
+    expect(laenge(zugStrecke(w.state.map, z)) - z.s).toBeGreaterThan(2);
+  });
+  it('fährt ohne Weiche geradeaus von der Karte', () => {
+    const w = probe({ gleise, triggers: [{ id: 'a', when: los, actions: [zug] }], objectives: [{ id: 'durch', text: '', done: { type: 'zug', id: 'z', ist: 'ziel' } }] });
+    run(w, 40);
+    expect(w.state.zuege).toHaveLength(0);
+    expect(status(w, 'durch')).toBe('erfuellt');
+  });
+  it('hält an einem Haltepunkt genau dort an', () => {
+    const w = probe({ triggers: [{ id: 'a', when: los, actions: [{ ...zug, bis: 0.7 }] }] });
+    run(w, 30);
+    expect(w.state.zuege[0]!.s / laenge(w.state.map.rail)).toBeCloseTo(0.7, 2);
+  });
+  it('wirft Einheiten von den Schienen, ohne sie zu verlieren', () => {
+    const w = probe({ triggers: [{ id: 'a', when: los, actions: [{ type: 'spawn', side: 0, units: { schuetzen: 2 }, at: [0, 0] }, zug] }] });
+    run(w, 20);
+    expect(marke(w, 'schuetzen')).toHaveLength(2);
+  });
+  it('wird beschossen, sobald er Lebenspunkte hat, und entgleist', () => {
+    const w = probe({ triggers: [{ id: 'a', when: los, actions: [{ type: 'spawn', side: 1, units: { panzer: 1 }, at: [6, 0], order: 'posten' }, { type: 'zug', id: 'z', wagen: ['lok'], ab: 0.5, hp: 80 }] }],
+      objectives: [{ id: 'heil', text: '', done: { type: 'time', at: 999 }, fail: { type: 'zug', id: 'z', ist: 'kaputt' } }] });
+    run(w, 25);
+    expect(w.state.zuege[0]!.kaputt).toBe(true);
+    expect(w.state.winner).toBe(1);
+  });
+});
+
+describe('Lawine', () => {
+  it('begräbt, wer darin steht, und sperrt den Streifen auch nach dem Laden', () => {
+    const w = probe({ triggers: [{ id: 'a', when: los, actions: [{ type: 'spawn', side: 1, units: { laster: 2 }, at: [-6, 0], tag: 'x', order: 'posten' }, { type: 'spawn', side: 0, units: { panzer: 1 }, at: [6, 40] }, { type: 'lawine', von: [-20, 0], nach: [4, 0], r: 8 }] }] });
+    const frei = w.state.map.blocked.reduce((n, v) => n + (v ? 0 : 1), 0);
+    run(w, 8);
+    expect(marke(w, 'laster', 1)).toHaveLength(0);
+    expect(marke(w, 'panzer').length).toBe(1);
+    expect(w.state.map.blocked.reduce((n, v) => n + (v ? 0 : 1), 0)).toBeLessThan(frei - 20);
+    expect([...w.units].every((u) => !w.nav.isSolid(u.x, u.z) || u.eject)).toBe(true);
+  });
+});
+
+describe('Entscheidungen und Folgen', () => {
+  const frage: Action = { type: 'frage', id: 'f', text: 'Und?', optionen: ['Ja', 'Nein'], zeit: 10, sonst: 1 };
+  const m: Partial<MissionDef> = { triggers: [{ id: 'a', when: los, actions: [frage] }, { id: 'ja', when: { type: 'wahl', frage: 'f', wahl: 0 }, actions: [{ type: 'merke', id: 'ja' }] }, { id: 'nein', when: { type: 'wahl', frage: 'f', wahl: 1 }, actions: [{ type: 'merke', id: 'nein' }] }] };
+  it('zählt die Antwort des Menschen', () => {
+    const w = probe(m);
+    run(w, 1);
+    expect(w.state.mission!.frage!.optionen).toEqual(['Ja', 'Nein']);
+    expect(w.command(0, { type: 'antwort', wahl: 5 }).ok).toBe(false);
+    expect(w.command(0, { type: 'antwort', wahl: 0 }).ok).toBe(true);
+    run(w, 1);
+    expect(w.state.mission!.merke).toEqual(['ja']);
+    expect(w.command(0, { type: 'antwort', wahl: 0 }).ok).toBe(false);
+  });
+  it('nimmt nach Ablauf die Vorgabe', () => { const w = probe(m); run(w, 12); expect(w.state.mission!.merke).toEqual(['nein']); });
+  it('kennt Ergebnisse früherer Missionen', () => {
+    const f: Partial<MissionDef> = { triggers: [{ id: 'a', when: { type: 'folge', id: 'gewartet' }, actions: [{ type: 'salt', amount: 777 }] }] };
+    const mit = probe(f, ['gewartet']); run(mit, 1); const ohne = probe(f); run(ohne, 1);
+    expect(mit.state.players[0].salt - ohne.state.players[0].salt).toBe(777);
+  });
+});
+
+describe('Zwischensequenz', () => {
+  const m: Partial<MissionDef> = {
+    anfang: 's', szenen: [{ id: 's', aktionen: [{ type: 'salt', amount: 5 }], bilder: [{ dauer: 3, blick: [0, 0], dist: [30, 20] }, { dauer: 2, blick: { tag: 'fehlt' }, dist: [20, 20] }], zeilen: [{ ab: 1, speaker: 'veit', text: 'Hallo', falsch: true }] }],
+    objectives: [{ id: 'zeit', text: '', done: { type: 'time', at: 10 } }],
+  };
+  it('hält die Missionsuhr an, sperrt Befehle und endet von selbst', () => {
+    const w = probe(m), u = w.units.find((o) => o.side === 0)!;
+    expect(w.state.mission!.szene).not.toBeNull();
+    expect(w.command(0, { type: 'move', ids: [u.id], to: { x: 80, z: 80 } }).ok).toBe(false);
+    run(w, 2);
+    expect(w.state.mission!.szene!.zeile).toEqual({ speaker: 'veit', text: 'Hallo', falsch: true });
+    run(w, 4);
+    expect(w.state.mission!.szene).toBeNull();
+    expect(w.state.mission!.uhr).toBeLessThan(1.2);
+    run(w, 7);
+    expect(w.state.winner).toBeNull();
+    run(w, 3);
+    expect(w.state.winner).toBe(0);
+  });
+  it('überspringen führt zur selben Lage und lässt sich speichern', () => {
+    probe(m);
+    const g = createGame({ seed: 1, difficulty: 'normal', mission: 'probe' });
+    g.step();
+    expect(g.command(0, { type: 'weiter' }).ok).toBe(true);
+    expect(g.command(0, { type: 'weiter' }).ok).toBe(false);
+    for (let i = 0; i < 40; i++) g.step();
+    const h = loadGame(g.save())!;
+    expect(h.state.mission).toEqual(g.state.mission);
+    expect(h.state.players[0].salt).toBe(g.state.players[0].salt);
+  });
+  it('der Sieg folgt erst nach der Schlussszene', () => {
+    const w = probe({ ...m, anfang: undefined, schluss: 's' });
+    run(w, 11);
+    expect(w.state.winner).toBeNull();
+    expect(w.state.mission!.szene).not.toBeNull();
+    run(w, 6);
+    expect(w.state.winner).toBe(0);
+  });
+});
+
+describe('Schleichen', () => {
+  const m = (more: MissionDef['place'] = []): Partial<MissionDef> => ({
+    start: { player: 'keine', enemy: 'keine' }, schleichen: { r: 10, sekunden: 1 }, allowed: { buildings: [], units: [] },
+    place: [{ side: 0, kind: 'schuetzen', at: [-60, 0], tag: 'wir' }, { side: 1, kind: 'schuetzen', at: [-40, 0], tag: 'wache', order: 'posten' }, ...more],
+  });
+  it('niemand schießt vor dem Alarm, wer in den Kreis läuft, löst ihn aus', () => {
+    const w = probe(m()), a = marke(w, 'schuetzen')[0]!, b = marke(w, 'schuetzen', 1)[0]!;
+    run(w, 5);
+    expect(w.state.mission!.wache!.stand).toBe(0);
+    expect(b.hp).toBe(b.maxHp);
+    w.command(0, { type: 'move', ids: [a.id], to: { x: b.x - 4, z: b.z } });
+    run(w, 15);
+    expect(w.state.mission!.wache!.alarm).toBe(true);
+    expect(w.drainEvents().some((e) => e.type === 'alarm')).toBe(true);
+  });
+  it('eine einzelne Wache lässt sich auf Befehl lautlos ausschalten', () => {
+    const w = probe({ ...m(), place: [{ side: 0, kind: 'scharf', at: [-60, 0], count: 3 }, { side: 1, kind: 'pioniere', at: [-34, 0], order: 'posten' }] });
+    const b = marke(w, 'pioniere', 1)[0]!;
+    run(w, 1);
+    w.command(0, { type: 'attack', ids: marke(w, 'scharf').map((u) => u.id), targetId: b.id });
+    run(w, 40);
+    expect(b.dead || w.state.mission!.wache!.alarm === false).toBe(true);
+  });
+  it('auf Geschützte lässt sich nicht schießen', () => {
+    const w = probe({ ...m(), schleichen: undefined, place: [{ side: 0, kind: 'panzer', at: [-60, 0], count: 2 }, { side: 1, kind: 'schuetzen', at: [-50, 0], schutz: true, look: 0, order: 'posten' }] });
+    const b = marke(w, 'schuetzen', 1)[0]!;
+    run(w, 1);
+    const r = w.command(0, { type: 'attack', ids: marke(w, 'panzer').map((u) => u.id), targetId: b.id });
+    expect(r).toEqual({ ok: false, reason: 'Auf diese Leute wird nicht geschossen.' });
+    run(w, 10);
+    expect(b.hp).toBe(b.maxHp);
+    expect(b.look).toBe(0);
+  });
+});
+
+describe('Arbeit, Eroberung, Seitenwechsel, Frist', () => {
+  it('nur stehende Pioniere arbeiten, mehrere sind schneller, der Fortschritt bleibt', () => {
+    const w = probe({ place: [{ side: 0, kind: 'pioniere', at: [-40, 0], count: 2 }], objectives: [{ id: 'grab', text: '', done: { type: 'arbeit', kind: 'pioniere', at: [-40, 0], r: 8, seconds: 30 } }] });
+    run(w, 10);
+    const now = w.state.mission!.objectives[0]!.progress!.now;
+    expect(now).toBeGreaterThanOrEqual(18);
+    w.command(0, { type: 'move', ids: marke(w, 'pioniere').map((u) => u.id), to: w.starts[0] });
+    run(w, 12);
+    expect(w.state.mission!.objectives[0]!.progress!.now).toBeGreaterThanOrEqual(now);
+    expect(w.state.winner).toBeNull();
+  });
+  it('erobert zählt übernommene Gebäude, zerstören lassen sich geschützte nicht', () => {
+    const w = probe({ place: [{ side: 1, kind: 'kraftwerk', at: [-30, 0], tag: 'werk', schutz: true }, { side: 0, kind: 'pioniere', at: [-40, 0], count: 3 }, { side: 0, kind: 'panzer', at: [-40, 6], count: 3 }], objectives: [{ id: 'nimm', text: '', done: { type: 'erobert', tag: 'werk' } }] });
+    const b = w.buildings.find((o) => o.side === 1)!;
+    run(w, 8);
+    expect(b.hp).toBe(b.maxHp);
+    expect(w.command(0, { type: 'capture', ids: marke(w, 'pioniere').map((u) => u.id), targetId: b.id }).ok).toBe(true);
+    run(w, 25);
+    expect(w.state.winner).toBe(0);
+  });
+  it('Überläufer gehören danach der anderen Seite und kommen zurück', () => {
+    const w = probe({ place: [{ side: 0, kind: 'panzer', at: [-40, 0], count: 2, tag: 'k' }], triggers: [{ id: 'a', when: { type: 'time', at: 2 }, actions: [{ type: 'ruhe', an: true }, { type: 'seite', tag: 'k', side: 1 }] }, { id: 'b', when: { type: 'time', at: 5 }, actions: [{ type: 'seite', tag: 'k', side: 0 }] }] });
+    run(w, 3);
+    expect(marke(w, 'panzer', 1)).toHaveLength(2);
+    run(w, 3);
+    expect(marke(w, 'panzer', 0)).toHaveLength(2);
+  });
+  it('eine Frist läuft erst ab dem Bekanntwerden', () => {
+    const w = probe({ objectives: [{ id: 'nie', text: '', done: { type: 'time', at: 9999 } }, { id: 'eil', text: '', hidden: true, frist: 5, done: { type: 'mined', amount: 99999 } }], triggers: [{ id: 'a', when: { type: 'time', at: 10 }, actions: [{ type: 'reveal', objective: 'eil' }] }] });
+    run(w, 12);
+    expect(w.state.mission!.objectives.find((o) => o.id === 'eil')!.timeLeft).toBeGreaterThan(2);
+    run(w, 4);
+    expect(w.state.winner).toBe(1);
+  });
+  it('Superwaffe schlägt ohne Bauwerk ein', () => {
+    const w = probe({ triggers: [{ id: 'a', when: los, actions: [{ type: 'schlag', power: 'steinschlag', side: 1, von: [60, 0], at: [-50, 0] }] }] });
+    run(w, 1);
+    expect(w.state.zones.some((z) => z.power === 'steinschlag')).toBe(true);
+  });
+});
+
+describe('Halmark', () => {
+  it('am Kaltjoch entscheidet die Antwort, ob Grat in Dreital hilft', () => {
+    const w = new World({ seed: 1, difficulty: 'leicht', mission: 'dreital', folgen: ['gewartet'] }), v = new World({ seed: 1, difficulty: 'leicht', mission: 'dreital' });
+    for (const x of [w, v]) { x.command(0, { type: 'weiter' }); for (let i = 0; i < 151 / TICK && x.state.winner === null; i++) x.step(); }
+    const n = (x: World): number => x.drainEvents().filter((e) => e.type === 'radio' && e.speaker === 'grat').length;
+    expect(n(w)).toBeGreaterThan(0);
+    expect(n(v)).toBe(0);
+  });
+  it('jede Fälschung ist als solche gekennzeichnet, und kein echter Funkspruch läutet', () => {
+    const alle = ['weisse-pfanne', 'kaltjoch', 'stumme-nacht', 'dreital'].map((id) => missionById(id)!);
+    const falsch = alle.flatMap((m) => [...m.triggers.flatMap((t) => t.actions).filter((a) => a.type === 'radio' && a.falsch), ...(m.szenen ?? []).flatMap((s) => s.zeilen.filter((z) => z.falsch))]);
+    expect(falsch.length).toBe(3);
+  });
+});

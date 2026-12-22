@@ -97,7 +97,7 @@ export type Action =
   /** Zug auf die Strecke stellen; ab = Anteil der Bahnlinie in Fahrtrichtung, an dem die Zugspitze steht */
   | { type: 'zug'; id: string; wagen: WagenArt[]; ab: number; richtung?: 1 | -1; hp?: number; tempo?: number; bis?: number; licht?: boolean }
   /** Zieltempo in m/s; bis = Anteil der Bahnlinie, an dem er hält (sonst fährt er von der Karte) */
-  | { type: 'fahr'; id: string; tempo: number; bis?: number }
+  | { type: 'fahr'; id: string; tempo: number; bis?: number; /** ab jetzt beschießbar, mit so vielen Lebenspunkten */ hp?: number }
   | { type: 'zugweg'; id: string }
   | { type: 'weiche'; gleis: string; an: boolean }
   /** Lawine von oben (von) nach unten (nach), halbe Breite r; sperrt den Streifen und begräbt, wer darin steht */

@@ -451,7 +451,12 @@ export class MissionRun {
         if (a.tempo) { z.v = a.tempo; w.bahn.fahre(a.id, a.tempo, a.bis ?? null); }
         return;
       }
-      case 'fahr': w.bahn.fahre(a.id, a.tempo, a.bis ?? null); return;
+      case 'fahr': {
+        w.bahn.fahre(a.id, a.tempo, a.bis ?? null);
+        const z = w.bahn.zug(a.id);
+        if (z && a.hp !== undefined) z.hp = z.maxHp = a.hp;
+        return;
+      }
       case 'zugweg': w.bahn.weg(a.id); return;
       case 'weiche': for (const g of w.state.map.gleise ?? []) if (g.id === a.gleis) g.an = a.an; return;
       case 'lawine': w.bahn.lawine(this.spot(a.von), this.spot(a.nach), a.r); return;

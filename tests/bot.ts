@@ -73,8 +73,12 @@ export class Bot {
 
   step(): void {
     const { g } = this, st = g.state;
-    if (st.winner !== null || st.tick % THINK !== 1) return;
-    for (const b of this.of(1, (e) => e.isBuilding && this.visible(e))) this.seen.set(b.id, { x: b.x, z: b.z, kind: b.kind });
+    if (st.winner !== null) return;
+    if (st.mission?.szene) { g.command(0, { type: 'weiter' }); return; }
+    if (st.mission?.frage) g.command(0, { type: 'antwort', wahl: 1 });
+    if (st.mission?.wache && !st.mission.wache.alarm) { if (st.tick % 6 === 0) this.sneak(); return; }
+    if (st.tick % THINK !== 1) return;
+    for (const b of this.of(1, (e) => e.isBuilding && !e.schutz && this.visible(e))) this.seen.set(b.id, { x: b.x, z: b.z, kind: b.kind });
     for (const [id, p] of this.seen) if (!st.entities.has(id) && this.visible(p)) this.seen.delete(id);
     for (const f of this.of(1, (e) => !e.isBuilding && armed(e) && this.visible(e))) this.met.set(f.id, f.kind as UnitKind);
     for (const id of this.met.keys()) if (!st.entities.has(id)) this.met.delete(id);
@@ -82,6 +86,69 @@ export class Bot {
     if (this.based() || this.of(0, (e) => e.kind === 'bauwagen').length) this.economy(goals);
     else this.powers(goals);
     this.army(goals);
+    this.crews(goals);
+  }
+
+  /** Gebäude, die ein erobert-Ziel noch meint */
+  private prizes(tag: string): Entity[] {
+    const def = this.def!, all = [...def.place, ...def.triggers.flatMap((t) => t.actions).flatMap((a) => (a.type === 'baue' ? [a] : []))];
+    return all.filter((p) => p.tag === tag).flatMap((p) => this.of(1, (e) => e.isBuilding && e.kind === p.kind && dist(e, uv(...p.at)) < 15).slice(0, 1));
+  }
+
+  /** Pioniere graben, reparieren und erobern, sobald die Truppe den Platz freigekämpft hat */
+  private crews(goals: ReturnType<Bot['openGoals']>): void {
+    const men = this.of(0, (e) => e.kind === 'pioniere');
+    if (!men.length) return;
+    const foes = this.of(1, (e) => armed(e) && !e.schutz && this.visible(e));
+    const work = goals.filter((o) => !o.optional).flatMap((o) => o.conds.filter((c) => c.type === 'arbeit'));
+    if (work.length) {
+      const c = work[0]!, at = uv(...c.at);
+      const far = men.filter((u) => dist(u, at) > c.r - 1.5 && !(u.goal && dist(u.goal, at) < 3));
+      if (far.length) this.g.command(0, { type: 'move', ids: idsOf(far), to: at });
+      return;
+    }
+    const free = men.filter((u) => u.state !== 'capture');
+    for (const o of goals) if (!o.optional) for (const c of o.conds) if (c.type === 'erobert') {
+      const t = this.prizes(c.tag).filter((b) => free.some((u) => dist(u, b) < 45) && !foes.some((f) => dist(f, b) < 15)).sort((a, b) => dist(a, free[0]!) - dist(b, free[0]!))[0];
+      if (t && free.length) { this.g.command(0, { type: 'capture', ids: idsOf(free), targetId: t.id }); return; }
+    }
+  }
+
+  /** Schleichen: Der gesuchte Trupp geht allein und macht um die Kreise der Wachen einen Bogen */
+  private sneak(): void {
+    const { g } = this, st = g.state, map = st.map, n = map.n, r = st.mission!.wache!.r;
+    const goal = this.openGoals().find((o) => !o.optional && o.conds.some((c) => c.type === 'inZone'));
+    const zone = goal?.conds.find((c) => c.type === 'inZone');
+    if (!zone) return;
+    const to = uv(...zone.at), p = this.def!.place.find((q) => q.tag === zone.tag), u = this.of(0, (e) => e.kind === p?.kind)[0];
+    if (!u) return;
+    const guards = this.of(1, (e) => !e.isBuilding && armed(e)), dread = (x: number, z: number): number => guards.reduce((s, f) => {
+      const d = Math.min(dist(f, { x, z }), f.goal ? dist(this.toward(f, f.goal, Math.min(6, dist(f, f.goal))), { x, z }) : Infinity);
+      return s + (d < r + 1 ? 400 : d < r + 6 ? 12 * (r + 6 - d) : 0);
+    }, 0);
+    const D = new Float64Array(n * n).fill(Infinity), next = new Int32Array(n * n).fill(-1), done = new Uint8Array(n * n);
+    const start = tileIndex(map, to.x, to.z), own = tileIndex(map, u.x, u.z), open = new Set([start]);
+    const mid = (t: number): Vec2 => ({ x: (t % n + 0.5) * map.tile, z: (Math.floor(t / n) + 0.5) * map.tile });
+    D[start] = 0;
+    while (open.size) {
+      let t = -1, b = Infinity;
+      for (const o of open) if (D[o]! < b) { b = D[o]!; t = o; }
+      open.delete(t); done[t] = 1;
+      if (t === own) break;
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const x = t % n + dx, v = t + dx + dz * n;
+        if (x < 0 || x >= n || v < 0 || v >= n * n || done[v] || (map.blocked[v] && v !== own)) continue;
+        // bei einer Seite der Karte bleiben, statt zwischen zwei Lücken zu pendeln
+        const m = mid(v), c = b + 1 + dread(m.x, m.z) + (m.x + m.z > map.size + 14 ? 40 : 0);
+        if (c < D[v]!) { D[v] = c; next[v] = t; open.add(v); }
+      }
+    }
+    let t = own, risk = 0;
+    for (let i = 0; i < 3 && next[t]! >= 0; i++) t = next[t]!;
+    risk = dread(mid(t).x, mid(t).z);
+    // lieber stehen bleiben als in einen Kreis laufen
+    const nah = Math.min(...guards.map((f) => dist(f, u)));
+    if ((risk >= 400 && dread(u.x, u.z) < risk) || (nah < r + 2 && nah > 8)) { if (u.state === 'move') g.command(0, { type: 'stop', ids: [u.id] }); } else g.command(0, { type: 'move', ids: [u.id], to: mid(t) });
   }
 
   /** Hat er eine Basis, die etwas ausbilden kann, oder nur abgestellte Gebäude? */
@@ -288,6 +355,7 @@ export class Bot {
       } else if (c.type === 'inZone' && (c.side ?? 0) === 0) {
         options.push({ at: o.marker ?? uv(...c.at), base: false, carry: this.def!.place.find((p) => p.side === 0 && c.tag !== undefined && p.tag === c.tag)?.kind });
       } else if (c.type === 'hold') options.push({ at: o.marker ?? uv(...c.at), base: false, hold: true });
+      else if (c.type === 'erobert') { const b = this.prizes(c.tag).sort((x, y) => dist(x, from) - dist(y, from))[0]; if (b) options.push({ at: b, base: false, hold: true }); }
       else if (c.type === 'have' && c.at) options.push({ at: uv(...c.at), base: false, hold: true });
     }
     return options.sort((a, b) => dist(a.at, from) - dist(b.at, from))[0] ?? null;
@@ -402,8 +470,8 @@ export class Bot {
 }
 
 export interface BotRun { won: boolean; time: number; goals: Record<string, string>; lost: number }
-export function playMission(id: string, difficulty: Difficulty, limit = 2400, idle = false): BotRun {
-  const g = createGame({ seed: 1, difficulty, mission: id }), bot = new Bot(g);
+export function playMission(id: string, difficulty: Difficulty, limit = 2400, idle = false, folgen: string[] = []): BotRun {
+  const g = createGame({ seed: 1, difficulty, mission: id, folgen }), bot = new Bot(g);
   while (g.state.winner === null && g.state.time < limit - TICK) { g.step(); if (!idle) bot.step(); }
   return {
     won: g.state.winner === 0, time: Math.round(g.state.time), lost: g.state.players[0].stats.lost,

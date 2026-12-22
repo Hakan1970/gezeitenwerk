@@ -20,12 +20,12 @@ it('Mission-Ids sind eindeutig', () => expect(new Set(MISSIONS.map((m) => m.id))
 
 it('drei Kampagnen mit je vier Missionen, jede aus Sicht ihres Volks', () => {
   expect(CHAPTERS.map((c) => c.missions.length)).toEqual([4, 4, 4]);
-  for (const c of CHAPTERS) for (const m of c.missions) { expect(m.player).toBe(c.player); expect(m.enemy).not.toBe(m.player); }
+  for (const c of CHAPTERS) for (const m of c.missions) { expect(m.player).toBe(c.player); if (m.id !== 'dreital') expect(m.enemy).not.toBe(m.player); }
 });
 it('Technik wächst: Lagezentrum ab der dritten Mission, Baufahrzeug überall, wo gebaut werden darf', () => {
   for (const c of CHAPTERS) c.missions.forEach((m, i) => {
     const unlocked = m.triggers.flatMap((t) => t.actions).flatMap((a) => (a.type === 'unlock' ? a.kinds : []));
-    if (i >= 2) expect(m.allowed.buildings).toContain('lage');
+    if (i >= 2 && m.start.player === 'basis') expect(m.allowed.buildings).toContain('lage');
     if (m.start.player === 'basis' || m.allowed.units.length) expect(m.allowed.units).toContain('bauwagen');
     for (const k of [...m.allowed.units, ...unlocked]) if (isUnitKind(k)) expect(FACTIONS[m.player].units).toContain(k);
     for (const p of m.place) if (isUnitKind(p.kind) && p.side === 1) expect(FACTIONS[m.enemy].units).toContain(p.kind);
@@ -43,10 +43,10 @@ it('die Texte passen zum Hochland und zur Schreibweise', () => {
 
 describe.each(MISSIONS.map((m) => [m.id, m] as const))('Mission %s', (_, m) => {
   it('verweist nur auf vorhandene Ziele, Auslöser und Marken', () => {
-    const goals = m.objectives.map((o) => o.id), triggers = m.triggers.map((t) => t.id), acts = m.triggers.flatMap((t) => t.actions);
+    const goals = m.objectives.map((o) => o.id), triggers = m.triggers.map((t) => t.id), acts = [...m.triggers.flatMap((t) => t.actions), ...(m.szenen ?? []).flatMap((s) => s.aktionen ?? [])];
     expect(new Set(goals).size).toBe(goals.length);
     expect(new Set(triggers).size).toBe(triggers.length);
-    const tags = new Set<string | undefined>([...m.place.map((p) => p.tag), ...acts.map((a) => (a.type === 'spawn' ? a.tag : undefined))]);
+    const tags = new Set<string | undefined>([...m.place.map((p) => p.tag), ...acts.map((a) => (a.type === 'spawn' || a.type === 'baue' ? a.tag : undefined))]);
     if (m.start.enemy === 'basis') tags.add('herz');
     for (const c of conds(m)) {
       if (c.type === 'objective') expect(goals).toContain(c.id);
@@ -59,6 +59,22 @@ describe.each(MISSIONS.map((m) => [m.id, m] as const))('Mission %s', (_, m) => {
       if (c.type === 'dead' || (c.type === 'inZone' && c.tag !== undefined)) expect([...tags]).toContain(c.tag);
     }
     for (const a of acts) if (a.type === 'send') expect([...tags]).toContain(a.tag);
+    // Szenen, Züge und Weichen gibt es wirklich
+    const szenen = (m.szenen ?? []).map((s) => s.id), zuege = acts.flatMap((a) => (a.type === 'zug' ? [a.id] : []));
+    for (const id of [m.anfang, m.schluss, ...acts.flatMap((a) => (a.type === 'szene' ? [a.id] : []))]) if (id !== undefined) expect(szenen).toContain(id);
+    expect(new Set([m.anfang, m.schluss, ...acts.flatMap((a) => (a.type === 'szene' ? [a.id] : []))].filter((x) => x !== undefined)).size).toBe(szenen.length);
+    for (const c of conds(m)) if (c.type === 'zug' || c.type === 'zugbei' || c.type === 'zugschaden') expect(zuege).toContain(c.id);
+    for (const a of acts) {
+      if (a.type === 'fahr' || a.type === 'zugweg') expect(zuege).toContain(a.id);
+      if (a.type === 'weiche') expect((m.gleise ?? []).map((g) => g.id)).toContain(a.gleis);
+      if (a.type === 'seite' || a.type === 'weg' || a.type === 'schutz') expect([...tags]).toContain(a.tag);
+    }
+    for (const s of m.szenen ?? []) {
+      const lang = s.bilder.reduce((n, b) => n + b.dauer, 0);
+      expect(lang).toBeLessThanOrEqual(25);
+      // jede Zeile lässt sich in Ruhe lesen
+      s.zeilen.forEach((z, i) => expect((s.zeilen[i + 1]?.ab ?? lang) - z.ab).toBeGreaterThanOrEqual(Math.min(1.2 + z.text.length / 26, 5)));
+    }
     const revealed = acts.flatMap((a) => (a.type === 'reveal' ? [a.objective] : []));
     for (const r of revealed) expect(goals).toContain(r);
     for (const o of m.objectives) if (o.hidden) expect(revealed).toContain(o.id);
