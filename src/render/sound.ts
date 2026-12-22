@@ -2,6 +2,7 @@ import { UNITS, isSuper, isUnitKind } from '../shared/data';
 import { tileIndex } from '../shared/terrain';
 import { createStimmung, type Stimmung } from './stimmung';
 import { createTon, type Effekt, type Ton } from './ton';
+import { createUmgebung, type Umgebung } from './umgebung';
 import type { CameraState, GameEvent, GameState, Kind, PowerId, Sound } from '../shared/types';
 
 const MAX_VOICES = 18;
@@ -25,7 +26,7 @@ const WAFFE: Partial<Record<Kind, { n: Effekt[]; g: number; r?: number; mal?: nu
 /** Waffen, Explosionen, Motoren, Funk und Musik kommen aus Aufnahmen (src/render/ton), der Rest wird live erzeugt. Ohne AudioContext bleibt alles still. */
 export function createSound(): Sound {
   let ac: AudioContext | null = null, master: GainNode | null = null, bus: GainNode | null = null, noise: AudioBuffer | null = null;
-  let ton: Ton | null = null, musikLaut = 0.5, szene: 'menue' | 'spiel' = 'menue', letzteWaffe = 0;
+  let ton: Ton | null = null, umgebung: Umgebung | null = null, schuss = -99, musikLaut = 0.5, szene: 'menue' | 'spiel' = 'menue', letzteWaffe = 0;
   let vol = 0.7, voices = 0, failed = false;
   const last: Record<string, number> = {};
 
@@ -38,7 +39,9 @@ export function createSound(): Sound {
     comp.threshold.value = -16; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.2;
     const m = c.createGain(), b = c.createGain();
     m.gain.value = vol * vol; b.gain.value = 1;
-    b.connect(comp); comp.connect(m); m.connect(c.destination);
+    // Nebel und Sturm nehmen allen Geräuschen etwas Höhe
+    const lp = c.createBiquadFilter(), wg = c.createGain(); lp.type = 'lowpass'; lp.frequency.value = 18000; lp.Q.value = 0.3;
+    b.connect(lp); lp.connect(comp); comp.connect(m); wg.connect(b); m.connect(c.destination);
     const len = c.sampleRate * 3, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     for (let i = 0; i < 2000; i++) { const k = i / 2000; d[i] = d[i]! * k + d[len - 2000 + i]! * (1 - k); } // Schleife ohne Knack
@@ -48,7 +51,8 @@ export function createSound(): Sound {
     const mg = c.createGain(), ml = c.createDynamicsCompressor(); mg.gain.value = 1.9; ml.threshold.value = -5; ml.knee.value = 4; ml.ratio.value = 14; ml.attack.value = 0.003; ml.release.value = 0.15;
     mg.connect(ml); ml.connect(m);
     ton = createTon(c, fg, mg, () => aufnahmen(c)); ton.setMusik(musikLaut); ton.menue(szene === 'menue');
-    ambience(c, b, buf); motoren(c, b, buf);
+    umgebung = createUmgebung(c, b, wg.gain, lp.frequency);
+    ambience(c, wg, buf); motoren(c, b, buf);
   };
 
   /** Wind über der Hochebene: tiefes Wehen, dazu ein dünnes Pfeifen in den Felsen, beide mit langsamem Atem */
@@ -349,7 +353,7 @@ export function createSound(): Sound {
   };
   const horchen = () => {
     if (!ac || ac.state !== 'running' || motor.length < 2) return;
-    dirigiere(ac.currentTime);
+    dirigiere(ac.currentTime); umgebung?.takt(szene === 'spiel' ? world : null, view, ac.currentTime - schuss);
     if (szene === 'spiel') grollen();
     let a = 0, b = 0, c = 0, d = 0;
     // Steht die Spielzeit (Pause, Menü), gehen die Motoren aus
@@ -414,6 +418,24 @@ export function createSound(): Sound {
     notes.forEach((f, i) => { tone(v, wave, f, f * 0.998, i * step, ring, 0.6, 0.008); tone(v, 'sine', f * 2.76, f * 2.7, i * step, ring * 0.35, 0.12); });
   };
 
+  /** Ereignisse der Landschaft: Wetter zieht auf oder ab, Rohstoffpunkt wechselt den Besitzer, Haus wird zerschossen */
+  type Ereignis = { type: 'wetter'; art: string; auf: boolean } | { type: 'punkt'; art: string; side: 0 | 1; vorher: 0 | 1 | null; x: number; z: number } | { type: 'ruine'; x: number; z: number };
+  const KLANG: Record<string, number[]> = { wasser: [659, 880, 988], kohle: [294, 392, 494], erz: [330, 440, 659], fracht: [440, 554, 740] };
+  const landschaft = (e: Ereignis, nah: (x: number, z: number) => [number, number] | null): boolean => {
+    if (e.type === 'wetter') {
+      if (e.auf && ready('wetter', 5)) { if (e.art !== 'nebel') umgebung?.ruf('boe', 0.32); horn(e.art === 'nebel' ? 82 : 65, 3, 0.13); }
+      return true;
+    }
+    if (e.type === 'punkt') {
+      const k = KLANG[e.art] ?? KLANG.fracht!;
+      if (e.side === 0) { if (ready('punkt', 0.6)) { bells(k, 0.11, 0.26, 'triangle', 0.8); const v = voice(0.2, 0, 0.6); if (v) { tone(v, 'sine', 120, 52, 0, 0.25, 1, 0.002); hiss(v, 'bandpass', 900, 400, 1, 0, 0.12, 0.6, 0.002); } } }
+      else if (e.vorher === 0 && ready('punktweg', 0.6)) bells([...k].reverse(), 0.17, 0.28, 'triangle', 0.7);
+      return true;
+    }
+    if (e.type === 'ruine') { const n = nah(e.x, e.z); if (n) boom(2, n[0], n[1]); return true; }
+    return false;
+  };
+
   const safe = (fn: () => void) => { try { fn(); } catch { /* Ton darf das Spiel nie anhalten */ } };
 
   return {
@@ -447,8 +469,9 @@ export function createSound(): Sound {
           return g > 0.03;
         };
         for (const e of events) {
+          if (landschaft(e as unknown as Ereignis, (x, z) => (at(x, z) ? [g, pan] : null))) continue;
           switch (e.type) {
-            case 'shot': if (at(e.x, e.z)) { shot(e.kind, g, pan); nachher(e.kind, g, pan); }
+            case 'shot': if (at(e.x, e.z)) { schuss = ac!.currentTime; shot(e.kind, g, pan); nachher(e.kind, g, pan); }
               if (e.kind in KUGEL && at(e.tx, e.tz)) { const t = state.entities.get(e.to); treffer(!!t && !trupp(t.kind), Math.hypot(e.tx - e.x, e.tz - e.z) / 90, g, pan); }
               break;
             case 'hit': if (e.splash > 0 && at(e.x, e.z)) { boom(e.splash > 3 ? 1.1 : e.splash >= 3 ? 0.9 : 0.4, g * 0.8, pan); prasseln(g, pan); } break;

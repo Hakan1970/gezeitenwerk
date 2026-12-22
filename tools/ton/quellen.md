@@ -30,7 +30,33 @@ Alle Aufnahmen stammen von Freesound, bezogen über den Datensatz FSD50K, und st
 | 239138 | 50 Cal MG | qubodup | https://freesound.org/s/239138/ |
 | 396240 | Welding_Electric Sparks.wav | weaveofkev | https://freesound.org/s/396240/ |
 
-Rotor und Triebwerk der Flugzeuge sind künstlich erzeugt, siehe `rotor()` und `duese()` in `bauen.py`.
+Umgebungsklänge, ebenfalls Freesound über FSD50K, CC0 1.0:
+
+| Nummer | Titel | Von | Seite |
+|---|---|---|---|
+| 20062 | Cicada 1 euroblues.wav | euroblues | https://freesound.org/s/20062/ |
+| 54545 | distant_dog.wav | Heigh-hoo | https://freesound.org/s/54545/ |
+| 54973 | crow1.wav | davidworksonline | https://freesound.org/s/54973/ |
+| 157870 | Owl in Arkansas Backyard 01 | gfrog | https://freesound.org/s/157870/ |
+| 219047 | Church Clock Strikes 1.wav | JarredGibb | https://freesound.org/s/219047/ |
+| 232882 | cardboard_factory_machine-014.wav | lagezon | https://freesound.org/s/232882/ |
+| 246259 | Crickets.wav | Mike888 | https://freesound.org/s/246259/ |
+| 340632 | Factory_Crane_Bang.wav | mickyman5000 | https://freesound.org/s/340632/ |
+| 340634 | Factory_Crane_Roll.wav | mickyman5000 | https://freesound.org/s/340634/ |
+| 340708 | Hand_Crane.wav | mickyman5000 | https://freesound.org/s/340708/ |
+| 344573 | City_Ambience_Cars_Night.wav | kmyers1316 | https://freesound.org/s/344573/ |
+| 344887 | Sound Of Strong Wind.mp3 | thearxx08 | https://freesound.org/s/344887/ |
+| 346318 | raven x3 | nielstii | https://freesound.org/s/346318/ |
+| 380156 | Howl_Echo.wav | taure | https://freesound.org/s/380156/ |
+| 387543 | corvo.mp3 | sonia98cristina | https://freesound.org/s/387543/ |
+| 400992 | Winter Winds | UrsaDaBear | https://freesound.org/s/400992/ |
+| 403048 | water_forest_stream_03_l.wav | teadrinker | https://freesound.org/s/403048/ |
+| 407013 | Wind_Arctic_Storm_Breeze-001.wav | erothebest | https://freesound.org/s/407013/ |
+| 422865 | WindWhistle2.wav | ciaranm758 | https://freesound.org/s/422865/ |
+| 427085 | Forest Birds singing | Maxyspb | https://freesound.org/s/427085/ |
+| 429156 | great_tit.wav | isbeorn | https://freesound.org/s/429156/ |
+
+Prasselnder Sand (`koernig()`), Rotor und Triebwerk der Flugzeuge sind künstlich erzeugt, siehe `rotor()` und `duese()` in `bauen.py`.
 
 ## Funksprüche
 
