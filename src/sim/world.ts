@@ -178,7 +178,7 @@ const JAM_NEAR = 0.85;
 const SCOUTS: Record<FactionId, UnitKind[]> = { halmark: ['spaeher', 'spaeher'], varnholt: ['schuetzen', 'schuetzen', 'schuetzen'], thalvor: ['geleit', 'geleit'] };
 /** Fahrzeuge eines Nachschubkonvois */
 export const CONVOY: UnitKind[] = ['geleit', 'laster', 'geleit'];
-const ARTICLE: Record<BuildingKind, string> = { kommando: 'eine', kraftwerk: 'ein', salzwerk: 'ein', kaserne: 'eine', fabrik: 'ein', lage: 'ein', turm: 'einen', flugplatz: 'einen' };
+const ARTICLE: Record<BuildingKind, string> = { kommando: 'eine', kraftwerk: 'ein', salzwerk: 'ein', kaserne: 'eine', fabrik: 'ein', lage: 'ein', turm: 'einen', flugplatz: 'einen', haus: 'ein' };
 /** Gebäude, die Einheiten hervorbringen und darum einen Sammelpunkt haben */
 const PRODUCERS: ReadonlySet<Kind> = new Set(Object.values(UNITS).map((d) => d.from));
 const PI2 = Math.PI * 2;
@@ -258,7 +258,7 @@ export class World implements Game {
       salt, powerMade: 0, powerUsed: 0, unitCount: 0, unitCap: UNIT_CAP,
       powers: FACTIONS[factions[side]].powers.map((id) => ({ id, ready: POWERS[id].cooldown / 2, locked: true })),
       stats: { built: 0, killed: 0, lost: 0, mined: 0 },
-      tech: { trupps: 0, fahrzeuge: 0, gebaeude: 0, versorgung: 0 }, research: null,
+      tech: { trupps: 0, fahrzeuge: 0, gebaeude: 0, versorgung: 0 }, research: null, rabatt: 1,
     });
     const none = (f: FactionId) => Object.fromEntries(TECH_IDS.map((t) => [t, boostOf(t, 0, f)])) as Record<TechId, Boost>;
     this.boosts = [none(factions[0]), none(factions[1])];
@@ -266,7 +266,8 @@ export class World implements Game {
     this.state = {
       time: 0, tick: 0, map: w.map, entities: new Map(), salts: new Map(), wrecks: new Map(),
       players: [player(0, def ? def.salt : START_SALT), player(1, START_SALT)],
-      fog: this.fogs[0], winner: null, zones: [], factions, mission: null,
+      fog: this.fogs[0], winner: null, zones: [], factions, mission: null, points: [], houses: new Map(),
+      umwelt: { tageszeit: 'abend', jahreszeit: 'sommer', wetter: 'klar', staerke: 0, sicht: 1 },
     };
     this.powers = new Powers(this, seed);
     this.nav.solid.set(w.map.blocked);

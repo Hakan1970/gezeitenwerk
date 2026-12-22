@@ -224,6 +224,7 @@ const LAND: Record<GameMap['kind'], string> = {
   paesse: '',
   pfanne: 'erde = mix(erde, vec3(dot(erde, vec3(.34))) * vec3(1.42, 1.36, 1.22), .62);',
   schlucht: 'erde *= vec3(1.10, .80, .66);',
+  oase: '', hochgebirge: '', revier: '', stadt: '',
 };
 
 const TERRAIN_COLOR = /* glsl */ `

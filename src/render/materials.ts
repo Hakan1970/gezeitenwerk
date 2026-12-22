@@ -25,6 +25,8 @@ export interface Shared {
   /** Dunst in der Ferne und Helligkeit der Fenster */
   uFern: { value: THREE.Color };
   uFenster: { value: number };
+  /** Schneedecke 0..1; der Boden und alle Dächer lesen sie */
+  uSchnee: { value: number };
 }
 
 /** Kachelbares Rauschen: R/G zwei Wolkenfelder, B/A Gefälle von R */

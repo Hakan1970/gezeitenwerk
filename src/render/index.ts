@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MAX_ZOOM, MIN_ZOOM, TICK, UNITS, isUnitKind, liftOf } from '../shared/data';
+import { MAX_ZOOM, MIN_ZOOM, TICK, UNITS, isUnitKind, liftOf, schneeAuf } from '../shared/data';
 import { heightAt, tileIndex } from '../shared/terrain';
 import { START, STUFEN, Takt } from './takt';
 import type { CameraState, GameEvent, GameState, Kind, Quality, Renderer, Vec2 } from '../shared/types';
@@ -7,6 +7,8 @@ import { Army } from './army';
 import { Bars, Decals, Effects, SHAPE } from './fx';
 import { Fow, Ground } from './ground';
 import { HAZE, STIMMUNG, SUN, machineMaterial, noiseTexture, type Shared, type StimmungName } from './materials';
+import { Punkte } from './punkte';
+import { Stadt } from './stadt';
 import { Zonen } from './zones';
 
 const rad = Math.PI / 180;
@@ -27,7 +29,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
 
   const noise = noiseTexture(), fow = new Fow(map.n);
   const sh: Shared = {
-    uFow: { value: fow.tex }, uNoise: { value: noise }, uSize: { value: map.size }, uTime: { value: 0 }, uSun: { value: SUN }, uHaze: { value: HAZE }, uFern: { value: new THREE.Color() }, uFenster: { value: 0 },
+    uFow: { value: fow.tex }, uNoise: { value: noise }, uSize: { value: map.size }, uTime: { value: 0 }, uSun: { value: SUN }, uHaze: { value: HAZE }, uFern: { value: new THREE.Color() }, uFenster: { value: 0 }, uSchnee: { value: schneeAuf(state.map.kind, state.umwelt.jahreszeit) },
   };
   const sun = new THREE.DirectionalLight(0xffc68c, 4.1);
   sun.castShadow = true; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.camera.near = 1; sun.shadow.camera.far = 170;
@@ -38,7 +40,8 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   const mat = machineMaterial(sh), soldat = machineMaterial(sh, true), ground = new Ground(map, sh, state.salts.values()), dec = new Decals(sh, map), bars = new Bars(), fx = new Effects(sh, map, dec);
   const army = new Army(mat, soldat, state.factions, dec, bars, fx, ground);
   const zonen = new Zonen(map, army, dec, fx);
-  scene.add(ground.group, army.group, dec.mesh, fx.mesh, bars.mesh);
+  const stadt = new Stadt(map, sh, state), punkte = new Punkte(map, sh, state, army, dec, fx);
+  scene.add(stadt.group, punkte.group, ground.group, army.group, dec.mesh, fx.mesh, bars.mesh);
 
   for (const s of state.salts.values()) ground.clear(s.x, s.z, 2.2);
 
@@ -154,6 +157,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       army.mann = 1.14 * (1 + 0.32 * Math.min(Math.max((camera.dist * 620) / (cssH * 45) - 0.75, 0), 1));
       army.strich = Math.min(Math.max((camera.dist * 600) / (cssH * 40), 0.8), 1.7);
       zonen.draw(st, sim, time, vx0, vx1, vz0, vz1);
+      stadt.draw(st, dt, time, vx0, vx1, vz0, vz1); punkte.draw(st, sim, time, vx0, vx1, vz0, vz1);
       army.draw(st, view, alpha, sim, dt, time, vx0, vx1, vz0, vz1);
       // Bei wenig Licht fällt der Schein der Fenster auf den Boden
       if (sh.uFenster.value > 0.3) for (const b of st.entities.values()) if (b.isBuilding && b.progress >= 1 && b.kind !== 'turm' && b.x > vx0 - 6 && b.x < vx1 + 6 && b.z > vz0 - 6 && b.z < vz1 + 6 && seen(b.x, b.z)) dec.onGround(SHAPE.glow, b.x, b.z + b.radius * 0.7, b.radius * 1.9, 0, 1, 0.5, 0.17, 0.3 * sh.uFenster.value);
@@ -254,7 +258,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       if (disposed) return;
       disposed = true;
       canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onBack);
-      army.dispose(); ground.dispose(); dec.dispose(); bars.dispose(); fx.dispose(); mat.dispose(); soldat.dispose(); noise.dispose(); fow.tex.dispose();
+      stadt.dispose(); punkte.dispose(); army.dispose(); ground.dispose(); dec.dispose(); bars.dispose(); fx.dispose(); mat.dispose(); soldat.dispose(); noise.dispose(); fow.tex.dispose();
       sun.shadow.dispose(); sun.dispose(); scene.clear(); gl.dispose(); gl.forceContextLoss();
     },
   };

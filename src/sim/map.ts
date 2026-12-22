@@ -209,7 +209,7 @@ function attempt(seed: number, kind: MapKind, N: number, rich: number | null): W
     const rock = (ridges[i]! + ridges[i + 1]! + ridges[i + m]! + ridges[i + m + 1]!) / 4 > 1.5;
     if (steep || rock || ix === 0 || iz === 0 || ix === N - 1 || iz === N - 1) blocked[iz * N + ix] = 1;
   }
-  const map: GameMap = { kind, size: SIZE, tile: TILE, n: N, heights, blocked, rocks: [], rail };
+  const map: GameMap = { kind, size: SIZE, tile: TILE, n: N, heights, blocked, rocks: [], rail, roads: [], water: [], points: [], houses: [] };
   const start1 = mirror(start0);
   const t0 = tileIndex(map, start0.x, start0.z), t1 = tileIndex(map, start1.x, start1.z);
   for (let i = 0; i < N * N; i++) {

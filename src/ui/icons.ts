@@ -64,7 +64,7 @@ const _kinds: Record<Kind, IconName> = {
   laster: 'laster', schuetzen: 'schuetzen', raketen: 'raketen', spaeher: 'spaeher', panzer: 'panzer', haubitze: 'haubitze', kommando: 'kommando',
   kraftwerk: 'kraftwerk', salzwerk: 'salzwerk', kaserne: 'kaserne', fabrik: 'fabrik', turm: 'turm', pioniere: 'pioniere', bastion: 'bastion',
   scharf: 'scharf', sturm: 'sturm', saboteure: 'saboteure', moerser: 'moerser', geleit: 'geleit', bauwagen: 'bauwagen', stoerer: 'stoerer', lage: 'lage',
-  flak: 'flak', heli: 'heli', jet: 'jet', flugplatz: 'flugplatz',
+  flak: 'flak', heli: 'heli', jet: 'jet', flugplatz: 'flugplatz', haus: 'kaserne',
 };
 export const kindIcon = (k: Kind): IconName => _kinds[k];
 const _powers: Record<PowerId, IconName> = {
