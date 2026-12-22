@@ -489,7 +489,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
   function build(one: Entity | null, kinds: UnitKind[], makes: BuildingKind[], cmds: Befehl[], w: boolean): void {
     live = () => {}; selCards = []; sheetC.replaceChildren();
     const enemy = one?.side === 1, building = !!one?.isBuilding;
-    cls(sel, 'lab', false); cls(sel, 'enemy', enemy); cls(sel, 'bld', (building && !enemy) || makes.length > 0); cls(sel, 'none', !one && !kinds.length);
+    cls(sel, 'lab', false); cls(sel, 'enemy', enemy && one?.look !== 0); cls(sel, 'bld', (building && !enemy) || makes.length > 0); cls(sel, 'none', !one && !kinds.length);
     if (!one && !kinds.length) {
       sel.replaceChildren(...(w ? [h('p', { class: 'sub' }, 'Nichts gewählt.'), h('p', { class: 'sub' }, 'Linksklick wählt, Ziehen wählt mehrere. Rechtsklick befiehlt.')] : []));
       return;
@@ -533,7 +533,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
         const list = jobs(), hpNow = g.reduce((s, x) => s + x.hp, 0), hpMax = g.reduce((s, x) => s + x.maxHp, 0);
         for (const c of lab) c.set();
         hp.set(hpNow / hpMax); txt(nums, `${num(Math.ceil(hpNow))} / ${num(hpMax)}`);
-        txt(sub, e.seized > 0 ? `${e.side === 0 ? 'Der Gegner übernimmt dieses Gebäude' : 'Wird übernommen'}: ${Math.floor(e.seized * 100)} %` : e.jammed ? 'Funk gestört. Waffe und Produktion stehen still.' : enemy ? FACTIONS[st.factions[1]].name : building ? (e.progress < 1 ? (resting.has(e.id) ? `Der Bau ruht bei ${Math.floor(e.progress * 100)} %. Schicke ein Baufahrzeug hierher.` : e.progress > 0 ? `Im Bau, ${Math.floor(e.progress * 100)} %` : 'Das Baufahrzeug ist unterwegs.') : ctl.mode === 'rally' ? 'Wohin sollen neue Einheiten?' : e.kind === 'lage' && lab.length ? (me.research ? `Erforscht wird: ${techStep(me.research.tech, me.tech[me.research.tech] + 1, st.factions[0]).name}, ${Math.floor(me.research.progress * 100)} %` : 'Bereit für die nächste Forschung.') : e.ausbau !== null && e.ausbau < 1 ? `Ausbau läuft, ${Math.floor(e.ausbau * 100)} %` : e.ausbau === 1 ? `Ausgebaut: ${AUSBAU[e.kind as BuildingKind]!.name}` : !prod.length ? defOf(e.kind).info : e.queue.length ? `In Arbeit: ${UNITS[e.queue[0]!.kind].name}` : 'Bereit')
+        txt(sub, e.seized > 0 ? `${e.side === 0 ? 'Der Gegner übernimmt dieses Gebäude' : 'Wird übernommen'}: ${Math.floor(e.seized * 100)} %` : e.jammed ? 'Funk gestört. Waffe und Produktion stehen still.' : enemy ? `${FACTIONS[st.factions[e.look ?? 1]].name}${e.schutz ? ', hier wird nicht geschossen' : ''}` : building ? (e.progress < 1 ? (resting.has(e.id) ? `Der Bau ruht bei ${Math.floor(e.progress * 100)} %. Schicke ein Baufahrzeug hierher.` : e.progress > 0 ? `Im Bau, ${Math.floor(e.progress * 100)} %` : 'Das Baufahrzeug ist unterwegs.') : ctl.mode === 'rally' ? 'Wohin sollen neue Einheiten?' : e.kind === 'lage' && lab.length ? (me.research ? `Erforscht wird: ${techStep(me.research.tech, me.tech[me.research.tech] + 1, st.factions[0]).name}, ${Math.floor(me.research.progress * 100)} %` : 'Bereit für die nächste Forschung.') : e.ausbau !== null && e.ausbau < 1 ? `Ausbau läuft, ${Math.floor(e.ausbau * 100)} %` : e.ausbau === 1 ? `Ausgebaut: ${AUSBAU[e.kind as BuildingKind]!.name}` : !prod.length ? defOf(e.kind).info : e.queue.length ? `In Arbeit: ${UNITS[e.queue[0]!.kind].name}` : 'Bereit')
           : ctl.mode === 'enter' ? 'Wo sollen die Trupps hinein?' : ctl.mode === 'repair' ? 'Eigenes Ziel reparieren oder gegnerisches Gebäude erobern' : `${e.state === 'build' ? crewWork(e) : flying(e) ? flight(e) : STATE[e.state]}${e.kind === 'laster' ? `, ${Math.floor(e.cargo)} von ${UNITS.laster.capacity} Salz` : ''}${e.hidden ? ', Getarnt' : ''}${e.rank ? `, ${RANKS[e.rank]}` : ''}`);
         if (many && ctl.mode === 'normal') { const up = AUSBAU[e.kind as BuildingKind], n = g.filter(x => x.ausbau === 1).length; txt(sub, g.some(x => x.seized > 0) ? 'Der Gegner übernimmt eines dieser Gebäude.' : list.length ? `In Arbeit: ${list.length} ${list.length === 1 ? 'Einheit' : 'Einheiten'}` : up ? `${n} von ${g.length} ausgebaut` : 'Alle dieser Art gewählt'); }
         if (!enemy && e.kind === 'haus') txt(sub, `${e.aboard} von ${e.seats} Trupps im Haus`);
@@ -623,7 +623,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
   const seenEl = (e: HTMLElement): boolean => { for (let x: HTMLElement | null = e; x && x !== root; x = x.parentElement) if (x.hidden) return false; return e.isConnected; };
   function paint(): void {
     const w = wide.matches, ghost = ctl.view.ghost, aiming = ctl.aiming, held = !!ctl.placing, o = options(), t = performance.now();
-    show(saltChip, o.eco); show(powerChip, o.grid); show(bIdle, o.gather); show(bCrew, o.crew); show(bMap, !w);
+    show(saltChip, o.eco); show(powerChip, o.grid); show(bIdle, o.gather); show(bCrew, o.crew); show(bMap, !w && !st.mission?.ohneKarte);
     selection(w); paintGroups(w);
     show(place, held && (ctl.touch || w)); show(pOk, ctl.touch); show(pTurn, !!ghost);
     show(dock, w || !(held && ctl.touch)); txt(pOk.lastElementChild!, ghost ? 'Hier bauen' : 'Auslösen');

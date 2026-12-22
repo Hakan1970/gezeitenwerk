@@ -63,6 +63,10 @@ export interface Entity {
   rally: Vec2 | null;
   /** getarnt: die Gegenseite sieht diese Einheit gerade nicht, auch wenn das Gelände in Sicht ist */
   hidden: boolean;
+  /** Mission: niemand kann darauf schießen, etwa eigene Leute, die eine Fälschung täuscht */
+  schutz: boolean;
+  /** Mission: trägt Farbe und Bauart dieser Seite, obwohl sie der anderen gehört */
+  look: Side | null;
   /** Störfunk: Waffe und Produktion eines Gebäudes stehen still */
   jammed: boolean;
   /** Dienstgrad durch Abschüsse, 0..3 */
@@ -90,6 +94,29 @@ export interface Entity {
 /** Wrack eines Fahrzeugs; Varnholt kann es bergen. Verschwindet nach WRECK_SECONDS. */
 export interface Wreck { id: number; kind: UnitKind; side: Side; x: number; z: number; heading: number; salt: number; until: number }
 
+/** Abstellgleis mit Weiche. Wer von Anfang (richtung 1) bzw. Ende (-1) der Bahnlinie kommt, kann abbiegen. */
+export interface Gleis { id: string; ab: number; richtung: 1 | -1; punkte: Vec2[]; /** Weiche steht auf Abzweig */ an: boolean }
+
+export type WagenArt = 'lok' | 'fracht' | 'luefter' | 'leer' | 'person' | 'panzer';
+/** Zug auf der Bahnlinie. Er ist keine Einheit: Die Mission fährt ihn, Darstellung und Karte lesen ihn nur. */
+export interface Zug {
+  id: string;
+  wagen: WagenArt[];
+  /** Weg der Zugspitze in Metern entlang ihrer Strecke, siehe zugStrecke() in shared/gleise.ts; ps = Stand vor dem letzten Tick */
+  s: number; ps: number;
+  /** m/s */
+  v: number;
+  richtung: 1 | -1;
+  /** Abstellgleis, auf das der Zug abgebogen ist */
+  gleis: string | null;
+  hp: number; maxHp: number;
+  licht: boolean;
+  /** entgleist: bleibt liegen */
+  kaputt: boolean;
+}
+/** Abgegangene Lawine: Streifen von (x, z) nach (tx, tz) mit halber Breite r. ab = Spielzeit, zu der sie losbricht; sie ist LAWINE_DAUER Sekunden unterwegs. */
+export interface Lawine { id: number; x: number; z: number; tx: number; tz: number; r: number; ab: number }
+
 export interface SaltNode { id: number; x: number; z: number; amount: number; max: number }
 
 export interface GameMap {
@@ -107,6 +134,8 @@ export interface GameMap {
   rocks: { x: number; z: number; r: number; seed: number }[];
   /** Bahnlinie quer über die Karte als Linienzug, befahrbar und nicht bebaubar; leer, wenn es keine gibt */
   rail: Vec2[];
+  /** Nebengleise einer Mission; ab = Meter auf der Bahnlinie, an denen sie abzweigen, Linienzug samt Anfang auf dem Hauptgleis */
+  gleise?: Gleis[];
   /** Straßen als Linienzüge, nur Optik */
   roads: Vec2[][];
   /** Seen; ihre Kacheln sind in blocked gesperrt, y ist der Wasserspiegel */
@@ -186,6 +215,8 @@ export interface GameState {
   umwelt: Umwelt;
   points: ResourcePoint[];
   houses: Map<number, House>;
+  zuege: Zug[];
+  lawinen: Lawine[];
   /** nur in der Kampagne gesetzt */
   mission: MissionState | null;
 }
@@ -228,6 +259,31 @@ export interface MissionState {
   objectives: ObjectiveState[];
   /** was in dieser Mission gebaut werden darf; kann im Verlauf wachsen */
   allowed: { buildings: BuildingKind[]; units: UnitKind[] };
+  /** Missionszeit in Sekunden ohne Zwischensequenzen; danach rechnen Zielzeit und Uhren */
+  uhr: number;
+  /** laufende Zwischensequenz: Die Bedienung blendet sich aus und führt die Kamera nach diesen Werten */
+  szene: SzeneState | null;
+  /** offene Entscheidung; beantwortet wird sie mit dem Befehl antwort */
+  frage: { id: string; text: string; optionen: string[]; /** Sekunden, bis die Vorgabe gilt */ rest: number; von: number } | null;
+  /** Schleichmission: Wachen bemerken jeden in diesem Umkreis; stand 0..1 wächst, solange jemand darin ist, bei 1 gibt es Alarm */
+  wache: { r: number; stand: number; alarm: boolean } | null;
+  /** Rauschen des Störsenders, 0..1, je näher die eigenen Leute, desto lauter; null ohne Sender */
+  rauschen: number | null;
+  /** Mission ohne Minikarte */
+  ohneKarte: boolean;
+  /** Waffenruhe: niemand schießt */
+  ruhe: boolean;
+  /** Ergebnisse, die spätere Missionen kennen sollen; bei Sieg speichern und dort als NewGameOptions.folgen mitgeben */
+  merke: string[];
+}
+export interface SzeneState {
+  id: string;
+  /** Sekunden seit Beginn */
+  t: number; dauer: number;
+  x: number; z: number; dist: number; neigung: number; drehung: number; winkel: number;
+  /** wechselt bei jedem Schnitt: dann nicht überblenden */
+  schnitt: number;
+  zeile: { speaker: SpeakerId; text: string; falsch: boolean } | null;
 }
 
 export type Command =
@@ -261,7 +317,11 @@ export type Command =
   | { type: 'research'; tech: TechId }
   | { type: 'cancelResearch' }
   /** at nur bei Fähigkeiten mit Zielgebiet */
-  | { type: 'power'; power: PowerId; at?: Vec2 };
+  | { type: 'power'; power: PowerId; at?: Vec2 }
+  /** Entscheidung der Mission: Nummer der Option */
+  | { type: 'antwort'; wahl: number }
+  /** laufende Zwischensequenz überspringen */
+  | { type: 'weiter' };
 
 export type CommandResult = { ok: true } | { ok: false; reason: string }; // reason: kurzer deutscher Satz
 
@@ -284,7 +344,12 @@ export type GameEvent =
   | { type: 'gameOver'; winner: Side }
   /** etwa zweimal je Sekunde, solange repariert wird */
   | { type: 'repair'; from: number; to: number; x: number; z: number; tx: number; tz: number }
-  | { type: 'radio'; speaker: SpeakerId; text: string }
+  /** falsch: gefälschter Funkspruch, im Hintergrund läutet leise eine Bahnglocke */
+  | { type: 'radio'; speaker: SpeakerId; text: string; falsch?: boolean }
+  | { type: 'lawine'; id: number; x: number; z: number; tx: number; tz: number; r: number }
+  /** Schleichmission: Wachen haben jemanden bemerkt */
+  | { type: 'alarm'; x: number; z: number }
+  | { type: 'entgleist'; zug: string; x: number; z: number }
   | { type: 'objective'; id: string; status: 'neu' | 'erfuellt' | 'gescheitert' }
   | { type: 'unlock'; kind: Kind }
   | { type: 'power'; side: Side; power: PowerId; x: number; z: number }
@@ -305,7 +370,7 @@ export type GameEvent =
   /** Haus zerschossen */
   | { type: 'ruine'; id: number; x: number; z: number };
 
-export type SpeakerId = 'brandt' | 'veit' | 'grat' | 'hedda' | 'arn' | 'kolb';
+export type SpeakerId = 'brandt' | 'veit' | 'grat' | 'hedda' | 'arn' | 'kolb' | 'marrek' | 'weller' | 'losch' | 'jaro';
 
 export interface Game {
   readonly state: GameState;
@@ -353,6 +418,8 @@ export interface NewGameOptions {
   tageszeit?: Tageszeit; jahreszeit?: Jahreszeit; wetter?: WetterArt;
   /** Id aus src/campaign/missions.ts; Karte und Regeln kommen dann von dort */
   mission?: string;
+  /** Ergebnisse früherer Missionen (MissionState.merke) */
+  folgen?: string[];
 }
 
 /** Was die Bedienung der Darstellung pro Bild mitgibt */

@@ -3,7 +3,6 @@ import { UNITS, WETTER } from '../src/shared/data';
 import type { SaveGame } from '../src/shared/types';
 import { createGame, loadGame } from '../src/sim';
 import type { World } from '../src/sim/world';
-import { CHAPTERS } from '../src/campaign/missions';
 import { rival } from './duel';
 import { flat, make, run } from './helpers';
 
@@ -35,10 +34,10 @@ describe('Wetter', () => {
     expect(lauf(4).ev).toEqual(lauf(4).ev);
     expect(lauf(5).ev).not.toEqual(lauf(4).ev);
   }, 30000);
-  it('unpassendes Wetter wird klar; Missionen spielen immer am klaren Sommerabend', () => {
+  it('unpassendes Wetter wird klar; Missionen haben ihre eigene Stimmung', () => {
     expect(make(1, 'normal', false, { wetter: 'schneesturm', jahreszeit: 'sommer' }).state.umwelt.wetter).toBe('klar');
     expect(make(1, 'normal', false, { wetter: 'schneesturm', jahreszeit: 'winter', tageszeit: 'nacht' }).state.umwelt).toMatchObject({ wetter: 'schneesturm', jahreszeit: 'winter', tageszeit: 'nacht' });
-    expect(make(1, 'normal', false, { ...NEBEL, tageszeit: 'nacht', mission: CHAPTERS[0]!.missions[0]!.id }).state.umwelt).toEqual({ tageszeit: 'abend', jahreszeit: 'sommer', wetter: 'klar', staerke: 0, sicht: 1 });
+    expect(make(1, 'normal', false, { ...NEBEL, tageszeit: 'nacht', mission: 'letzte-schicht' }).state.umwelt).toEqual({ tageszeit: 'abend', jahreszeit: 'sommer', wetter: 'klar', staerke: 0, sicht: 1 });
   });
   it('verkürzt die Sicht beider Seiten gleich, für Einheiten und Gebäude', () => {
     const w = flat(NEBEL), t = w.state.umwelt;

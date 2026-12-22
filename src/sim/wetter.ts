@@ -6,10 +6,10 @@ import type { World } from './world';
 /** Zeitspannen in Sekunden, je [mindestens, Streuung]: bis zur ersten Front, Dauer eines Sturms samt Übergängen, Ruhe dazwischen, Übergang */
 const ERSTE = [90, 90] as const, STURM = [50, 40] as const, RUHE = [100, 100] as const, UEBERGANG = [12, 3] as const;
 
-/** Umwelt einer Partie. Missionen spielen immer am Sommerabend bei klarem Himmel, unpassendes Wetter fällt weg. */
-export function umweltAus(opts: NewGameOptions, map: MapKind): Umwelt {
-  const frei = opts.mission === undefined, jahreszeit = (frei && opts.jahreszeit) || 'sommer', wunsch = (frei && opts.wetter) || 'klar';
-  return { tageszeit: (frei && opts.tageszeit) || 'abend', jahreszeit, wetter: wetterFuer(map, jahreszeit).includes(wunsch) ? wunsch : 'klar', staerke: 0, sicht: 1 };
+/** Umwelt einer Partie oder Mission; ohne Angabe Sommerabend bei klarem Himmel, unpassendes Wetter fällt weg. */
+export function umweltAus(opts: Pick<NewGameOptions, 'tageszeit' | 'jahreszeit' | 'wetter'>, map: MapKind): Umwelt {
+  const jahreszeit = opts.jahreszeit ?? 'sommer', wunsch = opts.wetter ?? 'klar';
+  return { tageszeit: opts.tageszeit ?? 'abend', jahreszeit, wetter: wetterFuer(map, jahreszeit).includes(wunsch) ? wunsch : 'klar', staerke: 0, sicht: 1 };
 }
 
 /** Lässt das Wetter der Partie aufziehen und wieder abziehen; der Ablauf hängt nur am Seed */

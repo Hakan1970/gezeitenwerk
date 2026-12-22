@@ -36,6 +36,13 @@ export function gleisAbstand(rail: readonly Vec2[], x: number, z: number): numbe
   return d;
 }
 
+/** Abstand zum nächsten Gleis der Karte, Abstellgleise eingeschlossen */
+export function schienenAbstand(map: GameMap, x: number, z: number): number {
+  let d = gleisAbstand(map.rail, x, z);
+  for (const g of map.gleise ?? []) d = Math.min(d, gleisAbstand(g.punkte, x, z));
+  return d;
+}
+
 type Punkt = { x: number; y: number; z: number };
 
 /** Schotterbett, Schwellen und zwei Schienen entlang der Punkte */
@@ -61,7 +68,7 @@ function gleise(g: Geo, p: Punkt[], q: () => number): void {
 }
 
 /** Güterwagen, 6 m lang, blickt nach +z, steht auf Höhe der Schienen */
-function wagen(art: number): Geo {
+export function wagen(art: number): Geo {
   const g = new Geo(), rnd = rng(art * 13 + 5);
   g.add(box(1.9, 0.22, 5.9, 0.03), DUNKEL, 0, 0.98, 0);
   for (const z of [-1.95, 1.95]) { g.add(box(1.5, 0.3, 1.5, 0.05), DUNKEL, 0, 0.66, z); for (const s of [-1, 1]) for (const k of [-0.48, 0.48]) g.add(cyl(0.36, 0.36, 0.12, 9), ROST, s * 0.72, 0.4, z + k, 0, 0, PI / 2); }
@@ -92,6 +99,7 @@ export interface Bahn { geo: THREE.BufferGeometry; schatten: number }
 
 /** boden: Geländehöhe auch jenseits des Kartenrands; schneisen: alle Einschnitte, auch die der Straßen */
 export function buildBahn(map: GameMap, boden: (x: number, z: number) => number, schneisen = ausfahrten(map)): Bahn {
+  const nebenan = (x: number, z: number) => (map.gleise ?? []).some((o) => gleisAbstand(o.punkte, x, z) < 2.3);
   const g = new Geo(), s = new Geo(), q = rng(map.rail.length * 7 + 3), aus = ausfahrten(map), size = map.size;
   const draussen = (x: number, z: number) => Math.max(-x, -z, x - size, z - size);
   const draht = (a: Punkt, b: Punkt, hang: number) => {
@@ -110,6 +118,7 @@ export function buildBahn(map: GameMap, boden: (x: number, z: number) => number,
     let vor: Punkt[] | null = null;
     for (let i = 5; i < n - 3; i += 10) {
       const a = p[i]!, b = p[i + 1]!, l = Math.hypot(b.x - a.x, b.z - a.z) || 1, rx = (b.z - a.z) / l, rz = -(b.x - a.x) / l, x = a.x + rx * 2, z = a.z + rz * 2, y = boden(x, z), yaw = Math.atan2(rx, rz) + PI / 2, neig = (q() - 0.5) * 0.03;
+      if (nebenan(x, z)) continue;
       s.add(cyl(0.07, 0.11, 5.6, 6), MAST, x, y + 2.6, z, neig, 0, neig); s.add(box(1.5, 0.1, 0.1, 0), MAST, x, y + 4.9, z, 0, yaw, 0); s.add(box(1.1, 0.09, 0.09, 0), MAST, x, y + 4.4, z, 0, yaw, 0);
       const spitzen = [-0.65, 0.65].map((o) => { const e = { x: x + Math.cos(yaw) * o, y: y + 5.08, z: z - Math.sin(yaw) * o }; s.add(cyl(0.045, 0.06, 0.16, 5), KERAMIK, e.x, e.y - 0.06, e.z); return e; });
       if (vor) spitzen.forEach((e, k) => draht(vor![k]!, e, 0.45));
@@ -118,10 +127,22 @@ export function buildBahn(map: GameMap, boden: (x: number, z: number) => number,
     // Formsignale auf der anderen Seite
     for (const f of [0.22, 0.4, 0.62, 0.8]) {
       const i = Math.floor(n * f), a = p[i]!, b = p[i + 1]!, l = Math.hypot(b.x - a.x, b.z - a.z) || 1, rx = (b.z - a.z) / l, rz = -(b.x - a.x) / l, x = a.x - rx * 1.95, z = a.z - rz * 1.95, y = boden(x, z), halt = f < 0.5;
+      if (nebenan(x, z)) continue;
       s.add(box(0.5, 0.3, 0.5, 0.03), STEIN, x, y + 0.05, z); s.beam(m('#d8d2c4'), x, y, z, x, y + 3.9, z, 0.075, 0.06, 6); for (let k = 0; k < 2; k++) s.add(cyl(0.085, 0.085, 0.5, 6), m('#b23a26'), x, y + 1.4 + k * 1.1, z);
       s.add(box(0.34, 0.8, 0.22, 0.03), DUNKEL, x, y + 3.6, z + 0.1); s.add(ball(0.1, 6, 4), m(halt ? '#ff3a20' : '#3a1712', false), x, y + 3.8, z + 0.22); s.add(ball(0.1, 6, 4), m(halt ? '#14301c' : '#4dff7c', false), x, y + 3.45, z + 0.22);
       s.add(box(1.25, 0.2, 0.05, 0), m('#e8e0cf'), x + 0.62 * (halt ? 1 : 0.75), y + 3.25 + (halt ? 0 : 0.42), z + 0.05, 0, 0, halt ? 0 : 0.7); s.add(box(0.28, 0.2, 0.06, 0), m('#c8351f'), x + (halt ? 1.12 : 0.92), y + 3.25 + (halt ? 0 : 0.74), z + 0.055, 0, 0, halt ? 0 : 0.7);
     }
+    // Abstellgleise der Mission: Die Weiche beginnt, wo sich die Schienen trennen; das Bett liegt einen Hauch tiefer als das Hauptgleis
+    for (const o of map.gleise ?? []) {
+      const p2: Punkt[] = o.punkte.slice(1).map((e) => ({ ...e, y: Math.max(boden(e.x, e.z), 0.3) + 0.025 }));
+      if (p2.length < 3) continue;
+      gleise(g, p2, q);
+      const e = p2[p2.length - 1]!, v = p2[p2.length - 2]!, yaw = Math.atan2(e.x - v.x, e.z - v.z), dx = Math.sin(yaw), dz = Math.cos(yaw);
+      s.add(box(2.1, 0.55, 0.45, 0.04), m('#b8402a'), e.x, e.y + 1.1, e.z, 0, yaw, 0); s.add(box(2.14, 0.16, 0.47, 0), m('#e8e0cf'), e.x, e.y + 1.1, e.z, 0, yaw, 0);
+      for (const k of [-0.72, 0.72]) { s.beam(ROST, e.x + dz * k, e.y + 1.1, e.z - dx * k, e.x + dz * k - dx * 1.5, e.y + 0.3, e.z - dx * k - dz * 1.5, 0.09, 0.09, 5); s.beam(ROST, e.x + dz * k, e.y + 1.35, e.z - dx * k, e.x + dz * k, e.y + 0.2, e.z - dx * k, 0.1, 0.1, 5); }
+      s.add(ball(1.5, 9, 4, PI / 2), SCHOTTER[1]!, e.x + dx * 1.2, e.y - 0.2, e.z + dz * 1.2, 0, yaw, 0, 1.3, 0.75, 0.9);
+    }
+
     // Hinter dem Kartenrand: Tunnel, Abstellgleis mit Güterwagen, Prellbock und Wärterhaus
     aus.forEach((a, nr) => {
       const yaw = Math.atan2(a.dx, a.dz), tx = a.x + a.dx * (HINAUS - 1.2), tz = a.z + a.dz * (HINAUS - 1.2), ty = boden(tx, tz);

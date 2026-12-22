@@ -5,16 +5,17 @@ import { mmss } from './dom';
 
 /** Kampagnenfortschritt, getrennt von den Spielständen. Einmal verdiente Auszeichnungen bleiben. */
 export interface Medals { done: boolean; extra: boolean; par: boolean; /** beste Zeit in Sekunden */ best: number }
-interface Progress { missions: Record<string, Medals>; intros: string[]; /** Id der zuletzt gespielten Kampagne */ last: string | null }
+interface Progress { missions: Record<string, Medals>; intros: string[]; /** Id der zuletzt gespielten Kampagne */ last: string | null; /** Ergebnisse je Mission, die spätere Missionen kennen sollen; gilt der letzte Sieg */ merke: Record<string, string[]> }
 const KEY = 'gezeitenwerk.kampagne.v2';
 // Der Fortschritt der alten, durchgehenden Kampagne passt zu keiner der neuen Missionen
 try { localStorage.removeItem('gezeitenwerk.kampagne.v1'); } catch { /* privater Modus */ }
 
 function load(): Progress {
-  const p: Progress = { missions: {}, intros: [], last: null };
+  const p: Progress = { missions: {}, intros: [], last: null, merke: {} };
   try {
     const r = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Progress>;
     for (const [id, m] of Object.entries(r.missions ?? {})) if (m?.done === true) p.missions[id] = { done: true, extra: m.extra === true, par: m.par === true, best: Number(m.best) || 0 };
+    for (const [id, l] of Object.entries(r.merke ?? {})) if (Array.isArray(l)) p.merke[id] = l.filter(x => typeof x === 'string');
     if (Array.isArray(r.intros)) p.intros = r.intros.filter(x => typeof x === 'string');
     if (CHAPTERS.some(c => c.id === r.last)) p.last = r.last!;
   } catch { /* privater Modus oder kaputter Eintrag */ }
@@ -44,7 +45,13 @@ export const hasExtras = (m: MissionDef): boolean => m.objectives.some(o => o.op
 
 export const introSeen = (chapter: string): boolean => progress.intros.includes(chapter);
 export function sawIntro(chapter: string): void { if (!introSeen(chapter)) { progress.intros.push(chapter); store(); } }
-export function resetProgress(): void { progress = { missions: {}, intros: [], last: null }; store(); }
+export function resetProgress(): void { progress = { missions: {}, intros: [], last: null, merke: {} }; store(); }
+
+/** Was frühere Missionen derselben Kampagne hinterlassen haben */
+export function folgenVor(id: string): string[] {
+  const ms = chapterOf(id).missions;
+  return [...new Set(ms.slice(0, Math.max(0, ms.findIndex(m => m.id === id))).flatMap(m => progress.merke[m.id] ?? []))];
+}
 
 /** Sieg eintragen; liefert die Auszeichnungen dieser Partie */
 export function recordWin(id: string, time: number, state: MissionState | null): Medals {
@@ -55,6 +62,7 @@ export function recordWin(id: string, time: number, state: MissionState | null):
   };
   const old = progress.missions[id];
   progress.missions[id] = old ? { done: true, extra: old.extra || now.extra, par: old.par || now.par, best: old.best ? Math.min(old.best, time) : time } : now;
+  progress.merke[id] = [...(state?.merke ?? [])];
   store();
   return now;
 }

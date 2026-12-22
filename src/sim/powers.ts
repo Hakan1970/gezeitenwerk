@@ -1,4 +1,4 @@
-import type { CommandResult, PowerId, PowerZone, Side, Vec2 } from '../shared/types';
+import type { CommandResult, PowerId, PowerZone, Side, Vec2, SuperId } from '../shared/types';
 import { BUILDINGS, POWERS, SUPER_FASTER, SUPER_LEAST, TICK, isSuper } from '../shared/data';
 import { Superwaffen } from './superwaffen';
 import { makeRng, type Rng } from './rng';
@@ -20,6 +20,8 @@ export class Powers {
   private nextShell = new Map<number, number>();
 
   private supers: Superwaffen;
+
+  schlag(side: Side, power: SuperId, von: Vec2, at: Vec2): void { this.supers.schlag(side, power, von, at); }
 
   constructor(private w: World, seed: number) { this.rng = makeRng(seed ^ 0x3c6f); this.supers = new Superwaffen(w, seed); }
 

@@ -78,6 +78,7 @@ describe('Speichern und Laden', () => {
   }, 30000);
   it('lehnt falsche Version und kaputte Daten ab', () => {
     const g = createGame({ seed: 2, difficulty: 'leicht', mission: CHAPTERS[0]!.missions[0]!.id });
+    g.command(0, { type: 'weiter' });
     const id = [...g.state.entities.values()].find((e) => e.side === 0 && !e.isBuilding)!.id;
     for (let i = 0; i < 100; i++) g.step();
     g.command(0, { type: 'stop', ids: [id] });

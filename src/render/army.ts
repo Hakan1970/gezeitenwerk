@@ -249,6 +249,7 @@ export class Army {
 
   draw(state: GameState, view: ViewState, alpha: number, dt: number, real: number, time: number, vx0: number, vx1: number, vz0: number, vz1: number): void {
     this.uhr = time;
+    const szene = !!state.mission?.szene, wache = !szene && state.mission?.wache && !state.mission.wache.alarm ? state.mission.wache : null;
     const { map } = state, stamp = ++this.stamp; this.jetzt = state.time + (alpha - 1) * TICK;
     this.dec.drawBoden(dt, vx0, vx1, vz0, vz1);
     const lack0 = state.players[0].powerUsed > state.players[0].powerMade, lack1 = state.players[1].powerUsed > state.players[1].powerMade;
@@ -256,13 +257,13 @@ export class Army {
     for (const e of state.entities.values()) {
       const v = this.getVis(e); v.stamp = stamp;
       const x = e.px + (e.x - e.px) * alpha, z = e.pz + (e.z - e.pz) * alpha;
-      const fog = state.fog[tileIndex(map, x, z)]!;
+      const fog = szene ? 2 : state.fog[tileIndex(map, x, z)]!; // Zwischensequenzen zeigen alles im Bild
       v.recoil = Math.max(v.recoil - dt * (e.kind === 'belagerer' ? 1.1 : e.kind === 'haubitze' ? 2 : 5), 0);
       if (e.side === 1 && (e.hidden || (e.isBuilding ? fog < 1 : fog !== 2))) { v.men = -1; continue; }
       const w = e.isBuilding ? 9 : 3;
       if (x < vx0 - w || x > vx1 + w || z < vz0 - w || z > vz1 + w) { v.men = -1; continue; }
-      const tint = this.tints[e.side]!, lack = e.jammed || (e.side === 0 ? lack0 : lack1);
-      const sel = view.selected.has(e.id), hov = view.hoverId === e.id, frac = Math.max(e.hp / e.maxHp, 0), live = fog === 2 || e.side === 0;
+      const farb = e.look ?? e.side, tint = this.tints[farb]!, lack = e.jammed || (e.side === 0 ? lack0 : lack1);
+      const sel = !szene && view.selected.has(e.id), hov = !szene && view.hoverId === e.id, frac = Math.max(e.hp / e.maxHp, 0), live = fog === 2 || e.side === 0;
       // Ohne eigene Wahl stehen Gebäude zum Betrachter: Tore und Turbinen bleiben lesbar. Gedreht wird in Viertelschritten, passend zum Raster
       const heading = e.isBuilding ? dirAngle(e.dir) : e.pheading + wrap(e.heading - e.pheading) * alpha;
       v.aim += wrap(e.aim - v.aim) * Math.min(dt * 9, 1);
@@ -283,8 +284,13 @@ export class Army {
           if (frac < 0.25 || e.isBuilding) this.fx.fire(ox, oy - 0.2, oz, e.isBuilding ? 1.0 : 0.5);
         }
       }
+      if (wache && e.side === 1 && !e.isBuilding && UNITS[e.kind as UnitKind].weapon && e.progress >= 1) {
+        const k = Math.min(wache.stand * 1.15, 1), g = 0.78 * (1 - k) * (1 - k) + 0.05;
+        this.circle(x, z, wache.r, time * 3, 1, g, 0.12 * (1 - k), 0.5 + 0.45 * k, 0.5);
+        this.dec.onGround(SHAPE.disc, x, z, wache.r, 0, 1, g, 0.05, 0.06 + 0.07 * k);
+      }
       if (sel || hov) {
-        const k = e.side === 0 ? 1 : 0, a = sel ? 1 : 0.55, r = e.radius * (e.isBuilding ? 1.32 : 1.35) + 0.25 + (sel ? 0 : 0.1);
+        const k = farb === 0 ? 1 : 0, a = sel ? 1 : 0.55, r = e.radius * (e.isBuilding ? 1.32 : 1.35) + 0.25 + (sel ? 0 : 0.1);
         this.dec.put(SHAPE.ring, x, gy + (e.isBuilding ? 0.35 : 0.1), z, r, time * 0.25, e.isBuilding ? 0 : v.nx, e.isBuilding ? 0 : v.nz, k ? 0.55 : 1, k ? 1 : 0.25, k ? 0.86 : 0.12, a);
       }
       const building = e.progress < 1;
@@ -292,7 +298,7 @@ export class Army {
       if (sel || hov || frac < 0.999 || building || e.seized > 0 || (e.aboard && e.side === 0)) {
         const q = e.queue[0];
         const second = building ? e.progress : e.seized > 0 ? e.seized : e.side === 0 && q ? q.progress : e.aboard && e.side === 0 ? e.aboard / e.seats : e.kind === 'laster' && e.side === 0 && (sel || hov) ? e.cargo / UNITS.laster.capacity! : -1;
-        this.bars.put(x, y + (e.kind === 'haus' ? (state.houses.get(e.id)?.etagen ?? 2) * 2.2 + 2.5 : building ? Math.max(TOP[e.kind] * 0.6, 3) : TOP[e.kind]), z, e.isBuilding ? 58 : e.kind === 'bastion' ? 54 : e.kind in TRUPP ? 28 : 36, frac, second, e.isBuilding ? 8 : 4, e.side, e.kind === 'laster');
+        this.bars.put(x, y + (e.kind === 'haus' ? (state.houses.get(e.id)?.etagen ?? 2) * 2.2 + 2.5 : building ? Math.max(TOP[e.kind] * 0.6, 3) : TOP[e.kind]), z, e.isBuilding ? 58 : e.kind === 'bastion' ? 54 : e.kind in TRUPP ? 28 : 36, frac, second, e.isBuilding ? 8 : 4, farb, e.kind === 'laster');
       }
       if (sel && e.rally && e.side === 0) this.rally(e, x, z, state, time, tint);
       if (sel && e.kind === 'flak') this.circle(x, z, UNITS.flak.weapon!.range, time, 0.55, 0.85, 1, 0.4);
@@ -302,10 +308,11 @@ export class Army {
       if (sel && e.kind === 'stoerer') this.circle(x, z, UNITS.stoerer.jam!, time, 0.72, 0.5, 1, 0.55);
       if (sel && e.kind === 'turm') this.circle(x, z, BUILDINGS.turm.weapon!.range * FACTIONS[this.volk[e.side]!].turmRange * boostOf('gebaeude', e.tier, this.volk[e.side]!).range * (e.ausbau === 1 ? AUSBAU.turm!.range! : 1), time, 0.55, 1, 0.86, 0.5);
     }
+    if (szene) this.bars.leeren();
     for (const [id, v] of this.vis) if (v.stamp !== stamp) this.vis.delete(id);
     this.drawFallen(dt, map);
     this.wracks(state, dt, time, vx0, vx1, vz0, vz1);
-    this.ziele(state, time, vx0, vx1, vz0, vz1);
+    if (!szene) this.ziele(state, time, vx0, vx1, vz0, vz1);
 
     for (const s of state.salts.values()) {
       if (s.amount <= 0 || state.fog[tileIndex(map, s.x, s.z)]! < 1) continue;
@@ -318,7 +325,7 @@ export class Army {
       if (lit && Math.random() < real * 0.5) this.fx.part(s.x + (Math.random() - 0.5) * 2.4, y + 0.8 + Math.random() * 1.4 * k, s.z + (Math.random() - 0.5) * 2, 0, 0, 0, 0.5, 0.05, 0.24, 1, 0.95, 1, 0.9, 1, 0);
     }
     this.ghost(state, view, time);
-    if (view.aim) this.zielen(view.aim, time);
+    if (view.aim && !szene) this.zielen(view.aim, time);
     for (const k in this.parts) this.parts[k as PartName].flush();
     this.bars.flush();
   }
@@ -351,7 +358,7 @@ export class Army {
     // Auspuff: kräftiger Qualm beim Anfahren, sonst nur ab und zu ein Hauch
     if (kind !== 'spaeher' && Math.random() < dt * (v.speed - was > dt * 2 ? 16 : moving ? 1.6 : 0.5)) this.fx.part(x - fx * r + rx * r * 0.45, y + 1.15, z - fz * r + rz * r * 0.45, -fx * 0.8, 1.3, -fz * 0.8, 1.1, 0.13, 0.55, 0.16, 0.15, 0.15, 0.34, 0, 0);
     const jig = Math.sin(time * 31 + e.id) * (moving ? 0.012 : 0.004);
-    const extra = ANBAU[kind], volk = this.volk[e.side];
+    const extra = ANBAU[kind], volk = this.volk[e.look ?? e.side];
     if (extra && volk !== 'halmark') this.put(volk === 'thalvor' ? 'verkleidung' : 'panzerung', tint, 1, 0, extra[2] + jig, 0, nk, 0, v.fb, extra[0], 1, extra[1]);
 
     if (extra && e.tier) {
@@ -653,7 +660,7 @@ export class Army {
     const map = state.map, full = t.wer.length, n = clamp(Math.ceil((e.hp / e.maxHp) * full - 0.02), 1, full);
     v.x = x; v.z = z; if (Number.isNaN(v.y)) v.y = heightAt(map, x, z);
     if (v.men < 0 || n > v.men) v.men = n;
-    while (v.men > n) this.drop(v, t, --v.men, e.side);
+    while (v.men > n) this.drop(v, t, --v.men, e.look ?? e.side);
     const scharf = e.kind === 'scharf', birgt = e.state === 'salvage' && !moving;
     const fight = e.targetId !== null && e.kind !== 'pioniere', fix = (e.state === 'repair' || e.state === 'capture' || birgt) && !moving;
     const want = moving ? heading : fight || fix ? v.aim : heading;
@@ -718,7 +725,7 @@ export class Army {
       for (let i = 0; i < Math.min(e.ammo, MINEN.length); i++) this.put('mine', tint, 0.4 + 0.6 * Math.max(Math.sin(time * 2 + i * 1.6 + e.id), 0), MINEN[i]![0], 0, MINEN[i]![1], 0, i * 1.3);
       return gy;
     }
-    if (!OHNE_ZIER.has(kind)) this.put(ZIER[this.volk[e.side]!], tint, glow, 0, FLACH[kind] ?? 0, 0, 0, 0, 0, dim.w * (kind === 'kommando' ? 1.02 : 1), 1, dim.w);
+    if (!OHNE_ZIER.has(kind)) this.put(ZIER[this.volk[e.look ?? e.side]!], tint, glow, 0, FLACH[kind] ?? 0, 0, 0, 0, 0, dim.w * (kind === 'kommando' ? 1.02 : 1), 1, dim.w);
     if (e.tier) {
       const turm = kind === 'turm', w = dim.w * (kind === 'kommando' ? 1.02 : 1);
       if (e.tier > 1 && (turm || !OHNE_ZIER.has(kind))) this.put('schutz', tint, glow, 0, FLACH[kind] ?? 0, 0, 0, 0, 0, w, turm ? 0.8 : 1, w);

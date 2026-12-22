@@ -22,7 +22,7 @@ function stats(st: GameState, used: [number, number] | null): HTMLElement {
 
 /** Schlussdialog für Gefecht, Tutorial und Kampagne */
 export function ending(ctx: UIContext, ses: Session, won: boolean, got: Medals | null, log: Chronicle): { el: HTMLElement; close(): void } {
-  const st = ctx.game.state, m = ctx.opts.mission ? missionById(ctx.opts.mission) : undefined, time = mmss(st.time), foe = FACTIONS[st.factions[1]].accusative;
+  const st = ctx.game.state, m = ctx.opts.mission ? missionById(ctx.opts.mission) : undefined, time = mmss(st.mission?.uhr ?? st.time), foe = FACTIONS[st.factions[1]].accusative;
   const table = stats(st, log.powers());
   const again = (prime: boolean) => button('Noch einmal', prime ? 'prime' : '', () => ctx.onRestart(ctx.opts), 'play');
   if (!m) {

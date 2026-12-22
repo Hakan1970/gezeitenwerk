@@ -40,6 +40,7 @@ describe('Voraussetzungen und Preise', () => {
   it('in Missionen gilt nur, was dort erlaubt ist', () => {
     const def = CHAPTERS.flatMap((c) => c.missions).find((m) => m.start.player === 'basis' && !m.allowed.buildings.includes('lage') && !m.allowed.buildings.includes('kommando'))!;
     const w = make(1, 'leicht', false, { mission: def.id });
+    w.command(0, { type: 'weiter' });
     expect(w.state.factions).toEqual([def.player, def.enemy]);
     for (const k of ['lage', 'kommando'] as const) expect(w.requirement(0, k)).toContain('Mission');
     expect(w.requirement(1, 'kommando')).toBeNull();
