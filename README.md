@@ -33,12 +33,13 @@ Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projek
   - Halmark, Steinschlag aus dem Blockwerk: Sieben Granitblöcke rollen in einer langen Bahn durch alles hindurch. Fels hält sie auf, Truppen weichen zur Seite aus
   - Varnholt, Grubenbruch aus dem Grubenkopf: Eine Vortriebsmaschine gräbt sich zum Ziel, dort bricht der Boden ein. Pioniere stützen den Boden ab, und wer den Grubenkopf rechtzeitig ausschaltet, bricht den Schlag ab
   - Thalvor, Frachtschwarm aus dem Schwarmhof: Vierzig Drohnen suchen sich im Zielkreis einzelne Ziele. Flakpanzer, Raketentrupps und Geschütztürme schießen sie ab
-- **Forschung:** Im Lagezentrum gibt es je vier Stufen für Soldaten, Fahrzeuge, Gebäude und Versorgung. Die vierte Stufe ist bei jedem Volk eine andere. Erforschte Stufen sieht man an den Modellen
+- **Forschung:** Im Lagezentrum gibt es je vier Stufen für Soldaten, Fahrzeuge, Gebäude und Versorgung, im Gefecht dazu vier Stufen für die eigenen Waffen des Volks. Die vierte Stufe ist bei jedem Volk eine andere. Erforschte Stufen sieht man an den Modellen
 - **Erfahrung:** Einheiten steigen durch Abschüsse in drei Graden auf, werden stärker und heilen sich im höchsten Grad selbst
 - **Überrollen:** Panzer, Panzerhaubitze und Bastion überfahren in voller Fahrt gegnerische Trupps
 - **Ausbau:** Kraftwerke liefern nach dem Ausbau mehr Strom, Geschütztürme schießen weiter und härter
 - **Drehen:** Gebäude lassen sich vor dem Bau in Vierteln drehen, Einheiten verlassen sie nach vorn
 - **Musik:** Jedes Volk hat eigene Stücke, rund acht Minuten. Sie folgen der Lage: ruhig beim Bauen, gespannt bei Gegnern in der Nähe, treibend im Gefecht, dazu eigene Teile für Angriffe auf die Basis und kurz vor dem Sieg. Gewechselt wird auf dem Takt, geladen wird nur das eigene Volk
+- **Umgebung:** Landschaft, Tageszeit und Wetter sind zu hören, etwa Grillen in der Nacht, Vögel am Morgen, Wasser an der Oase und Stürme, die an- und abschwellen. Nebel dämpft die Geräusche
 - **Tutorial:** führt Schritt für Schritt vom ersten Förderlaster und Baufahrzeug über das Lagezentrum und die erste Fähigkeit bis zum Angriff
 - **Spielstände:** drei feste Plätze und ein automatischer Stand, gespeichert im Browser
 
@@ -63,7 +64,7 @@ node e2e/karten.mjs    # startet die neuen Landschaften über das Menü, abwechs
 node e2e/layout.mjs    # vermisst das HUD in acht Formaten; einzelne Formate als Argument, z. B. "hoch quer"; TEIL=basis oder TEIL=voelker prüft nur eine Hälfte
 ```
 
-`VOLK=thalvor node e2e/musik.mjs` prüft im Browser, dass die Musik der Lage folgt und auf dem Takt wechselt.
+`VOLK=thalvor node e2e/musik.mjs` prüft im Browser, dass die Musik der Lage folgt und auf dem Takt wechselt. `node e2e/umgebung.mjs` prüft die Umgebungsklänge je Landschaft und Wetter, `node e2e/umgebung-karten.mjs` in echten Partien auf den vier neuen Landschaften.
 
 Eine andere Adresse geht mit `URL=http://localhost:5204/ node e2e/play.mjs`.
 

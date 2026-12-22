@@ -48,6 +48,8 @@ export interface TechOptions {
   has?(b: BuildingKind): boolean;
   /** in der Partie: erforschte Stufen */
   tier?(t: TechId): number;
+  /** in Missionen fehlt die Forschung an eigenen Waffen */
+  mission?: boolean;
 }
 export const fullTech = (f: FactionId): TechOptions => ({ buildings: BUILD_ORDER.filter(b => buildsKind(f, b)), units: FACTIONS[f].units, powers: FACTIONS[f].powers });
 
@@ -72,7 +74,7 @@ export function techTree(f: FactionId, o: TechOptions): HTMLElement {
       ...group('Schaltet Fähigkeiten frei', powers.map(p => item(icon(powerIcon(p)), POWERS[p].name, isSuper(p) ? null : POWERS[p].cost))),
       ...group(b === 'kommando' ? 'Von Anfang an baubar' : 'Schaltet Gebäude frei', next.map(k => item(icon(kindIcon(k)), BUILDINGS[k].name, BUILDINGS[k].cost, '', !!o.has?.(k)))))];
   });
-  const lab = all.includes('lage') ? [h('h3', { class: 'tech-h' }, 'Forschung im Lagezentrum'), h('ol', { class: 'steps' }, ...TECH_IDS.map(t => {
+  const lab = all.includes('lage') ? [h('h3', { class: 'tech-h' }, 'Forschung im Lagezentrum'), h('ol', { class: 'steps' }, ...TECH_IDS.filter(t => t !== 'spezial' || !o.mission).map(t => {
     const n = o.tier?.(t) ?? 0;
     return h('li', { class: `step ${n >= 4 ? 'built' : ''}` },
       h('div', { class: 'step-h' }, h('span', { class: 'step-i' }, icon(techIcon(t))), h('b', {}, TECHS[t].name), o.tier ? h('span', { class: 'step-s' }, `${n} von 4`) : null),
