@@ -326,6 +326,13 @@ export class Batch {
     const o = (this.n - 1) * 4, a = this.pose![0].array as Float32Array, b = this.pose![1].array as Float32Array;
     a[o] = phase; a[o + 1] = walk; a[o + 2] = kneel; a[o + 3] = arms; b[o] = twist; b[o + 1] = kick; b[o + 2] = lean;
   }
+  /** Körper, die kleiner als mass sind, weglassen; mindestens ein Viertel des Modells bleibt */
+  fein(mass: number): void {
+    const l = this.geo.userData.stufen as { mass: number; bis: number }[] | undefined; if (!l?.length) return;
+    const all = l[l.length - 1]!.bis; let n = 0;
+    for (const t of l) { if (t.mass < mass && n >= all * 0.25) break; n = t.bis; }
+    this.geo.setDrawRange(0, n);
+  }
   flush(): void {
     this.mesh.count = this.n; this.mesh.visible = this.n > 0;
     if (this.n) { upload(this.mesh.instanceMatrix, this.n); upload(this.tint, this.n); if (this.pose) { upload(this.pose[0], this.n); upload(this.pose[1], this.n); } }

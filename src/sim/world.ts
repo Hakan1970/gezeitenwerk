@@ -74,6 +74,10 @@ export class Ent implements Entity {
   vel = 0;
   /** Höchsttempo im gemeinsamen Angriffsmarsch, damit Schnelle nicht vorausfahren */
   pace = Infinity;
+  /** Marschgruppe: wer vorausfährt, wartet auf die anderen */
+  zug = 0;
+  /** Tempo im Zug, 1 = volle Fahrt */
+  takt = 1;
   mx = 0; mz = 0;
   sx = 0; sz = 0;
   cool = 0;
@@ -155,6 +159,10 @@ const no = (reason: string): CommandResult => ({ ok: false, reason });
 const NEVER = -99;
 const SHOT_SPEED: Partial<Record<Kind, number>> = { schuetzen: 90, raketen: 38, scharf: 140, sturm: 45, saboteure: 45, moerser: 24, geleit: 90, spaeher: 90, panzer: 60, haubitze: 30, bastion: 45, turm: 55, flak: 120, heli: 45, jet: 50 };
 const CELL = 8;
+/** Ab diesem Abstand weicht man Stehenden und Entgegenkommenden aus */
+const AUSWEICHEN = 4.5;
+/** So viele Meter darf jemand der Gruppe voraus sein, bevor er bremst, und so langsam wird er höchstens */
+const VORSPRUNG = 3, BREMSE = 0.6;
 const HARVEST_RATE = 5, SLOTS = 8;
 /** so weit laufen Pioniere von selbst zu Beschädigten */
 const MEND_WALK = 15;
@@ -350,6 +358,7 @@ export class World implements Game {
     for (let i = 0; i < this.buildings.length; i++) this.updateBuilding(this.buildings[i]!);
     const us = this.units;
     for (let i = 0; i < us.length; i++) this.updateUnit(us[i]!);
+    if (st.tick % 5 === 1) this.marsch();
     this.separate();
     this.updateShots();
     this.embark();
@@ -792,7 +801,7 @@ export class World implements Game {
     if (tick % 20 === 0 && !u.air) {
       const moved = Math.hypot(u.x - u.cx, u.z - u.cz), rest = Math.hypot(u.dx - u.x, u.dz - u.z);
       u.cx = u.x; u.cz = u.z;
-      if (moved < Math.min(u.speed, u.pace) * 0.22 && rest > 0.6) {
+      if (moved < Math.min(u.speed, u.pace) * (u.zug ? u.takt : 1) * 0.22 && rest > 0.6) {
         u.stuck++;
         if (rest < 2 + u.stuck * 1.5 || u.stuck > 7) { this.halt(u); return true; }
         if (u.stuck > 1) this.requestPath(u);
@@ -801,7 +810,7 @@ export class World implements Game {
     if (d < 1e-4) return false;
     const want = Math.atan2(dx, dz), diff = Math.abs(wrap(want - u.heading));
     u.heading = turnTo(u.heading, want, u.turn * TICK);
-    const max = (u.order === Order.AttackMove && !u.chasing ? Math.min(u.speed, u.pace) : u.speed);
+    const max = (u.order === Order.AttackMove && !u.chasing ? Math.min(u.speed, u.pace) : u.speed) * (u.zug && !u.chasing ? u.takt : 1);
     let target = max * (diff < 0.5 ? 1 : diff > 2 ? 0.12 : 1 - ((diff - 0.5) / 1.5) * 0.88);
     if (last) target = Math.min(target, 1.2 + d * 3.5);
     u.vel += Math.min(Math.max(target - u.vel, -max * 5 * TICK), max * 3 * TICK);
@@ -832,6 +841,37 @@ export class World implements Game {
     }
   }
 
+  /** Marschgruppen zusammenhalten: verglichen wird, wie weit jeder noch zu seinem Platz hat */
+  private zuege = 0;
+  private marsch(): void {
+    const rest = new Map<number, { n: number; sum: number }>();
+    for (const u of this.units) {
+      if (!u.zug) continue;
+      if (u.dead || !u.walking || (u.order !== Order.Move && u.order !== Order.AttackMove)) { u.zug = 0; u.takt = 1; continue; }
+      if (u.chasing) continue;
+      let z = rest.get(u.zug); if (!z) rest.set(u.zug, z = { n: 0, sum: 0 });
+      z.n++; z.sum += Math.hypot(u.dx - u.x, u.dz - u.z);
+    }
+    for (const u of this.units) {
+      const z = u.zug && !u.chasing ? rest.get(u.zug) : undefined;
+      if (!z) continue;
+      const vor = z.sum / z.n - Math.hypot(u.dx - u.x, u.dz - u.z) - VORSPRUNG;
+      u.takt = vor > 0 ? Math.max(1 - vor * 0.09, BREMSE) : 1;
+    }
+  }
+
+  /** Steht jemand im Weg, schon vor der Berührung seitlich vorbeilenken */
+  private vorbei(u: Ent, o: Ent, dx: number, dz: number, d: number): void {
+    // Förderlaster drängen sich am Salz und am Tor, dort kostet Ausscheren nur Zeit
+    if (!u.walking || u.air || u.kind === 'laster' || o.kind === 'laster' || (o.walking && u.mx * o.mx + u.mz * o.mz > 0.3)) return;
+    const vorn = dx * u.mx + dz * u.mz, quer = dx * u.mz - dz * u.mx, breit = u.radius + o.radius + 0.25;
+    if (vorn <= 0 || Math.abs(quer) >= breit) return;
+    // kurz vor dem eigenen Platz nicht mehr ausscheren
+    if (Math.abs(u.dx - u.x) + Math.abs(u.dz - u.z) < breit) return;
+    const s = quer > 0 ? -1 : 1, k = 0.17 * Math.min(1.3 - (d - u.radius - o.radius) / AUSWEICHEN, 1);
+    u.sx += u.mz * s * k; u.sz -= u.mx * s * k;
+  }
+
   /** Überlappende Einheiten sanft auseinanderschieben */
   private separate(): void {
     const { head, next, units } = this;
@@ -848,7 +888,11 @@ export class World implements Game {
             let dx = b.x - a.x, dz = b.z - a.z;
             const d2 = dx * dx + dz * dz;
             if (a.side !== b.side && a.trupp !== b.trupp && (a.trupp ? this.crush(b, a) : this.crush(a, b))) continue;
-            if (d2 >= r * r || a.eject || b.eject) continue;
+            if (a.eject || b.eject) continue;
+            if (d2 >= r * r) {
+              if (a.side === b.side && d2 < (r + AUSWEICHEN) * (r + AUSWEICHEN)) { const d = Math.sqrt(d2); this.vorbei(a, b, dx, dz, d); this.vorbei(b, a, -dx, -dz, d); }
+              continue;
+            }
             let d = Math.sqrt(d2);
             if (d < 0.01) { const w = (a.id * 2.4) % PI2; dx = Math.sin(w) * 0.01; dz = Math.cos(w) * 0.01; d = 0.01; }
             const over = r - d;
@@ -2260,6 +2304,7 @@ export class World implements Game {
     const group = new Set(us.map((u) => u.id));
     const main = us.filter((u) => u.speed < FAST_SPEED), pace = attack && main.length ? Math.max(...main.map((u) => u.speed)) : Infinity;
     const taken: { x: number; z: number; r: number }[] = [];
+    const zug = us.length > 1 && !air.length ? ++this.zuege : 0;
     let back = 0;
     const depth: number[] = [];
     for (let r = 0; r < rows; r++) {
@@ -2279,7 +2324,7 @@ export class World implements Game {
         const s = this.freeSpot(x - fz * lat + fx * lon, z + fx * lat + fz * lon, u, taken, group);
         taken.push({ x: s.x, z: s.z, r: u.radius });
         u.order = attack && u.kind !== 'laster' && u.kind !== 'bauwagen' ? Order.AttackMove : Order.Move;
-        u.state = 'move'; u.targetId = null; u.goal = s; u.hold = false; u.pace = pace; u.jobs = [];
+        u.state = 'move'; u.targetId = null; u.goal = s; u.hold = false; u.pace = pace; u.zug = zug; u.takt = 1; u.jobs = [];
         u.firing = u.chasing = false; u.repath = 0;
         u.ox = s.x; u.oz = s.z;
         this.walk(u, s.x, s.z, x, z);

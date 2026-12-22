@@ -42,6 +42,8 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   const mat = machineMaterial(sh), soldat = machineMaterial(sh, true), ground = new Ground(map, sh, state.salts.values(), state.umwelt.jahreszeit), dec = new Decals(sh, map), bars = new Bars(), fx = new Effects(sh, map, dec);
   const army = new Army(mat, soldat, state.factions, dec, bars, fx, ground);
   const zonen = new Zonen(map, army, dec, fx);
+  fx.druck = (x, z, s) => army.stoss(x, z, s);
+  const hart = (k?: Kind): boolean => !!k && !trupp(k);
   const stadt = new Stadt(map, sh, state), punkte = new Punkte(map, sh, state, army, dec, fx), wetter = new Wetter(sh, map.kind, fx.mesh.material as THREE.ShaderMaterial);
   scene.add(stadt.group, punkte.group, ground.group, army.group, dec.mesh, fx.mesh, wetter.mesh, bars.mesh);
 
@@ -176,6 +178,8 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       // Auf dem Handy bei weitem Zoom wachsen Soldaten leicht, sonst sind die Waffen kaum zwei Pixel breit
       army.mann = 1.14 * (1 + 0.32 * Math.min(Math.max((camera.dist * 620) / (cssH * 45) - 0.75, 0), 1));
       army.strich = Math.min(Math.max((camera.dist * 600) / (cssH * 40), 0.8), 1.7);
+      const meter = (cssH * gl.getPixelRatio()) / (2 * Math.tan((cam3.fov * rad) / 2) * camera.dist); // Pixel je Meter
+      army.fein(STUFEN[stufe]!.fein / meter);
       zonen.draw(st, sim, time, vx0, vx1, vz0, vz1);
       stadt.draw(st, dt, time, vx0, vx1, vz0, vz1); punkte.draw(st, sim, time, vx0, vx1, vz0, vz1);
       army.draw(st, view, alpha, sim, dt, time, vx0, vx1, vz0, vz1);
@@ -194,7 +198,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       state = st;
       for (const e of events) {
         switch (e.type) {
-          case 'shot': { const u = st.entities.get(e.from), a = seen(e.x, e.z) && !(u?.side === 1 && u.hidden); if (a || seen(e.tx, e.tz)) army.shotFrom(e.from, e.kind, e.x, e.z, e.tx, e.tz, st, a, liftOf(st.entities.get(e.to) ?? {})); break; }
+          case 'shot': { const u = st.entities.get(e.from), a = seen(e.x, e.z) && !(u?.side === 1 && u.hidden); if (a || seen(e.tx, e.tz)) army.shotFrom(e.from, e.kind, e.x, e.z, e.tx, e.tz, st, a, liftOf(st.entities.get(e.to) ?? {}), hart(st.entities.get(e.to)?.kind)); break; }
           case 'hit': { const a = seen(e.x, e.z); if (!zonen.einschlag(st, e.x, e.z, e.splash, a)) fx.hit(e.x, e.z, e.splash, a); break; }
           case 'power': zonen.power(e, st, seen(e.x, e.z)); break;
           case 'death': {
