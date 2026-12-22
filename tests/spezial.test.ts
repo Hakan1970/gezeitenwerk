@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MISSIONS } from '../src/campaign/missions';
-import { FACTIONS, MARK_BONUS, SIEGE_FROM, SIEGE_MAX, SPEZIAL, STOER_DAMAGE, UNITS } from '../src/shared/data';
+import { FACTIONS, MARK_BONUS, SIEGE_FROM, SIEGE_MAX, SPEZIAL, STOER_DAMAGE, UNITS, buildsKind } from '../src/shared/data';
 import type { FactionId } from '../src/shared/types';
 import { World } from '../src/sim/world';
 
@@ -17,7 +17,7 @@ describe('Spezialgebäude', () => {
   it('jedes Volk baut nur seine eigenen', () => {
     for (const f of Object.keys(FACTIONS) as FactionId[]) {
       const { w } = feld(f); for (const k of ['kaserne', 'fabrik', 'lage'] as const) w.placeBuilding(k, 0, w.starts[0]);
-      for (const k of SPEZIAL) expect(w.requirement(0, k) === null, `${f} ${k}`).toBe(FACTIONS[f].buildings.includes(k));
+      for (const k of SPEZIAL) expect(w.requirement(0, k) === null, `${f} ${k}`).toBe(buildsKind(f, k));
     }
   });
   it('Minen sind begehbar, versteckt, treffen nur Gegner und verbrauchen sich', () => {

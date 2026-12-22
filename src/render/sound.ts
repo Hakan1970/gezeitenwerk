@@ -1,4 +1,4 @@
-import { UNITS, isUnitKind } from '../shared/data';
+import { UNITS, isSuper, isUnitKind } from '../shared/data';
 import { tileIndex } from '../shared/terrain';
 import { createTon, type Effekt, type Ton } from './ton';
 import type { CameraState, GameEvent, GameState, Kind, PowerId, Sound } from '../shared/types';
@@ -189,11 +189,29 @@ export function createSound(): Sound {
       const v = voice(0.26 * l, pan, 5); if (!v) return;
       for (const [at, d] of [[0, 0.32], [0.45, 0.85]] as const) for (const f of [233, 294, 349]) { tone(v, 'sawtooth', f, f * 0.985, at, d, 0.17, 0.03); tone(v, 'square', f * 0.5, f * 0.49, at, d, 0.07, 0.03); }
       tone(v, 'sawtooth', 41, 64, 1.2, 3.4, 0.5, 1.4); tone(v, 'square', 31, 47, 1.3, 3.2, 0.3, 1.4); hiss(v, 'lowpass', 180, 420, 0.8, 1.2, 3.5, 0.9, 1.6);
+    } else if (p === 'steinschlag') { // Seile knarren, die Bahn schlägt an, dann fernes Rollen
+      const v = voice(0.36 * l, pan, 8); if (!v) return;
+      tone(v, 'sawtooth', 70, 150, 0, 0.7, 0.3, 0.1); for (let i = 0; i < 7; i++) { const at = 0.5 + i * 0.35; tone(v, 'sine', 95, 34, at, 0.3, 1, 0.002); hiss(v, 'bandpass', 700, 240, 0.8, at, 0.18, 0.8, 0.002); }
+      hiss(v, 'lowpass', 90, 340, 0.7, 4.5, 3.4, 0.9, 2.4);
+    } else if (p === 'grubenbruch') { // Schneidrad läuft an, Grollen unter Tage
+      const v = voice(0.34 * l, pan, 9); if (!v) return;
+      tone(v, 'sawtooth', 26, 62, 0, 2.2, 0.5, 0.6); tone(v, 'sawtooth', 62, 55, 2.1, 6, 0.35, 0.2); hiss(v, 'lowpass', 120, 260, 0.9, 0.3, 8, 1, 1.5);
+      for (let i = 0; i < 9; i++) hiss(v, 'bandpass', 420 + Math.random() * 300, 200, 2, 1 + i * 0.8, 0.25, 0.4, 0.02);
+    } else if (p === 'frachtschwarm') { // viele kleine Rotoren steigen auf
+      const v = voice(0.2 * l, pan, 9); if (!v) return;
+      for (let i = 0; i < 7; i++) { const f = 210 + i * 23; tone(v, 'sawtooth', f * 0.7, f * 1.25, i * 0.22, 7.5 - i * 0.3, 0.16, 1.2); } hiss(v, 'bandpass', 900, 2100, 0.9, 0.4, 8, 0.4, 2.5);
     } else { // Funkstörung: zerhacktes Brummen und fallende Pfeiftöne
       const v = voice(0.22 * l, pan, 1.9); if (!v) return;
       for (let i = 0; i < 10; i++) { const at = i * 0.14 + Math.random() * 0.05; hiss(v, 'bandpass', 900 + Math.random() * 2600, 700, 3, at, 0.08, 0.9, 0.003); tone(v, 'square', 70 + Math.random() * 60, 60, at, 0.07, 0.35, 0.003); }
       tone(v, 'sine', 3000, 340, 0, 1.4, 0.22, 0.02);
     }
+  };
+  /** Alarm zum Countdown einer Superwaffe; bereit = die eigene ist geladen */
+  const sirene = (bereit: boolean) => {
+    if (!ready('sirene', 2)) return;
+    if (bereit) { bells([262, 392, 523, 784], 0.14, 0.3, 'triangle', 0.9); return; }
+    const v = voice(0.24, 0, 3); if (!v) return;
+    for (let i = 0; i < 3; i++) { tone(v, 'sawtooth', 300, 520, i * 0.9, 0.5, 0.3, 0.12); tone(v, 'sawtooth', 520, 300, i * 0.9 + 0.45, 0.45, 0.3, 0.05); }
   };
   /** Knistern über gestörten Gebäuden */
   const knistern = (g: number, pan: number) => {
@@ -456,9 +474,12 @@ export function createSound(): Sound {
             case 'repair': if (at(e.tx, e.tz)) werkstatt(g, pan); break;
             case 'power': {
               // eigene Fähigkeiten hört man immer, Trommelfeuer warnt auch vor fremdem
-              const nah = at(e.x, e.z), laut = e.side === 0 || e.power === 'trommelfeuer';
+              const nah = at(e.x, e.z), laut = e.side === 0 || e.power === 'trommelfeuer' || isSuper(e.power);
               if (nah || laut) macht(e.power, nah ? g : 0, nah ? pan : 0, laut); break;
             }
+            case 'countdown': if (e.left ? e.side === 1 : true) sirene(e.left === 0 && e.side === 0); break;
+            case 'collapse': { const nah = at(e.x, e.z); boom(2.4, nah ? Math.max(g, 0.5) : 0.3, nah ? pan : 0); break; }
+            case 'drone': if (e.shot && at(e.x, e.z) && ready('drohne', 0.12)) boom(0.35, g * 0.6, pan); break;
             case 'radio': funk(); break;
             case 'objective':
               if (e.status === 'erfuellt') { if (ready('ziel', 0.4)) bells([523, 659, 784, 1047], 0.1, 0.26, 'triangle', 0.7); }
@@ -501,4 +522,4 @@ export function createSound(): Sound {
   };
 }
 
-const BIG = { bastion: 1, kommando: 1, kraftwerk: 1, salzwerk: 1, kaserne: 1, fabrik: 1, turm: 1, lage: 1, flugplatz: 1, bunker: 1, stollen: 1, mast: 1 };
+const BIG = { bastion: 1, kommando: 1, kraftwerk: 1, salzwerk: 1, kaserne: 1, fabrik: 1, turm: 1, lage: 1, flugplatz: 1, bunker: 1, stollen: 1, mast: 1, blockwerk: 1, grubenkopf: 1, schwarmhof: 1 };

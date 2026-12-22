@@ -16,9 +16,13 @@ export type UnitKind = 'bauwagen' | 'laster' | 'schuetzen' | 'raketen' | 'scharf
   | 'werkstatt' | 'sanitaeter' | 'jaeger' | 'brand' | 'sprenger' | 'drohne' | 'soeldner';
 /** Anlass eines Funkspruchs. Wer dafür keinen eigenen Spruch hat, sagt den zu 'los'. */
 export type Funk = 'wahl' | 'los' | 'feuer' | 'salz' | 'bau' | 'werkzeug' | 'bergen' | 'erobern';
-export type BuildingKind = 'kommando' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'lage' | 'turm' | 'flugplatz' | 'bunker' | 'minen' | 'stollen' | 'mast';
+export type BuildingKind = 'kommando' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'lage' | 'turm' | 'flugplatz' | 'bunker' | 'minen' | 'stollen' | 'mast' | SonderbauKind;
+/** Bauwerk einer Superwaffe, je Volk eines */
+export type SonderbauKind = 'blockwerk' | 'grubenkopf' | 'schwarmhof';
 /** Kommandofähigkeit eines Volks, siehe POWERS in data.ts */
-export type PowerId = 'aufklaerung' | 'trommelfeuer' | 'versorgung' | 'bergung' | 'konvoi' | 'funkstoerung';
+export type PowerId = 'aufklaerung' | 'trommelfeuer' | 'versorgung' | 'bergung' | 'konvoi' | 'funkstoerung' | SuperId;
+/** Superwaffe, siehe src/shared/superwaffen.ts */
+export type SuperId = 'steinschlag' | 'grubenbruch' | 'frachtschwarm';
 export type Kind = UnitKind | BuildingKind;
 /** Forschungszweig, je TECH_STUFEN Stufen; siehe TECHS in data.ts */
 export type TechId = 'trupps' | 'fahrzeuge' | 'gebaeude' | 'versorgung';
@@ -100,7 +104,7 @@ export interface PlayerState {
   unitCount: number;
   unitCap: number;
   /** Fähigkeiten des Volks; ready = Sekunden bis zur nächsten Nutzung, locked = Lagezentrum fehlt oder Mission erlaubt sie nicht */
-  powers: { id: PowerId; ready: number; locked: boolean }[];
+  powers: { id: PowerId; ready: number; locked: boolean; /** nur Superwaffen: der Countdown steht, weil Strom fehlt oder das Bauwerk gestört ist */ paused?: boolean; /** nur Superwaffen: volle Länge der laufenden Ladung in Sekunden */ span?: number }[];
   stats: { built: number; killed: number; lost: number; mined: number };
   /** erforschte Stufen je Zweig */
   tech: Record<TechId, number>;
@@ -138,6 +142,17 @@ export interface PowerZone {
   x: number; z: number; r: number;
   /** Spielzeit in Sekunden */
   from: number; until: number;
+  /** nur Superwaffen */
+  strike?: Strike;
+}
+
+/** Laufender Schlag einer Superwaffe: ausgelöst zur Zeit start am Bauwerk (ox, oz), Wirkung ab PowerZone.from */
+export interface Strike {
+  start: number; ox: number; oz: number;
+  /** Richtung vom Bauwerk zum Ziel, wie Entity.heading */
+  heading: number;
+  /** Steinschlag: so weit rollt jeder Block, bis Fels oder zu viele Gebäude ihn aufhalten */
+  reach: number[];
 }
 
 export interface ObjectiveState {
@@ -211,6 +226,14 @@ export type GameEvent =
   | { type: 'objective'; id: string; status: 'neu' | 'erfuellt' | 'gescheitert' }
   | { type: 'unlock'; kind: Kind }
   | { type: 'power'; side: Side; power: PowerId; x: number; z: number }
+  /** Superwaffe ist in left Sekunden bereit (60, 10 oder 0) */
+  | { type: 'countdown'; side: Side; power: SuperId; left: number }
+  /** Der Schlag bricht ab, weil sein Bauwerk zerstört, übernommen oder gestört wurde */
+  | { type: 'aborted'; side: Side; power: SuperId; x: number; z: number }
+  /** Drohne des Frachtschwarms stürzt sich auf (x, z), Aufprall nach DIVE Sekunden; shot = vorher abgeschossen */
+  | { type: 'drone'; x: number; z: number; shot: boolean }
+  /** Die Grube bricht ein */
+  | { type: 'collapse'; x: number; z: number; r: number }
   /** Kamera soll dorthin schwenken */
   | { type: 'focus'; x: number; z: number };
 
@@ -267,7 +290,7 @@ export interface ViewState {
   /** Bauvorschau */
   ghost: { kind: BuildingKind; x: number; z: number; ok: boolean } | null;
   /** Zielvorschau einer Fähigkeit: Ring am Boden, color als CSS-Farbe */
-  aim?: { x: number; z: number; r: number; color?: string } | null;
+  aim?: { x: number; z: number; r: number; color?: string; /** Steinschlag: Rollrichtung, dann ist das Gebiet eine Bahn statt eines Kreises */ heading?: number } | null;
 }
 
 export interface CameraState {

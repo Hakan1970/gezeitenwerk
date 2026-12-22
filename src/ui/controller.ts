@@ -1,4 +1,4 @@
-import { BUILDINGS, FACTIONS, POWERS, SPEZIAL, TECH_COST, UNITS, boostOf, costOf, defOf, isUnitKind, liftOf } from '../shared/data';
+import { BUILDINGS, FACTIONS, POWERS, TECH_COST, UNITS, boostOf, buildsKind, costOf, defOf, isSuper, isUnitKind, liftOf, isSonderbau } from '../shared/data';
 import { heightAt, tileIndex } from '../shared/terrain';
 import type { Funk, BuildingKind, Command, Entity, FactionId, Kind, PowerId, SaltNode, TechId, UIContext, UnitKind, Vec2, Wreck } from '../shared/types';
 import type { Cam } from './camera';
@@ -22,8 +22,8 @@ export const support = (e: Entity): boolean => !e.isBuilding && !armed(e) && e.k
 const ESCORT = 18;
 const escortAt = (e: Entity): number => { const j = UNITS[e.kind as UnitKind].jam; return j ? j - 3 : ESCORT; };
 /** Farbe der Zielvorschau */
-const AIM_COLOR: Partial<Record<PowerId, string>> = { aufklaerung: '#6bcfba', versorgung: '#9fdc8c', trommelfeuer: '#ff7a57', bergung: '#d9a066', funkstoerung: '#f0b549' };
-export interface Aim { x: number; z: number; r: number; color: string }
+const AIM_COLOR: Partial<Record<PowerId, string>> = { aufklaerung: '#6bcfba', versorgung: '#9fdc8c', trommelfeuer: '#ff7a57', bergung: '#d9a066', funkstoerung: '#f0b549', steinschlag: '#ff9d3c', grubenbruch: '#ff7a3c', frachtschwarm: '#d58cff' };
+export interface Aim { x: number; z: number; r: number; color: string; heading?: number }
 type Held = { kind: BuildingKind; x: number; z: number; ok: boolean };
 
 /** Auswahl, Befehle und Bauplatz. Kennt kein HUD, nur Rückrufe. */
@@ -410,7 +410,7 @@ export class Controller {
   }
 
   // ---- Mission -----------------------------------------------------------
-  mayBuild(k: BuildingKind): boolean { const m = this.state.mission; return m ? m.allowed.buildings.includes(k) : !SPEZIAL.has(k) || FACTIONS[this.faction].buildings.includes(k); }
+  mayBuild(k: BuildingKind): boolean { const m = this.state.mission; return m ? m.allowed.buildings.includes(k) : buildsKind(this.faction, k); }
   mayTrain(k: UnitKind): boolean { const m = this.state.mission; return m ? m.allowed.units.includes(k) : FACTIONS[this.faction].units.includes(k) || this.foreign(k); }
 
   /** Tech-Baum: was noch fehlt; need ist das nächste Gebäude auf dem Weg dorthin */
@@ -441,6 +441,12 @@ export class Controller {
   whyNotPower(id: PowerId): string {
     const p = this.power(id), miss = POWERS[id].cost - this.state.players[0].salt, lage = BUILDINGS.lage.name;
     if (!p) return 'Dein Volk hat diese Fähigkeit nicht.';
+    if (isSuper(id)) {
+      const site = BUILDINGS[POWERS[id].site!].name;
+      if (p.locked) return `Dafür brauchst du das Gebäude „${site}“.`;
+      if (p.paused) return `Der Countdown steht: „${site}“ ist gestört oder hat zu wenig Strom.`;
+      return p.ready > 0 ? `Bereit in ${mmss(p.ready)}.` : '';
+    }
     if (p.locked) return this.standing('lage') === 'im Bau' ? `Das Gebäude „${lage}“ ist noch im Bau.` : this.mayBuild('lage') && this.standing('lage') === 'fehlt' ? `Dafür brauchst du das Gebäude „${lage}“.` : 'In dieser Mission steht die Fähigkeit nicht zur Verfügung.';
     if (p.ready > 0) return `Bereit in ${mmss(p.ready)}.`;
     return miss > 0 ? `Es fehlen ${Math.ceil(miss)} Salz.` : '';
@@ -448,7 +454,7 @@ export class Controller {
   /** Fähigkeit auslösen oder, wenn sie ein Gebiet braucht, das Ziel wählen lassen */
   usePower(id: PowerId): void {
     if (this.aiming === id) { this.cancelPlacing(); return; }
-    const why = this.whyNotPower(id), r = POWERS[id].r * boostOf('versorgung', this.state.players[0].tech.versorgung, this.faction).area;
+    const why = this.whyNotPower(id), r = POWERS[id].r * (isSuper(id) ? 1 : boostOf('versorgung', this.state.players[0].tech.versorgung, this.faction).area);
     if (why) { this.fail(why); return; }
     if (!r) { if (this.send({ type: 'power', power: id })) this.fired(id); return; }
     this.view.ghost = null; this.mode = 'normal'; this.sticky = false;
@@ -460,6 +466,9 @@ export class Controller {
   moveAim(p: Vec2 | null): void {
     const a = this.view.aim, s = this.state.map.size;
     if (a && p) { a.x = clamp(p.x, 0, s); a.z = clamp(p.z, 0, s); }
+    // Der Steinschlag rollt immer vom Blockwerk weg
+    const from = a && this.aiming === 'steinschlag' ? this.own(e => e.kind === 'blockwerk' && e.progress >= 1)[0] : undefined;
+    if (a && from) a.heading = Math.atan2(a.x - from.x, a.z - from.z);
   }
   /** Was liegt im Kreis der Großbergung? */
   aimHaul(): { count: number; salt: number } {
@@ -502,6 +511,7 @@ export class Controller {
   whyNotBuild(kind: BuildingKind): string {
     const lock = this.lock(kind).why;
     if (lock) return lock;
+    if (isSonderbau(kind) && this.standing(kind) !== 'fehlt') return 'Davon kann es nur eines geben.';
     const miss = BUILDINGS[kind].cost - this.state.players[0].salt;
     return miss > 0 ? `Es fehlen ${Math.ceil(miss)} Salz.` : this.whyNoBuilder();
   }

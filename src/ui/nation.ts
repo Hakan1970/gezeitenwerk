@@ -1,4 +1,4 @@
-import { BUILDINGS, BUILD_ORDER, FACTIONS, POWERS, SPEZIAL, TECHS, TECH_COST, TECH_IDS, UNITS, costOf, techStep } from '../shared/data';
+import { BUILDINGS, BUILD_ORDER, FACTIONS, POWERS, TECHS, TECH_COST, TECH_IDS, UNITS, buildsKind, costOf, isSuper, techStep } from '../shared/data';
 import type { BuildingKind, FactionId, PowerId, TechId, UnitKind } from '../shared/types';
 import { h } from './dom';
 import { icon, kindIcon, powerIcon, techIcon } from './icons';
@@ -7,12 +7,12 @@ import { flag, sicon } from './screen-icons';
 
 export const NATIONS = Object.keys(FACTIONS) as FactionId[];
 /** Taste der ersten und zweiten Kommandofähigkeit (KeyboardEvent.code und Aufschrift) */
-export const POWER_KEYS = [['KeyN', 'N'], ['KeyM', 'M']] as const;
+export const POWER_KEYS = [['KeyN', 'N'], ['KeyM', 'M'], ['Period', 'Punkt']] as const;
 /** „Die Halmark“, „Varnholt“: Name als Satzanfang */
 export const nominative = (f: FactionId): string => { const s = FACTIONS[f].accusative; return s[0]!.toUpperCase() + s.slice(1); };
 
 const price = (n: number): HTMLElement => h('span', { class: 'cost' }, icon('salz'), n.toLocaleString('de-DE'));
-const powerText = (id: PowerId): string => `${POWERS[id].info} Danach dauert es ${POWERS[id].cooldown} Sekunden, bis sie wieder bereit ist.`;
+const powerText = (id: PowerId): string => POWERS[id].site ? `${POWERS[id].info} Lädt am Bauwerk „${BUILDINGS[POWERS[id].site].name}“ ${POWERS[id].cooldown} Sekunden, danach jedes Mal schneller. Gegenmittel: ${POWERS[id].counter}` : `${POWERS[id].info} Danach dauert es ${POWERS[id].cooldown} Sekunden, bis sie wieder bereit ist.`;
 
 /** Auswahl eines Volks; off nennt ein gesperrtes Volk, etwa weil beide Seiten sonst dieselbe Farbe hätten */
 export function nationPick(label: string, value: FactionId, pick: (f: FactionId) => void, off?: { f: FactionId; why: string }): HTMLElement {
@@ -35,7 +35,7 @@ export function nationCard(f: FactionId): HTMLElement {
     h('h3', {}, 'Einheiten'), h('ul', { class: 'chips' }, ...d.units.map(k => h('li', { title: UNITS[k].info }, icon(kindIcon(k)), h('span', {}, UNITS[k].name)))),
     h('h3', {}, 'Kommandofähigkeiten'), h('ul', { class: 'lex' }, ...d.powers.map(powerRow)));
 }
-const powerRow = (id: PowerId): HTMLElement => h('li', {}, icon(powerIcon(id)), h('div', {}, h('b', {}, POWERS[id].name), h('span', {}, powerText(id))), price(POWERS[id].cost));
+const powerRow = (id: PowerId): HTMLElement => h('li', {}, icon(powerIcon(id)), h('div', {}, h('b', {}, POWERS[id].name), h('span', {}, powerText(id))), isSuper(id) ? null : price(POWERS[id].cost));
 /** alle Einheiten und Fähigkeiten eines Volks mit Beschreibung und Preis */
 export function nationLex(f: FactionId): HTMLElement[] {
   return [h('h2', {}, 'Einheiten'), h('ul', { class: 'lex' }, ...FACTIONS[f].units.map(k => h('li', {}, icon(kindIcon(k)), h('div', {}, h('b', {}, UNITS[k].name), h('span', {}, UNITS[k].info)), price(costOf(f, k))))),
@@ -49,19 +49,19 @@ export interface TechOptions {
   /** in der Partie: erforschte Stufen */
   tier?(t: TechId): number;
 }
-export const fullTech = (f: FactionId): TechOptions => ({ buildings: BUILD_ORDER.filter(b => !SPEZIAL.has(b) || FACTIONS[f].buildings.includes(b)), units: FACTIONS[f].units, powers: FACTIONS[f].powers });
+export const fullTech = (f: FactionId): TechOptions => ({ buildings: BUILD_ORDER.filter(b => buildsKind(f, b)), units: FACTIONS[f].units, powers: FACTIONS[f].powers });
 
 /** Der Tech-Baum als gedruckte Tafel: jede Stufe nennt, was ihr Gebäude möglich macht. Folgt allein den Angaben in data.ts. */
 export function techTree(f: FactionId, o: TechOptions): HTMLElement {
   if (!o.buildings.length && !o.units.length) return h('p', { class: 'soft' }, 'In dieser Mission baust du nichts. Du führst nur die Truppe, die schon da ist.');
   const all: BuildingKind[] = ['kommando', ...BUILD_ORDER.filter(b => o.buildings.includes(b) || o.has?.(b))];
   const needs = (d: { needs?: BuildingKind[] }) => (d.needs ?? []).filter(b => all.includes(b));
-  const item = (ic: Element, name: string, cost: number, sub = '', done = false) => h('li', { class: done ? 'done' : '' }, ic, h('span', {}, name, sub ? h('small', {}, sub) : null), price(cost));
+  const item = (ic: Element, name: string, cost: number | null, sub = '', done = false) => h('li', { class: done ? 'done' : '' }, ic, h('span', {}, name, sub ? h('small', {}, sub) : null), cost === null ? null : price(cost));
   const group = (title: string, items: HTMLElement[]) => (items.length ? [h('h4', {}, title), h('ul', {}, ...items)] : []);
   const steps = all.flatMap(b => {
     const next = all.filter(k => k !== 'kommando' && (b === 'kommando' ? !needs(BUILDINGS[k]).length : needs(BUILDINGS[k]).includes(b)));
     const makes = o.units.filter(k => UNITS[k].from === b && !needs(UNITS[k]).length), later = o.units.filter(k => needs(UNITS[k]).includes(b));
-    const powers = b === 'lage' ? o.powers : [];
+    const powers = o.powers.filter(p => (POWERS[p].site ?? 'lage') === b);
     if (!next.length && !makes.length && !later.length && !powers.length) return [];
     const built = !!o.has?.(b);
     const unit = (sub: boolean) => (k: UnitKind) => item(icon(kindIcon(k)), UNITS[k].name, costOf(f, k), sub ? `aus: ${BUILDINGS[UNITS[k].from].name}` : '');
@@ -69,7 +69,7 @@ export function techTree(f: FactionId, o: TechOptions): HTMLElement {
       h('div', { class: 'step-h' }, h('span', { class: 'step-i' }, icon(kindIcon(b))), h('b', {}, BUILDINGS[b].name), o.has ? h('span', { class: 'step-s' }, built ? icon('ok') : sicon('schloss'), built ? 'steht' : 'fehlt') : null),
       ...group('Bringt hervor', makes.map(unit(false))),
       ...group('Schaltet Einheiten frei', later.map(unit(true))),
-      ...group('Schaltet Fähigkeiten frei', powers.map(p => item(icon(powerIcon(p)), POWERS[p].name, POWERS[p].cost))),
+      ...group('Schaltet Fähigkeiten frei', powers.map(p => item(icon(powerIcon(p)), POWERS[p].name, isSuper(p) ? null : POWERS[p].cost))),
       ...group(b === 'kommando' ? 'Von Anfang an baubar' : 'Schaltet Gebäude frei', next.map(k => item(icon(kindIcon(k)), BUILDINGS[k].name, BUILDINGS[k].cost, '', !!o.has?.(k)))))];
   });
   const lab = all.includes('lage') ? [h('h3', { class: 'tech-h' }, 'Forschung im Lagezentrum'), h('ol', { class: 'steps' }, ...TECH_IDS.map(t => {

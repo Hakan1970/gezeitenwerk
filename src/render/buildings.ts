@@ -14,7 +14,7 @@ const WEISS: Mat = { c: '#ded8c8', metal: 0.03, flat: true };
 const GELB: Mat = { c: '#d09c2e', metal: 0.05, flat: true };
 const PI = Math.PI;
 
-export type BuildPart = 'kommando' | 'radar' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'turm' | 'turmkopf' | 'lage' | 'flugplatz' | 'bunker' | 'minen' | 'mine' | 'stollen' | 'mast' | 'gitter' | 'zierH' | 'zierV' | 'zierT';
+export type BuildPart = 'kommando' | 'radar' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'turm' | 'turmkopf' | 'lage' | 'flugplatz' | 'bunker' | 'minen' | 'mine' | 'stollen' | 'mast' | 'gitter' | 'blockwerk' | 'grubenkopf' | 'schwarmhof' | 'brocken' | 'seilrad' | 'frachtdrohne' | 'zierH' | 'zierV' | 'zierT';
 
 /** Lage der vier Minen im Feld; sie gehen in dieser Reihenfolge hoch, die letzte zuerst */
 export const MINEN: readonly (readonly [number, number])[] = [[-0.95, -0.8], [0.85, 0.95], [0.95, -0.75], [-0.8, 0.9]];
@@ -216,6 +216,81 @@ export function buildBuildings(r: Partial<Record<BuildPart, THREE.BufferGeometry
     g.add(cyl(0.55, 0.55, 1.5, 12), WEISS, -1.7, T + 0.72, -3.9, 0, 0, PI / 2); g.add(cyl(0.56, 0.56, 0.2, 12), ROT, -1.7, T + 0.72, -3.9, 0, 0, PI / 2);
     for (const x of [-2.15, -1.25]) g.add(box(0.14, 0.4, 0.9, 0), DARK, x, T + 0.2, -3.9);
     r.flugplatz = g.build(0.35);
+  }
+
+  // ---- Blockwerk (Halmark): Schleuderbahn auf gemauertem Sockel, Gegengewichte im Doppelturm, Steinlager
+  {
+    const g = new Geo(), STEIN: Mat = { c: '#8d857a', metal: 0, flat: true }, STEIN2: Mat = { c: '#756c61', metal: 0, flat: true };
+    platte(g, 9.4, 9.4);
+    // Sockel, zur Bahn hin ansteigend
+    for (let i = 0; i < 5; i++) g.add(box(3.4, 0.9 + i * 0.85, 1.05, 0.05), i % 2 ? STEIN : STEIN2, 0.4, 0.45 + (0.9 + i * 0.85) / 2, 1.0 - i * 1.05);
+    // Bahn: zwei Träger mit Schwellen, unten flach, oben über den Sockel hinaus
+    const [z0, y0, z1, y1] = [3.6, 0.95, -4.3, 6.4];
+    for (const s of [-1, 1]) { g.beam(STAHL, 0.4 + s * 0.95, y0, z0, 0.4 + s * 0.95, y1, z1, 0.17, 0.17, 4); g.beam(TEAM, 0.4 + s * 1.2, y0 + 0.1, z0, 0.4 + s * 1.2, y1 + 0.1, z1, 0.09, 0.09, 4); }
+    for (let i = 0; i < 12; i++) { const k = (i + 0.5) / 12; g.add(box(2.2, 0.12, 0.26, 0), HOLZ, 0.4, y0 + (y1 - y0) * k - 0.12, z0 + (z1 - z0) * k, Math.atan2(y1 - y0, z0 - z1)); }
+    g.beam(STAHL, -0.55, 0.5, -4.1, -0.55, 6.3, -4.1, 0.13, 0.13, 5); g.beam(STAHL, 1.35, 0.5, -4.1, 1.35, 6.3, -4.1, 0.13, 0.13, 5); g.beam(STAHL, -0.55, 3.2, -4.1, 1.35, 5.4, -4.1, 0.07, 0.07, 4); g.beam(STAHL, 1.35, 3.2, -4.1, -0.55, 5.4, -4.1, 0.07, 0.07, 4);
+    // Doppelturm mit Gegengewichten
+    for (const s of [-1, 1]) {
+      const x = 0.4 + s * 2.75;
+      g.add(box(1.5, 5.6, 1.7, 0.08), STEIN, x, 3.2, -1.6); g.add(box(1.7, 0.3, 1.9, 0.04), TEAM, x, 5.9, -1.6); g.add(box(1.4, 0.5, 1.6, 0), DACH, x, 6.25, -1.6);
+      g.add(box(0.8, 3.4, 0.08, 0), LOCH, x, 3.2, -0.73); g.add(box(0.7, 1.1, 0.3, 0.04), ROT, x, 2.4 + s * 0.6, -0.7); g.beam(STAHL, x, 3.4 + s * 0.6, -0.7, x, 5.6, -0.7, 0.03, 0.03, 4);
+      g.beam(DARK, x, 6.1, -0.9, 0.4 + s * 0.95, 2.3, 1.7, 0.045, 0.045, 4); g.add(cyl(0.36, 0.36, 0.16, 10), BLECH2, x, 6.1, -0.8, 0, 0, PI / 2);
+    }
+    // Lager roher Blöcke und Kran
+    for (const [x, y, z, k] of [[-3.2, 1.1, 2.9, 1.2], [-1.9, 1.05, 3.3, 1.1], [-3.4, 1.0, 1.4, 1.05], [-2.6, 2.1, 2.6, 1.0]] as const) g.add(box(k, k, k, 0.16), k > 1.08 ? STEIN : STEIN2, x, y, z, 0.1, k * 5, 0.08);
+    g.beam(GELB, 3.4, 0.5, 2.9, 3.4, 3.4, 2.9, 0.13, 0.11, 5); g.beam(GELB, 3.4, 3.3, 2.9, 1.0, 3.9, 3.3, 0.1, 0.07, 5); g.beam(DARK, 1.1, 3.85, 3.3, 1.1, 2.6, 3.3, 0.025, 0.025, 3); g.add(box(0.9, 0.9, 0.9, 0.06), BLECH, 3.4, 0.95, 2.9);
+    g.add(ball(0.13, 6, 4), { ...LAMPE, c: '#ff5a3c', glow: 1 }, 0.4, 6.75, -4.3);
+    r.blockwerk = g.build(0.35);
+    const b = new Geo(), q = rng(5); // Granitblock, Halbmesser 1
+    b.add(box(1.5, 1.35, 1.45, 0.3), STEIN); for (let i = 0; i < 7; i++) { const a = i * 2.4; b.add(box(0.75 + q() * 0.3, 0.7, 0.7, 0.1), i % 2 ? STEIN : STEIN2, Math.cos(a) * 0.45, (q() - 0.5) * 0.9, Math.sin(a) * 0.45, q() * 3, q() * 3, 0); }
+    r.brocken = b.build(0.3);
+  }
+
+  // ---- Grubenkopf (Varnholt): Fördergerüst mit zwei Seilscheiben, Maschinenhaus, Abraum, Schneidrad als Ersatzteil
+  {
+    const g = new Geo(), ROST: Mat = { c: '#7a4327', metal: 0.2, flat: true }, ZIEGEL: Mat = { c: '#8a3e29', metal: 0, flat: true }, ERDE: Mat = { c: '#5d4a3b', metal: 0, flat: true };
+    platte(g, 9.4, 9.4);
+    // Schachthalle und Schachtmund
+    g.add(box(3.6, 2.3, 3.4, 0.06), ZIEGEL, -1.6, 1.65, -1.6); g.add(box(3.8, 0.25, 3.6, 0.04), TEAM, -1.6, 2.9, -1.6); g.add(box(1.7, 1.7, 0.1, 0), LOCH, -1.6, 1.35, 0.13);
+    for (let i = 0; i < 6; i++) g.add(box(0.28, 0.2, 0.06, 0), i % 2 ? DARK : GELB, -2.3 + i * 0.28, 2.32, 0.16);
+    // Gerüst: vier Beine, Streben zum Maschinenhaus
+    const top = 8.0;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.beam(ROST, -1.6 + sx * 1.5, 0.5, -1.6 + sz * 1.4, -1.6 + sx * 0.7, top, -1.6 + sz * 0.7, 0.16, 0.12, 5);
+    for (const y of [3.6, 5.2, 6.7]) { const w = 1.5 - ((y - 0.5) / (top - 0.5)) * 0.8; for (const s of [-1, 1]) { g.beam(ROST, -1.6 - w, y, -1.6 + s * w, -1.6 + w, y, -1.6 + s * w, 0.08, 0.08, 4); g.beam(ROST, -1.6 + s * w, y, -1.6 - w, -1.6 + s * w, y, -1.6 + w, 0.08, 0.08, 4); g.beam(ROST, -1.6 - w, y, -1.6 + s * w, -1.6 + w * 0.9, y + 1.4, -1.6 + s * w * 0.9, 0.05, 0.05, 4); } }
+    g.add(box(2.4, 0.2, 2.2, 0), BLECH2, -1.6, top, -1.6); for (const s of [-1, 1]) g.beam(ROST, 3.0, 0.5, -1.6 + s * 0.9, -0.9, top, -1.6 + s * 0.7, 0.17, 0.13, 5);
+    g.add(box(1.9, 0.12, 2.3, 0), TEAM, -1.6, top + 1.75, -1.6); for (const x of [-0.8, 0.8]) for (const z of [-1, 1]) g.beam(STAHL, -1.6 + x, top, -1.6 + z, -1.6 + x, top + 1.7, -1.6 + z, 0.05, 0.05, 4);
+    // Maschinenhaus mit Seilen
+    g.add(box(2.6, 1.7, 2.6, 0.06), ZIEGEL, 3.0, 1.35, -2.6); dach(g, DACH, 3.0, 2.2, -2.6, 2.8, 0.7, 2.8, 5); g.add(box(0.9, 0.6, 0.06, 0), GLAS, 3.0, 1.6, -1.28);
+    for (const s of [-0.5, 0.5]) g.beam(DARK, 2.4, 2.6, -2.2 + s * 0.4, -1.6, top + 1.35, -1.6 + s, 0.035, 0.035, 3);
+    // Abraumhalde mit Loren und Schneidrad
+    g.add(cyl(0.3, 1.9, 1.7, 9), ERDE, 2.8, 1.3, 2.4); g.add(cyl(0.2, 1.2, 1.0, 8), ERDE, 1.4, 0.95, 3.3);
+    g.add(cyl(1.25, 1.25, 0.5, 14), BLECH, -2.7, 1.75, 2.9, PI / 2 - 0.25); for (let i = 0; i < 8; i++) { const a = i * 0.785; g.add(box(0.26, 0.4, 0.34, 0), i % 2 ? GELB : STAHL, -2.7 + Math.cos(a) * 1.05, 1.75 + Math.sin(a) * 1.0, 3.2 - Math.sin(a) * 0.25, 0, 0, a); } g.add(cyl(0.35, 0.5, 0.4, 8), ROT, -2.7, 1.8, 3.25, PI / 2 - 0.25);
+    for (const z of [0.9, 1.3]) g.add(box(3.4, 0.08, 0.07, 0), STAHL, 0.3, 0.56, z); for (const x of [0.2, 1.4]) { g.add(box(0.85, 0.5, 0.62, 0.04), ROST, x, 0.95, 1.1); g.add(box(0.7, 0.2, 0.5, 0.04), ERDE, x, 1.25, 1.1); }
+    g.add(ball(0.13, 6, 4), { ...LAMPE, c: '#ff5a3c', glow: 1 }, -1.6, top + 1.95, -1.6);
+    r.grubenkopf = g.build(0.35);
+    const s = new Geo(); // Seilscheibe, dreht um x
+    s.add(torus(0.95, 0.09, 18, PI * 2, 5), ROST, 0, 0, 0, 0, PI / 2); for (let i = 0; i < 6; i++) { const a = (i * PI) / 6; s.beam(STAHL, 0, Math.cos(a) * 0.92, Math.sin(a) * 0.92, 0, -Math.cos(a) * 0.92, -Math.sin(a) * 0.92, 0.035, 0.035, 4); } s.add(cyl(0.16, 0.16, 0.4, 8), TEAM, 0, 0, 0, 0, 0, PI / 2);
+    r.seilrad = s.build(0);
+  }
+
+  // ---- Schwarmhof (Thalvor): Regalwände mit Startplätzen, Verladehalle, Leitstand mit Funkmast
+  {
+    const g = new Geo(), KASTEN: Mat = { c: '#39404a', metal: 0.45, flat: true }, HELL: Mat = { c: '#c9ccd2', metal: 0.2, flat: true }, LICHT: Mat = { c: '#b48cff', team: 0.6, glow: 0.9, metal: 0 };
+    platte(g, 9.4, 9.4);
+    // drei Regalstufen, vorn niedrig, hinten hoch: darauf stehen die Drohnen (siehe army.ts)
+    for (let i = 0; i < 4; i++) { const h = 0.7 + i * 0.95, z = 2.6 - i * 1.55; g.add(box(6.4, h, 1.45, 0.05), KASTEN, -1.1, 0.5 + h / 2, z); g.add(box(6.5, 0.08, 1.5, 0), HELL, -1.1, 0.54 + h, z); g.add(box(6.3, 0.07, 0.04, 0), LICHT, -1.1, 0.4 + h, z + 0.75); for (let k = 0; k < 6; k++) g.add(box(0.05, h - 0.2, 0.05, 0), HELL, -3.9 + k * 1.12, 0.5 + h / 2, z + 0.74); }
+    // Leitstand
+    g.add(box(1.7, 4.6, 1.9, 0.08), KASTEN, 3.4, 2.8, -2.9); g.add(box(2.2, 0.9, 2.4, 0.06), GLAS, 3.4, 5.4, -2.9); g.add(box(2.4, 0.18, 2.6, 0.04), TEAM, 3.4, 5.95, -2.9); g.add(box(0.06, 3.6, 0.3, 0), LICHT, 3.4, 2.7, -1.93, 0, PI / 2);
+    g.beam(STAHL, 3.4, 6.0, -2.9, 3.4, 9.0, -2.9, 0.09, 0.05, 5); for (let i = 0; i < 3; i++) g.add(torus(0.55 - i * 0.12, 0.04, 14, PI * 2, 4), HELL, 3.4, 7.0 + i * 0.7, -2.9, PI / 2); g.add(ball(0.13, 6, 4), { ...LAMPE, c: '#ff5a3c', glow: 1 }, 3.4, 9.05, -2.9);
+    // Container und Förderband
+    g.add(box(1.3, 1.2, 2.6, 0.04), TEAM, 3.5, 1.1, 0.7); g.add(box(1.3, 1.2, 2.6, 0.04), HELL, 3.5, 1.1, 3.0); g.add(box(1.25, 1.1, 2.3, 0.04), KASTEN, 3.5, 2.27, 1.3); for (let i = 0; i < 5; i++) g.add(box(1.34, 1.1, 0.05, 0), KASTEN, 3.5, 1.1, -0.2 + i * 0.45);
+    g.beam(GUMMI, 2.7, 0.95, 3.9, -3.9, 0.95, 3.9, 0.2, 0.2, 4); for (let i = 0; i < 4; i++) g.add(box(0.5, 0.4, 0.42, 0.03), HOLZ, 1.9 - i * 1.6, 1.3, 3.9);
+    r.schwarmhof = g.build(0.35);
+    const d = new Geo(); // Lieferdrohne: vier Rotoren, darunter die Ladung
+    d.add(box(0.42, 0.16, 0.6, 0.04), HELL, 0, 0.3, 0); d.add(box(0.3, 0.05, 0.4, 0), TEAM, 0, 0.4, 0); d.add(box(0.3, 0.24, 0.4, 0.03), ROT, 0, 0.12, 0);
+    for (const x of [-1, 1]) for (const z of [-1, 1]) { d.beam(DARK, 0, 0.32, 0, x * 0.42, 0.36, z * 0.42, 0.04, 0.03, 4); d.add(cyl(0.3, 0.3, 0.025, 9), { c: '#aab0ba', metal: 0.1 }, x * 0.42, 0.42, z * 0.42); }
+    d.add(ball(0.07, 5, 3), LICHT, 0, 0.32, 0.33);
+    r.frachtdrohne = d.build(0);
   }
 
   // ---- Zierrat je Volk rund um die Platte. Kantenlänge 1 (±0.5), Höhe in Metern; wird auf die Grundfläche gezogen

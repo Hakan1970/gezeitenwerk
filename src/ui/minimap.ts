@@ -1,4 +1,5 @@
 import { FACTIONS } from '../shared/data';
+import { LANE, LANE_HALF, drillAt } from '../shared/superwaffen';
 import { tileIndex } from '../shared/terrain';
 import type { GameState, Vec2 } from '../shared/types';
 import type { Cam } from './camera';
@@ -92,6 +93,15 @@ export function createMinimap(ctl: Controller, cam: Cam): { el: HTMLElement; dra
       g.setLineDash([]);
       g.beginPath(); g.moveTo(x, y - q); g.lineTo(x + q, y); g.lineTo(x, y + q); g.lineTo(x - q, y); g.closePath();
       g.lineWidth = 2; g.strokeStyle = '#081c27'; g.stroke(); g.fillStyle = o.optional ? '#f4efe2' : '#ffcf6e'; g.fill();
+    }
+    // Zielgebiete der Superwaffen, für beide Seiten sichtbar
+    for (const z of st.zones) if (z.strike) {
+      g.beginPath();
+      if (z.power === 'steinschlag') for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+        const sn = Math.sin(z.strike.heading), cs = Math.cos(z.strike.heading); g.lineTo((z.x + sn * LANE * a + cs * LANE_HALF * b) * s, (z.z + cs * LANE * a - sn * LANE_HALF * b) * s);
+      } else g.arc(z.x * s, z.z * s, z.r * s, 0, 7);
+      g.closePath(); g.fillStyle = 'rgba(255,110,60,.35)'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#ff8a4c'; g.stroke();
+      if (z.power === 'grubenbruch' && st.time < z.from) { const p = drillAt(z, st.time); g.beginPath(); g.arc(p.x * s, p.z * s, 3 * big, 0, 7); g.fillStyle = '#ff8a4c'; g.fill(); }
     }
     // Sichtrahmen aus den Bildecken
     const c = ctl.ctx.renderer.camera, W = innerWidth, Hh = innerHeight, lim = c.dist * 2.2;

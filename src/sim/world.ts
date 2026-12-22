@@ -3,8 +3,8 @@ import type {
   NewGameOptions, PlayerState, SaltNode, SaveGame, Side, TechId, UnitKind, Vec2, Wreck,
 } from '../shared/types';
 import {
-  AIR_REPAIR, FIRE_FAHRZEUG, FIRE_GEBAEUDE, FIRE_SECONDS, FIRE_TRUPP, MARK_BONUS, MINES, MINE_REACH, MINE_SHELL, SIEGE_FROM, SIEGE_MAX, SIEGE_STEP, SPEZIAL, STOER_DAMAGE, BUILDINGS, CAPTURE_CREW, CAPTURE_TIME, EXTRA_BUILDER, FACTIONS, POWERS, HARD_YIELD, PADS, RELOAD, SALVO, SEATS, GARRISON_HIT, SALT_REGROW, SAVE_VERSION, START_BUILDERS, START_SALT, STEALTH_SIGHT, TICK, UNITS, UNIT_CAP, WRECK_SECONDS, WRECK_SHARE,
-  RANK_AT, RANK_BONUS, RICH, RANK_REGEN, TECHS, TECH_COST, TECH_IDS, TECH_TIME, boostOf, costOf, defOf, isUnitKind, techOf, type Boost, type UnitDef, type WeaponDef,
+  AIR_REPAIR, FIRE_FAHRZEUG, FIRE_GEBAEUDE, FIRE_SECONDS, FIRE_TRUPP, MARK_BONUS, MINES, MINE_REACH, MINE_SHELL, SIEGE_FROM, SIEGE_MAX, SIEGE_STEP, STOER_DAMAGE, BUILDINGS, CAPTURE_CREW, CAPTURE_TIME, EXTRA_BUILDER, FACTIONS, POWERS, HARD_YIELD, PADS, RELOAD, SALVO, SEATS, GARRISON_HIT, SALT_REGROW, SAVE_VERSION, START_BUILDERS, START_SALT, STEALTH_SIGHT, TICK, UNITS, UNIT_CAP, WRECK_SECONDS, WRECK_SHARE,
+  RANK_AT, RANK_BONUS, RICH, RANK_REGEN, TECHS, TECH_COST, TECH_IDS, TECH_TIME, boostOf, costOf, defOf, isUnitKind, techOf, buildsKind, isSonderbau, type Boost, type UnitDef, type WeaponDef,
 } from '../shared/data';
 import { missionById } from '../campaign/missions';
 import { tileIndex } from '../shared/terrain';
@@ -127,6 +127,8 @@ export class Ent implements Entity {
   /** Zeitpunkt der letzten Bewegung und des letzten Schusses, für die Tarnung */
   movedAt = -99;
   shotAt = -99;
+  /** steckt bis dahin im Grubenbruch fest */
+  heldUntil = -99;
 
   constructor(
     readonly id: number, public side: Side, readonly kind: Kind, readonly isBuilding: boolean,
@@ -195,7 +197,7 @@ const JAM_NEAR = 0.85;
 const SCOUTS: Record<FactionId, UnitKind[]> = { halmark: ['spaeher', 'spaeher'], varnholt: ['schuetzen', 'schuetzen', 'schuetzen'], thalvor: ['geleit', 'geleit'] };
 /** Fahrzeuge eines Nachschubkonvois */
 export const CONVOY: UnitKind[] = ['geleit', 'laster', 'geleit'];
-const ARTICLE: Record<BuildingKind, string> = { kommando: 'eine', kraftwerk: 'ein', salzwerk: 'ein', kaserne: 'eine', fabrik: 'ein', lage: 'ein', turm: 'einen', flugplatz: 'einen', bunker: 'einen', minen: 'ein', stollen: 'einen', mast: 'einen' };
+const ARTICLE: Record<BuildingKind, string> = { kommando: 'eine', kraftwerk: 'ein', salzwerk: 'ein', kaserne: 'eine', fabrik: 'ein', lage: 'ein', turm: 'einen', flugplatz: 'einen', bunker: 'einen', minen: 'ein', stollen: 'einen', mast: 'einen', blockwerk: 'ein', grubenkopf: 'einen', schwarmhof: 'einen' };
 /** Gebäude, die Einheiten hervorbringen und darum einen Sammelpunkt haben */
 const PRODUCERS: ReadonlySet<Kind> = new Set(Object.values(UNITS).map((d) => d.from));
 const PI2 = Math.PI * 2;
@@ -275,7 +277,7 @@ export class World implements Game {
     const factions: [FactionId, FactionId] = def ? [def.player, def.enemy] : [opts.player ?? 'halmark', opts.enemy ?? 'varnholt'];
     const player = (side: Side, salt: number): PlayerState => ({
       salt, powerMade: 0, powerUsed: 0, unitCount: 0, unitCap: UNIT_CAP,
-      powers: FACTIONS[factions[side]].powers.map((id) => ({ id, ready: POWERS[id].cooldown / 2, locked: true })),
+      powers: FACTIONS[factions[side]].powers.map((id) => ({ id, ready: POWERS[id].site ? POWERS[id].cooldown : POWERS[id].cooldown / 2, locked: true })),
       stats: { built: 0, killed: 0, lost: 0, mined: 0 },
       tech: { trupps: 0, fahrzeuge: 0, gebaeude: 0, versorgung: 0 }, research: null,
     });
@@ -734,6 +736,8 @@ export class World implements Game {
       this.reveal(fog, e.x, e.z, e.progress < 1 ? 7 : e.sight);
     }
     for (const z of this.state.zones) if (z.side === side && z.power === 'aufklaerung') this.reveal(fog, z.x, z.z, z.r);
+    // Bauwerke der Superwaffen sind so groß und laut, dass der Gegner immer weiß, wo sie stehen
+    for (const b of this.buildings) if (b.side !== side && !b.dead && b.progress >= 1 && isSonderbau(b.kind)) this.reveal(fog, b.x, b.z, 7);
     if (side === 0) for (const s of this.scouts) this.reveal(fog, s.x, s.z, s.r);
   }
 
@@ -848,6 +852,7 @@ export class World implements Game {
   /** Einen Schritt auf dem Weg; true, sobald das Ziel erreicht oder aufgegeben ist */
   private follow(u: Ent): boolean {
     if (!u.walking) return true;
+    if (u.heldUntil > this.state.time) { u.vel = 0; return false; }
     const p = u.path;
     if (!p.length) { u.vel *= 0.8; return false; }
     let wx = p[u.pi]!, wz = p[u.pi + 1]!, dx = wx - u.x, dz = wz - u.z, d = Math.sqrt(dx * dx + dz * dz);
@@ -1758,10 +1763,15 @@ export class World implements Game {
     }
   }
 
-  /** Einschlag ohne Schützen (Trommelfeuer); trifft beide Seiten */
-  blast(side: Side, x: number, z: number, shell: { damage: number; splash: number; vsBuilding: number; vsTruppe: number }): void {
+  /** Einschlag ohne Schützen (Trommelfeuer, Drohnen); both trifft auch die eigene Seite */
+  blast(side: Side, x: number, z: number, shell: { damage: number; splash: number; vsBuilding: number; vsTruppe: number }, both = true): void {
     this.emit({ type: 'hit', x, z, splash: shell.splash });
-    this.spread({ t: 0, x, z, target: null, dmg: shell.damage, vsB: shell.vsBuilding, vsT: shell.vsTruppe, splash: shell.splash, air: 0, side, by: null, live: false }, 1, null, true);
+    this.spread({ t: 0, x, z, target: null, dmg: shell.damage, vsB: shell.vsBuilding, vsT: shell.vsTruppe, splash: shell.splash, air: 0, side, by: null, live: false }, 1, null, both);
+  }
+
+  /** Treffer einer Superwaffe auf genau ein Ziel, ohne weitere Faktoren */
+  strike(side: Side, t: Ent, dmg: number): void {
+    this.damage(t, dmg, { t: 0, x: t.x, z: t.z, target: t, dmg, vsB: 1, vsT: 1, splash: 0, air: 0, side, by: null, live: false });
   }
 
   /** Endphase im Gefecht: je länger es dauert, desto leichter fallen Gebäude, für beide Seiten gleich */
@@ -2067,10 +2077,10 @@ export class World implements Game {
   /** at: Gebäude, das ausbilden soll; ohne Angabe zählt jedes eigene, auch ein erobertes */
   requirement(side: Side, kind: Kind, at?: Ent): Blocker {
     const unit = isUnitKind(kind), fac = FACTIONS[this.state.factions[side]], rules = side === 0 ? this.mission : null;
+    if (!unit && !buildsKind(this.state.factions[side], kind)) return `${BUILDINGS[kind].name} gibt es bei ${fac.name} nicht.`;
     if (rules) {
       if (!rules.allows(kind)) return `Das kannst du in dieser Mission nicht ${unit ? 'ausbilden' : 'bauen'}.`;
     } else if (unit && !fac.units.includes(kind) && !(at ? [at] : this.buildings).some((b) => b.side === side && b.volk && b.kind === UNITS[kind].from && FACTIONS[b.volk].units.includes(kind))) return `${UNITS[kind].name} gibt es bei ${fac.name} nicht.`;
-    else if (!unit && SPEZIAL.has(kind) && !fac.buildings.includes(kind)) return `${BUILDINGS[kind].name} gibt es bei ${fac.name} nicht.`;
     // In Missionen zählen nur Voraussetzungen, die man dort auch bauen darf
     for (const b of defOf(kind).needs ?? []) if ((!rules || rules.allows(b)) && !this.owns(side, b)) return `Dafür brauchst du ${ARTICLE[b]} ${BUILDINGS[b].name}.`;
     return null;
@@ -2080,6 +2090,7 @@ export class World implements Game {
     if (!BUILDINGS[kind] || !Number.isFinite(at.x) || !Number.isFinite(at.z)) return no('Das geht hier nicht.');
     const why = this.requirement(side, kind);
     if (why) return no(why);
+    if (isSonderbau(kind) && (this.buildings.some((b) => b.side === side && b.kind === kind && !b.dead) || this.plans.some((o) => o.side === side && o.kind === kind))) return no(`${BUILDINGS[kind].name}: davon kann es nur eines geben.`);
     const p = snapBuild(kind, at), r = this.siteCheck(side, kind, p, true);
     if (!r.ok) return r;
     const h = (BUILDINGS[kind].footprint * TILE) / 2 + TILE - 0.1;
