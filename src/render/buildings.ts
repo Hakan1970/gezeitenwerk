@@ -14,7 +14,10 @@ const WEISS: Mat = { c: '#ded8c8', metal: 0.03, flat: true };
 const GELB: Mat = { c: '#d09c2e', metal: 0.05, flat: true };
 const PI = Math.PI;
 
-export type BuildPart = 'kommando' | 'radar' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'turm' | 'turmkopf' | 'lage' | 'flugplatz' | 'blockwerk' | 'grubenkopf' | 'schwarmhof' | 'brocken' | 'seilrad' | 'drohne' | 'zierH' | 'zierV' | 'zierT';
+export type BuildPart = 'kommando' | 'radar' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'turm' | 'turmkopf' | 'lage' | 'flugplatz' | 'bunker' | 'minen' | 'mine' | 'stollen' | 'mast' | 'gitter' | 'blockwerk' | 'grubenkopf' | 'schwarmhof' | 'brocken' | 'seilrad' | 'frachtdrohne' | 'zierH' | 'zierV' | 'zierT';
+
+/** Lage der vier Minen im Feld; sie gehen in dieser Reihenfolge hoch, die letzte zuerst */
+export const MINEN: readonly (readonly [number, number])[] = [[-0.95, -0.8], [0.85, 0.95], [0.95, -0.75], [-0.8, 0.9]];
 
 /** Sandsackreihe von a nach b, zwei Lagen */
 function saecke(g: Geo, ax: number, az: number, bx: number, bz: number, y = 0.5, lagen = 2): void {
@@ -287,7 +290,7 @@ export function buildBuildings(r: Partial<Record<BuildPart, THREE.BufferGeometry
     d.add(box(0.42, 0.16, 0.6, 0.04), HELL, 0, 0.3, 0); d.add(box(0.3, 0.05, 0.4, 0), TEAM, 0, 0.4, 0); d.add(box(0.3, 0.24, 0.4, 0.03), ROT, 0, 0.12, 0);
     for (const x of [-1, 1]) for (const z of [-1, 1]) { d.beam(DARK, 0, 0.32, 0, x * 0.42, 0.36, z * 0.42, 0.04, 0.03, 4); d.add(cyl(0.3, 0.3, 0.025, 9), { c: '#aab0ba', metal: 0.1 }, x * 0.42, 0.42, z * 0.42); }
     d.add(ball(0.07, 5, 3), LICHT, 0, 0.32, 0.33);
-    r.drohne = d.build(0);
+    r.frachtdrohne = d.build(0);
   }
 
   // ---- Zierrat je Volk rund um die Platte. Kantenlänge 1 (±0.5), Höhe in Metern; wird auf die Grundfläche gezogen
@@ -349,5 +352,61 @@ export function buildBuildings(r: Partial<Record<BuildPart, THREE.BufferGeometry
     h.add(box(0.66, 0.5, 0.5, 0.08), LACK2, 0, 0.5, 0.82); h.add(box(1.0, 0.03, 0.42, 0), TEAM, 0, 0.9, 0.18); h.add(box(1.2, 0.42, 0.4, 0.06), PLANE, 0, 0.5, -1.1);
     h.add(cyl(0.28, 0.32, 0.18, 8), LACK2, 0.3, 0.96, -0.35); h.add(box(0.3, 0.26, 0.3, 0.03), LACK2, -0.42, 0.98, -0.1); h.add(box(0.2, 0.14, 0.03, 0), GLAS, -0.42, 1.0, 0.06);
     r.turmkopf = h.build(0);
+  }
+
+  const FELS: Mat[] = ['#96735a', '#7d5c4a', '#a98a6e', '#6d594c'].map((c) => ({ c, metal: 0, flat: true })), NETZ: Mat[] = ['#8e8650', '#625f38', '#777346'].map((c) => ({ c, team: 0.06, metal: 0, flat: true }));
+  // ---- Felsbunker: flache Betonhaube zwischen Felsblöcken, breite Scharten nach drei Seiten, Tarnnetz
+  {
+    const g = new Geo(), rnd = rng(61);
+    g.add(cyl(2.15, 2.35, 2.4, 8), BETON2, 0, -0.86, 0, 0, PI / 8); g.add(cyl(1.62, 2.02, 0.62, 8), BETON, 0, 0.64, 0, 0, PI / 8); g.add(cyl(1.5, 1.56, 0.34, 8), LOCH, 0, 1.08, 0, 0, PI / 8);
+    for (let i = 0; i < 8; i++) { const a = ((i + 0.5) / 8) * PI * 2; g.add(box(0.34, 0.4, 0.3, 0), BETON, Math.sin(a) * 1.6, 1.08, Math.cos(a) * 1.6, 0, a, 0); }
+    g.add(cyl(1.35, 2.0, 0.5, 8), BETON, 0, 1.48, 0, 0, PI / 8); g.add(cyl(1.0, 1.35, 0.16, 8), BETON2, 0, 1.8, 0, 0, PI / 8);
+    for (const a of [-PI / 2, 0, PI / 2]) g.add(box(0.95, 0.07, 0.05, 0), TEAM, Math.sin(a) * 1.72, 1.36, Math.cos(a) * 1.72, 0, a, 0);
+    for (const a of [-0.8, 0, 0.8]) g.beam(DARK, Math.sin(a) * 1.3, 1.08, Math.cos(a) * 1.3, Math.sin(a) * 2.05, 1.08, Math.cos(a) * 2.05, 0.05, 0.045, 5);
+    for (let i = 0; i < 11; i++) { const a = 0.95 + (i / 10) * 4.4, r0 = 1.9 + rnd() * 0.35, s = 0.75 + rnd() * 0.5; g.add(box(s, s * (0.7 + rnd() * 0.5), s * 0.9, 0.12, 0.7, 0.75), FELS[i % 4]!, Math.sin(a) * r0, 0.35 + rnd() * 0.25, Math.cos(a) * r0, (rnd() - 0.5) * 0.5, rnd() * 3, (rnd() - 0.5) * 0.5); }
+    for (let i = 0; i < 20; i++) { const a = rnd() * 6.28, d = Math.sqrt(rnd()) * 1.75; g.add(box(0.4 + rnd() * 0.3, 0.05, 0.34 + rnd() * 0.2, 0), NETZ[i % 3]!, Math.sin(a) * d, 1.96 - d * d * 0.13, Math.cos(a) * d - 0.1, rnd() * 0.3 + Math.cos(a) * d * 0.2, rnd() * 3, -Math.sin(a) * d * 0.22); }
+    saecke(g, -1.5, 1.75, -0.5, 2.1, 0.32, 2); saecke(g, 0.5, 2.1, 1.5, 1.75, 0.32, 2); g.beam(STAHL, 0.6, 1.8, -0.5, 0.6, 3.0, -0.55, 0.025, 0.012, 3);
+    r.bunker = g.build(0.4);
+  }
+  // ---- Minenfeld: aufgewühlte Erde, vier Minen (eigenes Teil)
+  {
+    const g = new Geo(), rnd = rng(71), ER: Mat[] = ['#7d5c42', '#6a4d38', '#8f6c4e'].map((c) => ({ c, metal: 0, flat: true }));
+    for (let i = 0; i < 14; i++) { const a = rnd() * 6.28, d = 0.5 + rnd() * 1.4, s = 0.12 + rnd() * 0.14; g.add(box(s, s * 0.7, s, 0), ER[i % 3]!, Math.sin(a) * d, 0.04, Math.cos(a) * d, rnd(), rnd() * 3, rnd()); }
+    for (const [x, z] of MINEN) g.add(cyl(0.24, 0.62, 0.14, 8), ER[1]!, x, 0.03, z);
+    r.minen = g.build(0.1);
+    const m = new Geo(); // eine Mine, Ursprung am Boden
+    m.add(cyl(0.3, 0.34, 0.14, 10), { c: '#5c6040', metal: 0.2, flat: true }, 0, 0.13, 0); m.add(cyl(0.15, 0.17, 0.06, 8), DARK, 0, 0.23, 0); m.add(box(0.1, 0.05, 0.1, 0), { ...TEAM, glow: 0.4 }, 0, 0.27, 0);
+    r.mine = m.build(0);
+  }
+  // ---- Stolleneingang: Felshügel, Portal aus Balken mit Stahlträger, Lampe, Gleis mit Lore
+  {
+    const g = new Geo(), rnd = rng(83);
+    platte(g, 4.3, 4.3, 0.3);
+    for (let i = 0; i < 15; i++) { const a = PI * 0.42 + (i / 14) * PI * 1.16, d = 1.15 + rnd() * 0.55, s = 1.0 + rnd() * 0.5; g.add(box(s, s * (0.9 + rnd() * 0.5), s, 0.16, 0.66, 0.7), FELS[i % 4]!, Math.sin(a) * d, 0.7 + rnd() * 0.35, Math.cos(a) * d - 0.1, (rnd() - 0.5) * 0.4, rnd() * 3, (rnd() - 0.5) * 0.4); }
+    for (let i = 0; i < 6; i++) { const s = 1.3 - i * 0.08; g.add(box(s, 0.9, s, 0.2, 0.6, 0.65), FELS[(i + 1) % 4]!, (rnd() - 0.5) * 1.4, 1.9 + rnd() * 0.45, -0.9 + (rnd() - 0.5) * 0.9, (rnd() - 0.5) * 0.4, rnd() * 3, 0); }
+    g.add(box(1.7, 1.75, 0.9, 0), LOCH, 0, 1.2, 0.35);
+    for (let k = 0; k < 2; k++) { const z = 0.95 - k * 0.42; for (const s of [-1, 1]) g.add(box(0.24, 1.95, 0.24, 0.02), HOLZ, s * 0.92, 1.22, z, 0, 0, s * 0.07); g.add(box(2.35, 0.27, 0.27, 0.02), HOLZ, 0, 2.25, z); }
+    g.add(box(2.6, 0.3, 0.16, 0.02), BLECH2, 0, 2.5, 1.02); g.add(box(1.5, 0.18, 0.04, 0), TEAM, 0, 2.5, 1.12); for (const s of [-1, 1]) g.beam(STAHL, s * 0.92, 1.75, 1.08, s * 0.45, 2.2, 1.08, 0.05, 0.05, 4);
+    g.beam(STAHL, 0, 2.6, 1.0, 0, 2.72, 1.3, 0.03, 0.03, 4); g.add(ball(0.13, 7, 5), LAMPE, 0, 2.62, 1.34);
+    for (const s of [-1, 1]) g.add(box(0.07, 0.08, 1.9, 0), STAHL, s * 0.36, 0.4, 1.3); for (let i = 0; i < 5; i++) g.add(box(1.0, 0.06, 0.14, 0), HOLZ, 0, 0.34, 0.6 + i * 0.36);
+    g.add(box(0.74, 0.44, 0.8, 0.03, 1.2, 1.15), BLECH2, 0, 0.8, 1.62); g.add(box(0.72, 0.1, 0.78, 0), SALZ2, 0, 1.0, 1.62); for (const s of [-1, 1]) for (const q of [-0.25, 0.25]) g.add(cyl(0.13, 0.13, 0.08, 8), DARK, s * 0.38, 0.52, 1.62 + q, 0, 0, PI / 2);
+    fass(g, 1.55, 0.3, 1.5, ROT); for (let i = 0; i < 3; i++) g.add(cyl(0.09, 0.09, 1.3, 6), HOLZ, -1.6 + (i % 2) * 0.18, 0.42 + Math.floor(i / 2) * 0.17, 1.35, PI / 2);
+    r.stollen = g.build(0.4);
+  }
+  // ---- Störmast: Sockel mit Technikkästen und Abspannseilen, dreibeiniger Gittermast; die Strahler drehen (eigenes Teil)
+  {
+    const g = new Geo(), LI: Mat = { c: '#b48cff', team: 0.6, glow: 0.9, metal: 0 };
+    platte(g, 3.4, 3.4, 0.35); g.add(box(1.5, 0.3, 1.5, 0.04), BETON, 0, 0.45, 0);
+    for (let i = 0; i < 3; i++) { const a = (i / 3) * PI * 2 + 0.5, b = a + (PI * 2) / 3, p = (y: number) => 0.62 - (y / 5.6) * 0.46; g.beam(STAHL, Math.sin(a) * p(0), 0.5, Math.cos(a) * p(0), Math.sin(a) * p(5), 5.6, Math.cos(a) * p(5), 0.055, 0.045, 4);
+      for (let k = 0; k < 6; k++) { const y = k * 0.84, y2 = y + 0.84; g.beam(k % 2 ? ROT : WEISS, Math.sin(a) * p(y), 0.6 + y, Math.cos(a) * p(y), Math.sin(b) * p(y2), 0.6 + y2, Math.cos(b) * p(y2), 0.032, 0.032, 3); } }
+    for (const [x, z] of [[-1.5, -1.5], [1.5, -1.5], [1.5, 1.5], [-1.5, 1.5]] as const) { g.beam(DARK, x, 0.4, z, x * 0.08, 4.4, z * 0.08, 0.014, 0.014, 3); g.add(box(0.26, 0.2, 0.26, 0), BETON, x, 0.42, z); }
+    g.add(box(1.0, 1.0, 0.7, 0.04), BLECH, 0.95, 0.85, 0.75); g.add(box(1.02, 0.08, 0.72, 0), TEAM, 0.95, 1.38, 0.75); g.add(box(0.6, 0.06, 0.03, 0), LI, 0.95, 1.1, 1.12); for (let i = 0; i < 3; i++) g.add(box(0.7, 0.04, 0.03, 0), LOCH, 0.95, 0.62 + i * 0.12, 1.11);
+    g.add(box(0.7, 0.7, 0.8, 0.04), BLECH2, -1.0, 0.7, 0.8); g.add(box(0.5, 0.04, 0.6, 0), TEAM, -1.0, 1.07, 0.8); g.beam(DARK, 0.6, 0.6, 0.4, 0.1, 1.0, 0.2, 0.05, 0.05, 4);
+    g.add(cyl(0.3, 0.3, 0.1, 9), STAHL, 0, 5.62, 0);
+    r.mast = g.build(0.3);
+    const k = new Geo(); // drehender Kopf: drei Strahlerfelder um die Achse, Leuchtstreifen
+    k.add(cyl(0.11, 0.13, 1.5, 7), DARK, 0, 0.7, 0);
+    for (let i = 0; i < 3; i++) { const a = (i / 3) * PI * 2; k.beam(STAHL, 0, 0.75, 0, Math.sin(a) * 0.62, 0.75, Math.cos(a) * 0.62, 0.05, 0.05, 4); k.add(box(0.62, 1.15, 0.1, 0.02), i ? BLECH : TEAM, Math.sin(a) * 0.68, 0.75, Math.cos(a) * 0.68, 0, a, 0); for (const s of [-1, 1]) k.add(box(0.05, 0.95, 0.05, 0), LI, Math.sin(a) * 0.74 + Math.cos(a) * s * 0.18, 0.75, Math.cos(a) * 0.74 - Math.sin(a) * s * 0.18, 0, a, 0); }
+    k.beam(STAHL, 0, 1.4, 0, 0, 2.1, 0, 0.03, 0.015, 4); r.gitter = k.build(0);
   }
 }

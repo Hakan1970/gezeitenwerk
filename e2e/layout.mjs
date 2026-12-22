@@ -114,7 +114,9 @@ for (const [fmt, opts] of formats) {
     await check('start', 0.5);
     if (!wide) { await press('.dock .main'); await check('gebaeude', 0.2); }
     await press('.tabs button:nth-child(2)');
-    await check('einheiten', 0.2);
+    await check('trupps', 0.2);
+    await press('.tabs button:nth-child(3)');
+    await check('fahrzeuge', 0.2);
     if (!wide) await press('.sheet .shut');
 
     // Technikbaum in der Pause
@@ -193,7 +195,7 @@ for (const [fmt, opts] of formats) {
       if (b !== 'kommando' && !(await page.locator('.slot:not(.free)').count())) { failed++; console.log(`FEHLT ${fmt} Warteschlange nicht zu sehen: ${b}`); }
       if (finger && b === 'fabrik') {
         // Tooltip durch langes Drücken, muss danach von selbst verschwinden
-        await longPress(wide ? '.sheet .fam .card' : '.sel .card');
+        await longPress(wide ? '.sheet .fam .card:visible' : '.sel .card');
         if (!(await page.locator('.hud > .tip').isVisible())) { failed++; console.log(`FEHLT ${fmt} langes Drücken zeigt keinen Tooltip`); }
         await check('tooltip', 0.1);
         await page.waitForTimeout(1800);
@@ -276,9 +278,13 @@ for (const [fmt, opts] of formats) {
     await check(`${nation}-start`, 0.45);
     if (!wide) await press('.dock .main');
     await press('.tabs button:nth-child(2)');
-    await check(`${nation}-einheiten`, 0.2);
-    const r = await page.evaluate(() => { const c = [...document.querySelectorAll('.sheet .fams .card')].filter((e) => e.checkVisibility()), keys = c.map((e) => e.querySelector(':scope > kbd').textContent).filter(Boolean); return { cards: c.length, shut: c.filter((e) => e.classList.contains('barred')).length, keys, side: window.__gw.game.state.factions[0] }; });
-    if (r.cards !== 10 || r.shut !== 8 || r.side !== nation || (!finger && new Set(r.keys).size !== 10)) { failed++; console.log(`FEHLT ${fmt} ${nation} Karten: ${JSON.stringify(r)}`); }
+    await check(`${nation}-trupps`, 0.2);
+    const karten = () => page.evaluate(() => { const c = [...document.querySelectorAll('.sheet .fams .card')].filter((e) => e.checkVisibility()), keys = c.map((e) => e.querySelector(':scope > kbd').textContent).filter(Boolean); return { cards: c.length, shut: c.filter((e) => e.classList.contains('barred')).length, keys, side: window.__gw.game.state.factions[0] }; });
+    const r = await karten();
+    await press('.tabs button:nth-child(3)');
+    await check(`${nation}-fahrzeuge`, 0.2);
+    { const f = await karten(); r.cards += f.cards; r.shut += f.shut; r.keys.push(...f.keys); }
+    if (r.cards !== 14 || r.shut !== 12 || r.side !== nation || (!finger && new Set(r.keys).size !== 14)) { failed++; console.log(`FEHLT ${fmt} ${nation} Karten: ${JSON.stringify(r)}`); }
   }
   await ctx.close();
 }
