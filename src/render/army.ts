@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BUILDINGS, FACTIONS, POWERS, TICK, UNITS, WRECK_SECONDS, boostOf, isJet, liftOf } from '../shared/data';
+import { AUSBAU, dirAngle, BUILDINGS, FACTIONS, POWERS, TICK, UNITS, WRECK_SECONDS, boostOf, isJet, liftOf } from '../shared/data';
 import { LANE, LANE_HALF } from '../shared/superwaffen';
 import { heightAt, tileIndex } from '../shared/terrain';
 import type { BuildingKind, Entity, FactionId, GameState, Kind, UnitKind, ViewState, Wreck } from '../shared/types';
@@ -12,7 +12,7 @@ import { DIM, EXTRA, buildParts, type PartName } from './models';
 const CAP: Record<PartName, number> = {
   schuetze: 600, raketner: 280, pionier: 400, laster: 60, rad: 1040, schaufel: 60, ladung: 160, spaeher: 130, mg: 130,
   panzer: 130, panzerturm: 130, haubitze: 130, haubitzturm: 130, bastion: 60, bastionturm: 60, kette: 520, rohr: 320, panzerung: 200, verkleidung: 200, zusatz: 130, abzeichen: 900, antenne: 160, schutz: 90,
-  kommando: 8, radar: 8, kraftwerk: 40, salzwerk: 24, kaserne: 24, fabrik: 24, turm: 48, turmkopf: 48, lage: 16, zierH: 90, zierV: 90, zierT: 90,
+  kommando: 8, radar: 8, kraftwerk: 40, turbine: 40, salzwerk: 24, kaserne: 24, fabrik: 24, turm: 48, turmkopf: 48, lage: 16, zierH: 90, zierV: 90, zierT: 90,
   scharf: 260, stuermer: 640, saboteur: 390, moerser: 130, geleit: 130, geleitturm: 130, bauwagen: 60, ausleger: 60, propeller: 160, stoerer: 130, stoerant: 130, flieger: 4, kiste: 64,
   flak: 90, flakturm: 90, heli: 70, rotor: 180, jet: 40, bombe: 320, flugplatz: 12,
   sani: 260, flammer: 390, soeldner: 520, werkstatt: 60, kran: 60, jaeger: 130, sprenger: 90, drohne: 70, bunker: 48, minen: 80, mine: 320, stollen: 24, mast: 24, gitter: 24,
@@ -260,8 +260,8 @@ export class Army {
       if (x < vx0 - w || x > vx1 + w || z < vz0 - w || z > vz1 + w) { v.men = -1; continue; }
       const tint = this.tints[e.side]!, lack = e.jammed || (e.side === 0 ? lack0 : lack1);
       const sel = view.selected.has(e.id), hov = view.hoverId === e.id, frac = Math.max(e.hp / e.maxHp, 0), live = fog === 2 || e.side === 0;
-      // Gebäude stehen immer zum Betrachter: Tore und Turbinen bleiben lesbar, Grundriss passt zum Raster
-      const heading = e.isBuilding ? 0 : e.pheading + wrap(e.heading - e.pheading) * alpha;
+      // Ohne eigene Wahl stehen Gebäude zum Betrachter: Tore und Turbinen bleiben lesbar. Gedreht wird in Viertelschritten, passend zum Raster
+      const heading = e.isBuilding ? dirAngle(e.dir) : e.pheading + wrap(e.heading - e.pheading) * alpha;
       v.aim += wrap(e.aim - v.aim) * Math.min(dt * 9, 1);
       const gy = heightAt(map, x, z);
       let y = gy;
@@ -297,7 +297,7 @@ export class Army {
       if (sel && (e.kind === 'drohne' || e.kind === 'kundschafter')) this.circle(x, z, UNITS[e.kind].mark! * sonder(state, e.side).mark, time, 1, 0.8, 0.4, 0.45, 0.4);
       if (sel && e.kind === 'mast') this.circle(x, z, BUILDINGS.mast.stoer! * sonder(state, e.side).stoer, time, 0.72, 0.5, 1, 0.55);
       if (sel && e.kind === 'stoerer') this.circle(x, z, UNITS.stoerer.jam!, time, 0.72, 0.5, 1, 0.55);
-      if (sel && e.kind === 'turm') this.circle(x, z, BUILDINGS.turm.weapon!.range * FACTIONS[this.volk[e.side]!].turmRange * boostOf('gebaeude', e.tier, this.volk[e.side]!).range, time, 0.55, 1, 0.86, 0.5);
+      if (sel && e.kind === 'turm') this.circle(x, z, BUILDINGS.turm.weapon!.range * FACTIONS[this.volk[e.side]!].turmRange * boostOf('gebaeude', e.tier, this.volk[e.side]!).range * (e.ausbau === 1 ? AUSBAU.turm!.range! : 1), time, 0.55, 1, 0.86, 0.5);
     }
     for (const [id, v] of this.vis) if (v.stamp !== stamp) this.vis.delete(id);
     this.drawFallen(dt, map);
@@ -682,6 +682,8 @@ export class Army {
     const kind = e.kind as Exclude<BuildingKind, 'haus'>, dim = DIM[kind], p = e.progress, done = p >= 1;
     if (e.progress > v.prog + 1e-6) { if (v.prog >= 0) v.busy = 0.8; v.prog = e.progress; } else v.busy = Math.max(v.busy - dt, 0);
     E.makeRotationY(heading).setPosition(x, gy, z);
+    // Ort auf der Karte zu einem Punkt am Modell, für Rauch, Funken und Lampen
+    const co = Math.cos(heading), si = Math.sin(heading), wx = (lx: number, lz: number): number => x + lx * co + lz * si, wz = (lx: number, lz: number): number => z - lx * si + lz * co;
     // Der Bau wächst in fünf Stufen von unten nach oben: der Shader kappt das Modell auf die Bauhöhe und lässt den Rohbau grau
     // Wackelkontakt: schwer beschädigt oder ohne Strom flackern die Lampen
     const zuck = Math.sin(Math.floor(time * 11) * 12.9898 + e.id * 78.233) * 43758.5453, wild = zuck - Math.floor(zuck);
@@ -712,8 +714,9 @@ export class Army {
       this.stufen(e.tier, tint, 0, 0.66 + (FLACH[kind] ?? 0), w * 0.55, 1.7);
       if (e.tier > 3) this.put('antenne', tint, glow, w * 0.47, 0.4, -w * 0.47, 0, 0, 0, 1.5, 1.9, 1.5);
     }
+    if (e.ausbau !== null) this.ausbau(e, kind, tint, glow, x, gy, z, live, dt);
     const a = EXTRA[kind][0], q = e.queue[0];
-    if (live && !lack && a && (kind === 'kommando' || kind === 'flugplatz' || kind === 'lage' || kind === 'mast') && (v.step += dt) > 1.7) { v.step = 0; this.fx.part(x + a[1]!, gy + a[2]! + (kind === 'mast' ? 2.15 : 1.7), z + a[3]!, 0, 0, 0, 0.5, 0.42, 0.3, 1, 0.16, 0.08, 1, 1, 0); } // Warnlampe am Mast
+    if (live && !lack && a && (kind === 'kommando' || kind === 'flugplatz' || kind === 'lage' || kind === 'mast') && (v.step += dt) > 1.7) { v.step = 0; this.fx.part(wx(a[1]!, a[3]!), gy + a[2]! + (kind === 'mast' ? 2.15 : 1.7), wz(a[1]!, a[3]!), 0, 0, 0, 0.5, 0.42, 0.3, 1, 0.16, 0.08, 1, 1, 0); } // Warnlampe am Mast
     if (kind === 'kommando') {
       if (!lack) v.spin = (v.spin + dt * 0.9) % 6.2832;
       this.put('radar', tint, glow, a![1], a![2], a![3], 0, v.spin);
@@ -725,7 +728,7 @@ export class Army {
     } else if (kind === 'kraftwerk') {
       if (!lack) v.spin = (v.spin + dt * 7) % 6.2832;
       // Dieselqualm aus dem Schornstein
-      if (live && !lack && Math.random() < dt * 5) this.fx.part(x + SCHLOT[0], gy + SCHLOT[1], z + SCHLOT[2], 0.6 + Math.random() * 0.4, 1.7, -0.15, 2.6, 0.26, 1.25, 0.2, 0.19, 0.18, 0.42, 0, 0);
+      if (live && !lack && Math.random() < dt * 5) this.fx.part(wx(SCHLOT[0], SCHLOT[2]), gy + SCHLOT[1], wz(SCHLOT[0], SCHLOT[2]), 0.6 + Math.random() * 0.4, 1.7, -0.15, 2.6, 0.26, 1.25, 0.2, 0.19, 0.18, 0.42, 0, 0);
     } else if (kind === 'flugplatz') {
       if (!lack) v.spin = (v.spin + dt * 1.6) % 6.2832;
       this.put('radar', tint, glow, a![1], a![2], a![3], 0, v.spin, 0, a![4]);
@@ -750,8 +753,8 @@ export class Army {
     else if (kind === 'fabrik') {
       const busy = !!q && !lack;
       v.open += ((busy && q!.progress > 0.88 ? 1 : 0) - v.open) * Math.min(dt * 1.6, 1);
-      if (busy && live && Math.random() < dt * 3) this.fx.spark(x + 2.45 + (Math.random() - 0.5) * 0.7, gy + 1.4, z + 1.7, 3, 2.6);
-      if (busy && live && Math.random() < dt * 2.5) this.fx.part(x + 2.9, gy + 4.5, z - 2.6, 0.7, 1.4, -0.1, 2.2, 0.25, 1.0, 0.34, 0.31, 0.29, 0.4, 0, 0);
+      if (busy && live && Math.random() < dt * 3) { const lx = 2.45 + (Math.random() - 0.5) * 0.7; this.fx.spark(wx(lx, 1.7), gy + 1.4, wz(lx, 1.7), 3, 2.6); }
+      if (busy && live && Math.random() < dt * 2.5) this.fx.part(wx(2.9, -2.6), gy + 4.5, wz(2.9, -2.6), 0.7, 1.4, -0.1, 2.2, 0.25, 1.0, 0.34, 0.31, 0.29, 0.4, 0, 0);
     } else if (kind === 'turm') {
       const rec = v.recoil * v.recoil, y = wrap(v.aim - heading) + (e.targetId === null && !lack ? Math.sin(time * 0.4 + e.id) * 0.3 : 0), g = EXTRA.turm[1]!, f = g[3] - rec * 0.3;
       this.put('turmkopf', tint, glow, 0, a![2], 0, 0, y);
@@ -760,11 +763,11 @@ export class Army {
       // Der nächste Block kriecht die Schleuderbahn hinab in Stellung, bis er gespannt ist
       const k = clamp(this.ladung[e.side]!, 0, 1), q = 0.78 - 0.62 * k;
       this.put('brocken', WHITE, 1, 0.4, 0.95 + 5.45 * q + 0.95, 3.6 - 7.9 * q, 0, 0.4, 0, 1.05);
-      if (live && k >= 1 && Math.random() < dt * 4) this.fx.dust(x + 0.4, gy + 1, z + 3, 1.2);
+      if (live && k >= 1 && Math.random() < dt * 4) this.fx.dust(wx(0.4, 3), gy + 1, wz(0.4, 3), 1.2);
     } else if (kind === 'grubenkopf') {
       if (!this.steht[e.side]!) v.spin = (v.spin + dt * (this.ladung[e.side]! >= 1 ? 0.4 : 2.6)) % 6.2832;
       for (const [n, a] of EXTRA.grubenkopf.entries()) this.put('seilrad', tint, glow, a[1], a[2], a[3], n ? -v.spin : v.spin);
-      if (live && !this.steht[e.side]! && Math.random() < dt * 4) this.fx.dust(x + 2.8 + Math.random() - 0.5, gy + 2, z + 2.4, 1.6);
+      if (live && !this.steht[e.side]! && Math.random() < dt * 4) { const lx = 2.3 + Math.random(); this.fx.dust(wx(lx, 2.4), gy + 2, wz(lx, 2.4), 1.6); };
     } else if (kind === 'schwarmhof') {
       // So viele Startplätze sind belegt, wie der Schwarm geladen ist
       const voll = Math.floor(clamp(this.ladung[e.side]!, 0, 1) * 24);
@@ -777,6 +780,14 @@ export class Army {
       }
     }
     return gy;
+  }
+
+  /** Läuft der Ausbau, wird geschweißt; fertig trägt das Gebäude ein sichtbares Zusatzgerät */
+  private ausbau(e: Entity, kind: BuildingKind, tint: number[], glow: number, x: number, gy: number, z: number, live: boolean, dt: number): void {
+    const w = DIM[kind].w;
+    if (e.ausbau! < 1) { if (live && Math.random() < dt * 5) this.fx.schweissen(x + (Math.random() - 0.5) * w * 0.7, gy + DIM[kind].h * 0.7, z + (Math.random() - 0.5) * w * 0.7); return; }
+    if (kind === 'turm') this.put('radar', tint, glow, -w * 0.4, 0.5, -w * 0.4, 0, 0.6, 0, 0.4);
+    else if (kind === 'kraftwerk') this.put('turbine', tint, glow, -0.02, 2.82, -0.75);
   }
 
   /** Gestörtes Gebäude: Funken, violetter Schimmer und durchgestrichenes Funkzeichen darüber */
@@ -833,10 +844,13 @@ export class Army {
     for (const k in this.ghosts) this.ghosts[k as BuildingKind].visible = false;
     const g = view.ghost; if (!g) return;
     const o = this.ghosts[g.kind], u = this.ghostMat.uniforms, t = state.map.tile, f = BUILDINGS[g.kind].footprint;
-    o.visible = true; o.position.set(g.x, heightAt(state.map, g.x, g.z) + 0.05, g.z);
+    const dreh = dirAngle(g.dir), vorn = (f / 2) * t + 0.9;
+    o.visible = true; o.position.set(g.x, heightAt(state.map, g.x, g.z) + 0.05, g.z); o.rotation.y = dreh;
     (u.uC!.value as THREE.Color).setRGB(g.ok ? 0.25 : 1.0, g.ok ? 0.95 : 0.2, g.ok ? 0.62 : 0.12); u.uT!.value = time;
     const cr = g.ok ? 0.3 : 1, cg = g.ok ? 1 : 0.22, cb = g.ok ? 0.6 : 0.12;
     for (let i = 0; i < f; i++) for (let j = 0; j < f; j++) this.dec.onGround(SHAPE.tile, g.x + (i - (f - 1) / 2) * t, g.z + (j - (f - 1) / 2) * t, t / 2, 0, cr, cg, cb, 0.8);
+    // Doppelpfeil: hier ist vorn
+    for (const k of [0, 0.9]) this.dec.onGround(SHAPE.chevron, g.x + Math.sin(dreh) * (vorn + k), g.z + Math.cos(dreh) * (vorn + k), 0.95, dreh, cr, cg, cb, 0.95 - k * 0.3);
     const range = BUILDINGS[g.kind].weapon?.range;
     if (range) this.circle(g.x, g.z, range, time, cr, cg, cb, 0.75);
   }

@@ -1,4 +1,4 @@
-import { BUILDINGS, FACTIONS, POWERS, TECH_COST, UNITS, boostOf, SEATS, buildsKind, costOf, defOf, isSuper, isUnitKind, liftOf, isSonderbau, madeAt, unitsOf, type Werk } from '../shared/data';
+import { AUSBAU, BUILDINGS, FACTIONS, POWERS, TECH_COST, UNITS, boostOf, SEATS, buildsKind, costOf, defOf, isSuper, isUnitKind, liftOf, isSonderbau, madeAt, unitsOf, type Werk } from '../shared/data';
 import { heightAt, tileIndex } from '../shared/terrain';
 import type { Funk, BuildingKind, Command, Entity, FactionId, House, Kind, PowerId, ResourcePoint, SaltNode, Side, TechId, UIContext, UnitKind, Vec2, Wreck } from '../shared/types';
 import type { Cam } from './camera';
@@ -25,7 +25,7 @@ const escortAt = (e: Entity): number => { const j = UNITS[e.kind as UnitKind].ja
 /** Farbe der Zielvorschau */
 const AIM_COLOR: Partial<Record<PowerId, string>> = { aufklaerung: '#6bcfba', versorgung: '#9fdc8c', trommelfeuer: '#ff7a57', bergung: '#d9a066', funkstoerung: '#f0b549', steinschlag: '#ff9d3c', grubenbruch: '#ff7a3c', frachtschwarm: '#d58cff' };
 export interface Aim { x: number; z: number; r: number; color: string; heading?: number }
-type Held = { kind: BuildingKind; x: number; z: number; ok: boolean };
+type Held = { kind: BuildingKind; x: number; z: number; ok: boolean; dir: number };
 
 /** Auswahl, Befehle und Bauplatz. Kennt kein HUD, nur Rückrufe. */
 export class Controller {
@@ -112,7 +112,10 @@ export class Controller {
     return out;
   }
   units(): Entity[] { return this.list().filter(e => e.side === 0 && !e.isBuilding); }
-  building(): Entity | null { const l = this.list(); return l.length === 1 && l[0]!.side === 0 && l[0]!.isBuilding ? l[0]! : null; }
+  /** gewählte eigene Gebäude; mehrere sind immer von derselben Art und fertig, siehe select() */
+  buildings(): Entity[] { const l = this.list(); return l.every(e => e.side === 0 && e.isBuilding) ? l : []; }
+  /** das gewählte Gebäude, bei einer Gruppe das erste */
+  building(): Entity | null { return this.buildings()[0] ?? null; }
   producer(): Entity | null { const b = this.building(); return b && b.progress >= 1 && this.trainables(b).length ? b : null; }
   own(f: (e: Entity) => boolean): Entity[] { const o: Entity[] = []; for (const e of this.state.entities.values()) if (e.side === 0 && f(e)) o.push(e); return o; }
   project(e: { x: number; z: number; radius?: number; kind?: Kind; alt?: number }): { x: number; y: number; r: number; visible: boolean } {
@@ -230,11 +233,11 @@ export class Controller {
   select(ids: Iterable<number>, add = false, quiet = false): void {
     if (!add) this.selected.clear();
     for (const id of ids) this.selected.add(id);
-    // Gemischt gilt: Einheiten vor Gebäuden, Eigene vor Fremden
+    // Gemischt gilt: Einheiten vor Gebäuden, Eigene vor Fremden. Gebäude bilden nur mit ihresgleichen eine Gruppe.
     const l = this.list();
     if (l.length > 1) {
       const u = l.filter(e => e.side === 0 && !e.isBuilding);
-      const keep = u.length ? u : l.slice(-1);
+      const z = l[l.length - 1]!, keep = u.length ? u : z.side === 0 && z.progress >= 1 ? l.filter(e => e.side === 0 && e.kind === z.kind && e.progress >= 1) : [z];
       if (keep.length !== l.length) { this.selected.clear(); keep.forEach(e => this.selected.add(e.id)); }
     }
     this.mode = 'normal'; this.sticky = false;
@@ -244,11 +247,15 @@ export class Controller {
   toggle(id: number): void {
     if (this.selected.has(id)) { this.selected.delete(id); this.changed(); } else this.select([id], true);
   }
+  /** Alle derselben Art: Einheiten im Bild, Gebäude auf der ganzen Karte. Baustellen bleiben für sich. */
+  selectKind(e: Entity, add = false): void {
+    this.select(!e.isBuilding ? this.onScreen(e.kind) : e.progress < 1 ? [e.id] : [...this.own(o => o.kind === e.kind && o.progress >= 1 && o.id !== e.id).map(o => o.id), e.id], add);
+  }
   clear(): void { if (this.selected.size) this.select([]); }
   /** Tote und im Nebel verschwundene Ziele entfernen */
   prune(): void {
     let c = false;
-    for (const id of this.selected) { const e = this.state.entities.get(id); if (!e || !this.seen(e)) { this.selected.delete(id); c = true; } }
+    for (const id of this.selected) { const e = this.state.entities.get(id); if (!e || !this.seen(e) || (e.side !== 0 && this.selected.size > 1)) { this.selected.delete(id); c = true; } }
     if (c) this.changed();
   }
   onScreen(kind: Kind): number[] {
@@ -340,7 +347,7 @@ export class Controller {
     const prod = this.producer();
     if (prod) {
       const at = p.salt ?? g;
-      if (at && this.send({ type: 'rally', buildingId: prod.id, to: { x: at.x, z: at.z } })) this.ordered(at, 'move');
+      if (at && this.buildings().map(b => this.send({ type: 'rally', buildingId: b.id, to: { x: at.x, z: at.z } })).some(Boolean)) this.ordered(at, 'move');
       if (this.mode === 'rally') { this.mode = 'normal'; this.changed(); }
       return true;
     }
@@ -498,6 +505,19 @@ export class Controller {
     this.changed();
   }
 
+  /** Gebäude ausbauen, in einer Gruppe so viele, wie das Salz reicht; läuft der Ausbau überall schon, bricht der Druck ihn ab */
+  extend(ids: number[]): void {
+    const l = ids.map(id => this.state.entities.get(id)).filter((b): b is Entity => !!b && !!AUSBAU[b.kind as BuildingKind] && b.ausbau !== 1), open = l.filter(b => b.ausbau === null);
+    let n = 0;
+    for (const b of open.length ? open : l) {
+      if (n && open.length && this.state.players[0].salt < AUSBAU[b.kind as BuildingKind]!.cost) break;
+      if (!this.send({ type: open.length ? 'upgrade' : 'cancelUpgrade', buildingId: b.id })) break;
+      n++;
+    }
+    if (n) this.ctx.sound.ui('queue');
+    this.changed();
+  }
+
   // ---- Kommandofähigkeiten -------------------------------------------------
   power(id: PowerId) { return this.state.players[0].powers.find(p => p.id === id); }
   /** Warum die Fähigkeit gerade nicht geht; leer, wenn sie bereit ist */
@@ -547,13 +567,13 @@ export class Controller {
   private fired(id: PowerId): void { this.did.power = true; this.ctx.sound.ui('place'); if (this.touch) vibrate(25); this.notify(`${POWERS[id].name} ist ausgelöst.`); this.changed(); }
 
   /** Warum diese Einheit gerade nicht ausgebildet werden kann; leer, wenn es geht */
-  whyNotTrain(kind: UnitKind, buildingId?: number): string {
+  whyNotTrain(kind: UnitKind, at?: number[]): string {
     const p = this.state.players[0];
     let queued = 0, room = false;
     for (const e of this.state.entities.values()) if (e.side === 0 && e.isBuilding) {
       queued += e.queue.length;
       if (!this.trains(e, kind)) continue;
-      if (e.progress >= 1 && e.queue.length < 5 && (buildingId == null || e.id === buildingId)) room = true;
+      if (e.progress >= 1 && e.queue.length < 5 && (!at || at.includes(e.id))) room = true;
     }
     const lock = this.lock(kind).why;
     if (lock) return lock;
@@ -579,11 +599,11 @@ export class Controller {
     return miss > 0 ? `Es fehlen ${Math.ceil(miss)} Salz.` : this.whyNoBuilder();
   }
 
-  train(kind: UnitKind, buildingId?: number): void {
+  /** at: Gebäude zur Wahl; den Auftrag bekommt das mit der kürzesten Warteschlange */
+  train(kind: UnitKind, at?: number[]): void {
     if (!this.mayTrain(kind)) return;
-    const b = buildingId != null ? this.state.entities.get(buildingId)
-      : this.own(e => this.trains(e, kind) && e.progress >= 1).sort((a, z) => a.queue.length - z.queue.length)[0];
-    const why = this.whyNotTrain(kind, buildingId);
+    const b = this.own(e => this.trains(e, kind) && e.progress >= 1 && (!at || at.includes(e.id))).sort((a, z) => a.queue.length - z.queue.length)[0];
+    const why = this.whyNotTrain(kind, at);
     if (!b || why) { this.fail(why || 'Dieses Gebäude gibt es nicht mehr.'); return; }
     if (this.send({ type: 'train', buildingId: b.id, kind })) { this.did.trained.add(kind); this.ctx.sound.ui('queue'); }
   }
@@ -611,7 +631,7 @@ export class Controller {
       }
     }
     this.view.aim = null; this.aiming = null;
-    this.view.ghost = { kind, x: 0, z: 0, ok: false };
+    this.view.ghost = { kind, x: 0, z: 0, ok: false, dir: 0 };
     this.moveGhost(p);
     this.ctx.sound.ui('click'); this.changed();
   }
@@ -635,6 +655,13 @@ export class Controller {
     if (s.x === g.x && s.z === g.z) return;
     g.x = s.x; g.z = s.z; this.checkGhost();
   }
+  /** Vorschau um Viertelschritte drehen; der Bau beginnt erst mit der Bestätigung */
+  turn(steps: number): void {
+    const g = this.view.ghost;
+    if (!g) return;
+    g.dir = (((g.dir + steps) % 4) + 4) % 4;
+    this.ctx.sound.ui('tab'); if (this.touch) vibrate(15); this.changed();
+  }
   checkGhost(): void {
     const g = this.view.ghost;
     if (!g) return;
@@ -646,7 +673,7 @@ export class Controller {
     if (!g) return false;
     const team = this.sendable(g), crew = team.map(e => e.id), later = team.length > 0 && team.every(e => e.state === 'build');
     if (!crew.length) { this.fail(this.whyNoBuilder()); return false; }
-    if (!this.send({ type: 'build', ids: crew, kind: g.kind, at: { x: g.x, z: g.z } })) return false;
+    if (!this.send({ type: 'build', ids: crew, kind: g.kind, at: { x: g.x, z: g.z }, dir: g.dir })) return false;
     this.ctx.sound.ui('place'); this.ctx.sound.say('bau', 'bauwagen', this.state.factions[0]); if (this.touch) vibrate(25);
     this.plans.push({ kind: g.kind, x: g.x, z: g.z });
     if (later && !again) this.notify(`Vorgemerkt: ${BUILDINGS[g.kind].name}. Das Baufahrzeug macht erst seinen Bau fertig.`);

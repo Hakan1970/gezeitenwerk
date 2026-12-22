@@ -142,6 +142,16 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   schwarmhof: { name: 'Schwarmhof', info: 'Startet einen Schwarm Lieferdrohnen mit Sprengladung in ein großes Gebiet. Der Gegner sieht das Bauwerk und seinen Countdown.', cost: 1500, time: 40, hp: 2600, radius: 4, sight: 18, power: -40, footprint: 4, needs: ['lage'], volk: 'thalvor' },
 };
 
+/** Ausbau eines einzelnen Gebäudes, einmal je Gebäude. power: zusätzlicher Strom, range und damage: Faktor auf die Waffe */
+export interface AusbauDef { name: string; /** Wirkung in zwei, drei Wörtern für die Karte */ kurz: string; info: string; cost: number; time: number; power?: number; range?: number; damage?: number }
+/** Wer hier ein Gebäude einträgt, bekommt die Ausbaukarte in dessen Auswahl von selbst */
+export const AUSBAU: Partial<Record<BuildingKind, AusbauDef>> = {
+  kraftwerk: { name: 'Zweite Turbine', kurz: '+20 Strom', info: 'Dieses Kraftwerk liefert 20 Strom mehr.', cost: 150, time: 12, power: 20 },
+  turm: { name: 'Feuerleitgerät', kurz: 'Weiter, härter', info: 'Dieser Turm schießt ein Zehntel weiter und trifft ein Fünftel härter.', cost: 200, time: 12, range: 1.1, damage: 1.2 },
+};
+/** Blickrichtung zu einer Ausrichtung in Vierteldrehungen, gezählt wie Entity.heading */
+export const dirAngle = (dir: number): number => (dir * Math.PI) / 2;
+
 /** kommando zuletzt: teuer, aber so lässt sich eine zweite Basis gründen */
 export const BUILD_ORDER: BuildingKind[] = ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'lage', 'turm', 'bunker', 'minen', 'stollen', 'mast', 'flugplatz', 'hubplatz', 'geschuetz', 'schmiede', 'kommando', 'blockwerk', 'grubenkopf', 'schwarmhof'];
 /** Reiseflughöhe in Metern, nur für Darstellung und Bedienung; die Regeln kennen nur Entity.alt */
@@ -416,4 +426,4 @@ export const costOf = (f: FactionId, k: UnitKind, rabatt = 1, chef: ChefId | nul
 };
 
 /** Bei jeder Änderung an Regeln, Werten, Karten oder Missionen erhöhen: alte Spielstände passen dann nicht mehr. */
-export const SAVE_VERSION = 16;
+export const SAVE_VERSION = 17;

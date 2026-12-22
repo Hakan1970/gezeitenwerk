@@ -36,6 +36,8 @@ Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projek
 - **Forschung:** Im Lagezentrum gibt es je vier Stufen für Soldaten, Fahrzeuge, Gebäude und Versorgung, im Gefecht dazu vier Stufen für die eigenen Waffen des Volks. Die vierte Stufe ist bei jedem Volk eine andere. Erforschte Stufen sieht man an den Modellen
 - **Erfahrung:** Einheiten steigen durch Abschüsse in drei Graden auf, werden stärker und heilen sich im höchsten Grad selbst
 - **Überrollen:** Panzer, Panzerhaubitze und Bastion überfahren in voller Fahrt gegnerische Trupps
+- **Ausbau:** Kraftwerke liefern nach dem Ausbau mehr Strom, Geschütztürme schießen weiter und härter
+- **Drehen:** Gebäude lassen sich vor dem Bau in Vierteln drehen, Einheiten verlassen sie nach vorn
 - **Musik:** Jedes Volk hat eigene Stücke, rund acht Minuten. Sie folgen der Lage: ruhig beim Bauen, gespannt bei Gegnern in der Nähe, treibend im Gefecht, dazu eigene Teile für Angriffe auf die Basis und kurz vor dem Sieg. Gewechselt wird auf dem Takt, geladen wird nur das eigene Volk
 - **Umgebung:** Landschaft, Tageszeit und Wetter sind zu hören, etwa Grillen in der Nacht, Vögel am Morgen, Wasser an der Oase und Stürme, die an- und abschwellen. Nebel dämpft die Geräusche
 - **Tutorial:** führt Schritt für Schritt vom ersten Förderlaster und Baufahrzeug über das Lagezentrum und die erste Fähigkeit bis zum Angriff
@@ -73,14 +75,16 @@ Eine andere Adresse geht mit `URL=http://localhost:5204/ node e2e/play.mjs`.
 | Karte bewegen | ein Finger | Pfeiltasten, Bildrand, mittlere Maustaste |
 | Zoomen | zwei Finger | Mausrad |
 | Auswählen | antippen | Linksklick |
-| Alle gleichen auswählen | doppelt tippen | Doppelklick |
+| Alle derselben Art auswählen | doppelt tippen | Doppelklick oder Strg und Klick |
+| Einzelne dazunehmen oder weglassen | weitere eigene Einheiten einrahmen | Umschalt und Klick |
 | Mehrere auswählen | lange drücken und ziehen | ziehen |
 | Bewegen, angreifen, Salz abbauen, Wrack bergen, weiterbauen | Ziel antippen | Rechtsklick |
-| Gebäude bauen | Baufahrzeug wählen oder „Bauen“, Bauplatz ziehen und bestätigen | Z, U, I, O und H, J, K, L, Ä, Minus, Superwaffe mit ß, dann Linksklick auf den Bauplatz |
-| Nächstes Baufahrzeug ohne Arbeit | „Baufahrzeug“ | D |
-| Einheiten bestellen | „Bauen“, dann „Trupps“ oder „Fahrzeuge“, oder das Gebäude antippen | Q und Komma, Fahrzeuge W, E, R, T, Ö, Plus, Trupps Y, X, C, V, ´, #, Flugzeuge mit P und Ü |
+| Gebäude bauen | Baufahrzeug antippen, Karte wählen, Vorschau ziehen, „Hier bauen“ | Baufahrzeug wählen, dann Karte oder Z, U, I, O und H, J, K, L, Ä, Minus, Superwaffe mit ß, dann Linksklick auf den Bauplatz |
+| Vorschau drehen | lange drücken oder „Drehen“ | Mausrad oder R (Zoomen mit Strg und Mausrad) |
+| Nächstes Baufahrzeug ohne Arbeit | „Baufahrzeug“ | D oder B |
+| Einheiten bestellen | Gebäude antippen, dann Karte | Gebäude wählen, dann Karte oder Q und Komma, Fahrzeuge W, E, R, T, Ö, Plus, Trupps Y, X, C, V, ´, #, Flugzeuge mit P und Ü |
 | Kommandofähigkeit einsetzen | runder Knopf, Kreis auf das Ziel ziehen, „Auslösen“ | N und M, Superwaffe mit Punkt, dann Linksklick auf das Ziel |
-| Zwischen Gebäuden, Trupps, Fahrzeugen und Luft wechseln | Reiter im Baumenü | B |
+| Gebäude ausbauen, verkaufen | Gebäude antippen, dann Karte oder Knopf | Gebäude wählen, dann Karte oder Knopf |
 | Gegnerisches Gebäude übernehmen | Pioniere wählen, dann Gebäude antippen | Pioniere wählen, dann Rechtsklick auf das Gebäude |
 | Einsteigen, Gebäude besetzen | Trupp wählen, „Einsteigen“, dann Fahrzeug oder Gebäude antippen | Trupp wählen, dann Rechtsklick auf Fahrzeug oder Gebäude, oder G |
 | Leeres Wohnhaus besetzen | Trupp wählen, dann das Haus antippen | Trupp wählen, dann Rechtsklick auf das Haus |
@@ -92,7 +96,7 @@ Eine andere Adresse geht mit `URL=http://localhost:5204/ node e2e/play.mjs`.
 | Werte einer Karte ansehen | Karte lange drücken | Mauszeiger darüber |
 | Zum letzten Alarm, Pause | Meldung antippen, Pausenknopf | Leertaste, Esc |
 
-Jede Bautaste steht für genau eine Karte und gilt immer, egal welcher Reiter offen ist. Die Tasten liegen auf der Tastatur so wie die Karten im Baumenü.
+Die Leiste zeigt nur, was die Auswahl kann. Jede Taste steht für genau eine Karte und gilt, solange diese Karte zu sehen ist. Wie sich neue Einheiten, Gebäude und Befehle dort einhängen, steht in `src/ui/optionen.ts`.
 
 ## Aufbau
 

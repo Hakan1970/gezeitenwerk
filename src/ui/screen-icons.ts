@@ -12,6 +12,7 @@ const ART = {
   lehre: '<circle class="s" cx="16" cy="16" r="12"/><path d="M21 11l-3 7-7 3 3-7z"/>',
   stand: '<path class="s" d="M6 4h17l4 4v20H6z"/><path d="M11 4h9v8h-9z"/><path class="l" d="M10 18h13v10H10z"/>',
   regler: '<path class="s" d="M4 9h13M25 9h3M4 23h3M15 23h13"/><circle cx="21" cy="9" r="4"/><circle cx="11" cy="23" r="4"/>',
+  drehen: '<path class="s" d="M26 16a10 10 0 1 1-3-7.100"/><path d="M27 3v9h-9z"/>',
   schloss: '<path class="s" d="M10 14V9a6 6 0 0 1 12 0v5"/><path d="M6 14h20v14H6z"/>',
   wuerfel: '<path class="s" d="M6 6h20v20H6z"/><circle cx="11.500" cy="11.500" r="2.200"/><circle cx="20.500" cy="20.500" r="2.200"/><circle cx="16" cy="16" r="2.200"/>',
   baum: '<path d="M11 3h10v7H11zM3 21h8v8H3zM21 21h8v8h-8z"/><path class="s" d="M16 10v6M7 21v-5h18v5"/>',

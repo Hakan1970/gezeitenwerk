@@ -1,5 +1,5 @@
 import type { BuildingKind, Difficulty, FactionId, PowerId, Side, SonderbauKind, SuperId, TechId, UnitKind, Vec2 } from '../shared/types';
-import { type Werk, BUILDINGS, FACTIONS, POWERS, JETS, SPEZIAL, TECH_COST, TICK, UNITS, isJet, isSuper, isSonderbau } from '../shared/data';
+import { type Werk, AUSBAU, BUILDINGS, FACTIONS, POWERS, JETS, SPEZIAL, TECH_COST, TICK, UNITS, isJet, isSuper, isSonderbau } from '../shared/data';
 import { LANE, LANE_HALF, laneCoords } from '../shared/superwaffen';
 import { Aussen } from './aussen';
 import { TILE } from './map';
@@ -263,10 +263,11 @@ export class Computer {
     // Für die Superwaffe wächst nach und nach eine Rücklage; ohne Lagezentrum oder in Missionen gibt es keine
     if (w.state.mission || t < cfg.sonder[0] || !w.owns(side, 'lage') || this.count(site)) { this.vault = 0; this.vaultAt = t; }
     else { this.vault = Math.min(BUILDINGS[site].cost, this.vault + (t - this.vaultAt) * cfg.sonder[1]); this.vaultAt = t; }
+    this.extend();
     // ohne freies Baufahrzeug gibt es nichts zu planen und nichts zu sparen
     if (!free.length) return;
     let margin = 0;
-    for (const b of w.buildings) if (b.side === side) margin += BUILDINGS[b.kind as BuildingKind].power;
+    for (const b of w.buildings) if (b.side === side) margin += BUILDINGS[b.kind as BuildingKind].power + (b.ausbau !== null ? AUSBAU[b.kind as BuildingKind]?.power ?? 0 : 0);
     for (const b of w.planned(side)) margin += BUILDINGS[b.kind].power;
     const due = (list: number[]): number => { let n = 0; for (const s of list) if (t >= s) n++; return n; };
     const plan: BuildingKind[] = [];
@@ -319,6 +320,16 @@ export class Computer {
     // Ohne Gebäude und ohne Salz ist nichts mehr zu retten: letzter Vorstoß statt Versteckspiel
     if (!w.buildings.some((b) => b.side === side && b.kind !== 'haus') && p.salt < BUILDINGS.kraftwerk.cost) for (const u of free) if (w.isIdle(u)) w.command(side, { type: 'move', ids: [u.id], to: this.enemy });
   }
+  /** Gebäude ausbauen, eins nach dem anderen und nur aus dem Überschuss. In Missionen bleibt die Stärke beim Drehbuch. */
+  private extend(): void {
+    const { w, side, cfg } = this;
+    if (w.state.mission || cfg.tech.max < 2 || w.state.players[side].salt < 1200 + this.vault || !w.buildings.some((b) => b.side === side && b.kind === 'lage' && b.progress >= 1)) return;
+    const own = w.buildings.filter((b) => b.side === side && b.progress >= 1 && !b.dead && AUSBAU[b.kind as BuildingKind]);
+    if (own.some((b) => b.ausbau !== null && b.ausbau < 1)) return;
+    const b = own.find((o) => o.ausbau === null);
+    if (b) w.command(side, { type: 'upgrade', buildingId: b.id });
+  }
+
   /** Rücklage für das Bauwerk der Superwaffe */
   private vault = 0;
   private vaultAt = 0;
