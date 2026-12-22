@@ -17,6 +17,10 @@ Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projek
 - **Technikbaum:** Kaserne, Fahrzeugwerk und Lagezentrum schalten nacheinander stärkere Einheiten frei. Die Übersicht gibt es im Gefecht, in der Pause und in der Anleitung
 - **Luftwaffe:** Der Flugplatz baut Kampfhubschrauber, die über Fels und Schluchten fliegen und einen Trupp mitnehmen, und Jagdbomber, die nach zwei Raketen zum Nachladen auf ihren Stellplatz zurückkehren. Dagegen helfen Flakpanzer, Raketentrupps und Geschütztürme. In den Missionen gibt es noch keinen Flugplatz
 - **Statistik:** Am Ende einer Partie stehen Zahlen beider Seiten und der Verlauf der Truppenstärke
+- **Superwaffen:** Nach dem Lagezentrum kann im Gefecht jedes Volk ein großes Bauwerk errichten. Es lädt 4:30 Minuten, danach jedes Mal etwas schneller, und beide Seiten sehen den Countdown. Ohne Strom oder bei Funkstörung steht er, mit dem Bauwerk geht er verloren. In den Missionen gibt es noch keine
+  - Halmark, Steinschlag aus dem Blockwerk: Sieben Granitblöcke rollen in einer langen Bahn durch alles hindurch. Fels hält sie auf, Truppen weichen zur Seite aus
+  - Varnholt, Grubenbruch aus dem Grubenkopf: Eine Vortriebsmaschine gräbt sich zum Ziel, dort bricht der Boden ein. Pioniere stützen den Boden ab, und wer den Grubenkopf rechtzeitig ausschaltet, bricht den Schlag ab
+  - Thalvor, Frachtschwarm aus dem Schwarmhof: Vierzig Drohnen suchen sich im Zielkreis einzelne Ziele. Flakpanzer, Raketentrupps und Geschütztürme schießen sie ab
 - **Forschung:** Im Lagezentrum gibt es je vier Stufen für Soldaten, Fahrzeuge, Gebäude und Versorgung. Die vierte Stufe ist bei jedem Volk eine andere. Erforschte Stufen sieht man an den Modellen
 - **Erfahrung:** Einheiten steigen durch Abschüsse in drei Graden auf, werden stärker und heilen sich im höchsten Grad selbst
 - **Überrollen:** Panzer, Panzerhaubitze und Bastion überfahren in voller Fahrt gegnerische Trupps
@@ -55,10 +59,10 @@ Eine andere Adresse geht mit `URL=http://localhost:5204/ node e2e/play.mjs`.
 | Alle gleichen auswählen | doppelt tippen | Doppelklick |
 | Mehrere auswählen | lange drücken und ziehen | ziehen |
 | Bewegen, angreifen, Salz abbauen, Wrack bergen, weiterbauen | Ziel antippen | Rechtsklick |
-| Gebäude bauen | Baufahrzeug wählen oder „Bauen“, Bauplatz ziehen und bestätigen | Z, U, I, O und H, J, K, L, dann Linksklick auf den Bauplatz |
+| Gebäude bauen | Baufahrzeug wählen oder „Bauen“, Bauplatz ziehen und bestätigen | Z, U, I, O und H, J, K, L, Ö, dann Linksklick auf den Bauplatz |
 | Nächstes Baufahrzeug ohne Arbeit | „Baufahrzeug“ | D |
 | Einheiten bestellen | „Bauen“, dann „Einheiten“, oder das Gebäude antippen | Q, W, E, R, Komma und Y, X, C, V, Flugzeuge mit P und Ü |
-| Kommandofähigkeit einsetzen | runder Knopf, Kreis auf das Ziel ziehen, „Auslösen“ | N und M, dann Linksklick auf das Ziel |
+| Kommandofähigkeit einsetzen | runder Knopf, Kreis auf das Ziel ziehen, „Auslösen“ | N und M, Superwaffe mit Punkt, dann Linksklick auf das Ziel |
 | Zwischen Gebäuden, Einheiten und Luft wechseln | Reiter im Baumenü | B |
 | Gegnerisches Gebäude übernehmen | Pioniere wählen, dann Gebäude antippen | Pioniere wählen, dann Rechtsklick auf das Gebäude |
 | Einsteigen, Gebäude besetzen | Trupp wählen, „Einsteigen“, dann Fahrzeug oder Gebäude antippen | Trupp wählen, dann Rechtsklick auf Fahrzeug oder Gebäude, oder G |

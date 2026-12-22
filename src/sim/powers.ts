@@ -1,5 +1,6 @@
 import type { CommandResult, PowerId, PowerZone, Side, Vec2 } from '../shared/types';
-import { BUILDINGS, POWERS, TICK } from '../shared/data';
+import { BUILDINGS, POWERS, SUPER_FASTER, SUPER_LEAST, TICK, isSuper } from '../shared/data';
+import { Superwaffen } from './superwaffen';
 import { makeRng, type Rng } from './rng';
 import { CONVOY, type World } from './world';
 
@@ -18,7 +19,9 @@ export class Powers {
   private rng: Rng;
   private nextShell = new Map<number, number>();
 
-  constructor(private w: World, seed: number) { this.rng = makeRng(seed ^ 0x3c6f); }
+  private supers: Superwaffen;
+
+  constructor(private w: World, seed: number) { this.rng = makeRng(seed ^ 0x3c6f); this.supers = new Superwaffen(w, seed); }
 
   /** Warum die Seite gerade gar keine Fähigkeiten nutzen kann, oder null */
   private barrier(side: Side): string | null {
@@ -32,8 +35,10 @@ export class Powers {
     for (const side of [0, 1] as const) {
       const locked = this.barrier(side) !== null;
       // ohne Lagezentrum steht auch die Wartezeit still
-      for (const p of st.players[side].powers) { p.locked = locked; if (!locked && p.ready > 0) p.ready = Math.max(0, p.ready - TICK); }
+      for (const p of st.players[side].powers) if (!isSuper(p.id)) { p.locked = locked; if (!locked && p.ready > 0) p.ready = Math.max(0, p.ready - TICK); }
+      this.supers.charge(side);
     }
+    this.supers.step();
     if (!st.zones.length) return;
     for (const z of st.zones) if (st.time >= z.from) {
       if (z.power === 'versorgung') this.supply(z);
@@ -55,7 +60,7 @@ export class Powers {
   use(side: Side, power: PowerId, at?: Vec2): CommandResult {
     const { w } = this, st = w.state, p = st.players[side], slot = p.powers.find((o) => o.id === power), def = POWERS[power];
     if (!slot) return no('Diese Fähigkeit hat dein Volk nicht.');
-    const why = this.barrier(side);
+    const why = isSuper(power) ? this.supers.stalled(side, power) : this.barrier(side);
     if (why) return no(why);
     if (slot.ready > 0) return no(`${def.name}: erst in ${Math.ceil(slot.ready)} Sekunden wieder bereit.`);
     if (def.r > 0 && (!at || !(at.x >= 0 && at.z >= 0 && at.x <= w.size && at.z <= w.size))) return no('Wähle ein Ziel auf der Karte.');
@@ -66,6 +71,12 @@ export class Powers {
       if (w.crew(side) + CONVOY.length > p.unitCap) return no('Einheitenlimit erreicht.');
     }
     if (power === 'bergung' && ![...st.wrecks.values()].some((k) => Math.hypot(k.x - at!.x, k.z - at!.z) <= def.r && w.tileSeen(side, k.x, k.z))) return no('Dort liegen keine Wracks.');
+    if (isSuper(power)) {
+      slot.ready = slot.span = Math.max(SUPER_LEAST, (slot.span ?? def.cooldown) - SUPER_FASTER);
+      this.supers.launch(side, power, at!);
+      w.emit({ type: 'power', side, power, x: at!.x, z: at!.z });
+      return OK;
+    }
     p.salt -= def.cost;
     const boost = w.boosts[side].versorgung;
     slot.ready = def.cooldown * boost.cooldown;

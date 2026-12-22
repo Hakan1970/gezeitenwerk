@@ -216,6 +216,19 @@ for (const [fmt, opts] of formats) {
     await page.evaluate(() => { const { game, ui, renderer } = window.__gw, c = renderer.camera; ui.handleEvents([{ type: 'power', side: 1, power: 'trommelfeuer', x: c.x, z: c.z }, { type: 'power', side: 1, power: 'konvoi', x: 5, z: 5 }]); void game; });
     await check('faehigkeit-gegner');
 
+    // Superwaffen beider Seiten: dritter Knopf und Countdown des Gegners stehen dauerhaft im Bild
+    await page.evaluate(() => {
+      const g = window.__gw.game, own = { halmark: 'blockwerk', varnholt: 'grubenkopf', thalvor: 'schwarmhof' };
+      for (const side of [0, 1]) {
+        const c = g.starts[side], kind = own[g.state.factions[side]];
+        out: for (let r = 10; r < 40; r += 2) for (let a = 0; a < 6.28; a += 0.4) { const at = { x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r }; if (g.siteCheck(side, kind, at, false).ok) { g.placeBuilding(kind, side, at); break out; } }
+      }
+      g.step();
+    });
+    await page.waitForTimeout(600);
+    for (const c of ['.power.super', '.foe-super']) if (!(await page.locator(c).first().isVisible())) { failed++; console.log(`FEHLT ${fmt} Superwaffe: ${c}`); }
+    await check('superwaffen');
+
     // Bauplatz
     if (wide) await page.keyboard.press('b').then(() => page.keyboard.press('b')); else await press('.dock .main');
     if (!(await page.locator('.card[data-kind=turm]').first().isVisible())) await press('.tabs button:nth-child(1)');

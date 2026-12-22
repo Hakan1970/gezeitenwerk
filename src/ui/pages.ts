@@ -1,4 +1,4 @@
-import { BUILDINGS, BUILD_ORDER } from '../shared/data';
+import { BUILDINGS, BUILD_ORDER, FACTIONS } from '../shared/data';
 import { h } from './dom';
 import { icon, kindIcon } from './icons';
 import { TUTORIAL } from './menu';
@@ -40,7 +40,7 @@ export function buildGuide(nav: Nav, r: Extract<Route, { s: 'guide' }>): HTMLEle
   draw();
   return screen(nav, 'Anleitung', 'guide', [
     h('div', { class: 'col' }, h('section', { class: 'block' }, h('h2', {}, 'So wird gespielt'), howTo(touch)),
-      h('section', { class: 'block' }, h('h2', {}, 'Gebäude'), h('ul', { class: 'lex' }, ...BUILD_ORDER.map(k => { const d = BUILDINGS[k]; return h('li', {}, icon(kindIcon(k)), h('div', {}, h('b', {}, d.name), h('span', {}, d.info + (d.needs ? ` Braucht das Gebäude „${d.needs.map(n => BUILDINGS[n].name).join('“ und „')}“.` : ''))), h('span', { class: 'cost' }, icon('salz'), String(d.cost))); })))),
+      h('section', { class: 'block' }, h('h2', {}, 'Gebäude'), h('ul', { class: 'lex' }, ...BUILD_ORDER.map(k => { const d = BUILDINGS[k]; return h('li', {}, icon(kindIcon(k)), h('div', {}, h('b', {}, d.name), h('span', {}, d.info + (d.volk ? ` Nur bei ${FACTIONS[d.volk].name}.` : '') + (d.needs ? ` Braucht das Gebäude „${d.needs.map(n => BUILDINGS[n].name).join('“ und „')}“.` : ''))), h('span', { class: 'cost' }, icon('salz'), String(d.cost))); })))),
     units],
   [h('button', { type: 'button', class: 'btn prime', click: () => nav.go({ s: 'game', mode: 'tutorial', opts: { ...TUTORIAL } }) }, sicon('lehre'), h('span', {}, 'Tutorial spielen'))]);
 }
