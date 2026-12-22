@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AUSBAU, BUILDINGS, FACTIONS, TICK, UNITS, WRECK_SECONDS, boostOf, dirAngle, liftOf, POWERS } from '../shared/data';
+import { AUSBAU, dirAngle, BUILDINGS, FACTIONS, POWERS, TICK, UNITS, WRECK_SECONDS, boostOf, isJet, liftOf } from '../shared/data';
 import { LANE, LANE_HALF } from '../shared/superwaffen';
 import { heightAt, tileIndex } from '../shared/terrain';
 import type { BuildingKind, Entity, FactionId, GameState, Kind, UnitKind, ViewState, Wreck } from '../shared/types';
@@ -13,17 +13,19 @@ const CAP: Record<PartName, number> = {
   schuetze: 600, raketner: 280, pionier: 400, laster: 60, rad: 1040, schaufel: 60, ladung: 160, spaeher: 130, mg: 130,
   panzer: 130, panzerturm: 130, haubitze: 130, haubitzturm: 130, bastion: 60, bastionturm: 60, kette: 520, rohr: 320, panzerung: 200, verkleidung: 200, zusatz: 130, abzeichen: 900, antenne: 160, schutz: 90,
   kommando: 8, radar: 8, kraftwerk: 40, turbine: 40, salzwerk: 24, kaserne: 24, fabrik: 24, turm: 48, turmkopf: 48, lage: 16, zierH: 90, zierV: 90, zierT: 90,
-  scharf: 260, stuermer: 640, saboteur: 390, moerser: 130, geleit: 130, geleitturm: 130, bauwagen: 60, ausleger: 60, propeller: 80, stoerer: 130, stoerant: 130, flieger: 4, kiste: 64,
-  flak: 90, flakturm: 90, heli: 70, rotor: 70, jet: 40, bombe: 80, flugplatz: 12,
+  scharf: 260, stuermer: 640, saboteur: 390, moerser: 130, geleit: 130, geleitturm: 130, bauwagen: 60, ausleger: 60, propeller: 160, stoerer: 130, stoerant: 130, flieger: 4, kiste: 64,
+  flak: 90, flakturm: 90, heli: 70, rotor: 180, jet: 40, bombe: 320, flugplatz: 12,
   sani: 260, flammer: 390, soeldner: 520, werkstatt: 60, kran: 60, jaeger: 130, sprenger: 90, drohne: 70, bunker: 48, minen: 80, mine: 320, stollen: 24, mast: 24, gitter: 24,
-  blockwerk: 4, grubenkopf: 4, schwarmhof: 4, brocken: 40, seilrad: 8, frachtdrohne: 220,
+  blockwerk: 4, grubenkopf: 4, schwarmhof: 4, hubplatz: 12, windsack: 12, geschuetz: 12, katze: 12, schmiede: 12, brocken: 40, seilrad: 8, frachtdrohne: 220,
+  schirm: 60, abfang: 40, raketer: 40, frachter: 40, transport: 60, kundschafter: 60, belagerer: 60, belagerturm: 60, werfer: 90, werferkasten: 90, bohrer: 60, bohrkopf: 72, flakburg: 60, flakburgturm: 60, schlacke: 90, kuebel: 90,
   geruest: 24, salz: 80, truemmer: 120, geschoss: 300, rakete: 128, flagge: 48,
 };
-const NOSHADOW: PartName[] = ['geschoss', 'rakete', 'truemmer', 'ladung', 'rad', 'schaufel', 'mg', 'radar', 'flagge', 'panzerung', 'verkleidung', 'zusatz', 'abzeichen', 'antenne', 'schutz', 'mine', 'minen', 'propeller', 'geleitturm', 'kette', 'stoerant', 'flieger', 'kiste', 'rotor', 'bombe', 'seilrad', 'frachtdrohne', 'zierH', 'zierV', 'zierT'];
+const NOSHADOW: PartName[] = ['windsack', 'katze', 'geschoss', 'rakete', 'truemmer', 'ladung', 'rad', 'schaufel', 'mg', 'radar', 'flagge', 'panzerung', 'verkleidung', 'zusatz', 'abzeichen', 'antenne', 'schutz', 'mine', 'minen', 'propeller', 'geleitturm', 'kette', 'stoerant', 'flieger', 'kiste', 'rotor', 'bombe', 'seilrad', 'frachtdrohne', 'zierH', 'zierV', 'zierT'];
 const SOLDATEN: PartName[] = ['schuetze', 'raketner', 'pionier', 'scharf', 'stuermer', 'saboteur', 'sani', 'flammer', 'soeldner'];
 /** Gebäude, die im Bau auf ihre Bauhöhe gekappt werden, auch im Schatten */
-const ROHBAU: PartName[] = ['kommando', 'kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'turm', 'lage', 'flugplatz', 'bunker', 'minen', 'stollen', 'mast', 'blockwerk', 'grubenkopf', 'schwarmhof'];
+const ROHBAU: PartName[] = ['kommando', 'kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'turm', 'lage', 'flugplatz', 'bunker', 'minen', 'stollen', 'mast', 'blockwerk', 'grubenkopf', 'schwarmhof', 'hubplatz', 'geschuetz', 'schmiede'];
 const TOP: Record<Kind, number> = { blockwerk: 7.4, grubenkopf: 10.4, schwarmhof: 8, flak: 3.2, heli: 3.0, jet: 2.4, flugplatz: 5.2, haus: 6, laster: 2.8, schuetzen: 2.5, raketen: 2.5, spaeher: 2.7, panzer: 2.7, haubitze: 3.0, pioniere: 2.5, bastion: 3.9, kommando: 8.4, kraftwerk: 5, salzwerk: 5.2, kaserne: 3.4, fabrik: 5.4, turm: 4.0, scharf: 2.4, sturm: 2.5, saboteure: 2.4, moerser: 2.8, geleit: 2.7, bauwagen: 4.2, stoerer: 4.6, lage: 5.6,
+  abfang: 2.8, raketer: 2.6, frachter: 3.6, transport: 4, kundschafter: 3.4, belagerer: 3.9, werfer: 3.4, bohrer: 4, flakburg: 4.6, schlacke: 3.6, hubplatz: 4.6, geschuetz: 5.6, schmiede: 8.4,
   werkstatt: 3.6, sanitaeter: 2.5, jaeger: 2.4, brand: 2.5, sprenger: 2.4, drohne: 2, soeldner: 2.5, bunker: 3, minen: 1.1, stollen: 3.6, mast: 8 };
 
 /** erforschte Stufen an den eigenen Waffen, für die Kreise um Drohne und Störmast */
@@ -35,9 +37,24 @@ const WAGEN: Partial<Record<UnitKind, Wagen>> = {
   haubitze: { turm: 'haubitzturm', ty: 1.13, tz: -0.75, gun: [0.66, 0.9, 0.13, 3.7, 0.3], ketten: [1.0], ks: [1, 1, 1], kick: 0.8 },
   bastion: { turm: 'bastionturm', ty: 1.86, tz: -0.3, gun: [0.5, 1.9, 0.2, 2.8, 0.02], ketten: [0.98, 1.72], ks: [1.15, 1.2, 1.36], kick: 0.6 },
   flak: { turm: 'flakturm', ty: 1.12, tz: -0.35, gun: [0.55, 0.7, 0.07, 1.9, 0.28], ketten: [0.95], ks: [0.95, 0.95, 0.88], kick: 0.12 },
+  belagerer: { turm: 'belagerturm', ty: 1.24, tz: -0.35, gun: [1.2, 0.75, 0.3, 5.0, 0.2], ketten: [1.08], ks: [1.15, 1.08, 1.3], kick: 1.7 },
+};
+/** Fahrzeuge auf Ketten ohne Baukastenturm: Spur und Maßstab der Ketten */
+const KETTEN: Partial<Record<UnitKind, [number, number, number, number]>> = { jaeger: [1.05, 1, 0.92, 0.97], sprenger: [0.78, 0.8, 0.72, 0.68], bohrer: [1.45, 1.35, 1.3, 1.18], schlacke: [1.02, 1.1, 1.05, 1.08] };
+/** Fluggeräte. starr: Flugzeug statt Hubschrauber; rotor: Lage und Maßstab; heck: Heckrotor; prop: Propeller; duese: Triebwerke hinten; tier: Lage der Stufenzeichen; last: Waffen unter dem Flügel bis zum Abwurf */
+interface Flug { rotor?: [number, number, number][]; heck?: [number, number, number, number]; prop?: [number, number, number, number][]; duese?: [number, number, number][]; tier: [number, number, number]; last?: [number, number, number][]; ampl: number }
+const FLUG: Partial<Record<UnitKind, Flug>> = {
+  heli: { rotor: [[2.38, 0, 1]], heck: [0.16, 1.98, -3.85, 0.26], tier: [2.02, -0.75, 0.8], ampl: 1 },
+  transport: { rotor: [[2.66, 1.75, 0.98], [3.34, -2.1, 0.98]], tier: [1.94, -0.4, 0.8], ampl: 0.6 },
+  kundschafter: { rotor: [[2.32, -0.1, 0.82]], heck: [0.12, 1.5, -3.1, 0.2], tier: [1.85, -0.25, 0.6], ampl: 1.3 },
+  drohne: { prop: [[0, 0.62, -0.92, 0.72]], tier: [0.84, 0, 0.6], ampl: 1 },
+  jet: { duese: [[-0.24, 0.95, -2.4], [0.24, 0.95, -2.4]], tier: [1.42, -1.2, 0.8], last: [[1.15, 0.78, -0.35], [-1.15, 0.78, -0.35]], ampl: 1 },
+  abfang: { duese: [[0, 0.95, -2.6]], tier: [1.36, -0.55, 0.6], ampl: 1.15 },
+  raketer: { duese: [[-0.52, 1.56, -1.8], [0.52, 1.56, -1.8]], tier: [1.42, -0.1, 0.8], ampl: 0.8 },
+  frachter: { prop: [[-1.5, 1.85, 1.52, 1.25], [1.5, 1.85, 1.52, 1.25]], tier: [2.1, -0.4, 1], ampl: 0.5 },
 };
 /** Anbauteile je Volk: Breite, Länge, Höhe über Grund */
-const ANBAU: Partial<Record<UnitKind, [number, number, number]>> = { laster: [2.1, 4.1, 0.98], spaeher: [1.75, 3.05, 0.82], panzer: [2.75, 3.9, 0.78], haubitze: [2.6, 4.0, 0.8], bastion: [4.4, 5.5, 1.05], moerser: [1.8, 3.5, 0.78], stoerer: [2.0, 4.2, 0.98], flak: [2.45, 3.6, 0.78], bauwagen: [2.55, 3.7, 0.86], geleit: [2.1, 3.9, 0.98], jaeger: [2.72, 3.9, 0.76], werkstatt: [2.0, 4.2, 0.98] };
+const ANBAU: Partial<Record<UnitKind, [number, number, number]>> = { laster: [2.1, 4.1, 0.98], spaeher: [1.75, 3.05, 0.82], panzer: [2.75, 3.9, 0.78], haubitze: [2.6, 4.0, 0.8], bastion: [4.4, 5.5, 1.05], moerser: [1.8, 3.5, 0.78], stoerer: [2.0, 4.2, 0.98], flak: [2.45, 3.6, 0.78], bauwagen: [2.55, 3.7, 0.86], belagerer: [2.7, 5.0, 1.0], werfer: [2.05, 4.6, 0.95], bohrer: [3.6, 4.0, 0.95], flakburg: [2.95, 4.2, 1.5], schlacke: [2.5, 4.0, 0.95], geleit: [2.1, 3.9, 0.98], jaeger: [2.72, 3.9, 0.76], werkstatt: [2.0, 4.2, 0.98] };
 
 /** Trupps: Stärke, Teil je Mann, Aufstellung (seitlich, vor). Verluste trifft es von hinten nach vorn. */
 interface Trupp { wer: PartName[]; platz: [number, number][]; arms: number; mz: [number, number, number] }
@@ -70,13 +87,15 @@ interface Vis {
   fa: number; fav: number; fb: number; fbv: number; spur: number;
 }
 /** Ausschlag der Wanne beim eigenen Schuss */
-const FEDER: Partial<Record<Kind, number>> = { panzer: 0.075, bastion: 0.07, haubitze: 0.11, moerser: 0.08, flak: 0.014, geleit: 0.018, spaeher: 0.02, jaeger: 0.1 };
+const FEDER: Partial<Record<Kind, number>> = { panzer: 0.075, bastion: 0.07, haubitze: 0.11, moerser: 0.08, flak: 0.014, geleit: 0.018, spaeher: 0.02, jaeger: 0.1, belagerer: 0.13, werfer: 0.03, flakburg: 0.008, schlacke: 0.06 };
 /** Waffen, die Hülsen auswerfen, mit deren Größe */
-const HUELSE: Partial<Record<Kind, number>> = { schuetzen: 0.055, spaeher: 0.075, sturm: 0.055, scharf: 0.07, geleit: 0.1, flak: 0.1, haubitze: 0.2, soeldner: 0.055 };
+const HUELSE: Partial<Record<Kind, number>> = { schuetzen: 0.055, spaeher: 0.075, sturm: 0.055, scharf: 0.07, geleit: 0.1, flak: 0.1, haubitze: 0.2, soeldner: 0.055, flakburg: 0.13 };
 /** Umfallende Soldaten: x y z Blick Seite Teil Alter Richtung */
+/** Sekunden am Fallschirm */
+const SPRUNG = 2.4;
 const FMAX = 64, FF = 8;
 /** Flugzeit abgesprengter Teile am Wrack */
-const FLUG = 1;
+const WURF = 1;
 
 const E = new THREE.Matrix4(), L = new THREE.Matrix4(), W = new THREE.Matrix4(), Q = new THREE.Quaternion(), EU = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
 const WHITE = [1, 1, 1];
@@ -178,7 +197,13 @@ export class Army {
     } else if (kind === 'flak' && v) { v.gun = (v.gun + 1) % 2; side = v.gun ? 0.82 : -0.82; fwd = 2.2; up = 1.67 + 1.9 * Math.sin(v.up); }
     else if (kind === 'heli' && v) { v.gun = (v.gun + 1) % 2; side = v.gun ? 1 : -1; fwd = 0.8; up = 0.72; }
     else if (kind === 'jet' && v) { v.gun = (v.gun + 1) % 2; side = v.gun ? 1.15 : -1.15; fwd = 0.6; up = 0.7; }
-    else if (w) { const g = w.gun, p = kind === 'haubitze' ? 0.5 : g[4]; fwd = w.tz + g[1] + g[3] * Math.cos(p); up = w.ty + g[0] + g[3] * Math.sin(p); }
+    else if (kind === 'raketer' && v) { v.gun = (v.gun + 1) % 4; side = [1, -1, 1.55, -1.55][v.gun]!; fwd = 0.8; up = 0.62; }
+    else if (kind === 'abfang') { side = v && (v.gun = (v.gun + 1) % 2) ? 0.32 : -0.32; fwd = 1.4; up = 0.92; }
+    else if (kind === 'transport' && v) { const a = Math.atan2(dx, dz) - v.lh; side = 0; fwd = 1.4; x += Math.sin(v.lh) * 1.45 * Math.abs(Math.sin(a)); z += Math.cos(v.lh) * 1.45 * Math.abs(Math.sin(a)); up = 1.1; }
+    else if (kind === 'werfer' && v) { v.gun = (v.gun + 1) % 8; side = -0.69 + (v.gun % 4) * 0.46; fwd = 0.9; up = 1.28 + 0.55 + 1.9 * Math.sin(v.up); }
+    else if (kind === 'flakburg' && v) { v.gun = (v.gun + 1) % 4; side = BURG[v.gun]!; fwd = 2.6 * Math.cos(v.up); up = 2.6 + 2.8 * Math.sin(v.up); }
+    else if (kind === 'schlacke') { fwd = 0.2; up = 3.1; }
+    else if (w) { const g = w.gun, p = kind === 'haubitze' ? 0.5 : kind === 'belagerer' ? 0.62 : g[4]; fwd = w.tz + g[1] + g[3] * Math.cos(p); up = w.ty + g[0] + g[3] * Math.sin(p); }
     else if (kind === 'spaeher') { fwd = 0.95; up = 1.68; } else if (kind === 'jaeger') { fwd = 4.1; up = 1.25; }
     else if (kind === 'moerser') { fwd = -0.15; up = 2.75; } else if (kind === 'geleit') { fwd = 2.0; up = 2.05; }
     this.fx.shot(kind, x + dx * fwd + dz * side, base + up, z + dz * fwd - dx * side, tx, heightAt(state.map, tx, tz) + 0.9 + ziel, tz, seen, hart);
@@ -223,6 +248,7 @@ export class Army {
   }
 
   draw(state: GameState, view: ViewState, alpha: number, dt: number, real: number, time: number, vx0: number, vx1: number, vz0: number, vz1: number): void {
+    this.uhr = time;
     const { map } = state, stamp = ++this.stamp; this.jetzt = state.time + (alpha - 1) * TICK;
     this.dec.drawBoden(dt, vx0, vx1, vz0, vz1);
     const lack0 = state.players[0].powerUsed > state.players[0].powerMade, lack1 = state.players[1].powerUsed > state.players[1].powerMade;
@@ -231,7 +257,7 @@ export class Army {
       const v = this.getVis(e); v.stamp = stamp;
       const x = e.px + (e.x - e.px) * alpha, z = e.pz + (e.z - e.pz) * alpha;
       const fog = state.fog[tileIndex(map, x, z)]!;
-      v.recoil = Math.max(v.recoil - dt * (e.kind === 'haubitze' ? 2 : 5), 0);
+      v.recoil = Math.max(v.recoil - dt * (e.kind === 'belagerer' ? 1.1 : e.kind === 'haubitze' ? 2 : 5), 0);
       if (e.side === 1 && (e.hidden || (e.isBuilding ? fog < 1 : fog !== 2))) { v.men = -1; continue; }
       const w = e.isBuilding ? 9 : 3;
       if (x < vx0 - w || x > vx1 + w || z < vz0 - w || z > vz1 + w) { v.men = -1; continue; }
@@ -270,7 +296,8 @@ export class Army {
       }
       if (sel && e.rally && e.side === 0) this.rally(e, x, z, state, time, tint);
       if (sel && e.kind === 'flak') this.circle(x, z, UNITS.flak.weapon!.range, time, 0.55, 0.85, 1, 0.4);
-      if (sel && e.kind === 'drohne') this.circle(x, z, UNITS.drohne.mark! * sonder(state, e.side).mark, time, 1, 0.8, 0.4, 0.45, 0.4);
+      if (sel && e.kind === 'flakburg') this.circle(x, z, UNITS.flakburg.weapon!.range, time, 0.55, 0.85, 1, 0.4);
+      if (sel && (e.kind === 'drohne' || e.kind === 'kundschafter')) this.circle(x, z, UNITS[e.kind].mark! * sonder(state, e.side).mark, time, 1, 0.8, 0.4, 0.45, 0.4);
       if (sel && e.kind === 'mast') this.circle(x, z, BUILDINGS.mast.stoer! * sonder(state, e.side).stoer, time, 0.72, 0.5, 1, 0.55);
       if (sel && e.kind === 'stoerer') this.circle(x, z, UNITS.stoerer.jam!, time, 0.72, 0.5, 1, 0.55);
       if (sel && e.kind === 'turm') this.circle(x, z, BUILDINGS.turm.weapon!.range * FACTIONS[this.volk[e.side]!].turmRange * boostOf('gebaeude', e.tier, this.volk[e.side]!).range * (e.ausbau === 1 ? AUSBAU.turm!.range! : 1), time, 0.55, 1, 0.86, 0.5);
@@ -306,7 +333,7 @@ export class Army {
     v.x = x; v.z = z;
     if (trupp) { v.nx = v.nz = 0; this.trupp(e, v, trupp, x, z, heading, tint, dt, time, state, moving); this.staub(kind, v, x, z, gy, Math.sin(heading), Math.cos(heading), r, moving, sp, dt); return y; }
 
-    if (kind === 'heli' || kind === 'jet' || kind === 'drohne') return this.luft(e, v, x, z, gy, heading, tint, dt, time, state);
+    if (UNITS[kind].armor === 'luft') return this.luft(e, v, x, z, gy, heading, tint, dt, time, state);
 
     const gx = (heightAt(map, x - r, z) - heightAt(map, x + r, z)) / (2 * r), gz = (heightAt(map, x, z - r) - heightAt(map, x, z + r)) / (2 * r);
     v.nx += (gx - v.nx) * s; v.nz += (gz - v.nz) * s;
@@ -336,13 +363,13 @@ export class Army {
     const w = WAGEN[kind];
     if (w) {
       // Ohne Ziel sucht der Turm langsam die Umgebung ab
-      v.work += ((!moving && e.targetId === null && kind !== 'haubitze' ? 1 : 0) - v.work) * Math.min(dt * 1.4, 1);
+      v.work += ((!moving && e.targetId === null && kind !== 'haubitze' && kind !== 'belagerer' ? 1 : 0) - v.work) * Math.min(dt * 1.4, 1);
       const blick = aim + v.work * 0.42 * Math.sin(time * 0.37 + e.id * 2.3) * Math.sin(time * 0.11 + e.id);
       const [kx, ky, kz] = w.ks, pitch = 0.26 * kz;
       for (const o of w.ketten) for (const sd of LR) this.put('kette', tint, 60 + sd * (((v.spin - sd * v.turn * o) / pitch) % 40), sd * o, 0, 0, 0, sd < 0 ? Math.PI : 0, 0, kx, ky, kz);
       // Der Rückstoß drückt die Wanne gegen die Schussrichtung
       const nick = nk, roll = v.fb, sa = Math.sin(blick), ca = Math.cos(blick), [gh, gz2, gt, glen, rest] = w.gun;
-      const lift = kind === 'haubitze' ? (v.up += ((e.state === 'attack' ? 0.5 : 0.14) - v.up) * Math.min(dt * 2.5, 1)) : rest;
+      const lift = kind === 'haubitze' || kind === 'belagerer' ? (v.up += ((e.state === 'attack' ? (kind === 'haubitze' ? 0.5 : 0.62) : 0.14) - v.up) * Math.min(dt * 2.5, 1)) : rest;
       this.put(kind as PartName, tint, 1, 0, jig, 0, nick, 0, roll);
       this.put(w.turm, tint, 1, 0, w.ty + jig, w.tz, nick * 0.6, blick);
       const f = gz2 - 0.12 - rec * w.kick;
@@ -412,6 +439,45 @@ export class Army {
       this.put('rohr', tint, 1, Math.sin(q) * f, 1.2 + jig - nk * f, Math.cos(q) * f, nk - 0.02, q, 0, 0.11, 0.11, 2.75);
       return y;
     }
+    if (kind === 'werfer') {
+      // Der Kasten schwenkt zum Ziel und richtet sich auf; in Fahrt liegt er flach
+      v.up += ((e.state === 'attack' && !moving ? 0.62 : 0.03) - v.up) * Math.min(dt * 3, 1);
+      this.put('werfer', tint, 1, 0, jig, 0, nk, 0, v.fb);
+      this.put('werferkasten', tint, 1, 0, 1.28 + jig, -1.0, -v.up - rec * 0.05, aim * Math.min(v.up / 0.3, 1));
+      for (const sx of LR) for (const sz of WACHSE) this.put('rad', tint, 1, sx * 0.9, 0.52, sz, v.spin / 0.52, 0, 0, 1.1, 1.05, 1.05);
+      return y;
+    }
+    if (kind === 'flakburg') {
+      const t = e.targetId === null ? undefined : state.entities.get(e.targetId), ca = Math.cos(aim), sa = Math.sin(aim);
+      v.up += ((t && t.alt > 0.25 ? Math.min(liftOf(t) / Math.max(Math.hypot(t.x - x, t.z - z), 3), 1) : t ? 0.05 : 0.5) - v.up) * Math.min(dt * 5, 1);
+      this.put('flakburg', tint, 1, 0, jig, 0, nk, 0, v.fb);
+      this.put('flakburgturm', tint, 1, 0, 1.84 + jig, -0.95, nk * 0.6, aim);
+      for (let i = 0; i < 4; i++) { const k = 0.45 - (i === v.gun ? rec * 0.4 : 0), q = BURG[i]!; this.put('rohr', tint, 1, sa * k + ca * q, 2.62 + jig + (i % 2) * 0.16, -0.95 + ca * k - sa * q, -v.up, aim, 0, 0.1, 0.1, 2.5); }
+      this.put('stoerant', tint, 1, sa * -0.9, 3.7 + jig, -0.95 - ca * 0.9, 0, time * 2.6 + e.id, 0, 0.85, 0.62, 0.85);
+      for (const sx of LR) for (const sz of KACHSE) this.put('rad', tint, 1, sx * 1.22, 0.92, sz, v.spin / 0.92, 0, 0, 1.75, 1.85, 1.85);
+      return y;
+    }
+    if (kind === 'bohrer') {
+      const work = e.state === 'attack' && e.targetId !== null && !moving; v.work += ((work ? 1 : 0) - v.work) * Math.min(dt * 5, 1);
+      v.open = (v.open + dt * (1.2 + (moving ? 2 : 0) + v.work * 14)) % 6.2832;
+      const druck = v.work * (0.28 + 0.06 * Math.sin(time * 38));
+      this.kettenlauf(kind, v, tint);
+      this.put('bohrer', tint, 1, 0, jig * (1 + v.work * 3), v.work * 0.1, nk - v.work * 0.03, 0, v.fb);
+      this.put('bohrkopf', tint, 1, 0, 1.3 + jig - nk * 2, 1.92 + druck, 0, 0, v.open);
+      for (const sd of LR) if (Math.random() < dt * (moving ? 3 : 1) * (1 + v.work * 4)) this.fx.part(x - fx * 1.85 + rx * sd * 0.95, y + 3.4, z - fz * 1.85 + rz * sd * 0.95, 0.2, 1.8, 0, 1.4, 0.18, 0.8, 0.13, 0.12, 0.12, 0.5, 0, 0);
+      return y;
+    }
+    if (kind === 'schlacke') {
+      // Beim Wurf schnellt der Kübel zum Ziel, sonst schwappt die Glut
+      const kipp = rec * 1.5, puls = 0.85 + 0.15 * Math.sin(time * 3.1 + e.id) - rec * 0.5;
+      this.kettenlauf(kind, v, tint);
+      this.put('schlacke', tint, 1, 0, jig, 0, nk, 0, v.fb);
+      this.put('kuebel', tint, puls, 0, 2.35 + jig, -0.75, kipp + (moving ? 0.05 * Math.sin(time * 5) : 0), 0);
+      if (Math.random() < dt * 7) this.fx.part(x - fx * 0.75 + (Math.random() - 0.5) * 1.2, y + 2.9, z - fz * 0.75 + (Math.random() - 0.5) * 1.2, 0, 1.3, 0, 0.7, 0.13, 0.04, 1, 0.5, 0.12, 0.9, 0.7, 0);
+      if (Math.random() < dt * 3) this.fx.part(x - fx * 0.75, y + 3.1, z - fz * 0.75, 0.3, 1.4, 0, 1.5, 0.35, 1.1, 0.24, 0.2, 0.18, 0.3, 0, 0);
+      this.dec.put(SHAPE.glow, x - fx * 0.75, gy + 0.08, z - fz * 0.75, 2.8, 0, v.nx, v.nz, 1, 0.45, 0.12, 0.28 * puls);
+      return y;
+    }
     if (kind === 'sprenger') {
       const eng = e.targetId !== null; // vor dem Ziel blinkt die Lampe schneller
       for (const sd of LR) this.put('kette', tint, 60 + sd * (((v.spin - sd * v.turn) / 0.18) % 40), sd * 0.78, 0, 0, 0, sd < 0 ? Math.PI : 0, 0, 0.8, 0.72, 0.68);
@@ -443,38 +509,44 @@ export class Army {
 
   /** Hubschrauber und Jagdbomber: Flughöhe, Schräglage, Rotoren, Triebwerke; liefert die Höhe des Rumpfs */
   private luft(e: Entity, v: Vis, x: number, z: number, gy: number, heading: number, tint: number[], dt: number, time: number, state: GameState): number {
-    const jet = e.kind === 'jet', drohne = e.kind === 'drohne', hoch = liftOf(e), s = Math.min(dt * 5, 1), tief = heightAt(state.map, x + Math.sin(heading) * 3, z + Math.cos(heading) * 3);
-    const soll = (hoch > 0.5 ? Math.max(gy, tief, 0) : gy) + hoch + (jet && !e.alt ? 0.35 : 0) + (jet ? 0 : e.alt * Math.sin(time * 1.7 + e.id) * 0.14);
+    const f = FLUG[e.kind as UnitKind]!, starr = isJet(e.kind), hoch = liftOf(e), s = Math.min(dt * 5, 1), tief = heightAt(state.map, x + Math.sin(heading) * 3, z + Math.cos(heading) * 3);
+    const soll = (hoch > 0.5 ? Math.max(gy, tief, 0) : gy) + hoch + (starr && !e.alt ? 0.35 : 0) + (starr ? 0 : e.alt * Math.sin(time * 1.7 + e.id) * 0.14);
     const y = Number.isNaN(v.y) ? soll : v.y + (soll - v.y) * (e.alt ? s * 1.6 : 1);
     const dh = wrap(heading - v.lh) / Math.max(dt, 0.01); v.lh = heading;
     // In die Kurve legen; der Hubschrauber senkt beim Vorwärtsflug die Nase
-    v.nx += (clamp(dh * (jet ? 0.42 : 0.16), jet ? -1 : -0.4, jet ? 1 : 0.4) * e.alt - v.nx) * s;
-    v.nz += ((jet ? (e.alt > 0 && e.alt < 1 ? (e.state === 'return' ? 0.12 : -0.22) : 0) : clamp(v.speed / 12, 0, 1) * 0.24) - v.nz) * s;
+    v.nx += (clamp(dh * (starr ? 0.42 : 0.16) * f.ampl, starr ? -1 : -0.4, starr ? 1 : 0.4) * e.alt - v.nx) * s;
+    v.nz += ((starr ? (e.alt > 0 && e.alt < 1 ? (e.state === 'return' ? 0.12 : -0.22) : 0) : clamp(v.speed / 12, 0, 1) * 0.24) - v.nz) * s;
     this.basis(x, y, z, heading, 0, 0);
-    this.put(jet ? 'jet' : drohne ? 'drohne' : 'heli', tint, 1, 0, 0, 0, v.nz, 0, -v.nx);
-    if (e.tier) this.stufen(e.tier, tint, 0, jet ? 1.42 : drohne ? 0.84 : 2.02, jet ? -1.2 : drohne ? 0.0 : -0.75, drohne ? 0.6 : 0.8);
-    if (drohne) {
-      v.spin = (v.spin + dt * 38) % 6.2832; this.put('propeller', tint, 1, 0, 0.62, -0.92, 0, 0, v.spin, 0.72);
-      return y;
+    this.put(e.kind as PartName, tint, 1, 0, 0, 0, v.nz, 0, -v.nx);
+    if (e.tier) this.stufen(e.tier, tint, 0, f.tier[0], f.tier[1], f.tier[2]);
+    /** Punkt am Rumpf mit Schräglage und Nicken */
+    const cr = Math.cos(v.nx), sr = Math.sin(v.nx), an = (px: number, py: number, pz: number): [number, number, number] => { const qx = px * cr + py * sr, qy = py * cr - px * sr; return [qx, qy * Math.cos(v.nz) - pz * Math.sin(v.nz), pz * Math.cos(v.nz) + qy * Math.sin(v.nz)]; };
+    if (f.prop) { // am Boden stehen die Propeller, die Spähdrohne fliegt immer
+      if (e.alt > 0 || !starr) v.spin = (v.spin + dt * 38) % 6.2832;
+      f.prop.forEach(([px, py, pz, k], i) => { const [a, b, c] = an(px, py, pz); this.put('propeller', tint, 1, a, b, c, v.nz, 0, i ? -v.spin : v.spin, k); });
     }
-    if (jet) {
-      for (let i = 0; i < e.ammo; i++) { const k = i ? 1 : -1; this.put('bombe', tint, 1, k * 1.15 * Math.cos(v.nx), 0.78 - k * 1.15 * Math.sin(v.nx), -0.35, v.nz, 0, -v.nx); }
-      if (e.alt > 0) {
-        v.step += dt;
-        while (v.step > 0.03) { v.step -= 0.03; for (const k of LR) this.fx.part(x - Math.sin(heading) * 2.4 + Math.cos(heading) * k * 0.24, y + 0.95, z - Math.cos(heading) * 2.4 - Math.sin(heading) * k * 0.24, 0, 0, 0, 0.16, 0.34, 0.08, 1, 0.55, 0.18, 0.75, 0.9, 0); }
-        if (Math.abs(v.nx) > 0.45) for (const k of LR) this.fx.part(x + Math.cos(heading) * k * 2.1, y + 1 - k * Math.sin(v.nx) * 2.1, z - Math.sin(heading) * k * 2.1, 0, 0, 0, 0.7, 0.07, 0.16, 0.85, 0.87, 0.9, 0.35, 0, 0);
-      }
-    } else {
-      v.spin = (v.spin + dt * 21) % 6.2832;
-      this.put('rotor', tint, 1, 0, 2.38, v.nz * 2.2, v.nz, v.spin, -v.nx);
-      this.put('rotor', tint, 1, 0.16, 1.98, -3.85, 0, 0, Math.PI / 2 + 0.001, 0.26, 0.6, 0.26);
-      if (y - gy < 4 && Math.random() < dt * 14) { const a = Math.random() * 6.28; this.fx.dust(x + Math.sin(a) * 2.4, gy, z + Math.cos(a) * 2.4, 1.6); }
+    f.last?.forEach(([px, py, pz], i) => { if (i < e.ammo) { const [a, b, c] = an(px, py, pz); this.put('bombe', tint, 1, a, b, c, v.nz, 0, -v.nx); } });
+    if (f.duese && e.alt > 0) {
+      v.step += dt; const fx = Math.sin(heading), fz = Math.cos(heading);
+      while (v.step > 0.03) { v.step -= 0.03; for (const d of f.duese) { const [a, b, c] = an(...d), k = e.kind === 'abfang' ? 1.35 : 1; this.fx.part(x + fx * c + fz * a, y + b, z + fz * c - fx * a, 0, 0, 0, 0.16, 0.34 * k, 0.08, 1, 0.55, 0.18, 0.75, 0.9, 0); } }
+      if (Math.abs(v.nx) > 0.45) for (const k of LR) this.fx.part(x + fz * k * 2.1, y + 1 - k * sr * 2.1, z - fx * k * 2.1, 0, 0, 0, 0.7, 0.07, 0.16, 0.85, 0.87, 0.9, 0.35, 0, 0);
+    }
+    if (f.rotor) {
+      if (e.alt > 0) v.spin = (v.spin + dt * 21) % 6.2832;
+      f.rotor.forEach(([ry, rz, k], i) => this.put('rotor', tint, 1, 0, ry - rz * Math.sin(v.nz), rz + v.nz * ry, v.nz, i ? 0.78 - v.spin : v.spin, -v.nx, k));
+      if (f.heck) this.put('rotor', tint, 1, f.heck[0], f.heck[1], f.heck[2], 0, 0, Math.PI / 2 + 0.001, f.heck[3], 0.6, f.heck[3]);
+      if (e.alt > 0 && y - gy < 4 && Math.random() < dt * 14) { const a = Math.random() * 6.28; this.fx.dust(x + Math.sin(a) * 2.4, gy, z + Math.cos(a) * 2.4, 1.6); }
     }
     // Ohne echte Schatten ein Fleck, der mit der Höhe in Lichtrichtung wandert: so bleibt die Flughöhe lesbar
     return y;
   }
   /** Höhe eines Flugzeugs über Grund, solange es noch gezeichnet wurde */
   hoch(id: number, x: number, z: number, state: GameState): number { const v = this.vis.get(id); return v && !Number.isNaN(v.y) ? Math.max(v.y - heightAt(state.map, x, z), 0) : 0; }
+
+  private kettenlauf(kind: UnitKind, v: Vis, tint: number[]): void {
+    const [o, kx, ky, kz] = KETTEN[kind]!;
+    for (const sd of LR) this.put('kette', tint, 60 + sd * (((v.spin - sd * v.turn * o) / (0.26 * kz)) % 40), sd * o, 0, 0, 0, sd < 0 ? Math.PI : 0, 0, kx, ky, kz);
+  }
 
   /** Ein Leuchtstrich je erforschter Stufe, nebeneinander */
   private stufen(n: number, tint: number[], x: number, y: number, z: number, k = 1): void {
@@ -504,7 +576,7 @@ export class Army {
       this.basis(w.x, y - 0.12 - weg * weg * 1.5, w.z, w.heading, nx + Math.sin(w.id * 2.3) * 0.1, nz + Math.cos(w.id * 3.1) * 0.1);
       const glut = clamp(1 - alt / 22, 0, 1) * (0.8 + 0.2 * Math.sin(time * 5 + w.id)); WT[1] = weg;
       this.wrack(w, glut, alt);
-      if (WAGEN[w.kind] && w.id % 3 === 0 && alt >= FLUG && alt - dt < FLUG) for (let i = 0; i < 6; i++) this.fx.dust(w.x + (Math.random() - 0.5) * 2, y, w.z + (Math.random() - 0.5) * 2, 1.7); // der Turm schlägt auf
+      if (WAGEN[w.kind] && w.id % 3 === 0 && alt >= WURF && alt - dt < WURF) for (let i = 0; i < 6; i++) this.fx.dust(w.x + (Math.random() - 0.5) * 2, y, w.z + (Math.random() - 0.5) * 2, 1.7); // der Turm schlägt auf
       this.dec.put(SHAPE.disc, w.x, y + 0.07, w.z, r * 2.1, 0, nx, nz, 0.1, 0.085, 0.08, 0.7 * (1 - weg));
       const f = (1 - alt / WRECK_SECONDS) * ruhe;
       if (Math.random() < dt * (0.8 + 5 * f * f)) this.fx.smoke(w.x + (Math.random() - 0.5) * r, y + 1.1, w.z + (Math.random() - 0.5) * r, 0.6 + 0.9 * f, 0.55 + 0.4 * f);
@@ -513,7 +585,7 @@ export class Army {
   }
   private wrack(w: Wreck, g: number, alt: number): void {
     // Turm, Kette und Rad fliegen beim Volltreffer hoch und fallen erst dann an ihren Platz
-    const fl = Math.min(alt / FLUG, 1), um = 1 - fl, bogen = 4 * fl * um;
+    const fl = Math.min(alt / WURF, 1), um = 1 - fl, bogen = 4 * fl * um;
     const kind = w.kind, a = w.id % 3, q = WAGEN[kind], s = w.id % 2 ? 1 : -1;
     if (q) {
       const [kx, ky, kz] = q.ks, lift = -0.16;
@@ -534,17 +606,24 @@ export class Army {
       : kind === 'heli' ? [['heli', 0, -0.35, 0, 0.12, 0, 0.5 * s, 1], ['rotor', 0.9 * s, 0.5, 1.2, 0.35, 0.6, 0.2 * s, 1]]
       : kind === 'drohne' ? [['drohne', 0, -0.3, 0, 0.35, 0.3, 0.3 * s, 1]]
       : kind === 'werkstatt' ? [['werkstatt', 0, -0.12, 0, 0.03, 0, 0.06 * s, 1], ['kran', 1.1 * s, 0.25, -1.4, 0.2, 1.2 * s, 1.3 * s, 1]]
+      : kind === 'werfer' ? [['werfer', 0, -0.14, 0, 0.03, 0, 0.05 * s, 1], ['werferkasten', 0.5 * s, 1.0, -1.1, -0.25, 0.7 * s, 0.35 * s, 1]]
+      : kind === 'flakburg' ? [['flakburg', 0, -0.35, 0, 0.03, 0, 0.07 * s, 1], ['flakburgturm', 0.35 * s, 1.35, -1.1, 0.1, 0.9 * s, 0.3 * s, 1], ['rohr', 0.9 * s, 2.1, -0.4, 0.15, 0.9 * s, 0, 0.1]]
+      : kind === 'bohrer' ? [['bohrer', 0, -0.15, 0, 0.03, 0, 0.04 * s, 1], ['bohrkopf', 0.3 * s * fl, 1.3 - 0.35 * fl + bogen, 1.95 + 0.6 * fl, 0.2 * fl, 0.4 * s * fl, 0.6, 1]]
+      : kind === 'schlacke' ? [['schlacke', 0, -0.12, 0, 0.03, 0, 0.05 * s, 1], ['kuebel', 1.9 * s * fl, 2.3 - 1.5 * fl + bogen * 2, -0.9, 0, 0.4, 1.5 * s * fl, 1]]
+      : kind === 'transport' ? [['transport', 0, -0.35, 0, 0.08, 0, 0.4 * s, 1], ['rotor', 1.2 * s, 0.5, 1.6, 0.3, 0.6, 0.2 * s, 1]]
+      : kind === 'kundschafter' ? [['kundschafter', 0, -0.2, 0, 0.2, 0, 0.6 * s, 1], ['rotor', 0.8 * s, 0.3, 0.9, 0.3, 0.6, 0.2 * s, 0.8]]
+      : isJet(kind) && kind !== 'jet' ? [[kind as PartName, 0, -0.5, 0, 0.18, 0, 0.3 * s, 1]]
       : kind === 'jaeger' ? [['jaeger', 0, -0.08, 0, 0.02, 0, 0.04 * s, 1], ['rohr', 0.15 * s, 1.05, 1.3, 0.2, 0.16 * s, 0, 0.11]]
       : kind === 'sprenger' ? [['sprenger', 0, -0.2, 0, 0.1, 0, 0.12 * s, 1]]
       : kind === 'jet' ? [['jet', 0, -0.55, 0, 0.2, 0, 0.32 * s, 1]]
       : kind === 'stoerer' ? [['stoerer', 0, -0.12, 0, 0.03, 0, 0.06 * s, 1], ['stoerant', -1.7 * s, 0.25, -1.2, 1.2, 0.5, 0.3, 1]] : [['spaeher', 0, -0.15, 0, 0.02, 0, 0.09 * s, 1]];
     for (const [p, px, py, pz, rx, ry, rz, k] of x) this.put(p, WT, g, px, py, pz, rx, ry, rz, k, k, p === 'rohr' ? (kind === 'jaeger' ? 2.4 : 1.9) : k);
-    if (kind === 'jaeger' || kind === 'sprenger') { const j = kind === 'jaeger', b = j ? 1.05 : 0.78, [kx, ky, kz] = j ? [1, 0.92, 0.97] : [0.8, 0.72, 0.68]; this.put('kette', WT, 60, -s * b, 0, 0, 0, s > 0 ? Math.PI : 0, 0, kx, ky, kz); this.put('kette', WT, 60, s * (b + 0.95 * fl), 0.2 + bogen * 0.8, -0.3, 0, 0.25 * s, 1.45 * fl, kx, ky * 0.7, kz); return; }
+    const kt = KETTEN[kind]; if (kt) { const [b, kx, ky, kz] = kt; this.put('kette', WT, 60, -s * b, 0, 0, 0, s > 0 ? Math.PI : 0, 0, kx, ky, kz); this.put('kette', WT, 60, s * (b + 0.95 * fl), 0.2 + bogen * 0.8, -0.3, 0, 0.25 * s, 1.45 * fl, kx, ky * 0.7, kz); return; }
     if (kind === 'bauwagen') { this.put('kette', WT, 60, -s * 1.02, 0, 0, 0, s > 0 ? Math.PI : 0, 0, 1.1, 1, 0.94); this.put('kette', WT, 60, s * 1.9, 0.2, -0.4, 0, 0.3, 1.45, 1, 0.6, 0.85); return; }
-    if (kind === 'heli' || kind === 'jet' || kind === 'drohne') return;
-    const [bx, by, achsen] = RAD[kind] ?? RAD.spaeher!;
-    achsen.forEach((z, i) => { for (const sd of LR) if ((i * 2 + (sd > 0 ? 1 : 0) + w.id) % 3) this.put('rad', WT, g, sd * bx, by - 0.12, z, i, 0, sd * 0.18, 0.85, 0.82, 0.82); });
-    this.put('rad', WT, 0, s * (bx + 1.1 * fl), 0.16 + bogen * 2.6, 0.8, um * 9, 0.4, 1.4 * fl, 0.85, 0.82, 0.82);
+    if (UNITS[kind].armor === 'luft') return;
+    const [bx, by, achsen, gr = 1] = RAD[kind] ?? RAD.spaeher!;
+    achsen.forEach((z, i) => { for (const sd of LR) if ((i * 2 + (sd > 0 ? 1 : 0) + w.id) % 3) this.put('rad', WT, g, sd * bx, by - 0.12, z, i, 0, sd * 0.18, 0.85 * gr, 0.82 * gr, 0.82 * gr); });
+    this.put('rad', WT, 0, s * (bx + 1.1 * fl), 0.16 + bogen * 2.6, 0.8, um * 9, 0.4, 1.4 * fl, 0.85 * gr, 0.82 * gr, 0.82 * gr);
   }
 
   /** Abdruck von Ketten und Reifen im Boden */
@@ -563,6 +642,11 @@ export class Army {
     v.step = 0;
     this.fx.dust(x - fx * r * 0.9 + (Math.random() - 0.5) * r, gy, z - fz * r * 0.9 + (Math.random() - 0.5) * r, fuss ? 0.55 : r * 1.15);
   }
+
+  /** Trupps am Fallschirm: Kennung und Beginn des Sprungs */
+  private springt = new Map<number, number>();
+  private uhr = 0;
+  absprung(ids: readonly number[]): void { ids.forEach((id, i) => this.springt.set(id, this.uhr + i * 0.25)); }
 
   /** Ein Trupp: jeder Mann steht auf eigenem Boden, läuft in eigenem Takt und feuert reihum */
   private trupp(e: Entity, v: Vis, t: Trupp, x: number, z: number, heading: number, tint: number[], dt: number, time: number, state: GameState, moving: boolean): void {
@@ -584,8 +668,11 @@ export class Army {
     }
     if (moving) v.phase = (v.phase + (v.speed * dt) / 2.45) % 1; // Schrittlänge passt zur Beinschwingung, die Füße rutschen nicht
     const twist = moving && fight ? clamp(wrap(v.aim - heading), -1.3, 1.3) : 0, c = Math.cos(v.face), s = Math.sin(v.face);
+    const seit = this.springt.get(e.id), faellt = seit === undefined ? 0 : 1 - (time - seit) / SPRUNG;
+    if (faellt < 0) { this.springt.delete(e.id); for (let i = 0; i < 4; i++) this.fx.dust(x + (Math.random() - 0.5) * 2, v.y, z + (Math.random() - 0.5) * 2, 1); }
     for (let i = 0; i < v.men; i++) {
-      const p = t.platz[i]!, mx = x + p[0] * c + p[1] * s, mz = z + p[1] * c - p[0] * s, g = heightAt(map, mx, mz), own = Math.sin(e.id * 7.3 + i * 2.1);
+      const p = t.platz[i]!, mx = x + p[0] * c + p[1] * s, mz = z + p[1] * c - p[0] * s, own = Math.sin(e.id * 7.3 + i * 2.1), luft = faellt > 0 ? Math.min(faellt, 1) * 8 * (1 + own * 0.12) : 0, g = heightAt(map, mx, mz) + luft;
+      if (luft > 0.15) { E.makeRotationY(own * 3 + time * 0.3).setPosition(mx, g, mz); this.put('schirm', tint, 1, 0, 0, 0, Math.sin(time * 2 + i) * 0.08); }
       // der erste Scharfschütze liegt am Boden; gekippt wird um die Füße
       const lie = scharf && i === 0 ? v.kneel : 0, yaw = v.face + own * (moving ? 0.06 : (scharf ? 0.12 : 0.28) * (1 - v.up)), M1 = this.mann * (1 + own * 0.03);
       const back = lie * 1.05 * M1, hoch = lie * 0.24;
@@ -656,6 +743,20 @@ export class Army {
     } else if (kind === 'flugplatz') {
       if (!lack) v.spin = (v.spin + dt * 1.6) % 6.2832;
       this.put('radar', tint, glow, a![1], a![2], a![3], 0, v.spin, 0, a![4]);
+    } else if (kind === 'hubplatz') this.put('windsack', tint, 1, a![1], a![2], a![3], 0.12 + Math.sin(time * 2.3 + e.id) * 0.07, 1.9 + Math.sin(time * 0.6 + e.id) * 0.35);
+    else if (kind === 'geschuetz') {
+      const busy = !!q && !lack; if (busy) v.spin = (v.spin + dt * 0.35) % 6.2832;
+      this.put('katze', tint, 1, 2.6 * Math.cos(v.spin), a![2], a![3]);
+      if (busy && live && Math.random() < dt * 5) this.fx.schweissen(x - 0.6 + (Math.random() - 0.5) * 4.5, gy + 1.8, z + 2.9);
+    } else if (kind === 'schmiede') {
+      const busy = !!q && !lack; v.spin = (v.spin + dt * (busy ? 5 : 0.4)) % 6.2832;
+      this.put('bohrkopf', tint, 1, a![1], a![2], a![3], 0, 0, v.spin, a![4]);
+      if (live && !lack) {
+        if (Math.random() < dt * (busy ? 7 : 3)) this.fx.part(x + 2.7, gy + 7.9, z - 2.8, 0.6 + Math.random() * 0.4, 1.8, -0.15, 3, 0.4, 1.7, 0.15, 0.13, 0.13, 0.5, 0, 0);
+        this.dec.put(SHAPE.glow, x - 1.7, gy + 0.6, z + 1.9, 2.6, 0, 0, 0, 1, 0.45, 0.12, 0.4 + 0.12 * Math.sin(time * 4.3 + e.id));
+        if (Math.random() < dt * (busy ? 12 : 3)) this.fx.part(x - 1.7 + (Math.random() - 0.5) * 1.6, gy + 1.2, z + 0.9, (Math.random() - 0.5), 1.5, 0.9, 0.9, 0.13, 0.04, 1, 0.55, 0.15, 1, 0.8, 0);
+        if (busy && Math.random() < dt * 2) this.fx.spark(x + 0.7, gy + 1.5, z + 1.6, 6, 3.6);
+      }
     } else if (kind === 'lage') {
       if (!lack) v.spin = (v.spin + dt * 0.5) % 6.2832;
       this.put('radar', tint, glow, a![1], a![2], a![3], 0, Math.sin(v.spin) * 1.2 + 0.4, 0, a![4]);
@@ -772,8 +873,10 @@ export class Army {
   }
 }
 /** Fahrspur: halbe Breite, Ketten */
-const SPUR: Partial<Record<UnitKind, [number, boolean]>> = { panzer: [1.4, true], haubitze: [1.35, true], bastion: [2.2, true], flak: [1.3, true], bauwagen: [1.4, true], laster: [1.05, false], geleit: [1.15, false], moerser: [0.95, false], stoerer: [1.05, false], spaeher: [0.9, false], werkstatt: [1.05, false], jaeger: [1.4, true], sprenger: [1.05, true] };
-const MACHSE = [1.35, -1.2], SACHSE = [1.4, -0.9, -1.9], GACHSE = [1.5, 0.52, -0.5, -1.48];
+const SPUR: Partial<Record<UnitKind, [number, boolean]>> = { panzer: [1.4, true], haubitze: [1.35, true], bastion: [2.2, true], flak: [1.3, true], bauwagen: [1.4, true], laster: [1.05, false], geleit: [1.15, false], moerser: [0.95, false], stoerer: [1.05, false], spaeher: [0.9, false], werkstatt: [1.05, false], jaeger: [1.4, true], sprenger: [1.05, true], belagerer: [1.45, true], werfer: [1.1, false], bohrer: [1.9, true], flakburg: [1.5, false], schlacke: [1.4, true] };
+/** seitliche Lage der vier Rohre der Flakburg */
+const BURG = [-0.98, -0.6, 0.6, 0.98];
+const MACHSE = [1.35, -1.2], SACHSE = [1.4, -0.9, -1.9], WACHSE = [1.75, -0.85, -1.95], KACHSE = [1.45, -1.35], GACHSE = [1.5, 0.52, -0.5, -1.48];
 /** Drehpunkt des Auslegers am Baufahrzeug und Länge bis zum Stielgelenk */
 const ARM = { x: 0.42, y: 1.45, z: -0.95, l: 2.7 };
 /** Schornstein des Kraftwerks */
@@ -781,7 +884,7 @@ const SCHLOT = [1.45, 4.75, -1.3] as const;
 /** Farbe der Wracks: Kennung statt Volk, Grünkanal = wie weit schon versandet */
 const WT = [WRACK, 0, 0];
 /** Räder der Wracks: seitlicher Abstand, Höhe, Achsen */
-const RAD: Partial<Record<UnitKind, [number, number, number[]]>> = { spaeher: [0.72, 0.42, [0.98, -0.98]], laster: [0.86, 0.48, [1.2, -0.6, -1.7]], geleit: [0.94, 0.44, GACHSE], moerser: [0.76, 0.44, MACHSE], stoerer: [0.86, 0.48, SACHSE], werkstatt: [0.86, 0.48, SACHSE] };
+const RAD: Partial<Record<UnitKind, [number, number, number[], number?]>> = { werfer: [0.9, 0.52, WACHSE, 1.2], flakburg: [1.22, 0.92, KACHSE, 2.1], spaeher: [0.72, 0.42, [0.98, -0.98]], laster: [0.86, 0.48, [1.2, -0.6, -1.7]], geleit: [0.94, 0.44, GACHSE], moerser: [0.76, 0.44, MACHSE], stoerer: [0.86, 0.48, SACHSE], werkstatt: [0.86, 0.48, SACHSE] };
 /** niedrigere Bodenplatten */
-const FLACH: Partial<Record<Kind, number>> = { mast: -0.2, kaserne: -0.15, lage: -0.15, kraftwerk: -0.1, flugplatz: -0.15 };
+const FLACH: Partial<Record<Kind, number>> = { mast: -0.2, kaserne: -0.15, lage: -0.15, kraftwerk: -0.1, flugplatz: -0.15, hubplatz: -0.15 };
 const LR = [-1, 1], ACHSEN = [1.2, -0.6, -1.7], UP = new THREE.Vector3(0, 1, 0);

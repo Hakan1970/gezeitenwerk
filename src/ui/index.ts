@@ -1,11 +1,12 @@
-import { AUSBAU, BUILDINGS, FACTIONS, BUILD_ORDER, POWERS, TECHS, defOf, techStep, isSuper, SIEGE_FROM, isSonderbau } from '../shared/data';
+import { AUSBAU, BUILDINGS, BUILD_ORDER, CHEFS, POWERS, SIEGE_FROM, TECHS, defOf, isSuper, techStep, isSonderbau } from '../shared/data';
 import { CHAPTERS } from '../campaign/missions';
 import { tileIndex } from '../shared/terrain';
-import type { BuildingKind, Entity, GameEvent, TechId, UIContext } from '../shared/types';
+import type { BuildingKind, ChefId, Entity, GameEvent, TechId, UIContext } from '../shared/types';
 import { speaker } from './briefing';
 import { Cam } from './camera';
 import { createChronicle } from './chronicle';
 import { createCoach } from './coach';
+import { chefLine } from './chefs';
 import { Controller } from './controller';
 import { attr, h, vibrate } from './dom';
 import { ending } from './ending';
@@ -54,6 +55,10 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
   const chronicle = createChronicle(st);
   sound.setVolume(settings.volume); renderer.setQuality(settings.quality); hud.speed(speed);
 
+  if (st.time < 1 && !st.mission && st.chefs[0]) {
+    const [own, foe] = st.chefs, say = (c: ChefId): string => `${CHEFS[c].name}, „${CHEFS[c].beiname}“`;
+    hud.toast(`Du führst als ${say(own!)}.${foe ? ` Dein Gegner: ${say(foe)}.` : ''}`);
+  }
   function resume(): void { over?.close(); over = null; sound.ui('close'); }
   function pause(): void {
     if (over || ended) return;
@@ -68,7 +73,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
     over = dialog(root, 'Pause', 'pause',
       h('div', { class: 'fields' }, volume(sound), music(sound), quality(q => { renderer.setQuality(q); sound.ui('click'); }),
         tempo(v => { speed = v; hud.speed(v); sound.ui('click'); }), ctl.touch ? null : edgeScroll()),
-      h('div', {},
+      h('div', {}, st.chefs[0] || st.chefs[1] ? chefLine(st) : null,
         h('details', {}, h('summary', {}, 'Speichern und laden'), slotList(SLOTS, { save: ses.save, load: ses.load })),
         radio.log.length ? h('details', {}, h('summary', {}, 'Funksprüche nachlesen'), h('dl', { class: 'log' }, ...radio.log.flatMap(l => [h('dt', {}, speaker(l.speaker).name), h('dd', {}, l.text)]))) : null,
         h('details', { class: 'tech-d' }, h('summary', {}, 'Technikbaum'), techTree(st.factions[0], tech())),
@@ -78,7 +83,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
   /** In Missionen nur das Erlaubte */
   function tech() {
     const all = st.mission ? ctl.roster().filter(k => ctl.mayTrain(k)) : ctl.roster();
-    return { mission: !!st.mission, buildings: BUILD_ORDER.filter(b => ctl.mayBuild(b)), units: all, powers: st.players[0].powers.map(p => p.id), has: (b: BuildingKind) => ctl.standing(b) === 'fertig', tier: (t: TechId) => st.players[0].tech[t] };
+    return { mission: !!st.mission, chef: st.chefs[0], buildings: BUILD_ORDER.filter(b => ctl.mayBuild(b)), units: all, powers: st.players[0].powers.map(p => p.id), has: (b: BuildingKind) => ctl.standing(b) === 'fertig', tier: (t: TechId) => st.players[0].tech[t] };
   }
   function finish(won: boolean): void {
     if (ended) return;
@@ -173,7 +178,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
         } else if (e.type === 'upgraded' && e.side === 0) {
           hud.toast(`Ausgebaut: ${AUSBAU[e.kind]!.name}.`); dirty.v = true;
         } else if (e.type === 'captured') {
-          const b = st.entities.get(e.id), extra = e.side === 0 && b ? ctl.trainables(b).filter(k => !FACTIONS[st.factions[0]].units.includes(k)) : [];
+          const b = st.entities.get(e.id), extra = e.side === 0 && b ? ctl.trainables(b).filter(k => !ctl.ownUnits().includes(k)) : [];
           if (e.side === 0) hud.toast(`Erobert: ${BUILDINGS[e.kind].name}.${extra.length ? ` Neu im Angebot: ${extra.map(k => defOf(k).name).join(', ')}.` : ''}`, 'info', { x: e.x, z: e.z });
           else hud.toast(`Der Gegner hat dein Gebäude übernommen: ${BUILDINGS[e.kind].name}.`, 'alarm', { x: e.x, z: e.z });
           dirty.v = true;

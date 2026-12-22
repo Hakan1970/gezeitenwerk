@@ -15,7 +15,7 @@ export interface Chronicle {
 /** Truppenstärke: Preis aller Kampf- und Hilfstruppen, gewichtet mit ihrem Zustand */
 function strength(st: GameState): [number, number] {
   const v: [number, number] = [0, 0];
-  for (const e of st.entities.values()) if (isUnitKind(e.kind) && e.kind !== 'laster' && e.kind !== 'bauwagen') v[e.side] += costOf(st.factions[e.side], e.kind) * (e.hp / e.maxHp);
+  for (const e of st.entities.values()) if (isUnitKind(e.kind) && e.kind !== 'laster' && e.kind !== 'bauwagen') v[e.side] += costOf(st.factions[e.side], e.kind, 1, st.chefs[e.side]) * (e.hp / e.maxHp);
   return [Math.round(v[0]), Math.round(v[1])];
 }
 export function createChronicle(st: GameState): Chronicle {

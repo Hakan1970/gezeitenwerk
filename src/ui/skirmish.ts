@@ -1,6 +1,7 @@
-import { FACTIONS, JAHRESZEITEN, MAPS, ROHSTOFFE, schneeAuf, TAGESZEITEN, WETTER } from '../shared/data';
-import type { FactionId, MapKind } from '../shared/types';
+import { chefsOf, FACTIONS, JAHRESZEITEN, MAPS, ROHSTOFFE, schneeAuf, TAGESZEITEN, WETTER } from '../shared/data';
+import type { ChefId, FactionId, MapKind } from '../shared/types';
 import { BIG, generateMap, SMALL, type World0 } from '../sim/map';
+import { chefMini, chefPick } from './chefs';
 import { h } from './dom';
 import { icon } from './icons';
 import { drawHouse, drawPoint, drawRail, drawRoads, groundTone, lake, wet } from './minimap';
@@ -63,16 +64,29 @@ export function buildSkirmish(nav: Nav, r: Extract<Route, { s: 'skirmish' }>): H
     if (art) good.replaceChildren(icon(art), h('span', {}, h('b', {}, `Rohstoff ${ROHSTOFFE[art].name}: `), `${ROHSTOFFE[art].info} Das wirkt für beide Seiten gleich.`));
   }
 
-  const own = h('div', { class: 'field' }), foe = h('div', { class: 'field' }), more = h('div', { class: 'field' });
+  const own = h('div', { class: 'field' }), foe = h('div', { class: 'field' }), more = h('div', { class: 'field' }), lead = h('div', { class: 'field' }), rival = h('div', { class: 'field' });
   function choose(player: FactionId, enemy: FactionId, focus?: HTMLElement): void {
     // Beide Seiten tragen die Farbe ihres Volks, darum tritt ein Volk nie gegen sich selbst an
     save({ player, enemy: enemy === player ? (settings.player !== player ? settings.player : NATIONS.find(f => f !== player)!) : enemy });
-    own.replaceChildren(h('span', { class: 'lab' }, 'Dein Volk'), nationPick('Dein Volk', settings.player, f => choose(f, settings.enemy, own)));
-    more.replaceChildren(h('span', { class: 'lab' }, `Dein Volk im Überblick: ${FACTIONS[settings.player].name}`), nationCard(settings.player),
-      h('button', { type: 'button', class: 'btn quiet', click: () => nav.go({ s: 'tech', faction: settings.player }) }, sicon('baum'), h('span', {}, 'Technikbaum ansehen')));
-    foe.replaceChildren(h('span', { class: 'lab' }, 'Gegner'), nationPick('Gegner', settings.enemy, f => choose(settings.player, f, foe), { f: settings.player, why: 'Dein Volk' }), h('p', { class: 'soft' }, `${nominative(settings.enemy)}: ${FACTIONS[settings.enemy].style}`));
+    own.replaceChildren(h('span', { class: 'lab' }, 'Dein Volk'), nationPick('Dein Volk', settings.player, f => choose(f, settings.enemy, own)), lead);
+    leader();
+    foe.replaceChildren(h('span', { class: 'lab' }, 'Gegner'), nationPick('Gegner', settings.enemy, f => choose(settings.player, f, foe), { f: settings.player, why: 'Dein Volk' }), h('p', { class: 'soft' }, `${nominative(settings.enemy)}: ${FACTIONS[settings.enemy].style}`), rival);
+    opponent();
     focus?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
     paint();
+  }
+  /** eigener Kommandant: drei Karten mit Stärken und Schwächen; der Überblick darunter folgt ihm */
+  function leader(focus = false): void {
+    const f = settings.player, chef = settings.chefs[f];
+    lead.replaceChildren(h('span', { class: 'lab' }, 'Kommandant'), chefPick('Dein Kommandant', f, chef, c => { save({ chefs: { ...settings.chefs, [f]: c } }); leader(true); }));
+    more.replaceChildren(h('span', { class: 'lab' }, `Dein Volk im Überblick: ${FACTIONS[f].name}`), nationCard(f, chef),
+      h('button', { type: 'button', class: 'btn quiet', click: () => nav.go({ s: 'tech', faction: f, chef }) }, sicon('baum'), h('span', {}, 'Technikbaum ansehen')));
+    if (focus) lead.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
+  }
+  function opponent(focus = false): void {
+    const f = settings.enemy, c = settings.foeChefs[f];
+    rival.replaceChildren(h('span', { class: 'lab' }, 'Kommandant des Gegners'), chefMini('Kommandant des Gegners', f, c === 'zufall' ? null : c, 'Zufällig', n => { save({ foeChefs: { ...settings.foeChefs, [f]: n ?? 'zufall' } }); opponent(true); }, 'Wer den Gegner führt, erfährst du beim Start.'));
+    if (focus) rival.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
   }
   const land = h('div', { class: 'field' }), KINDS = KARTEN, sky = h('div', { class: 'sky-w' });
   const free = (): [Zufall, string, Node] => ['zufall', 'Zufall', sicon('wuerfel')];
@@ -108,7 +122,8 @@ export function buildSkirmish(nav: Nav, r: Extract<Route, { s: 'skirmish' }>): H
   }
   choose(settings.player, settings.enemy); terrain(settings.map);
   // „Zufall“ wird erst jetzt aufgelöst: Speichern und Neustart ergeben so dieselbe Partie
-  const start = () => nav.go({ s: 'game', mode: 'gefecht', opts: { seed: r.seed!, difficulty: settings.difficulty, player: settings.player, enemy: settings.enemy, big: settings.big, ...wuerfeln(settings, Math.random) } });
+  const gegner = (): ChefId => { const c = settings.foeChefs[settings.enemy], l = chefsOf(settings.enemy); return c === 'zufall' ? l[Math.floor(Math.random() * l.length)]! : c; };
+  const start = () => nav.go({ s: 'game', mode: 'gefecht', opts: { seed: r.seed!, difficulty: settings.difficulty, player: settings.player, enemy: settings.enemy, chef: settings.chefs[settings.player], enemyChef: gegner(), big: settings.big, ...wuerfeln(settings, Math.random) } });
   return screen(nav, 'Gefecht', 'skirmish', [
     h('div', { class: 'skir' },
       h('section', { class: 'block sk-o' }, own, foe),

@@ -1,5 +1,5 @@
-import { BUILDINGS, POWERS, UNITS, isSuper } from '../shared/data';
-import type { BuildingKind, Entity, PowerId } from '../shared/types';
+import { BUILDINGS, POWERS, UNITS, isJet, isSuper, madeAt } from '../shared/data';
+import type { BuildingKind, Entity, PowerId, UnitKind } from '../shared/types';
 import { armed, foot, mender, type Controller } from './controller';
 import { kindIcon, type IconName } from './icons';
 
@@ -45,7 +45,7 @@ export const BEFEHLE: Befehl[] = [
     when: load, run: c => c.hop() },
   { id: 'einsteigen', icon: 'einsteigen', label: 'Einsteigen', key: 'G', info: 'Danach ein eigenes Fahrzeug, ein eigenes Gebäude oder ein leeres Haus wählen. Aus Gebäuden schießen Trupps aus der Deckung, und niemand kann es übernehmen. Rechtsklick geht auch direkt.',
     when: (c, us) => !load(c) && us.some(foot), run: c => c.setMode('enter'), on: c => c.mode === 'enter' },
-  { id: 'stopp', icon: 'stopp', label: 'Stopp', key: 'S', info: c => `Bricht den laufenden Befehl ab.${c.units().some(e => e.kind === 'jet') ? ' Jagdbomber kehren zum Flugplatz zurück.' : ''}`,
+  { id: 'stopp', icon: 'stopp', label: 'Stopp', key: 'S', info: c => `Bricht den laufenden Befehl ab.${c.units().some(e => isJet(e.kind)) ? ' Flugzeuge kehren zum Flugplatz zurück.' : ''}`,
     when: (_, us) => us.length > 0, run: c => c.stop() },
   { id: 'treff', icon: 'sammelpunkt', label: 'Treff', title: 'Treffpunkt', info: 'Neue Einheiten sammeln sich dort. Rechtsklick ins Gelände geht auch direkt.',
     when: (c, _, b) => !!b && b.progress >= 1 && c.trainables(b).length > 0, run: c => c.setMode('rally'), on: c => c.mode === 'rally' },
@@ -57,4 +57,4 @@ export const BEFEHLE: Befehl[] = [
 export const befehle = (c: Controller): Befehl[] => { const us = c.units(), b = c.building(); return BEFEHLE.filter(o => o.when(c, us, b)); };
 
 /** Überschrift über den Karten */
-export const kartenTitel = (b: Entity | null): string => (!b ? 'Bauen' : b.kind === 'lage' ? 'Forschung' : Object.values(UNITS).some(u => u.from === b.kind) ? (b.kind === 'kaserne' ? 'Ausbilden' : 'Herstellen') : 'Ausbau');
+export const kartenTitel = (b: Entity | null): string => (!b ? 'Bauen' : b.kind === 'lage' ? 'Forschung' : (Object.keys(UNITS) as UnitKind[]).some(k => madeAt(k, b.kind)) ? (b.kind === 'kaserne' ? 'Ausbilden' : 'Herstellen') : 'Ausbau');

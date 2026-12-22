@@ -9,6 +9,8 @@ async function enter(page, nation = null, land = 'paesse', wetter = 'klar') {
   if (nation) {
     await page.getByRole('button', { name: /^Gefecht/ }).first().click();
     await page.locator(`[data-nation=${nation}]`).first().click();
+    // der zweite Kommandant des Volks, der Gegner bleibt zufällig
+    await page.locator('.chefs [data-chef]').nth(1).click();
     await page.locator(`[data-map=${land}]`).click();
     await page.locator(`[aria-label=Wetter] [data-wert=${wetter}]`).click();
     await page.getByRole('button', { name: 'Gefecht starten' }).click();
@@ -345,7 +347,15 @@ for (const [fmt, opts] of formats) {
       cards += q.n; shut += q.shut; keys.push(...q.keys); if (q.side !== nation) cards = -99;
       await press('.sel .mini');
     }
+    // Das Werk mit den eigenen Waffen: Halmark hat zwei Karten, Varnholt drei, Thalvor unter Aydar drei
+    const werk = { halmark: ['geschuetz', 2], varnholt: ['schmiede', 3], thalvor: ['flugplatz', 3] }[nation];
+    await erect(page, [werk[0]]); await poke(werk[0]); await check(`${nation}-${werk[0]}`, 0.15);
+    { const n = await page.evaluate(() => [...document.querySelectorAll('.hud .card')].filter((e) => e.checkVisibility()).length); if (n !== werk[1]) { failed++; console.log(`FEHLT ${fmt} ${nation} ${werk[0]}: ${n} Karten`); } }
+    await press('.sel .mini');
     if (cards !== 12 || shut < 1 || (!finger && new Set(keys).size !== 12)) { failed++; console.log(`FEHLT ${fmt} ${nation} Karten: ${JSON.stringify({ cards, shut, keys })}`); }
+    await press('.sys button[aria-label=Pause]');
+    if ((await page.locator('.chef-line .face').count()) !== 2) { failed++; console.log(`FEHLT ${fmt} Kommandanten in der Pause`); }
+    await page.screenshot({ path: `${dir}/${fmt}-${nation}-pause.png`, timeout: 120000 });
   }
   await ctx.close();
 }
