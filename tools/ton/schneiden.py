@@ -1,7 +1,7 @@
 """Schneidet die Aufnahmen von ElevenLabs in einzelne Funksprüche und packt sie je Volk in src/render/ton/stimmen-<volk>.
 
   pip install numpy faster-whisper    (dazu ffmpeg)
-  python tools/ton/schneiden.py <Ordner>    (--teil packt auch unvollständige Völker, zum Probehören)
+  python tools/ton/schneiden.py <Ordner> [Volk ...]    (ohne Volk alle; --teil packt auch unvollständige Völker, zum Probehören)
 
 Der Ordner enthält die Aufnahmen und aufnahmen.json: {"datei.mp3": ["varnholt", ["laster_wahl1", "laster_salz1", ...]]}.
 Die Schlüssel stehen in der gesprochenen Reihenfolge. Eine Spracherkennung ordnet die gehörten Wörter
@@ -13,12 +13,13 @@ from faster_whisper import WhisperModel
 from funksprueche import SPRUECHE, zeilen
 
 ORDNER = sys.argv[1]
+VOELKER = [v for v in SPRUECHE if v in sys.argv] or list(SPRUECHE)
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../src/render/ton')
 SR = 32000
 # Funkgerät: enges Band mit betonten Mitten, dazu in funkgeraet() Verzerrung, Rauschen und Knacken der Sprechtaste
 FUNK = 'highpass=f=430:poles=2,highpass=f=430:poles=2,lowpass=f=3400:poles=2,lowpass=f=3400:poles=2,equalizer=f=1900:t=q:w=1.0:g=6,acompressor=threshold=-24dB:ratio=6:makeup=6'
 TEXTE = {v: {k: t for r in SPRUECHE[v] for k, t in zeilen(v, r)} for v in SPRUECHE}
-ohr = WhisperModel('small', compute_type='int8', cpu_threads=4)
+ohr = WhisperModel('small', compute_type='int8', cpu_threads=2)
 glatt = lambda t: re.sub('[^a-zäöüß]', '', t.lower())
 gleich = lambda a, b: difflib.SequenceMatcher(None, glatt(a), glatt(b)).ratio()
 
@@ -86,8 +87,9 @@ def funkgeraet(y, nr):
     return (np.tanh(y * 1.15) * 0.92).astype('f4')
 
 
-fertig = {v: {} for v in SPRUECHE}
+fertig = {v: {} for v in VOELKER}
 for datei, (volk, keys) in json.load(open(f'{ORDNER}/aufnahmen.json')).items():
+    if volk not in fertig: continue
     x16, x = lade(f'{ORDNER}/{datei}', 16000), lade(f'{ORDNER}/{datei}', SR, FUNK)
     woerter = hoere(x16); teile = zuordnen([TEXTE[volk][k] for k in keys], woerter)
     schnitt = [0, *(leiseste(x16, woerter[k - 1][2], woerter[k][1]) for _, k in teile[:-1]), len(x16) / 16000]
