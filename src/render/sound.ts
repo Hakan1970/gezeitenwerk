@@ -457,12 +457,14 @@ export function createSound(): Sound {
     setMusic(v) { musikLaut = Math.min(Math.max(v, 0), 1); safe(() => ton?.setMusik(musikLaut)); },
     scene(s) { szene = s; world = null; view = null; safe(() => { ton?.menue(s === 'menue'); if (ac) dirigiere(ac.currentTime); }); },
     say(what, kind, faction) {
-      safe(() => { if (what === 'wahl') griff(kind); if (ready('spruch', 0.5)) ton?.sage(ton.kennt(`${kind}_${what}`) ? `${kind}_${what}` : `${kind}_los`, faction); });
+      safe(() => ton?.volk(faction));
+      safe(() => { if (what === 'wahl') griff(kind); if (ready('spruch', 0.5)) ton?.sage(ton.kennt(`${kind}_${what}`) ? `${kind}_${what}` : `${kind}_los`); });
     },
     handleEvents(events: GameEvent[], state: GameState, cam: CameraState) {
       world = state; view = cam;
       if (!ac || ac.state !== 'running') return;
       safe(() => {
+        ton?.volk(state.factions[0]);
         if (partie?.st === state) partie.stimmung.hoere(events, state);
         let g = 0, pan = 0;
         /** Lautstärke nach Entfernung zur Kamera; im Nebel bleibt es still */
@@ -479,7 +481,7 @@ export function createSound(): Sound {
               break;
             case 'hit': if (e.splash > 0 && at(e.x, e.z)) { boom(e.splash > 3 ? 1.1 : e.splash >= 3 ? 0.9 : 0.4, g * 0.8, pan); prasseln(g, pan); } break;
             case 'death':
-              if (e.side === 0 && !isUnitKind(e.kind) && ready('verlust', 5)) ton?.sage('lage_verloren', null, true);
+              if (e.side === 0 && !isUnitKind(e.kind) && ready('verlust', 5)) ton?.sage('lage_verloren', true);
               if (!at(e.x, e.z)) break;
               if (trupp(e.kind)) { if (ready('fall', 0.15)) { const v = voice(0.25 * g, pan, 0.4); if (v) { hiss(v, 'lowpass', 600, 120, 0.6, 0.18, 0.18, 0.9); tone(v, 'sine', 95, 45, 0.18, 0.14, 0.6); } } }
               else boom(e.kind in BIG ? 2.2 : 1.1, g, pan);
@@ -500,16 +502,20 @@ export function createSound(): Sound {
               else if (e.status === 'gescheitert') { if (ready('ziel', 0.4)) bells([392, 330, 247], 0.2, 0.28, 'triangle', 0.8); }
               else if (ready('zielneu', 0.6)) bells([659, 659], 0.13, 0.15, 'sine', 0.25);
               break;
-            case 'built': if (e.side === 0) { if (ready('fertig', 3)) ton?.sage('lage_fertig', null); const b = state.entities.get(e.id); if (b && ready('built', 0.3)) { at(b.x, b.z); bells([392, 523, 784], 0.09, 0.22 + 0.12 * g); const v = voice(0.2, 0, 0.4); if (v) hiss(v, 'lowpass', 900, 120, 0.7, 0, 0.3, 0.9); } } break;
-            case 'trained': { const u = state.entities.get(e.id); if (u && !trupp(e.kind) && e.kind !== 'heli' && e.kind !== 'jet' && e.kind !== 'drohne' && at(u.x, u.z)) rolltor(g, pan); } if (e.side === 0 && ready('neu', 14)) ton?.sage('lage_einheit', null); if (e.side === 0 && ready('trained', 0.25)) bells([587, 880], 0.08, 0.2, 'triangle', 0.28); break;
+            case 'built': if (e.side === 0) { if (ready('fertig', 3)) ton?.sage('lage_fertig'); const b = state.entities.get(e.id); if (b && ready('built', 0.3)) { at(b.x, b.z); bells([392, 523, 784], 0.09, 0.22 + 0.12 * g); const v = voice(0.2, 0, 0.4); if (v) hiss(v, 'lowpass', 900, 120, 0.7, 0, 0.3, 0.9); } } break;
+            case 'trained': { const u = state.entities.get(e.id); if (u && !trupp(e.kind) && e.kind !== 'heli' && e.kind !== 'jet' && e.kind !== 'drohne' && at(u.x, u.z)) rolltor(g, pan); } if (e.side === 0 && ready('neu', 14)) ton?.sage('lage_einheit'); if (e.side === 0 && ready('trained', 0.25)) bells([587, 880], 0.08, 0.2, 'triangle', 0.28); break;
             case 'deposit': if (e.side === 0 && ready('dep', 0.12)) { at(e.x, e.z, false); const v = voice(0.05 + 0.13 * g, pan, 0.5); if (v) for (let i = 0; i < 4; i++) tone(v, 'sine', 1300 + i * 260 + Math.random() * 90, 1500 + i * 260, i * 0.045, 0.16, 0.5); } break;
             case 'underAttack': if (e.side === 0 && ready('alarm', 6)) {
-              if (ready('hilfe', 20)) { let heim = false; for (const b of state.entities.values()) if (b.side === 0 && b.isBuilding && Math.hypot(b.x - e.x, b.z - e.z) < 22) { heim = true; break; } ton?.sage(heim ? 'lage_basis' : 'lage_angriff', null, true); }
+              if (ready('hilfe', 20)) {
+                // Wer getroffen wird, meldet sich selbst; sonst warnt die Leitstelle
+                let heim = false, opfer = ''; for (const b of state.entities.values()) { if (b.side !== 0) continue; const d = Math.hypot(b.x - e.x, b.z - e.z); if (b.isBuilding && d < 22) heim = true; if (!b.isBuilding && d < 0.5) opfer = `${b.kind}_beschuss`; }
+                ton?.sage(!heim && ton.kennt(opfer) ? opfer : heim ? 'lage_basis' : 'lage_angriff', true);
+              }
               const v = voice(0.2, 0, 1); if (v) for (let i = 0; i < 4; i++) tone(v, 'square', i % 2 ? 440 : 587, i % 2 ? 436 : 583, i * 0.16, 0.15, 0.4, 0.01); } break;
-            case 'captured': if (e.side === 0) bells([392, 587, 784], 0.1, 0.24); ton?.sage(e.side === 0 ? 'lage_erobert' : 'lage_weg', null, true); break;
-            case 'researched': if (e.side === 0) { bells([523, 659, 784], 0.09, 0.2); ton?.sage('lage_forschung', null); } break;
+            case 'captured': if (e.side === 0) bells([392, 587, 784], 0.1, 0.24); ton?.sage(e.side === 0 ? 'lage_erobert' : 'lage_weg', true); break;
+            case 'researched': if (e.side === 0) { bells([523, 659, 784], 0.09, 0.2); ton?.sage('lage_forschung'); } break;
             case 'gameOver':
-              ton?.sage(e.winner === 0 ? 'lage_sieg' : 'lage_niederlage', null, true);
+              ton?.sage(e.winner === 0 ? 'lage_sieg' : 'lage_niederlage', true);
               if (ton && musikLaut > 0 && partie) { ton.musik.schluss(e.winner === 0); break; }
               if (e.winner === 0) { bells([392, 494, 587, 784, 988], 0.17, 0.36, 'triangle', 1.3); horn(98, 2.6, 0.22); }
               else { bells([392, 370, 311, 233], 0.34, 0.3, 'triangle', 1.5); horn(58, 3.6, 0.36); }
