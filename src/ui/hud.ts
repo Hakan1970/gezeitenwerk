@@ -46,7 +46,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
   // Zwei Reihen: oben alles auf Rädern und Ketten aus Zentrale und Fahrzeugwerk, unten die Kaserne. So bleiben es höchstens fünf nebeneinander.
   const universe: UnitKind[] = st.mission ? [...ctl.roster(), ...(Object.keys(UNITS) as UnitKind[]).filter(k => !ctl.roster().includes(k))] : ctl.roster();
   const from = (f: From): UnitKind[] => universe.filter(k => UNITS[k].from === f);
-  const ROWS: { from: From; kinds: UnitKind[] }[][] = [[{ from: 'kommando', kinds: from('kommando') }, { from: 'fabrik', kinds: from('fabrik') }], [{ from: 'kaserne', kinds: from('kaserne') }]];
+  const ROWS: { from: From; kinds: UnitKind[] }[][] = [[{ from: 'kommando', kinds: from('kommando') }, { from: 'salzwerk', kinds: from('salzwerk') }, { from: 'fabrik', kinds: from('fabrik') }], [{ from: 'kaserne', kinds: from('kaserne') }]];
   const UNIT_KINDS = ROWS.flat().flatMap(f => f.kinds);
   /** Eine Mission kann Einheiten nachreichen, darum zählt immer der aktuelle Stand */
   function codeOf(k: Kind): string {

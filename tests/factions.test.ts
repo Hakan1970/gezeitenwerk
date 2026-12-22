@@ -134,7 +134,7 @@ describe('Tarnung', () => {
 
 describe('Störwagen', () => {
   it('legt Türme und Produktion still, Strom bleibt; danach läuft alles weiter', () => {
-    const w = make(1, 'normal', false, { player: 'thalvor' }), [turm] = grant(w, 1, 'turm'), hq = mine(w, 1, 'kommando')[0]!;
+    const w = make(1, 'normal', false, { player: 'thalvor' }), [turm] = grant(w, 1, 'turm'), hq = mine(w, 1, 'salzwerk')[0]!;
     for (const u of w.units) w.kill(u, null);
     const jam = w.addUnit('stoerer', 0, turm!.x + 10, turm!.z), bait = w.addUnit('laster', 0, turm!.x + 12, turm!.z + 4);
     tough(jam, bait);

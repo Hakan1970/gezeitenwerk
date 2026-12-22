@@ -385,3 +385,8 @@ table { border-collapse: collapse; width: 100%; font-size: 15px; } th, td { padd
   .sel.lab .who { padding-right: 150px; } .sel.lab .acts { position: absolute; right: 52px; top: 0; margin: 0; flex: none; order: 0; } .sel.lab .acts .tool { height: 44px; min-height: 0; } .sel.lab .acts > .mini { right: -52px; }
 }
 @media (max-width: 460px) { .lab-c { --cols: 2; } .tech-c { min-height: 70px; } }
+/* schmale Kommandoleiste: zwei mal zwei Karten, der Kopf rückt zusammen */
+@media (min-width: 1000px) and (max-width: 1199px) and (min-height: 600px) {
+  .hud > .sel.lab { gap: 0; } .lab-c { --cols: 2; gap: 4px; } .sel.lab .tech-c { min-height: 64px; padding: 3px 6px; } .tech-n { display: none; } .tech-c .card-t > b { font-size: 12.5px; }
+  .sel.lab .who { padding: 0 98px 0 0; min-height: 50px; } .sel.lab .who > .ic, .sel.lab .who .sub, .sel.lab .nums { display: none; } .sel.lab .acts { right: 48px; } .sel.lab .acts > .mini { right: -48px; } .sel.lab .acts .tool { width: 44px; min-width: 44px; flex: none; } .sel.lab .acts .tool > span { font-size: 12px; }
+}

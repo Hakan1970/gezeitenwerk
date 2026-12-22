@@ -182,7 +182,8 @@ export class Bot {
     const lf = this.of(0, (e) => e.kind === 'kommando')[0];
     const haulers = Math.min(8, 3 + n('salzwerk') * 2);
     if (lf && !lf.queue.length && n('bauwagen') < 2 && may('bauwagen')) g.command(0, { type: 'train', buildingId: lf.id, kind: 'bauwagen' });
-    if (lf && !lf.queue.length && n('laster') < haulers && may('laster')) g.command(0, { type: 'train', buildingId: lf.id, kind: 'laster' });
+    const sw = this.of(0, (e) => e.kind === 'salzwerk' && e.progress >= 1 && !e.queue.length)[0];
+    if (sw && n('laster') < haulers && may('laster')) g.command(0, { type: 'train', buildingId: sw.id, kind: 'laster' });
     const fighters = force.length;
     const foot = cost(force.filter((e) => UNITS[e.kind as UnitKind].armor === 'trupp')), v = this.vehicles();
     const wheels = (Object.keys(UNITS) as UnitKind[]).some((k) => UNITS[k].from === 'fabrik' && UNITS[k].weapon && may(k)) && n('fabrik') > 0;

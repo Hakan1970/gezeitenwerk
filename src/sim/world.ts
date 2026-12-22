@@ -144,6 +144,9 @@ const RANK: Record<UnitKind, number> = {
 };
 /** ab diesem Tempo gilt eine Einheit als schnell und passt sich im Angriffsmarsch den übrigen an */
 const FAST_SPEED = 8;
+/** Schwere Kettenfahrzeuge überrollen gegnerische Trupps ab diesem Tempo; Schaden als Anteil der Lebenspunkte je Sekunde, Ausweichtempo in Metern je Takt */
+const HEAVY: ReadonlySet<Kind> = new Set<Kind>(['panzer', 'haubitze', 'bastion']);
+const CRUSH_SPEED = 2.5, CRUSH = 1.9, DODGE = 0.07;
 /** Steilfeuer: schießt auf den vorhergesagten Punkt statt auf das Ziel selbst */
 const ARC: ReadonlySet<Kind> = new Set<Kind>(['haubitze', 'moerser']);
 /** so lange muss eine im Stand getarnte Einheit stehen, und so lange verrät ein Schuss jede Tarnung */
@@ -772,6 +775,7 @@ export class World implements Game {
             const r = a.radius + b.radius;
             let dx = b.x - a.x, dz = b.z - a.z;
             const d2 = dx * dx + dz * dz;
+            if (a.side !== b.side && a.trupp !== b.trupp && (a.trupp ? this.crush(b, a) : this.crush(a, b))) continue;
             if (d2 >= r * r || a.eject || b.eject) continue;
             let d = Math.sqrt(d2);
             if (d < 0.01) { const w = (a.id * 2.4) % PI2; dx = Math.sin(w) * 0.01; dz = Math.cos(w) * 0.01; d = 0.01; }
@@ -800,6 +804,16 @@ export class World implements Game {
     }
   }
 
+  /** Fährt das schwere Fahrzeug v auf den Trupp t zu? Dann weicht der seitlich aus und nimmt Schaden, solange er unter den Ketten ist. */
+  private crush(v: Ent, t: Ent): boolean {
+    if (!HEAVY.has(v.kind) || !v.walking || v.vel < CRUSH_SPEED || t.dead || v.dead) return false;
+    const dx = t.x - v.x, dz = t.z - v.z, ahead = dx * v.mx + dz * v.mz, side = dx * v.mz - dz * v.mx, wide = v.radius + t.radius * 0.5;
+    if (Math.abs(side) > wide || ahead < -v.radius || ahead > v.radius + 4) return false;
+    const s = side < 0 ? -1 : 1;
+    t.sx += v.mz * s * DODGE; t.sz -= v.mx * s * DODGE;
+    if (ahead < v.radius + 0.3) this.damage(t, t.maxHp * CRUSH * TICK, { t: 0, x: t.x, z: t.z, target: t, dmg: 0, vsB: 0, vsT: 1, splash: 0, side: v.side, by: v, live: false });
+    return true;
+  }
   private mobility(u: Ent): number {
     if (u.kind === 'laster') return u.haul === Haul.Gather && u.order === Order.Harvest ? 0.15 : 0.8;
     if (u.working) return 0.15;

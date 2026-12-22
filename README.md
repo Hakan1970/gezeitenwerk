@@ -18,6 +18,7 @@ Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projek
 - **Statistik:** Am Ende einer Partie stehen Zahlen beider Seiten und der Verlauf der Truppenstärke
 - **Forschung:** Im Lagezentrum gibt es je vier Stufen für Soldaten, Fahrzeuge, Gebäude und Versorgung. Die vierte Stufe ist bei jedem Volk eine andere. Erforschte Stufen sieht man an den Modellen
 - **Erfahrung:** Einheiten steigen durch Abschüsse in drei Graden auf, werden stärker und heilen sich im höchsten Grad selbst
+- **Überrollen:** Panzer, Panzerhaubitze und Bastion überfahren in voller Fahrt gegnerische Trupps
 - **Tutorial:** führt Schritt für Schritt vom ersten Förderlaster und Baufahrzeug über das Lagezentrum und die erste Fähigkeit bis zum Angriff
 - **Spielstände:** drei feste Plätze und ein automatischer Stand, gespeichert im Browser
 

@@ -88,7 +88,7 @@ for (const [fmt, opts] of formats) {
     await page.evaluate((k) => { const { game, renderer } = window.__gw, e = [...game.state.entities.values()].find((x) => x.side === 0 && x.kind === k); renderer.camera.x = e.x; renderer.camera.z = e.z + 4; }, kind);
     await page.waitForTimeout(700);
     // Truppen können davorstehen: rund um die Mitte probieren, bis das Gebäude gewählt ist
-    for (const [dx, dy] of [[0, 0], [0, 14], [-16, 6], [16, 6], [0, -16], [-24, 0], [24, 0]]) {
+    for (const [dx, dy] of [[0, 0], [0, 14], [-16, 6], [16, 6], [0, -16], [-24, 0], [24, 0], [0, -28], [18, -22], [-18, -22], [28, -10]]) {
       const p = await page.evaluate((k) => { const { game, renderer } = window.__gw, e = [...game.state.entities.values()].find((x) => x.side === 0 && x.kind === k); return renderer.worldToScreen(e.x, 1.5, e.z); }, kind);
       await (finger ? page.touchscreen.tap(p.x + dx, p.y + dy) : page.mouse.click(p.x + dx, p.y + dy));
       await page.waitForTimeout(250);

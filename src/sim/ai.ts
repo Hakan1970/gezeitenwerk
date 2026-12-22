@@ -375,7 +375,7 @@ export class Computer {
       if (b.kind === 'kommando' && builders < Math.min(cfg.builders, t > 200 ? 9 : 2) && b.queue.length < 2 && p.salt >= UNITS.bauwagen.cost * (builders ? 1.5 : 1)) {
         if (w.command(side, { type: 'train', buildingId: b.id, kind: 'bauwagen' }).ok) builders++;
       }
-      if (b.kind === 'kommando' && haulers < want && !b.queue.length && p.salt >= UNITS.laster.cost + (this.count('fabrik') ? 0 : this.saving)) {
+      if (b.kind === 'salzwerk' && haulers < want && !b.queue.length && p.salt >= UNITS.laster.cost + (this.count('fabrik') ? 0 : this.saving)) {
         if (w.command(side, { type: 'train', buildingId: b.id, kind: 'laster' }).ok) haulers++;
       }
       const from = b.kind;

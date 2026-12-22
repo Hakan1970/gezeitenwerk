@@ -44,7 +44,7 @@ export interface Def {
 export interface UnitDef extends Def {
   /** Trupp: mehrere Soldaten, die sich eine Lebensleiste teilen */
   armor: 'trupp' | 'fahrzeug';
-  speed: number; from: 'kommando' | 'kaserne' | 'fabrik'; capacity?: number;
+  speed: number; from: 'kommando' | 'salzwerk' | 'kaserne' | 'fabrik'; capacity?: number;
   /** getarnt im Stand; Gegner sehen die Einheit erst aus STEALTH_SIGHT oder kurz nach einem Schuss */
   stealth?: 'stand';
   /** legt gegnerische Gebäude in diesem Umkreis lahm */
@@ -59,7 +59,7 @@ export interface BuildingDef extends Def { power: number; footprint: number }
 
 export const UNITS: Record<UnitKind, UnitDef> = {
   bauwagen: { name: 'Baufahrzeug', info: 'Fährt zum Bauplatz und errichtet dort Gebäude. Mehrere bauen schneller.', cost: 500, time: 14, hp: 420, radius: 1.5, sight: 18, speed: 6, from: 'kommando', armor: 'fahrzeug', builder: true },
-  laster: { name: 'Förderlaster', info: 'Baut Salz ab und bringt es zum Salzwerk.', cost: 300, time: 9, hp: 260, radius: 1.3, sight: 16, speed: 7, from: 'kommando', armor: 'fahrzeug', capacity: 60 },
+  laster: { name: 'Förderlaster', info: 'Baut Salz ab und bringt es zum Salzwerk.', cost: 300, time: 9, hp: 260, radius: 1.3, sight: 16, speed: 7, from: 'salzwerk', armor: 'fahrzeug', capacity: 60 },
   schuetzen: { name: 'Schützentrupp', info: 'Vier Soldaten mit Gewehren. Günstig und stark gegen andere Trupps.', cost: 100, time: 5, hp: 140, radius: 1.1, sight: 20, speed: 5.5, from: 'kaserne', armor: 'trupp', weapon: { damage: 3, range: 13, cooldown: 0.4, vsBuilding: 0.9, vsTruppe: 3.7 } },
   raketen: { name: 'Raketentrupp', info: 'Drei Soldaten mit Panzerabwehr. Gefährlich für Fahrzeuge, schwach gegen Trupps.', cost: 200, time: 8, hp: 120, radius: 1.1, sight: 20, speed: 5, from: 'kaserne', armor: 'trupp', weapon: { damage: 60, range: 18, cooldown: 1.9, vsBuilding: 0.9, vsTruppe: 0.3 } },
   pioniere: { name: 'Pioniere', info: 'Reparieren Fahrzeuge und Gebäude und versorgen Trupps. Unbewaffnet.', cost: 250, time: 9, hp: 160, radius: 1.1, sight: 20, speed: 6.5, from: 'kaserne', armor: 'trupp', repair: { rate: 14, range: 5 } },
@@ -70,15 +70,15 @@ export const UNITS: Record<UnitKind, UnitDef> = {
   geleit: { name: 'Geleitwagen', info: 'Schneller Radpanzer mit Maschinenkanone. Schützt Konvois und jagt Förderlaster.', cost: 200, time: 7, hp: 270, radius: 1.4, sight: 24, speed: 10.5, from: 'fabrik', armor: 'fahrzeug', weapon: { damage: 12, range: 13, cooldown: 0.6, vsBuilding: 0.6, vsTruppe: 2.6 } },
   stoerer: { name: 'Störwagen', info: 'Legt gegnerische Gebäude und Geschütztürme in der Nähe lahm. Unbewaffnet.', cost: 350, time: 14, hp: 240, radius: 1.4, sight: 22, speed: 6, from: 'fabrik', needs: ['lage'], armor: 'fahrzeug', jam: 18 },
   spaeher: { name: 'Spähwagen', info: 'Schneller Geländewagen mit Maschinengewehr.', cost: 150, time: 6, hp: 150, radius: 1.1, sight: 26, speed: 11, from: 'fabrik', armor: 'fahrzeug', weapon: { damage: 9, range: 13, cooldown: 0.5, vsBuilding: 0.5, vsTruppe: 2 } },
-  panzer: { name: 'Kampfpanzer', info: 'Rückgrat der Truppe. Stark gegen Fahrzeuge und Gebäude.', cost: 350, time: 11, hp: 440, radius: 1.6, sight: 20, speed: 6.5, from: 'fabrik', armor: 'fahrzeug', weapon: { damage: 40, range: 16, cooldown: 1.5, splash: 1.5, vsBuilding: 1, vsTruppe: 0.7 } },
+  panzer: { name: 'Kampfpanzer', info: 'Rückgrat der Truppe. Stark gegen Fahrzeuge und Gebäude, überrollt Trupps.', cost: 350, time: 11, hp: 440, radius: 1.6, sight: 20, speed: 6.5, from: 'fabrik', armor: 'fahrzeug', weapon: { damage: 40, range: 16, cooldown: 1.5, splash: 1.5, vsBuilding: 1, vsTruppe: 0.7 } },
   haubitze: { name: 'Panzerhaubitze', info: 'Schießt sehr weit, ist aus der Nähe aber wehrlos.', cost: 420, time: 13, hp: 190, radius: 1.5, sight: 22, speed: 5.5, from: 'fabrik', needs: ['lage'], armor: 'fahrzeug', weapon: { damage: 75, range: 32, minRange: 9, cooldown: 4, splash: 3.5, vsBuilding: 1.8 } },
   bastion: { name: 'Bastion', info: 'Überschwerer Panzer. Langsam, bricht aber jede Stellung.', cost: 1100, time: 30, hp: 1500, radius: 2.3, sight: 22, speed: 4.2, from: 'fabrik', needs: ['lage'], armor: 'fahrzeug', weapon: { damage: 110, range: 19, cooldown: 2.6, splash: 3, vsBuilding: 1.5, vsTruppe: 0.8 } },
 };
 
 export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
-  kommando: { name: 'Kommandozentrale', info: 'Herz der Basis. Bildet Baufahrzeuge und Förderlaster aus und nimmt notfalls Salz an.', cost: 2000, time: 60, hp: 5000, radius: 4, sight: 30, power: 20, footprint: 4 },
+  kommando: { name: 'Kommandozentrale', info: 'Herz der Basis. Bildet Baufahrzeuge aus und nimmt notfalls Salz an.', cost: 2000, time: 60, hp: 5000, radius: 4, sight: 30, power: 20, footprint: 4 },
   kraftwerk: { name: 'Kraftwerk', info: 'Liefert Strom für die Basis.', cost: 250, time: 9, hp: 1000, radius: 2.4, sight: 14, power: 40, footprint: 2 },
-  salzwerk: { name: 'Salzwerk', info: 'Nimmt Salz an. Ein Förderlaster ist inklusive.', cost: 600, time: 15, hp: 1900, radius: 3.2, sight: 16, power: -15, footprint: 3 },
+  salzwerk: { name: 'Salzwerk', info: 'Nimmt Salz an und baut Förderlaster. Der erste ist inklusive.', cost: 600, time: 15, hp: 1900, radius: 3.2, sight: 16, power: -15, footprint: 3 },
   kaserne: { name: 'Kaserne', info: 'Bildet Trupps aus.', cost: 300, time: 10, hp: 1500, radius: 2.4, sight: 16, power: -10, footprint: 2 },
   fabrik: { name: 'Fahrzeugwerk', info: 'Baut Kampffahrzeuge.', cost: 500, time: 14, hp: 2100, radius: 3.4, sight: 16, power: -20, footprint: 3, needs: ['kaserne'] },
   lage: { name: 'Lagezentrum', info: 'Schaltet schwere Einheiten und die Kommandofähigkeiten frei. Hier wird geforscht.', cost: 800, time: 20, hp: 1400, radius: 2.4, sight: 20, power: -20, footprint: 2, needs: ['fabrik'] },
@@ -158,39 +158,39 @@ export const TECH_IDS: TechId[] = ['trupps', 'fahrzeuge', 'gebaeude', 'versorgun
 export const TECH_COST = [200, 350, 550, 900], TECH_TIME = [25, 35, 45, 60];
 export const TECHS: Record<TechId, TechDef> = {
   trupps: { name: 'Soldaten', info: 'Alle Trupps, auch die im Feld.', steps: [
-    { name: 'Bessere Munition', info: '15 % mehr Schaden.', add: { damage: 1.15 } },
-    { name: 'Schutzwesten', info: '20 % mehr Lebenspunkte.', add: { hp: 1.2 } },
-    { name: 'Zielfernrohre', info: '10 % mehr Reichweite.', add: { range: 1.1 } }],
+    { name: 'Bessere Munition', info: '15 % mehr Schaden.', add: { damage: 1.15 } },
+    { name: 'Schutzwesten', info: '20 % mehr Lebenspunkte.', add: { hp: 1.2 } },
+    { name: 'Zielfernrohre', info: '10 % mehr Reichweite.', add: { range: 1.1 } }],
     last: {
-      halmark: { name: 'Feldbefestigung', info: 'Stehende Trupps erleiden 30 % weniger Schaden.', add: { dug: 0.7 } },
-      varnholt: { name: 'Grubenwehr', info: 'Weitere 30 % mehr Lebenspunkte.', add: { hp: 1.3 } },
-      thalvor: { name: 'Werksdrill', info: 'Trupps laufen und schießen 15 % schneller.', add: { speed: 1.15, rate: 1.15 } },
+      halmark: { name: 'Feldbefestigung', info: 'Stehende Trupps erleiden 30 % weniger Schaden.', add: { dug: 0.7 } },
+      varnholt: { name: 'Grubenwehr', info: 'Weitere 30 % mehr Lebenspunkte.', add: { hp: 1.3 } },
+      thalvor: { name: 'Werksdrill', info: 'Trupps laufen und schießen 15 % schneller.', add: { speed: 1.15, rate: 1.15 } },
     } },
   fahrzeuge: { name: 'Fahrzeuge', info: 'Alle Fahrzeuge, auch die im Feld.', steps: [
-    { name: 'Wuchtgeschosse', info: '12 % mehr Schaden.', add: { damage: 1.12 } },
-    { name: 'Zusatzpanzerung', info: '15 % mehr Lebenspunkte.', add: { hp: 1.15 } },
-    { name: 'Starke Motoren', info: '10 % mehr Tempo.', add: { speed: 1.1 } }],
+    { name: 'Wuchtgeschosse', info: '12 % mehr Schaden.', add: { damage: 1.12 } },
+    { name: 'Zusatzpanzerung', info: '15 % mehr Lebenspunkte.', add: { hp: 1.15 } },
+    { name: 'Starke Motoren', info: '10 % mehr Tempo.', add: { speed: 1.1 } }],
     last: {
-      halmark: { name: 'Feuerleitrechner', info: '12 % mehr Reichweite.', add: { range: 1.12 } },
+      halmark: { name: 'Feuerleitrechner', info: '12 % mehr Reichweite.', add: { range: 1.12 } },
       varnholt: { name: 'Bordwerkstatt', info: 'Fahrzeuge reparieren sich außerhalb des Kampfes selbst.', add: { regen: 0.015 } },
-      thalvor: { name: 'Schnelllader', info: 'Fahrzeuge schießen 18 % schneller.', add: { rate: 1.18 } },
+      thalvor: { name: 'Schnelllader', info: 'Fahrzeuge schießen 18 % schneller.', add: { rate: 1.18 } },
     } },
   gebaeude: { name: 'Gebäude', info: 'Alle Gebäude, auch die schon stehenden.', steps: [
-    { name: 'Stahlbeton', info: '25 % mehr Lebenspunkte.', add: { hp: 1.25 } },
-    { name: 'Schichtbetrieb', info: 'Kaserne, Fahrzeugwerk und Kommandozentrale arbeiten 20 % schneller.', add: { production: 1.2 } },
-    { name: 'Schwere Geschütze', info: 'Geschütztürme richten 25 % mehr Schaden an.', add: { damage: 1.25 } }],
+    { name: 'Stahlbeton', info: '25 % mehr Lebenspunkte.', add: { hp: 1.25 } },
+    { name: 'Schichtbetrieb', info: 'Alle Gebäude bilden Einheiten 20 % schneller aus.', add: { production: 1.2 } },
+    { name: 'Schwere Geschütze', info: 'Geschütztürme richten 25 % mehr Schaden an.', add: { damage: 1.25 } }],
     last: {
-      halmark: { name: 'Höhenradar', info: 'Geschütztürme schießen 15 % weiter.', add: { range: 1.15 } },
+      halmark: { name: 'Höhenradar', info: 'Geschütztürme schießen 15 % weiter.', add: { range: 1.15 } },
       varnholt: { name: 'Grubenstrom', info: 'Türme und Fertigung laufen auch bei Strommangel weiter.', add: { emergency: true } },
       thalvor: { name: 'Wartungsvertrag', info: 'Gebäude reparieren sich außerhalb des Kampfes selbst.', add: { regen: 0.01 } },
     } },
   versorgung: { name: 'Versorgung', info: 'Salz, Strom und Kommandofähigkeiten.', steps: [
-    { name: 'Größere Kipper', info: 'Jede Ladung bringt 15 % mehr Salz.', add: { haul: 1.15 } },
-    { name: 'Neue Turbinen', info: 'Kraftwerke liefern 25 % mehr Strom.', add: { power: 1.25 } },
-    { name: 'Eingespielter Stab', info: 'Fähigkeiten sind 20 % schneller wieder bereit.', add: { cooldown: 0.8 } }],
+    { name: 'Größere Kipper', info: 'Jede Ladung bringt 15 % mehr Salz.', add: { haul: 1.15 } },
+    { name: 'Neue Turbinen', info: 'Kraftwerke liefern 25 % mehr Strom.', add: { power: 1.25 } },
+    { name: 'Eingespielter Stab', info: 'Fähigkeiten sind 20 % schneller wieder bereit.', add: { cooldown: 0.8 } }],
     last: {
-      halmark: { name: 'Vorgeschobene Beobachter', info: 'Fähigkeiten wirken in einem 25 % größeren Umkreis.', add: { area: 1.25 } },
-      varnholt: { name: 'Schmelzöfen', info: 'Geborgene Wracks bringen 60 % mehr Salz.', add: { salvage: 1.6 } },
+      halmark: { name: 'Vorgeschobene Beobachter', info: 'Fähigkeiten wirken in einem 25 % größeren Umkreis.', add: { area: 1.25 } },
+      varnholt: { name: 'Schmelzöfen', info: 'Geborgene Wracks bringen 60 % mehr Salz.', add: { salvage: 1.6 } },
       thalvor: { name: 'Frachtverträge', info: 'Der Konzern überweist jede Sekunde 2 Salz.', add: { income: 2 } },
     } },
 };
@@ -218,4 +218,4 @@ export const costOf = (f: FactionId, k: UnitKind): number => {
 };
 
 /** Bei jeder Änderung an Regeln, Werten, Karten oder Missionen erhöhen: alte Spielstände passen dann nicht mehr. */
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
