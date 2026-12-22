@@ -1,4 +1,4 @@
-import { BUILDINGS, FACTIONS, POWERS, TECH_COST, UNITS, boostOf, SEATS, buildsKind, costOf, defOf, isSuper, isUnitKind, liftOf } from '../shared/data';
+import { BUILDINGS, FACTIONS, POWERS, TECH_COST, UNITS, boostOf, SEATS, buildsKind, costOf, defOf, isSuper, isUnitKind, liftOf, isSonderbau } from '../shared/data';
 import { heightAt, tileIndex } from '../shared/terrain';
 import type { Funk, BuildingKind, Command, Entity, FactionId, House, Kind, PowerId, ResourcePoint, SaltNode, Side, TechId, UIContext, UnitKind, Vec2, Wreck } from '../shared/types';
 import type { Cam } from './camera';
@@ -12,6 +12,8 @@ export type Notify = (text: string, kind?: 'info' | 'warn' | 'alarm', at?: Vec2)
 export const armed = (e: Entity): boolean => !!UNITS[e.kind as UnitKind]?.weapon;
 export const foot = (e: Entity): boolean => !e.isBuilding && UNITS[e.kind as UnitKind].armor === 'trupp';
 export const mender = (e: Entity): boolean => !!UNITS[e.kind as UnitKind]?.repair;
+/** nur sie erobern und bergen */
+export const pionier = (e: Entity): boolean => e.kind === 'pioniere';
 export const damaged = (e: Entity): boolean => e.side === 0 && e.kind !== 'haus' && e.progress >= 1 && e.hp < e.maxHp - 0.5;
 /** Baufahrzeug */
 export const builder = (e: Entity): boolean => !!UNITS[e.kind as UnitKind]?.builder;
@@ -338,7 +340,7 @@ export class Controller {
     const patient = this.patient(p, sx, sy), menders = patient ? us.filter(e => mender(e) && e.id !== patient.id) : [];
     const am = this.mode === 'attack' && fighters.length > 0;
     if (this.canCapture(p) && !am) {
-      const crew = us.filter(mender), t = p.enemy!;
+      const crew = us.filter(pionier), t = p.enemy!;
       if (this.send({ type: 'capture', ids: ids(crew), targetId: t.id })) this.ordered(t, 'repair', 'erobern');
       if (this.mode === 'repair') { this.mode = 'normal'; this.changed(); }
       return true;
@@ -360,7 +362,7 @@ export class Controller {
     }
     let ok = false;
     const crew = us.filter(builder), site = p.ownB && p.ownB.progress < 1 ? p.ownB : null;
-    const salvors = p.wreck && this.salvages ? us.filter(mender) : [];
+    const salvors = p.wreck && this.salvages ? us.filter(pionier) : [];
     if (p.enemy && fighters.length) {
       ok = this.send({ type: 'attack', ids: ids(fighters), targetId: p.enemy.id });
       if (ok) { this.escort(us.filter(support), p.enemy); this.ordered(p.enemy, 'attack'); this.did.attack = true; }
@@ -376,7 +378,7 @@ export class Controller {
       const w = p.wreck;
       ok = this.send({ type: 'salvage', ids: ids(salvors), wreckId: w.id });
       if (ok) { this.ordered(w, 'harvest', 'bergen'); if (this.touch) this.notify(`Pioniere bergen: ${defOf(w.kind).name}, ${Math.round(w.salt)} Salz.`); }
-      const rest = us.filter(e => !mender(e));
+      const rest = us.filter(e => e.kind !== 'pioniere');
       if (rest.length) this.send({ type: 'move', ids: ids(rest), to: { x: w.x, z: w.z } });
     } else if (p.salt && carriers.length && !am) {
       ok = this.send({ type: 'harvest', ids: ids(carriers), saltId: p.salt.id });
@@ -438,7 +440,7 @@ export class Controller {
     else if (this.units().some(foot)) this.setMode('enter');
   }
   /** Nur Unbewaffnete gewählt, darunter Pioniere, und unter dem Zeiger steht ein fertiges gegnerisches Gebäude */
-  canCapture(p: Pick): boolean { const us = this.units(); return !!p.enemy?.isBuilding && p.enemy.kind !== 'haus' && p.enemy.progress >= 1 && us.some(mender) && (this.mode === 'repair' || !us.some(armed)); }
+  canCapture(p: Pick): boolean { const us = this.units(); return !!p.enemy?.isBuilding && p.enemy.kind !== 'haus' && p.enemy.progress >= 1 && us.some(pionier) && (this.mode === 'repair' || !us.some(armed)); }
   /** Nur Pioniere gewählt und das Ziel ist beschädigt: Antippen repariert, statt neu zu wählen */
   wantsRepair(p: Pick): boolean {
     const us = this.units(), t = p.own ?? p.ownB;
@@ -447,7 +449,7 @@ export class Controller {
   /** Nur Baufahrzeuge gewählt und das Ziel ist eine eigene Baustelle: Antippen baut weiter, statt neu zu wählen */
   wantsBuild(p: Pick): boolean { return !p.own && !!p.ownB && p.ownB.progress < 1 && this.crew().length > 0; }
   /** Kann die Auswahl das Wrack unter dem Zeiger bergen? */
-  canSalvage(p: Pick): boolean { return !!p.wreck && !p.enemy && !p.own && !p.ownB && this.units().some(mender); }
+  canSalvage(p: Pick): boolean { return !!p.wreck && !p.enemy && !p.own && !p.ownB && this.units().some(pionier); }
   /** Unbewaffnete folgen den Angreifern mit Abstand */
   private escort(us: Entity[], at: Vec2): void {
     for (const d of new Set(us.map(escortAt))) this.follow(us.filter(e => escortAt(e) === d), at, d);
@@ -561,7 +563,7 @@ export class Controller {
   whyNotBuild(kind: BuildingKind): string {
     const lock = this.lock(kind).why;
     if (lock) return lock;
-    if (BUILDINGS[kind].volk && this.standing(kind) !== 'fehlt') return 'Davon kann es nur eines geben.';
+    if (isSonderbau(kind) && this.standing(kind) !== 'fehlt') return 'Davon kann es nur eines geben.';
     const miss = BUILDINGS[kind].cost - this.state.players[0].salt;
     return miss > 0 ? `Es fehlen ${Math.ceil(miss)} Salz.` : this.whyNoBuilder();
   }

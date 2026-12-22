@@ -9,8 +9,8 @@ import { allesWuerfeln, bekannt, JAHRE, KARTEN, passend, punktMeldung, wetterMel
 const offen = { tageszeit: 'zufall', jahreszeit: 'zufall', wetter: 'zufall' } as const;
 
 describe('Umwelt im Gefechtsmenü', () => {
-  it('Voreinstellung ist überall Zufall', () => {
-    expect(settings).toMatchObject({ map: 'paesse', ...offen });
+  it('Voreinstellung ist der goldene Abend, Jahreszeit und Wetter sind Zufall', () => {
+    expect(settings).toMatchObject({ map: 'paesse', ...offen, tageszeit: 'abend' });
   });
   it('würfelt feste, zueinander passende Werte und bei gleichem Zufall dasselbe', () => {
     const rng = makeRng(7);

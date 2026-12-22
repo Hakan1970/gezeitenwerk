@@ -24,10 +24,11 @@ Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projek
   | Handelsstadt | Fracht | Regelmäßige Lieferung Salz |
 - **Wetter:** Nebel, Schneesturm und Sandsturm ziehen auf und wieder ab. Solange sehen beide Seiten weniger weit. Welches Wetter vorkommt, hängt von Landschaft und Jahreszeit ab
 - **Häuser:** In leeren Wohnhäusern finden je zwei Trupps Deckung und schießen heraus, bis das Haus zerschossen ist
-- **Drei Völker:** Halmark setzt auf Stellungen und Reichweite, Varnholt auf schwere Fahrzeuge und das Bergen von Wracks, Thalvor auf Tempo, Konvois und Störfunk. Jedes Volk hat zwölf Einheiten und zwei Kommandofähigkeiten
+- **Drei Völker:** Halmark setzt auf Stellungen und Reichweite, Varnholt auf schwere Fahrzeuge und das Bergen von Wracks, Thalvor auf Tempo, Konvois und Störfunk. Dazu kommen eigene Einheiten und Gebäude: Halmark hat Jagdpanzer, Felsbunker und Minenfelder, Varnholt Brandtrupps, Sprengkarren und verbundene Stollen, Thalvor Söldner, Spähdrohnen und Störmasten. Sanitäter und Rüstwagen gibt es überall. Jedes Volk hat 15 oder 16 Einheiten und zwei Kommandofähigkeiten
 - **Technikbaum:** Kaserne, Fahrzeugwerk und Lagezentrum schalten nacheinander stärkere Einheiten frei. Die Übersicht gibt es im Gefecht, in der Pause und in der Anleitung
 - **Luftwaffe:** Der Flugplatz baut Kampfhubschrauber, die über Fels und Schluchten fliegen und einen Trupp mitnehmen, und Jagdbomber, die nach zwei Raketen zum Nachladen auf ihren Stellplatz zurückkehren. Dagegen helfen Flakpanzer, Raketentrupps und Geschütztürme. In den Missionen gibt es noch keinen Flugplatz
 - **Statistik:** Am Ende einer Partie stehen Zahlen beider Seiten und der Verlauf der Truppenstärke
+- **Endphase:** Ab Minute 15 nehmen Gebäude im Gefecht bei beiden Seiten immer mehr Schaden, damit lange Partien zu einem Ende kommen
 - **Superwaffen:** Nach dem Lagezentrum kann im Gefecht jedes Volk ein großes Bauwerk errichten. Es lädt 4:30 Minuten, danach jedes Mal etwas schneller, und beide Seiten sehen den Countdown. Ohne Strom oder bei Funkstörung steht er, mit dem Bauwerk geht er verloren. In den Missionen gibt es noch keine
   - Halmark, Steinschlag aus dem Blockwerk: Sieben Granitblöcke rollen in einer langen Bahn durch alles hindurch. Fels hält sie auf, Truppen weichen zur Seite aus
   - Varnholt, Grubenbruch aus dem Grubenkopf: Eine Vortriebsmaschine gräbt sich zum Ziel, dort bricht der Boden ein. Pioniere stützen den Boden ab, und wer den Grubenkopf rechtzeitig ausschaltet, bricht den Schlag ab
@@ -74,11 +75,11 @@ Eine andere Adresse geht mit `URL=http://localhost:5204/ node e2e/play.mjs`.
 | Alle gleichen auswählen | doppelt tippen | Doppelklick |
 | Mehrere auswählen | lange drücken und ziehen | ziehen |
 | Bewegen, angreifen, Salz abbauen, Wrack bergen, weiterbauen | Ziel antippen | Rechtsklick |
-| Gebäude bauen | Baufahrzeug wählen oder „Bauen“, Bauplatz ziehen und bestätigen | Z, U, I, O und H, J, K, L, Ö, dann Linksklick auf den Bauplatz |
+| Gebäude bauen | Baufahrzeug wählen oder „Bauen“, Bauplatz ziehen und bestätigen | Z, U, I, O und H, J, K, L, Ä, Minus, Superwaffe mit ß, dann Linksklick auf den Bauplatz |
 | Nächstes Baufahrzeug ohne Arbeit | „Baufahrzeug“ | D |
-| Einheiten bestellen | „Bauen“, dann „Einheiten“, oder das Gebäude antippen | Q, W, E, R, Komma und Y, X, C, V, Flugzeuge mit P und Ü |
+| Einheiten bestellen | „Bauen“, dann „Trupps“ oder „Fahrzeuge“, oder das Gebäude antippen | Q und Komma, Fahrzeuge W, E, R, T, Ö, Plus, Trupps Y, X, C, V, ´, #, Flugzeuge mit P und Ü |
 | Kommandofähigkeit einsetzen | runder Knopf, Kreis auf das Ziel ziehen, „Auslösen“ | N und M, Superwaffe mit Punkt, dann Linksklick auf das Ziel |
-| Zwischen Gebäuden, Einheiten und Luft wechseln | Reiter im Baumenü | B |
+| Zwischen Gebäuden, Trupps, Fahrzeugen und Luft wechseln | Reiter im Baumenü | B |
 | Gegnerisches Gebäude übernehmen | Pioniere wählen, dann Gebäude antippen | Pioniere wählen, dann Rechtsklick auf das Gebäude |
 | Einsteigen, Gebäude besetzen | Trupp wählen, „Einsteigen“, dann Fahrzeug oder Gebäude antippen | Trupp wählen, dann Rechtsklick auf Fahrzeug oder Gebäude, oder G |
 | Leeres Wohnhaus besetzen | Trupp wählen, dann das Haus antippen | Trupp wählen, dann Rechtsklick auf das Haus |

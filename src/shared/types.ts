@@ -17,10 +17,11 @@ export type WetterArt = 'klar' | 'nebel' | 'schneesturm' | 'sandsturm';
 export type Rohstoff = 'wasser' | 'kohle' | 'erz' | 'fracht';
 export type Difficulty = 'leicht' | 'normal' | 'schwer';
 
-export type UnitKind = 'bauwagen' | 'laster' | 'schuetzen' | 'raketen' | 'scharf' | 'sturm' | 'saboteure' | 'moerser' | 'geleit' | 'stoerer' | 'spaeher' | 'panzer' | 'haubitze' | 'pioniere' | 'bastion' | 'flak' | 'heli' | 'jet';
+export type UnitKind = 'bauwagen' | 'laster' | 'schuetzen' | 'raketen' | 'scharf' | 'sturm' | 'saboteure' | 'moerser' | 'geleit' | 'stoerer' | 'spaeher' | 'panzer' | 'haubitze' | 'pioniere' | 'bastion' | 'flak' | 'heli' | 'jet'
+  | 'werkstatt' | 'sanitaeter' | 'jaeger' | 'brand' | 'sprenger' | 'drohne' | 'soeldner';
 /** Anlass eines Funkspruchs. Wer dafür keinen eigenen Spruch hat, sagt den zu 'los'. */
 export type Funk = 'wahl' | 'los' | 'feuer' | 'salz' | 'bau' | 'werkzeug' | 'bergen' | 'erobern';
-export type BuildingKind = 'kommando' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'lage' | 'turm' | 'flugplatz' | 'haus' | SonderbauKind;
+export type BuildingKind = 'kommando' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'lage' | 'turm' | 'flugplatz' | 'haus' | 'bunker' | 'minen' | 'stollen' | 'mast' | SonderbauKind;
 /** Bauwerk einer Superwaffe, je Volk eines */
 export type SonderbauKind = 'blockwerk' | 'grubenkopf' | 'schwarmhof';
 /** Kommandofähigkeit eines Volks, siehe POWERS in data.ts */
@@ -69,13 +70,13 @@ export interface Entity {
   volk: FactionId | null;
   /** nur Gebäude: wie weit gegnerische Pioniere es übernommen haben, 0..1 */
   seized: number;
-  /** Trupps an Bord eines Fahrzeugs oder in einem Gebäude; sie selbst stehen so lange nicht in entities */
+  /** Trupps an Bord eines Fahrzeugs oder in einem Gebäude (Stollen: im ganzen Netz der Seite); sie selbst stehen so lange nicht in entities */
   aboard: number;
   /** so viele Trupps passen hinein */
   seats: number;
   /** Flughöhe, 0 = am Boden, 1 = Reiseflug. Am Boden trifft jede Waffe, in der Luft nur Flugabwehr. */
   alt: number;
-  /** nur Jagdbomber: Raketen an Bord */
+  /** Jagdbomber: Raketen an Bord; Minenfeld: Ladungen, die noch liegen */
   ammo: number;
 }
 
@@ -170,6 +171,8 @@ export interface GameState {
   winner: Side | null;
   /** laufende Wirkungen von Fähigkeiten, für Darstellung und Regeln */
   zones: PowerZone[];
+  /** brennende Flächen, schaden jedem, der darin steht */
+  fires: Fire[];
   factions: [FactionId, FactionId];
   umwelt: Umwelt;
   points: ResourcePoint[];
@@ -177,6 +180,8 @@ export interface GameState {
   /** nur in der Kampagne gesetzt */
   mission: MissionState | null;
 }
+
+export interface Fire { id: number; x: number; z: number; r: number; /** Spielzeit in Sekunden */ from: number; until: number }
 
 export interface PowerZone {
   id: number; power: PowerId; side: Side;
@@ -220,7 +225,7 @@ export type Command =
   | { type: 'move'; ids: number[]; to: Vec2; attackMove?: boolean }
   | { type: 'attack'; ids: number[]; targetId: number }
   | { type: 'harvest'; ids: number[]; saltId: number }
-  /** nur Pioniere; Ziel ist eine eigene beschädigte Einheit oder ein eigenes Gebäude */
+  /** Pioniere, Rüstwagen (nur Fahrzeuge und Gebäude) und Sanitäter (nur Trupps); Ziel ist eine eigene beschädigte Einheit oder ein eigenes Gebäude */
   | { type: 'repair'; ids: number[]; targetId: number }
   /** Trupps steigen in ein eigenes Fahrzeug ein oder besetzen ein eigenes Gebäude */
   | { type: 'enter'; ids: number[]; targetId: number }

@@ -38,12 +38,16 @@ const WARN: Mat = { c: '#f0a31c', metal: 0.08, flat: true };
 const WARN2: Mat = { c: '#c97f12', metal: 0.08, flat: true };
 const NETZ: Mat = { c: '#8e8650', team: 0.1, metal: 0, flat: true };
 const NETZ2: Mat = { c: '#625f38', team: 0.08, metal: 0, flat: true };
+/** Söldner: dunkles Khaki; Brandtrupp: Lederkittel; Sanitäter: helles Tuch ohne Schutzzeichen */
+const SOLD: Mat = { c: '#57564a', team: 0.06, metal: 0.02, flat: true }, SOLD2: Mat = { c: '#26282a', metal: 0.05, flat: true };
+const KITTEL: Mat = { c: '#6b4a33', metal: 0.02, flat: true }, KITTEL2: Mat = { c: '#4a3428', metal: 0.03, flat: true }, FLASCHE: Mat = { c: '#a83a22', metal: 0.25 };
+const BINDE: Mat = { c: '#efe9d8', metal: 0, flat: true };
 const PLATTE: Mat = { c: '#33352c', metal: 0.12, flat: true };
 
 /** Hüfte, Knie und Schulter: muss zu SOLDAT_GLSL in materials.ts passen */
-function soldat(art: 'schuetze' | 'rakete' | 'pionier' | 'scharf' | 'sturm' | 'saboteur'): THREE.BufferGeometry {
-  const g = new Geo(), nacht = art === 'saboteur', schwer = art === 'sturm', weste = art === 'pionier' ? { ...WESTE, c: '#b9772c' } : nacht ? NACHT2 : schwer ? PLATTE : WESTE;
-  const hose = nacht ? NACHT : UNI2, aermel = nacht ? NACHT : UNI;
+function soldat(art: 'schuetze' | 'rakete' | 'pionier' | 'scharf' | 'sturm' | 'saboteur' | 'sani' | 'brand' | 'soeldner'): THREE.BufferGeometry {
+  const g = new Geo(), nacht = art === 'saboteur', schwer = art === 'sturm', profi = art === 'soeldner', brand = art === 'brand', weste = profi ? SOLD2 : brand ? KITTEL2 : art === 'sani' ? { ...WESTE, c: '#7a7c62' } : art === 'pionier' ? { ...WESTE, c: '#b9772c' } : nacht ? NACHT2 : schwer ? PLATTE : WESTE;
+  const hose = nacht ? NACHT : profi ? SOLD : brand ? KITTEL : UNI2, aermel = nacht ? NACHT : profi ? SOLD : brand ? KITTEL : UNI;
   for (const s of [-1, 1]) {
     g.bone = s < 0 ? 1 : 3;
     g.add(box(schwer ? 0.27 : 0.22, 0.44, schwer ? 0.3 : 0.25, 0, 0.95), hose, s * 0.14, 0.65, 0);
@@ -80,11 +84,25 @@ function soldat(art: 'schuetze' | 'rakete' | 'pionier' | 'scharf' | 'sturm' | 's
     for (let i = 0; i < 9; i++) { const a = PI * (0.62 + (i / 8) * 1.76), l = 0.52 + rnd() * 0.3; g.add(box(0.22, l, 0.05, 0, 0.55), i % 2 ? NETZ : NETZ2, Math.sin(a + PI) * -0.3, 1.46 - l / 2, Math.cos(a + PI) * -0.23 - 0.02, -Math.cos(a + PI) * -0.24, a, 0); }
     for (let i = 0; i < 9; i++) g.add(box(0.13, 0.1, 0.16, 0), i % 3 ? NETZ2 : NETZ, (rnd() - 0.5) * 0.62, 1.2 + rnd() * 0.32, -0.16 - rnd() * 0.14, rnd(), rnd() * 3, rnd());
     g.add(box(0.36, 0.12, 0.05, 0), TEAM, 0, 1.34, -0.34); g.add(box(0.12, 0.05, 0.3, 0), TEAM, 0, 1.86, -0.08);
+  } else if (profi) { // Schirmmütze, Kopfhörer, Bart; breiter Tragegurt mit Magazintaschen
+    g.add(cyl(0.2, 0.225, 0.17, 7), SOLD2, 0, 1.7, -0.01); g.add(box(0.27, 0.04, 0.2, 0), SOLD2, 0, 1.65, 0.24, 0.12); g.add(box(0.28, 0.05, 0.05, 0), TEAM, 0, 1.72, -0.21);
+    g.add(box(0.23, 0.1, 0.09, 0), { c: '#3a2a1e', metal: 0, flat: true }, 0, 1.47, 0.14); for (const s of [-1, 1]) g.add(box(0.07, 0.15, 0.12, 0), WAFFE, s * 0.2, 1.59, 0);
+    for (let i = -1; i <= 1; i++) g.add(box(0.14, 0.2, 0.1, 0), { c: '#5d5140', metal: 0, flat: true }, i * 0.17, 1.07, 0.21);
+    g.add(box(0.44, 0.44, 0.2, 0, 0.88), { c: '#4a4438', metal: 0, flat: true }, 0, 1.22, -0.25); g.add(box(0.46, 0.09, 0.22, 0), TEAM, 0, 1.36, -0.25);
+    g.beam({ c: '#59603c', metal: 0.1, flat: true }, -0.3, 0.86, -0.4, 0.26, 1.72, -0.4, 0.07, 0.07, 6); g.add(cyl(0.02, 0.12, 0.26, 6), { c: '#8a7a38', metal: 0.1 }, 0.34, 1.84, -0.4, 0, 0, -0.58); // Panzerfaust schräg auf dem Rücken
+  } else if (brand) { // Hitzeschutzhaube mit Visier, zwei rote Flaschen mit Ventil
+    g.add(ball(0.245, 7, 5), KITTEL2, 0, 1.6, -0.01, 0, 0, 0, 1, 1.1, 1.05); g.add(box(0.3, 0.15, 0.06, 0), { ...GLAS, c: '#c98a2e' }, 0, 1.61, 0.22, -0.1); g.add(box(0.16, 0.05, 0.36, 0), TEAM, 0, 1.87, -0.02);
+    for (const s of [-1, 1]) { g.add(cyl(0.13, 0.13, 0.62, 7), FLASCHE, s * 0.15, 1.2, -0.32); g.add(ball(0.13, 7, 3, PI / 2), FLASCHE, s * 0.15, 1.51, -0.32); }
+    g.add(box(0.5, 0.09, 0.3, 0), TEAM, 0, 1.12, -0.33); g.add(cyl(0.05, 0.05, 0.36, 5), STAHL, 0, 1.63, -0.32, 0, 0, PI / 2);
   } else g.add(ball(schwer ? 0.255 : 0.225, 6, 3, PI / 2), art === 'pionier' ? { ...HELM, c: '#e0b04a', team: 0, lack: false } : HELM, 0, 1.6, -0.02, -0.12, 0, 0, 1, 0.95, 1.12);
   if (schwer) g.add(box(0.3, 0.11, 0.05, 0), { ...GLAS, c: '#3b525a' }, 0, 1.6, 0.21, -0.2);
   // Rucksack bzw. Schulterstück in Fraktionsfarbe: das sieht man von oben zuerst
   if (art === 'pionier') { g.add(box(0.46, 0.5, 0.24, 0, 0.9), PLANE, 0, 1.2, -0.27); g.add(box(0.07, 0.8, 0.05, 0), HOLZ, 0.17, 1.3, -0.42, 0, 0, 0.12); }
   else if (art === 'schuetze' || art === 'rakete') g.add(box(0.42, 0.36, 0.2, 0, 0.9), PLANE, 0, 1.24, -0.25);
+  if (art === 'sani') { // hoher heller Rucksack mit drei Querstreifen in Volksfarbe, gerollte Trage quer darüber
+    g.add(box(0.5, 0.62, 0.28, 0, 0.92), BINDE, 0, 1.2, -0.3); for (let i = 0; i < 3; i++) g.add(box(0.52, 0.055, 0.3, 0), TEAM, 0, 1.04 + i * 0.14, -0.302);
+    g.add(cyl(0.09, 0.09, 0.78, 6), { c: '#8f8a5c', metal: 0, flat: true }, 0, 1.58, -0.34, 0, 0, PI / 2);
+  }
   g.bone = 6;
   const oben = nacht ? { ...NACHT, c: '#8d8a84', team: 0.9 } : AERMEL;
   const arm = (s: number, ex: number, ey: number, ez: number, hx: number, hy: number, hz: number) => {
@@ -97,6 +115,14 @@ function soldat(art: 'schuetze' | 'rakete' | 'pionier' | 'scharf' | 'sturm' | 's
     g.add(cyl(0.15, 0.15, 0.3, 6), TEAM, 0.22, 1.54, -0.3, PI / 2);
     g.add(cyl(0.21, 0.13, 0.22, 6), DARK, 0.22, 1.54, -0.86, -PI / 2);
     g.add(cyl(0.0, 0.19, 0.46, 6), { c: '#e2b23a', metal: 0.1 }, 0.22, 1.54, 0.99, PI / 2);
+  } else if (art === 'sani') { // helle Armbinden, Koffer in der Hand
+    arm(-1, -0.36, 1.12, 0.1, -0.36, 0.9, 0.24); arm(1, 0.37, 1.13, 0.1, 0.3, 1.0, 0.4);
+    for (const s of [-1, 1]) g.beam(BINDE, s * 0.305, 1.34, 0.02, s * 0.345, 1.2, 0.07, 0.125, 0.12, 5);
+    g.add(box(0.18, 0.3, 0.46, 0), BINDE, -0.38, 0.72, 0.26); g.add(box(0.19, 0.07, 0.47, 0), TEAM, -0.38, 0.74, 0.26);
+  } else if (brand) { // Strahlrohr mit Zündflamme und Schlauch
+    arm(-1, -0.3, 1.14, 0.28, 0.02, 1.2, 0.62); arm(1, 0.38, 1.12, 0.08, 0.16, 1.16, 0.26);
+    g.beam(WAFFE, 0.1, 1.2, 0.1, 0.1, 1.24, 1.12, 0.055, 0.045, 5); g.add(cyl(0.1, 0.07, 0.2, 7), STAHL, 0.1, 1.24, 1.18, PI / 2); g.add(ball(0.06, 5, 3), { c: '#ffb04a', glow: 1, metal: 0 }, 0.1, 1.16, 1.3);
+    g.beam(WAFFE, 0.1, 1.14, 0.14, 0.34, 1.0, -0.2, 0.035, 0.035, 4);
   } else if (art === 'pionier') {
     arm(-1, -0.36, 1.12, 0.1, -0.36, 0.9, 0.24); arm(1, 0.36, 1.14, 0.16, 0.26, 1.2, 0.42);
     g.add(box(0.2, 0.22, 0.4, 0), { ...STAHL, c: '#a8442e', flat: true }, -0.38, 0.76, 0.26);
@@ -127,12 +153,14 @@ function crew(g: Geo, x: number, y: number, z: number, reach = 0.4): void {
 }
 
 export type UnitPart = 'schuetze' | 'raketner' | 'pionier' | 'laster' | 'rad' | 'schaufel' | 'ladung' | 'spaeher' | 'mg'
-  | 'panzer' | 'panzerturm' | 'haubitze' | 'haubitzturm' | 'bastion' | 'bastionturm' | 'kette' | 'rohr' | 'panzerung' | 'verkleidung' | 'zusatz' | 'abzeichen' | 'mast' | 'schutz'
-  | 'scharf' | 'stuermer' | 'saboteur' | 'moerser' | 'geleit' | 'geleitturm' | 'bauwagen' | 'ausleger' | 'propeller' | 'stoerer' | 'stoerant' | 'flieger' | 'kiste' | 'flak' | 'flakturm' | 'heli' | 'rotor' | 'jet' | 'bombe';
+  | 'panzer' | 'panzerturm' | 'haubitze' | 'haubitzturm' | 'bastion' | 'bastionturm' | 'kette' | 'rohr' | 'panzerung' | 'verkleidung' | 'zusatz' | 'abzeichen' | 'antenne' | 'schutz'
+  | 'scharf' | 'stuermer' | 'saboteur' | 'moerser' | 'geleit' | 'geleitturm' | 'bauwagen' | 'ausleger' | 'propeller' | 'stoerer' | 'stoerant' | 'flieger' | 'kiste' | 'flak' | 'flakturm' | 'heli' | 'rotor' | 'jet' | 'bombe'
+  | 'sani' | 'flammer' | 'soeldner' | 'werkstatt' | 'kran' | 'jaeger' | 'sprenger' | 'drohne';
 
 export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): void {
   r.schuetze = soldat('schuetze'); r.raketner = soldat('rakete'); r.pionier = soldat('pionier');
   r.scharf = soldat('scharf'); r.stuermer = soldat('sturm'); r.saboteur = soldat('saboteur');
+  r.sani = soldat('sani'); r.flammer = soldat('brand'); r.soeldner = soldat('soeldner');
 
   // ---- Fahrwerk: Rad (Achse x, Radius 0.5) und Gleiskette (Länge 4, Breite 0.5, Höhe 0.8)
   {
@@ -420,6 +448,67 @@ export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): 
     r.stoerant = a.build(0);
   }
 
+  // ---- Rüstwagen: Fahrgestell des Störwagens, Koffer mit offener Werkbank, Leuchte (Kran und Räder extra)
+  {
+    const g = new Geo(), OR: Mat = { c: '#ffa02a', glow: 1, metal: 0 };
+    g.add(box(0.9, 0.3, 4.3, 0.05), DARK, 0, 0.72, -0.15);
+    g.add(box(1.7, 1.0, 0.95, 0.12, 0.92, 0.84), LACK, 0, 1.4, 1.42); g.add(box(1.4, 0.4, 0.05, 0), GLAS, 0, 1.6, 1.86, -0.17); for (const s of [-1, 1]) g.add(box(0.05, 0.36, 0.5, 0), GLAS, s * 0.82, 1.58, 1.4, 0, 0, s * 0.08);
+    g.add(box(1.3, 0.06, 0.6, 0), TEAM, 0, 1.93, 1.4); g.add(box(1.8, 0.26, 0.14, 0.03), WARN, 0, 0.84, 1.96); for (let i = 0; i < 4; i++) g.add(box(0.16, 0.27, 0.03, 0), WAFFE, -0.66 + i * 0.44, 0.84, 2.03, 0, 0, 0.5);
+    // Koffer: niedriger als beim Störwagen, Seitenklappe offen, darunter Werkbank mit Werkzeug
+    g.add(box(1.9, 1.05, 1.75, 0.05), LACK, 0, 1.52, -0.12); g.add(box(1.96, 0.1, 1.82, 0), WARN, 0, 2.08, -0.12); g.add(box(0.9, 0.03, 1.1, 0), TEAM, 0, 2.15, -0.12);
+    for (const s of [-1, 1]) {
+      g.add(box(0.03, 0.62, 1.3, 0), LOCH, s * 0.96, 1.56, -0.12); g.add(box(0.62, 0.05, 1.3, 0), LACK2, s * 1.24, 1.98, -0.12, 0, 0, s * 0.3); g.add(box(0.22, 0.05, 1.3, 0), HOLZ, s * 1.04, 1.26, -0.12);
+      for (let i = 0; i < 4; i++) g.add(box(0.08, 0.16 + (i % 2) * 0.1, 0.1, 0), i % 2 ? STAHL : { c: '#b8442c', metal: 0.1, flat: true }, s * 1.02, 1.38, -0.58 + i * 0.32);
+      g.add(box(0.5, 0.12, 0.9, 0.03), LACK2, s * 0.86, 1.04, 1.45); g.add(box(0.2, 0.16, 0.06, 0), LAMPE, s * 0.6, 1.05, 1.92);
+    }
+    // Ladefläche hinten: Ersatzrad, Kettenrolle, Gasflaschen
+    g.add(box(1.8, 0.12, 1.4, 0.02), DARK, 0, 1.02, -1.68); g.add(box(1.84, 0.26, 0.08, 0), LACK, 0, 1.18, -2.34);
+    g.add(cyl(0.36, 0.36, 0.2, 10), GUMMI, -0.6, 1.2, -1.95); for (let i = 0; i < 2; i++) g.add(cyl(0.12, 0.12, 0.8, 7), i ? { c: '#3f6f9a', metal: 0.2 } : { c: '#a83a22', metal: 0.2 }, 0.62 + i * 0.22 - 0.1, 1.48, -1.18);
+    g.add(cyl(0.12, 0.14, 0.18, 7), OR, 0, 2.05, 1.62); g.add(cyl(0.3, 0.34, 0.24, 9), STAHL, 0, 1.18, -1.6);
+    r.werkstatt = g.build(0.3);
+    const k = new Geo(); // Kran, Drehpunkt auf der Ladefläche, Ausleger nach hinten (-z)
+    k.beam(WARN, 0, 0, 0, 0, 1.25, 0, 0.13, 0.11, 6); k.add(box(0.3, 0.3, 0.34, 0.03), WARN2, 0, 1.25, 0); k.beam(WARN, 0, 1.25, 0, 0, 1.95, -1.7, 0.12, 0.07, 4); k.beam(STAHL, 0, 0.55, -0.1, 0, 1.45, -0.85, 0.05, 0.05, 5);
+    k.beam(WAFFE, 0, 1.93, -1.66, 0, 1.0, -1.66, 0.02, 0.02, 3); k.add(box(0.12, 0.2, 0.1, 0), STAHL, 0, 0.92, -1.66); k.add(box(0.14, 0.03, 0.7, 0), TEAM, 0, 1.76, -0.9, 0.39);
+    r.kran = k.build(0);
+  }
+
+  // ---- Jagdpanzer: niedrige Kasematte ohne Turm, Blende vorn, Tarnnetz mit Zweigen (Ketten und Rohr extra)
+  {
+    const g = new Geo(), rnd = rng(43);
+    g.add(box(1.75, 0.58, 3.8, 0.1), LACK2, 0, 0.6, 0); g.add(box(2.6, 0.16, 3.7, 0.04), LACK, 0, 0.9, -0.12);
+    g.add(box(2.45, 0.62, 2.5, 0.08, 0.68, 0.72), LACK, 0, 1.26, 0.1); g.add(box(1.9, 0.12, 1.3, 0.03), LACK, 0, 0.94, 1.52, 0.4);
+    g.add(box(0.8, 0.46, 0.4, 0.12, 0.8, 0.8), LACK2, 0, 1.18, 1.16); g.add(cyl(0.2, 0.26, 0.3, 9), DARK, 0, 1.2, 1.4, PI / 2);
+    g.add(box(1.5, 0.06, 0.9, 0.02), DARK, 0, 1.02, -1.5); for (let i = 0; i < 4; i++) g.add(box(1.4, 0.05, 0.08, 0), LACK2, 0, 1.06, -1.8 + i * 0.2);
+    g.add(cyl(0.24, 0.26, 0.1, 8), LACK2, 0.42, 1.6, -0.1); g.add(box(0.3, 0.14, 0.1, 0), GLAS, -0.4, 1.62, 0.3);
+    for (const s of [-1, 1]) { g.add(box(0.05, 0.3, 3.2, 0.02), LACK, s * 1.32, 0.78, -0.1); g.add(box(0.04, 0.16, 0.9, 0), TEAM, s * 1.355, 0.8, 0.8); g.add(box(0.15, 0.12, 0.07, 0), LAMPE, s * 0.8, 0.98, 1.5); }
+    g.add(box(0.8, 0.02, 0.4, 0), TEAM, 0, 1.585, -0.42);
+    for (let i = 0; i < 18; i++) { const x = (rnd() - 0.5) * 2.2, z = -0.85 + rnd() * 1.4; g.add(box(0.34 + rnd() * 0.24, 0.05, 0.3 + rnd() * 0.2, 0), i % 2 ? NETZ : NETZ2, x, 1.62 - Math.max(Math.abs(x) - 0.78, 0) * 1.5, z, (rnd() - 0.5) * 0.16, 0, Math.abs(x) > 0.78 ? -Math.sign(x) * 0.98 : (rnd() - 0.5) * 0.16); }
+    for (let i = 0; i < 8; i++) { const q = i % 2 ? 1 : -1, z = -0.8 + i * 0.2, y = 1.45 + rnd() * 0.1; for (let k = 0; k < 3; k++) g.add(cyl(0, 0.07, 0.42, 3), k % 2 ? NETZ : { ...NETZ2, c: '#59633a' }, q * (0.92 + k * 0.05), y + k * 0.05, z + (k - 1) * 0.09, (k - 1) * 0.6, i, -q * (0.5 + k * 0.2)); } // Zweige
+    r.jaeger = g.build(0.3);
+  }
+
+  // ---- Sprengkarren: flacher Kettenkarren, Fässer und Sprengpakete unter Spanngurten (Ketten extra)
+  {
+    const g = new Geo(), ROT: Mat = { c: '#a83420', metal: 0.12 }, GURT: Mat = { c: '#e0b04a', metal: 0, flat: true };
+    g.add(box(1.1, 0.36, 2.7, 0.06), LACK2, 0, 0.5, 0); g.add(box(1.9, 0.12, 2.5, 0.03), LACK, 0, 0.72, -0.05); g.add(box(1.5, 0.4, 0.1, 0.02), STAHL, 0, 0.62, 1.42, -0.35);
+    for (let i = 0; i < 3; i++) for (const s of [-1, 1]) { g.add(cyl(0.29, 0.29, 0.78, 9), ROT, s * 0.33, 1.17, 0.68 - i * 0.62); g.add(cyl(0.3, 0.3, 0.07, 9), WAFFE, s * 0.33, 1.3, 0.68 - i * 0.62); }
+    for (let i = 0; i < 2; i++) g.add(box(1.36, 0.06, 0.1, 0), GURT, 0, 1.585, 0.36 - i * 0.62);
+    for (const s of [-1, 1]) { g.add(box(0.05, 0.84, 0.1, 0), GURT, s * 0.67, 1.18, 0.36); g.add(box(0.05, 0.84, 0.1, 0), GURT, s * 0.67, 1.18, -0.26); g.add(box(0.05, 0.14, 1.9, 0), TEAM, s * 0.96, 0.74, -0.05); }
+    g.add(box(1.0, 0.42, 0.4, 0.04), LACK, 0, 0.98, -1.06); g.add(box(0.7, 0.03, 0.3, 0), TEAM, 0, 1.2, -1.06); g.beam(STAHL, -0.4, 1.1, -1.1, -0.44, 2.3, -1.2, 0.022, 0.01, 3);
+    g.beam(STAHL, 0.36, 1.15, -1.06, 0.36, 1.75, -1.06, 0.035, 0.035, 4); g.add(ball(0.12, 7, 5), { c: '#ff3a1a', glow: 1, metal: 0 }, 0.36, 1.82, -1.06);
+    g.beam(WAFFE, 0.3, 1.1, -0.85, 0.1, 1.62, -0.5, 0.025, 0.025, 3);
+    r.sprenger = g.build(0.25);
+  }
+
+  // ---- Spähdrohne: schmaler Rumpf, langer gerader Flügel, V-Leitwerk, Kamerakugel (Propeller am Heck extra)
+  {
+    const g = new Geo(), W: Mat = { c: '#c9ccc8', metal: 0.12, flat: true, lack: true };
+    g.add(box(0.42, 0.42, 1.7, 0.12, 0.8, 0.94), W, 0, 0.6, 0.1); g.add(ball(0.25, 8, 5), W, 0, 0.62, 0.98, 0, 0, 0, 0.9, 0.9, 1.5); g.add(box(4.3, 0.07, 0.46, 0.02), W, 0, 0.82, 0.12);
+    for (const s of [-1, 1]) { g.add(box(0.62, 0.08, 0.48, 0), TEAM, s * 1.85, 0.822, 0.12); g.add(box(0.06, 0.24, 0.42, 0), W, s * 2.15, 0.9, 0.12); g.add(box(0.74, 0.05, 0.4, 0), TEAM, s * 0.3, 0.88, -0.86, 0, 0, s * 0.75); }
+    g.add(ball(0.17, 8, 5), WAFFE, 0, 0.32, 0.62); g.add(box(0.12, 0.1, 0.05, 0), { c: '#d04a3a', glow: 0.7, metal: 0 }, 0, 0.32, 0.78); g.beam(STAHL, 0, 0.8, -0.2, 0, 1.12, -0.3, 0.02, 0.01, 3);
+    r.drohne = g.build(0);
+  }
+
   // ---- Aufklärungsflugzeug: Hochdecker mit Doppelrumpf, Spannweite 7 m (Propeller am Heck extra)
   {
     const g = new Geo(), W: Mat = { c: '#d4d3c6', metal: 0.12, flat: true, lack: true };
@@ -507,7 +596,7 @@ export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): 
     const a = new Geo(); a.add(box(0.3, 0.06, 0.12, 0), LOCH, 0, 0, 0); a.add(box(0.24, 0.07, 0.07, 0), HELL, 0, 0.012, 0); // ein Leuchtstrich je Stufe
     r.abzeichen = a.build(0);
     const m = new Geo(); m.add(cyl(0.03, 0.05, 2.0, 5), STAHL, 0, 1, 0); m.add(box(0.5, 0.03, 0.03, 0), STAHL, 0, 1.5, 0); m.add(box(0.3, 0.03, 0.03, 0), STAHL, 0, 1.75, 0); m.add(ball(0.08, 6, 4), HELL, 0, 2.05, 0); // Stufe 4: Funkmast mit Licht
-    r.mast = m.build(0);
+    r.antenne = m.build(0);
     const b = new Geo(); // Betonwände an den Ecken der Bodenplatte, Einheitsmaß wie der Zierrat
     for (const [x, q] of [[-1, 1], [1, 1], [1, -1], [-1, -1]] as const) { b.add(box(0.2, 0.75, 0.05, 0.01, 1, 0.5), BT, x * 0.46, 0.78, q * 0.545); b.add(box(0.05, 0.75, 0.2, 0.01, 0.5, 1), BT, x * 0.545, 0.78, q * 0.46); }
     r.schutz = b.build(0.2);

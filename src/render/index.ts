@@ -184,7 +184,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       stadt.draw(st, dt, time, vx0, vx1, vz0, vz1); punkte.draw(st, sim, time, vx0, vx1, vz0, vz1);
       army.draw(st, view, alpha, sim, dt, time, vx0, vx1, vz0, vz1);
       // Bei wenig Licht fällt der Schein der Fenster auf den Boden
-      if (sh.uFenster.value > 0.3) for (const b of st.entities.values()) if (b.isBuilding && b.progress >= 1 && b.kind !== 'turm' && b.x > vx0 - 6 && b.x < vx1 + 6 && b.z > vz0 - 6 && b.z < vz1 + 6 && seen(b.x, b.z)) dec.onGround(SHAPE.glow, b.x, b.z + b.radius * 0.7, b.radius * 1.9, 0, 1, 0.5, 0.17, 0.3 * sh.uFenster.value);
+      if (sh.uFenster.value > 0.3) for (const b of st.entities.values()) if (b.isBuilding && b.progress >= 1 && b.kind !== 'turm' && b.kind !== 'minen' && b.kind !== 'bunker' && b.x > vx0 - 6 && b.x < vx1 + 6 && b.z > vz0 - 6 && b.z < vz1 + 6 && seen(b.x, b.z)) dec.onGround(SHAPE.glow, b.x, b.z + b.radius * 0.7, b.radius * 1.9, 0, 1, 0.5, 0.17, 0.3 * sh.uFenster.value);
       if (wetter.licht.lampen > 0.02) scheinwerfer(st, alpha);
       dec.flush(dt); wetter.draw(camera, cam3, cssW, cssH);
       if (shadowR !== schattenR || bild++ % STUFEN[stufe]!.jedes === 0) { gl.shadowMap.needsUpdate = true; schattenR = shadowR; }
@@ -206,9 +206,10 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
           case 'death': {
             if (!seen(e.x, e.z)) break;
             if (trupp(e.kind)) { army.wipe(e.id, e.kind, e.side); fx.dust(e.x, heightAt(map, e.x, e.z), e.z, 1.2); break; }
-            if (e.kind === 'heli' || e.kind === 'jet') { // Volltreffer in der Luft, dann schlagen die Trümmer auf
+            if (e.kind === 'heli' || e.kind === 'jet' || e.kind === 'drohne') { // Volltreffer in der Luft, dann schlagen die Trümmer auf
               const h = army.hoch(e.id, e.x, e.z, st);
-              fx.explode(e.x, e.z, 1.5, h); fx.debris(e.x, heightAt(map, e.x, e.z) + h + 1, e.z, 14, e.side, 1.3);
+              const klein = e.kind === 'drohne';
+              fx.explode(e.x, e.z, klein ? 0.8 : 1.5, h); fx.debris(e.x, heightAt(map, e.x, e.z) + h + 1, e.z, klein ? 6 : 14, e.side, klein ? 0.8 : 1.3);
               for (let i = 0; i < 6; i++) fx.smoke(e.x, heightAt(map, e.x, e.z) + (h * i) / 6, e.z, 1.4, 0.9);
               if (h > 2) fx.later(e.x, e.z, 0.55, 1.2, e.side);
               break;
@@ -292,4 +293,4 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   };
 }
 
-const DEATH: Partial<Record<string, number>> = { laster: 1.4, spaeher: 0.95, panzer: 1.6, haubitze: 1.5, bastion: 2.4, kommando: 3.4, kraftwerk: 2.3, salzwerk: 2.8, kaserne: 2.3, fabrik: 2.9, turm: 2.1, lage: 2.4, flugplatz: 3.2, moerser: 1.25, geleit: 1.3, stoerer: 1.4, bauwagen: 1.5, blockwerk: 3.4, grubenkopf: 3.4, schwarmhof: 3.4 };
+const DEATH: Partial<Record<string, number>> = { laster: 1.4, spaeher: 0.95, panzer: 1.6, haubitze: 1.5, bastion: 2.4, kommando: 3.4, kraftwerk: 2.3, salzwerk: 2.8, kaserne: 2.3, fabrik: 2.9, turm: 2.1, lage: 2.4, flugplatz: 3.2, moerser: 1.25, geleit: 1.3, stoerer: 1.4, bauwagen: 1.5, werkstatt: 1.4, jaeger: 1.5, sprenger: 2.4, bunker: 2.2, minen: 0.8, stollen: 2.3, mast: 2, blockwerk: 3.4, grubenkopf: 3.4, schwarmhof: 3.4 };

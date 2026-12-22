@@ -5,7 +5,7 @@ export interface Settings { volume: number; music: number; quality: Quality; spe
 const NATIONS: FactionId[] = ['halmark', 'varnholt', 'thalvor'];
 const KEY = 'gezeitenwerk.v1';
 const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-const base: Settings = { volume: 0.6, music: 0.5, quality: coarse ? 'mittel' : 'hoch', speed: 1, edge: true, difficulty: 'leicht', big: true, coachDone: false, player: 'halmark', enemy: 'varnholt', map: 'paesse', tageszeit: 'zufall', jahreszeit: 'zufall', wetter: 'zufall' };
+const base: Settings = { volume: 0.6, music: 0.5, quality: coarse ? 'mittel' : 'hoch', speed: 1, edge: true, difficulty: 'leicht', big: true, coachDone: false, player: 'halmark', enemy: 'varnholt', map: 'paesse', tageszeit: 'abend', jahreszeit: 'zufall', wetter: 'zufall' };
 
 function load(): Settings {
   try {
@@ -22,7 +22,7 @@ function load(): Settings {
       coachDone: r.coachDone === true,
       player, enemy: NATIONS.find(f => f === r.enemy && f !== player) ?? NATIONS.find(f => f === base.enemy && f !== player) ?? 'halmark',
       big: r.big !== false,
-      map, jahreszeit, tageszeit: ZEITEN.find(t => t === r.tageszeit) ?? 'zufall', wetter: passend(map, jahreszeit, r.wetter ?? 'zufall'),
+      map, jahreszeit, tageszeit: ZEITEN.find(t => t === r.tageszeit) ?? (r.tageszeit === 'zufall' ? 'zufall' : base.tageszeit), wetter: passend(map, jahreszeit, r.wetter ?? 'zufall'),
     };
   } catch { return { ...base }; }
 }

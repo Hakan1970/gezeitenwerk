@@ -168,9 +168,9 @@ p { margin: 0; }
 .sheet { padding: 0 8px 8px; animation: rise .18s ease-out; }
 @keyframes rise { from { transform: translateY(14px); opacity: 0 } }
 .sheet-h { display: flex; justify-content: space-between; align-items: center; margin-right: -6px; }
-.tabs { display: flex; gap: 6px; }
-.tabs button { display: flex; align-items: center; gap: 7px; min-height: 48px; font: 700 15px/1 var(--head); color: var(--dim); position: relative; padding: 0 8px; }
-.tabs .ic { width: 18px; height: 18px; }
+.tabs { display: flex; gap: 2px; }
+.tabs button { display: flex; align-items: center; gap: 7px; min-height: 48px; font: 700 15px/1 var(--head); color: var(--dim); position: relative; padding: 0 9px; min-width: 46px; justify-content: center; }
+.tabs .ic { display: none; }
 .tabs button[aria-selected="true"] { color: var(--chalk); }
 .tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: 7px; height: 3px; background: var(--brass); }
 .cards { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 5px; }
@@ -195,6 +195,7 @@ p { margin: 0; }
 .card { container-type: inline-size; } .need { display: flex; align-items: center; gap: 4px; height: 13px; font: 600 13px/1 var(--head); color: var(--brass); white-space: nowrap; } .need .ic { width: 13px; height: 13px; } .need-i .ic { display: block; width: 16px; height: 16px; color: var(--dim); } .need-t { display: none; } @container (max-width: 72px) { .card-t > b { font-size: 12px; letter-spacing: -.03em; } }
 /* Schmale Karten: Strom steht oben rechts neben dem Bild, wo am PC die Taste ist */
 @container (max-width: 84px) { .hud[data-input="touch"] .card-t { position: static; } .hud[data-input="touch"] .card .pw { position: absolute; right: 6px; top: 8px; margin: 0; } }
+@container (max-width: 64px) { .fam .card-t > b { font-size: 10.8px; letter-spacing: -.03em; } }
  @container (min-width: 104px) { .need-t { display: block; } .need-i { display: none; } }
 .sub.jam { color: var(--brass); font-weight: 600; } .sub.cloak { color: var(--own-lt); } .unit.cloak { outline: 1px dashed var(--own-lt); outline-offset: -2px; }
 .card.locked { background: rgba(255, 255, 255, .035); } .card.locked .card-t { color: var(--dim); }
@@ -309,7 +310,7 @@ p { margin: 0; }
   .hud [hidden] { display: none !important; }
   .res { gap: 14px; padding: 0 18px; } .chip:not([hidden]) ~ .chip { padding-left: 4px; } .chip { font-size: 18px; gap: 8px; } .salt { font-size: 19px; min-width: 92px; }
 
-  .sheet-h { margin: 0; } .sheet .shut { display: none; } .tabs { gap: 14px; } .tabs button { min-height: 34px; font-size: 16px; padding: 0 6px; margin-bottom: 6px; } .tabs .ic { display: none; } .tabs button[aria-selected="true"]::after { bottom: 1px; height: 2px; }
+  .sheet-h { margin: 0; } .sheet .shut { display: none; } .tabs { gap: 14px; } .tabs button { min-height: 34px; font-size: 16px; padding: 0 6px; margin-bottom: 6px; } .tabs button[aria-selected="true"]::after { bottom: 1px; height: 2px; }
   .sheet .card { min-height: 78px; justify-items: center; text-align: center; background: none; grid-template: "i" auto "t" auto / minmax(0, 1fr); align-content: start; gap: 5px; padding: 8px 3px 6px; }
   .sheet .card > .ic { width: 28px; height: 26px; } .sheet .card-t { align-items: center; gap: 4px; width: 100%; } .sheet .card-t > b { font-weight: 600; font-size: 13px; } .sheet .card .cost { color: var(--dim); } .sheet .card kbd { position: absolute; right: 6px; top: 4px; } .sheet .card .badge { right: auto !important; left: 4px; top: 3px; }
   .sheet .card.on { background: var(--glow); } .sheet .card.locked { opacity: .55; } .sheet .cards { gap: 2px; } .fams { gap: 2px; } .fam-h { padding-left: 4px; }
@@ -416,6 +417,7 @@ table { border-collapse: collapse; width: 100%; font-size: 15px; } th, td { padd
 .card.full .cost { display: none; } .card.full .card-t > b { color: var(--teal); }
 @media (min-width: 1000px) and (min-height: 600px) { .sel .lab-c { --cols: 2; gap: 6px; order: 3; } .sel.lab .tech-c { min-height: 74px; padding: 7px 8px; } .sel.lab { gap: 8px; } }
 @media (max-width: 599px) { .sheet > .cards .pw { display: none; } }
+@media (min-width: 1000px) and (max-width: 1199px) and (min-height: 600px) { .sheet > .cards .pw { display: none; } .sheet > .cards { gap: 3px; } }
 @media (max-width: 460px) { .lab-c { --cols: 2; } .tech-c { min-height: 70px; } }
 /* Meldungen mit Sprungziel sind am Tablet auch im breiten Aufbau Tippflächen */
 .hud[data-input="touch"] .toast { min-height: 44px; }
