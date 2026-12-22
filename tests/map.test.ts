@@ -41,6 +41,24 @@ describe('Karte', () => {
       for (const r of map.rocks) expect(map.blocked[tileIndex(map, r.x, r.z)]).toBe(1);
     });
   }
+  for (const kind of ['pfanne', 'schlucht'] as const) for (const seed of [0, 1, 2, 3, 17, 42, 999, 9999]) {
+    it(`${kind} ${seed}: punktsymmetrisch, verbunden, Bahn frei`, () => {
+      const { map, starts, salts } = generateMap(seed, kind), m = map.n + 1, nn = map.n * map.n;
+      expect(map.kind).toBe(kind);
+      for (let i = 0; i < m * m; i++) if (Math.abs(map.heights[i]! - map.heights[m * m - 1 - i]!) > 1e-5) throw new Error(`Höhe ${i}`);
+      const reach = flood(map.blocked, tileIndex(map, starts[0].x, starts[0].z));
+      expect(reach[tileIndex(map, starts[1].x, starts[1].z)]).toBe(1);
+      for (let i = 0; i < nn; i++) {
+        if (map.blocked[i] !== map.blocked[nn - 1 - i]) throw new Error(`Kachel ${i}`);
+        const x = i % map.n, z = Math.floor(i / map.n);
+        if (x > 0 && z > 0 && x < map.n - 1 && z < map.n - 1 && lineDist(map.rail, (x + 0.5) * map.tile, (z + 0.5) * map.tile) < RAIL_CLEAR) expect(map.blocked[i]).toBe(0);
+      }
+      for (const s of salts) expect(reach[tileIndex(map, s.x, s.z)]).toBe(1);
+      // die Pfanne ist deutlich offener als die Schlucht
+      const free = map.blocked.reduce((a, b) => a + 1 - b, 0) / nn;
+      if (kind === 'pfanne') expect(free).toBeGreaterThan(0.78); else expect(free).toBeLessThan(0.74);
+    });
+  }
   it('verschiedene Seeds geben verschiedene Karten', () => {
     expect(generateMap(1).map.heights).not.toEqual(generateMap(2).map.heights);
   });

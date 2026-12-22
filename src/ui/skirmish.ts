@@ -1,5 +1,5 @@
-import { FACTIONS } from '../shared/data';
-import type { FactionId } from '../shared/types';
+import { FACTIONS, MAPS } from '../shared/data';
+import type { FactionId, MapKind } from '../shared/types';
 import { generateMap, type World0 } from '../sim/map';
 import { h } from './dom';
 import { icon } from './icons';
@@ -49,7 +49,7 @@ export function buildSkirmish(nav: Nav, r: Extract<Route, { s: 'skirmish' }>): H
     [settings.player, settings.enemy].forEach((f, i) => { dots[i]!.style.background = FACTIONS[f].color; names[i]!.textContent = i ? `Gegner: ${FACTIONS[f].name}` : `Du: ${FACTIONS[f].name}`; });
   };
   const later = () => { clearTimeout(t); t = window.setTimeout(make, 120); };
-  const make = () => { world = generateMap(r.seed!); cv.setAttribute('aria-label', `Vorschau der Karte ${r.seed}`); paint(); };
+  const make = () => { world = generateMap(r.seed!, settings.map); cv.setAttribute('aria-label', `Vorschau: ${MAPS[settings.map].name}, Karte ${r.seed}`); paint(); };
   num.value = String(r.seed);
 
   const own = h('div', { class: 'field' }), foe = h('div', { class: 'field' }), more = h('div', { class: 'field' });
@@ -63,15 +63,27 @@ export function buildSkirmish(nav: Nav, r: Extract<Route, { s: 'skirmish' }>): H
     focus?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
     paint();
   }
-  choose(settings.player, settings.enemy); make();
-  const start = () => nav.go({ s: 'game', mode: 'gefecht', opts: { seed: r.seed!, difficulty: settings.difficulty, player: settings.player, enemy: settings.enemy } });
+  const land = h('div', { class: 'field' }), KINDS = Object.keys(MAPS) as MapKind[];
+  function terrain(k: MapKind, focus = false): void {
+    save({ map: k });
+    land.replaceChildren(h('span', { class: 'lab' }, 'Gelände'), h('div', { class: 'lands', role: 'radiogroup', 'aria-label': 'Gelände' }, ...KINDS.map(m => h('button', {
+      type: 'button', role: 'radio', class: 'foe', 'data-map': m, 'aria-checked': String(m === k), tabindex: m === k ? '0' : '-1', click: () => terrain(m, true),
+      keydown: (e: KeyboardEvent) => {
+        const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0; if (!d) return;
+        e.preventDefault(); terrain(KINDS[(KINDS.indexOf(k) + d + KINDS.length) % KINDS.length]!, true);
+      } }, h('b', {}, MAPS[m].name)))), h('p', { class: 'soft' }, MAPS[k].info));
+    if (focus) land.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
+    make();
+  }
+  choose(settings.player, settings.enemy); terrain(settings.map);
+  const start = () => nav.go({ s: 'game', mode: 'gefecht', opts: { seed: r.seed!, difficulty: settings.difficulty, player: settings.player, enemy: settings.enemy, map: settings.map } });
   return screen(nav, 'Gefecht', 'skirmish', [
     h('div', { class: 'skir' },
       h('section', { class: 'block sk-o' }, own, foe, more),
-      h('section', { class: 'block sk-m' }, h('div', { class: 'prev' }, cv),
+      h('section', { class: 'block sk-m' }, land, h('div', { class: 'prev' }, cv),
         h('ul', { class: 'key' }, ...dots.map((d, i) => h('li', {}, d, names[i]!)), h('li', {}, h('i', { class: 'k-salt' }), 'Salz'), h('li', {}, h('i', { class: 'k-rail' }), 'Bahnlinie')),
         h('div', { class: 'seed' }, h('label', { class: 'lab', for: 'kartennummer' }, 'Kartennummer'), num,
           h('button', { type: 'button', class: 'btn', click: () => { r.seed = roll(); num.value = String(r.seed); make(); } }, sicon('wuerfel'), h('span', {}, 'Würfeln'))),
-        h('p', { class: 'soft' }, 'Du gewinnst, wenn alle Gebäude des Gegners zerstört sind. Dieselbe Kartennummer ergibt immer dieselbe Karte.')))],
+        h('p', { class: 'soft' }, 'Du gewinnst, wenn alle Gebäude des Gegners zerstört sind. Gelände und Kartennummer ergeben zusammen immer dieselbe Karte.')))],
   [difficulty(() => {}), h('button', { type: 'button', class: 'btn prime big', click: start }, icon('play'), h('span', {}, 'Gefecht starten'))]);
 }

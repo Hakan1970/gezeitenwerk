@@ -26,8 +26,12 @@ for (const [name, opts] of Object.entries(formats).filter(([n]) => !want.length 
   await press(/^Gefecht/);
   const nation = { pc: 'thalvor', handy: 'varnholt', quer: 'halmark' }[name];
   await page.locator(`[data-nation=${nation}]`).first().click();
+  // jedes Format spielt auf einem anderen Gelände
+  const land = { pc: 'schlucht', handy: 'pfanne', quer: 'paesse' }[name];
+  await page.locator(`[data-map=${land}]`).click();
   await press('Gefecht starten');
   await ready(page);
+  if (await page.evaluate(() => window.__gw.game.state.map.kind) !== land) { failed = true; console.log(`FEHLT ${name} falsches Gelände`); }
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `e2e/shots/${name}-start.png` });
   const built = await erect(page, ['kraftwerk', 'kraftwerk', 'kaserne', 'fabrik', 'lage', 'turm']);

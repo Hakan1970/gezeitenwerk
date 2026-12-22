@@ -122,12 +122,13 @@ h1:focus-visible, h2:focus-visible { outline: none; }
 .seed input { width: 100%; min-width: 0; min-height: 48px; padding: 0 12px; border-radius: var(--r); border: 1px solid var(--line); background: var(--ink); font: 700 20px/1 var(--head); font-variant-numeric: tabular-nums; -webkit-user-select: text; user-select: text; }
 .sk-o { display: grid; gap: 20px; } .foes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .foe { display: grid; justify-items: center; align-content: center; gap: 5px; min-height: 84px; padding: 8px 4px; text-align: center; border-radius: var(--r); background: var(--panel2); box-shadow: inset 0 0 0 1px var(--line); } .foe b { font: 700 17px/1.1 var(--head); } .foe span { font-size: 13px; line-height: 1.1; color: var(--dim); } .foe .flag { width: 32px; height: 32px; }
+.lands { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .lands .foe { min-height: 56px; padding: 6px 4px; } .lands .foe b { font-size: 15px; hyphens: auto; }
 .foe:disabled { cursor: default; background: none; } .foe:disabled .flag { opacity: .45; } .foe:disabled b { color: var(--dim); }
 .nation { display: grid; gap: 8px; padding: 12px 14px; border-left: 3px solid var(--brass); background: rgba(24, 30, 23, .6); } .nation h3 { margin: 6px 0 0; font: 700 15px/1.2 var(--head); }
 .chips { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(134px, 1fr)); gap: 6px 10px; font-size: 14px; } .chips li { display: flex; align-items: center; gap: 7px; min-width: 0; } .chips .ic { width: 20px; height: 20px; color: var(--teal); }
 .foe[aria-checked="true"] { box-shadow: inset 0 0 0 2px var(--brass); background: #3f4a39; }
 @media (max-width: 599px) and (orientation: portrait) { .prev { max-width: min(100%, 34vh); } }
-@media (orientation: landscape) and (max-height: 499px) { .skir { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: start; } .skir .block { padding: 12px; } .key { display: none; } .foe { min-height: 64px; } }
+@media (orientation: landscape) and (max-height: 499px) { .skir { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: start; } .skir .block { padding: 12px; } .key { display: none; } .foe { min-height: 64px; } .lands { grid-template-columns: 1fr; gap: 6px; } .lands .foe { min-height: 44px; } }
 
 /* ---------- Spielstände ---------- */
 .slots { display: grid; gap: 8px; }

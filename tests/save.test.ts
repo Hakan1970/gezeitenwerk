@@ -22,6 +22,11 @@ const play = (opts: NewGameOptions, seconds: number): Game => {
 const copy = (s: SaveGame): SaveGame => JSON.parse(JSON.stringify(s)) as SaveGame;
 
 describe('Speichern und Laden', () => {
+  it('freies Spiel auf eigenem Gelände: das Gelände bleibt nach dem Laden gleich', () => {
+    const a = play({ seed: 4, difficulty: 'normal', player: 'thalvor', enemy: 'halmark', map: 'schlucht' }, 60), b = loadGame(copy(a.save()))!;
+    expect(b.state.map.kind).toBe('schlucht');
+    expect(digest(b)).toBe(digest(a));
+  }, 30000);
   // aus jeder Kampagne eine Mission; ein zweiter Computer führt die Seite des Menschen, seine Befehle stehen im Protokoll
   for (const [mission, at] of CHAPTERS.map((c, i) => [c.missions[i % c.missions.length]!.id, [60, 90, 150][i % 3]!] as const)) {
     it(`${mission}: nach ${at} s gespeichert, geladen und weitergespielt ergibt dasselbe`, () => {
