@@ -40,6 +40,12 @@ const ART = {
   heli: '<path class="s" d="M3 7h26M16 7v4"/><path d="M8 12h11c5 0 8 3 9 7H15l-2-3H8z"/><path class="l" d="M20 13c3 .5 5 2.500 6 5h-6z"/><path d="M1 9h3l1 4h6v3H4z"/><path class="s" d="M12 25h15M17 19v6M23 19v6"/>',
   jet: '<path d="M16 1l3 9v3l11 8v3l-11-3v4l4 4v2l-7-2-7 2v-2l4-4v-4L2 24v-3l11-8v-3z"/><path class="l" d="M14.500 7h3v6h-3z"/>',
   flugplatz: '<path d="M2 22h28v7H2z"/><path class="l" d="M5 25h4v1.500H5zM14 25h4v1.500h-4zM23 25h4v1.500h-4z"/><path d="M4 12h5v9H4zM2.500 6h8v5h-8z"/><path d="M22 3l1.500 6L30 14v2l-6.500-2v3l2 2v1l-3.500-1-3.500 1v-1l2-2v-3L14 16v-2l6.500-5z"/>',
+  blockwerk: '<path d="M2 24h28v5H2z"/><path class="s" d="M5 23L25 6M9 24L29 7"/><path class="l" d="M18 24V14l6-5v15z"/><path d="M8 9l5-3 5 3-1 6-6 1-4-3z"/>',
+  grubenkopf: '<path d="M2 25h28v4H2z"/><path class="s" d="M8 25l5-15M22 25l-5-15M10 19h10M12 14h6M17 11l12 13"/><circle class="s" cx="15" cy="7" r="4"/><path class="l" d="M12 20h6v5h-6z"/>',
+  schwarmhof: '<path d="M2 25h28v4H2z"/><path class="l" d="M3 19h26v5H3z"/><path d="M12 10h8v5h-8z"/><path class="s" d="M12 11L7 8M20 11l5-3M3 7h8M21 7h8M16 15v3"/>',
+  steinschlag: '<path d="M4 6l5-3 5 2 1 5-4 4-6-1-2-3zM17 12l5-2 5 3v5l-5 3-5-3z"/><path class="l" d="M7 19l4-1 3 3-1 4-5 1-3-3z"/><path class="s" d="M2 29.500h28M21 3l5 4M26 3v4h-4"/>',
+  grubenbruch: '<path d="M1 9h8l3 7 4 9 4-9 3-7h8v5h-5l-5 9-3 7h-4l-3-7-5-9H1z"/><path class="s l" d="M12 5l2 5-2 3M20 3l-2 6 2 4"/>',
+  frachtschwarm: '<path d="M6 7h5v4H6zM21 7h5v4h-5zM13 19h6v5h-6z"/><path class="s" d="M3 5h4M10 5h4M18 5h4M25 5h4M10 16h5M17 16h5M13 19l-2-3M19 19l2-3"/><path class="l" d="M7 12h3v3H7zM22 12h3v3h-3zM14.500 25h3v4h-3z"/>',
   angriff: '<circle class="s" cx="16" cy="16" r="9"/><path class="s" d="M16 2v9M16 21v9M2 16h9M21 16h9"/>',
   reparieren: '<path d="M29 9l-5 5-4-2-1-4 5-5c-6-1-10 3-10 8l-1 2L3 23c-2 2-1 4 0 5s4 1 5 0l10-10 2-1c5 0 10-3 9-8z"/>',
   karte: '<path class="s" d="M3 7l8-3 10 4 8-3v20l-8 3-10-4-8 3zM11 4v20M21 8v20"/>',
@@ -64,11 +70,12 @@ const _kinds: Record<Kind, IconName> = {
   laster: 'laster', schuetzen: 'schuetzen', raketen: 'raketen', spaeher: 'spaeher', panzer: 'panzer', haubitze: 'haubitze', kommando: 'kommando',
   kraftwerk: 'kraftwerk', salzwerk: 'salzwerk', kaserne: 'kaserne', fabrik: 'fabrik', turm: 'turm', pioniere: 'pioniere', bastion: 'bastion',
   scharf: 'scharf', sturm: 'sturm', saboteure: 'saboteure', moerser: 'moerser', geleit: 'geleit', bauwagen: 'bauwagen', stoerer: 'stoerer', lage: 'lage',
-  flak: 'flak', heli: 'heli', jet: 'jet', flugplatz: 'flugplatz',
+  flak: 'flak', heli: 'heli', jet: 'jet', flugplatz: 'flugplatz', blockwerk: 'blockwerk', grubenkopf: 'grubenkopf', schwarmhof: 'schwarmhof',
 };
 export const kindIcon = (k: Kind): IconName => _kinds[k];
 const _powers: Record<PowerId, IconName> = {
   aufklaerung: 'aufklaerung', versorgung: 'versorgung', trommelfeuer: 'trommelfeuer', bergung: 'bergung', konvoi: 'konvoi', funkstoerung: 'funkstoerung',
+  steinschlag: 'steinschlag', grubenbruch: 'grubenbruch', frachtschwarm: 'frachtschwarm',
 };
 const _techs: Record<TechId, IconName> = { trupps: 'schuetzen', fahrzeuge: 'panzer', gebaeude: 'turm', versorgung: 'salz' };
 export const techIcon = (t: TechId): IconName => _techs[t];

@@ -240,6 +240,24 @@ for (const [fmt, opts] of formats) {
     await page.evaluate(() => { const { game, ui, renderer } = window.__gw, c = renderer.camera; ui.handleEvents([{ type: 'power', side: 1, power: 'trommelfeuer', x: c.x, z: c.z }, { type: 'power', side: 1, power: 'konvoi', x: 5, z: 5 }]); void game; });
     await check('faehigkeit-gegner');
 
+    // Superwaffen beider Seiten: dritter Knopf und Countdown des Gegners stehen dauerhaft im Bild
+    await page.evaluate(() => {
+      const g = window.__gw.game, own = { halmark: 'blockwerk', varnholt: 'grubenkopf', thalvor: 'schwarmhof' };
+      for (const side of [0, 1]) {
+        const c = g.starts[side], kind = own[g.state.factions[side]];
+        out: for (let r = 10; r < 40; r += 2) for (let a = 0; a < 6.28; a += 0.4) { const at = { x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r }; if (g.siteCheck(side, kind, at, false).ok) { g.placeBuilding(kind, side, at); break out; } }
+      }
+      g.step();
+    });
+    await page.waitForTimeout(600);
+    for (const c of ['.power.super', '.foe-super']) if (!(await page.locator(c).first().isVisible())) { failed++; console.log(`FEHLT ${fmt} Superwaffe: ${c}`); }
+    await check('superwaffen');
+    // Das Bauwerk selbst bietet seine Superwaffe an
+    const waehle = (an) => page.evaluate((an) => { const { game, ui } = window.__gw, sel = ui.view.selected, b = [...game.state.entities.values()].find((e) => e.side === 0 && ['blockwerk', 'grubenkopf', 'schwarmhof'].includes(e.kind)); sel.clear(); if (an && b) sel.add(b.id); }, an);
+    await waehle(true); await page.waitForTimeout(600);
+    if (!(await page.locator('.do-superwaffe').isVisible())) { failed++; console.log(`FEHLT ${fmt} Superwaffe am Bauwerk`); }
+    await check('superwaffe-bauwerk'); await waehle(false); await page.waitForTimeout(300);
+
     // Bauplatz
     await press('.dock .crew');
     await press('.card[data-kind=turm]');

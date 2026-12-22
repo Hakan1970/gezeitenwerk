@@ -1,4 +1,4 @@
-import { AUSBAU, BUILDINGS, FACTIONS, BUILD_ORDER, POWERS, TECHS, defOf, techStep } from '../shared/data';
+import { AUSBAU, BUILDINGS, FACTIONS, BUILD_ORDER, POWERS, TECHS, defOf, techStep, isSuper } from '../shared/data';
 import { CHAPTERS } from '../campaign/missions';
 import { tileIndex } from '../shared/terrain';
 import type { BuildingKind, Entity, GameEvent, TechId, UIContext } from '../shared/types';
@@ -46,6 +46,8 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
   ctl.changed = () => { dirty.v = true; };
   ctl.notify = hud.toast;
   const jump = (p: { x: number; z: number }) => { sound.ui('click'); cam.goTo(p); };
+  /** Bauwerk der gegnerischen oder eigenen Superwaffe */
+  const site = (side: 0 | 1) => { for (const e of st.entities.values()) if (e.side === side && e.isBuilding && BUILDINGS[e.kind as BuildingKind].volk) return { x: e.x, z: e.z }; return undefined; };
   const coach = createCoach(ctl, hud.notes, hud.hint, ses.mode === 'tutorial' ? 'tutorial' : CHAPTERS.some(c => c.missions[0]?.id === ctx.opts.mission) ? 'mission' : null, ctx.onCampaign);
   const goals = createObjectives(st, hud.notes, jump), radio = createRadio(hud.notes);
   const chronicle = createChronicle(st);
@@ -137,6 +139,16 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
           if (now - lastPulse > 1500) { lastPulse = now; map.pulse(e); }
           const c = renderer.camera, far = Math.hypot(c.x - e.x, c.z - e.z) > c.dist * 0.6;
           if (now - lastAlarm > 9000 && far) { lastAlarm = now; hud.toast('Du wirst angegriffen.', 'alarm', ctl.lastAlert); vibrate([40, 60, 40]); }
+        } else if (e.type === 'countdown') {
+          const name = POWERS[e.power].name;
+          if (e.side === 1) { hud.toast(e.left ? `Feindliche Superwaffe: ${name} in ${e.left} Sekunden bereit.` : `Feindliche Superwaffe bereit: ${name}.`, 'alarm', site(1)); if (!e.left) vibrate([80, 60, 80]); }
+        } else if (e.type === 'aborted') {
+          hud.toast(e.side === 0 ? 'Deine Vortriebsmaschine steckt fest: Der Grubenkopf ist ausgefallen.' : 'Die gegnerische Vortriebsmaschine steckt fest.', e.side === 0 ? 'warn' : 'info', { x: e.x, z: e.z });
+        } else if (e.type === 'built' && e.side === 1 && BUILDINGS[e.kind].volk) {
+          const at = site(1); hud.toast(`${nominative(st.factions[1])} hat eine Superwaffe errichtet: ${BUILDINGS[e.kind].name}.`, 'alarm', at); if (at) { ctl.lastAlert = at; map.pulse(at); } vibrate([80, 60, 80]);
+        } else if (e.type === 'power' && e.side === 1 && isSuper(e.power)) {
+          const at = { x: e.x, z: e.z }; ctl.lastAlert = at; map.pulse(at);
+          hud.toast(`${POWERS[e.power].name}! ${POWERS[e.power].counter}`, 'alarm', at); vibrate([120, 60, 120, 60, 120]);
         } else if (e.type === 'power' && e.side === 1) {
           const p = POWERS[e.power], fire = e.power === 'trommelfeuer', at = { x: e.x, z: e.z };
           // Wirkt sie ohne Zielgebiet oder im Verborgenen, verrät die Meldung den Ort nicht

@@ -1,5 +1,5 @@
-import { UNITS } from '../shared/data';
-import type { Entity } from '../shared/types';
+import { BUILDINGS, POWERS, UNITS, isSuper } from '../shared/data';
+import type { BuildingKind, Entity, PowerId } from '../shared/types';
 import { armed, foot, mender, type Controller } from './controller';
 import { kindIcon, type IconName } from './icons';
 
@@ -10,7 +10,7 @@ import { kindIcon, type IconName } from './icons';
  * - Einheit: Eintrag in UNITS genügt. Ihre Karte erscheint bei dem Gebäude, das in `from` steht.
  * - Gebäude: Eintrag in BUILDINGS und BUILD_ORDER genügt. Seine Karte erscheint beim Baufahrzeug.
  * - Ausbau eines Gebäudes: Eintrag in AUSBAU genügt.
- * - Eigener Befehl, etwa eine Fähigkeit oder eine Superwaffe: hier eine Zeile in BEFEHLE.
+ * - Eigener Befehl, etwa eine Fähigkeit (Beispiel: superwaffe): hier eine Zeile in BEFEHLE.
  */
 export interface Befehl {
   id: string;
@@ -31,7 +31,12 @@ export interface Befehl {
 
 const load = (c: Controller): boolean => c.list().some(e => e.side === 0 && e.aboard > 0);
 
+/** Superwaffe, die zu diesem Bauwerk gehört */
+const superOf = (b: Entity | null): PowerId | undefined => (b && b.progress >= 1 && BUILDINGS[b.kind as BuildingKind].volk ? (Object.keys(POWERS) as PowerId[]).find(id => isSuper(id) && POWERS[id].site === b.kind) : undefined);
+
 export const BEFEHLE: Befehl[] = [
+  { id: 'superwaffe', icon: 'angriff', label: 'Auslösen', title: 'Superwaffe auslösen', info: c => { const id = superOf(c.building()); return id ? POWERS[id].info : ''; },
+    when: (_c, _us, b) => !!superOf(b), run: (c, b) => { const id = superOf(b); if (id) c.usePower(id); }, on: c => !!c.aiming && c.aiming === superOf(c.building()), why: c => { const id = superOf(c.building()); return id ? c.whyNotPower(id) : ''; } },
   { id: 'angriff', icon: 'angriff', label: 'Angriff', title: 'Angriffsmarsch', key: 'A', info: 'Rückt vor und bekämpft alles auf dem Weg.',
     when: (_, us) => us.some(armed), run: c => c.setMode('attack', c.touch), on: c => c.mode === 'attack' },
   { id: 'reparatur', icon: 'reparieren', label: 'Reparatur', title: 'Reparieren und erobern', key: 'F', info: 'Danach ein beschädigtes eigenes Ziel oder ein gegnerisches Gebäude wählen. Rechtsklick darauf geht auch direkt.',

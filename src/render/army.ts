@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { AUSBAU, BUILDINGS, FACTIONS, TICK, UNITS, WRECK_SECONDS, boostOf, dirAngle, liftOf } from '../shared/data';
+import { AUSBAU, BUILDINGS, FACTIONS, TICK, UNITS, WRECK_SECONDS, boostOf, dirAngle, liftOf, POWERS } from '../shared/data';
+import { LANE, LANE_HALF } from '../shared/superwaffen';
 import { heightAt, tileIndex } from '../shared/terrain';
 import type { BuildingKind, Entity, FactionId, GameState, Kind, UnitKind, ViewState, Wreck } from '../shared/types';
 import { SHAPE, type Bars, type Decals, type Effects } from './fx';
@@ -12,14 +13,14 @@ const CAP: Record<PartName, number> = {
   panzer: 130, panzerturm: 130, haubitze: 130, haubitzturm: 130, bastion: 60, bastionturm: 60, kette: 520, rohr: 320, panzerung: 200, verkleidung: 200, zusatz: 130, abzeichen: 900, mast: 160, schutz: 90,
   kommando: 8, radar: 8, kraftwerk: 40, turbine: 40, salzwerk: 24, kaserne: 24, fabrik: 24, turm: 48, turmkopf: 48, lage: 16, zierH: 90, zierV: 90, zierT: 90,
   scharf: 260, stuermer: 640, saboteur: 390, moerser: 130, geleit: 130, geleitturm: 130, bauwagen: 60, ausleger: 60, propeller: 4, stoerer: 130, stoerant: 130, flieger: 4, kiste: 64,
-  flak: 90, flakturm: 90, heli: 70, rotor: 70, jet: 40, bombe: 80, flugplatz: 12,
+  flak: 90, flakturm: 90, heli: 70, rotor: 70, jet: 40, bombe: 80, flugplatz: 12, blockwerk: 4, grubenkopf: 4, schwarmhof: 4, brocken: 40, seilrad: 8, drohne: 220,
   geruest: 24, salz: 80, truemmer: 120, geschoss: 300, rakete: 128, flagge: 48,
 };
-const NOSHADOW: PartName[] = ['geschoss', 'rakete', 'truemmer', 'ladung', 'rad', 'schaufel', 'mg', 'radar', 'flagge', 'panzerung', 'verkleidung', 'zusatz', 'abzeichen', 'mast', 'schutz', 'propeller', 'geleitturm', 'kette', 'stoerant', 'flieger', 'kiste', 'rotor', 'bombe', 'zierH', 'zierV', 'zierT'];
+const NOSHADOW: PartName[] = ['geschoss', 'rakete', 'truemmer', 'ladung', 'rad', 'schaufel', 'mg', 'radar', 'flagge', 'panzerung', 'verkleidung', 'zusatz', 'abzeichen', 'mast', 'schutz', 'propeller', 'geleitturm', 'kette', 'stoerant', 'flieger', 'kiste', 'rotor', 'bombe', 'seilrad', 'drohne', 'zierH', 'zierV', 'zierT'];
 const SOLDATEN: PartName[] = ['schuetze', 'raketner', 'pionier', 'scharf', 'stuermer', 'saboteur'];
 /** Gebäude, die im Bau auf ihre Bauhöhe gekappt werden, auch im Schatten */
-const ROHBAU: PartName[] = ['kommando', 'kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'turm', 'lage', 'flugplatz'];
-const TOP: Record<Kind, number> = { flak: 3.2, heli: 3.0, jet: 2.4, flugplatz: 5.2, laster: 2.8, schuetzen: 2.5, raketen: 2.5, spaeher: 2.7, panzer: 2.7, haubitze: 3.0, pioniere: 2.5, bastion: 3.9, kommando: 8.4, kraftwerk: 5, salzwerk: 5.2, kaserne: 3.4, fabrik: 5.4, turm: 4.0, scharf: 2.4, sturm: 2.5, saboteure: 2.4, moerser: 2.8, geleit: 2.7, bauwagen: 4.2, stoerer: 4.6, lage: 5.6 };
+const ROHBAU: PartName[] = ['kommando', 'kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'turm', 'lage', 'flugplatz', 'blockwerk', 'grubenkopf', 'schwarmhof'];
+const TOP: Record<Kind, number> = { blockwerk: 7.4, grubenkopf: 10.4, schwarmhof: 8, flak: 3.2, heli: 3.0, jet: 2.4, flugplatz: 5.2, laster: 2.8, schuetzen: 2.5, raketen: 2.5, spaeher: 2.7, panzer: 2.7, haubitze: 3.0, pioniere: 2.5, bastion: 3.9, kommando: 8.4, kraftwerk: 5, salzwerk: 5.2, kaserne: 3.4, fabrik: 5.4, turm: 4.0, scharf: 2.4, sturm: 2.5, saboteure: 2.4, moerser: 2.8, geleit: 2.7, bauwagen: 4.2, stoerer: 4.6, lage: 5.6 };
 
 /** Fahrzeuge aus Baukastenteilen. gun: Höhe und Vorlauf ab Turmmitte, Dicke, Länge, Ruhewinkel */
 interface Wagen { turm: PartName; ty: number; tz: number; gun: [number, number, number, number, number]; ketten: number[]; ks: [number, number, number]; kick: number }
@@ -93,6 +94,9 @@ export class Army {
   strich = 1;
   /** Farben ohne Volkskennung, für Bodenmarken */
   readonly farbe: number[][];
+  /** wie weit die Superwaffe je Seite geladen ist, 0..1; pausiert = steht still */
+  private readonly ladung: [number, number] = [0, 0];
+  private readonly steht: [boolean, boolean] = [false, false];
   private aimC = new THREE.Color(); private aimS = '';
 
   constructor(mat: THREE.Material, soldat: THREE.Material, private readonly volk: readonly FactionId[], private readonly dec: Decals, private readonly bars: Bars, private readonly fx: Effects, private readonly ground: Ground) {
@@ -210,6 +214,7 @@ export class Army {
     const { map } = state, stamp = ++this.stamp; this.jetzt = state.time + (alpha - 1) * TICK;
     this.dec.drawBoden(dt, vx0, vx1, vz0, vz1);
     const lack0 = state.players[0].powerUsed > state.players[0].powerMade, lack1 = state.players[1].powerUsed > state.players[1].powerMade;
+    for (const s of [0, 1] as const) for (const p of state.players[s].powers) if (POWERS[p.id].site) { this.ladung[s] = p.locked ? 0 : 1 - p.ready / (p.span ?? POWERS[p.id].cooldown); this.steht[s] = !!p.paused; }
     for (const e of state.entities.values()) {
       const v = this.getVis(e); v.stamp = stamp;
       const x = e.px + (e.x - e.px) * alpha, z = e.pz + (e.z - e.pz) * alpha;
@@ -610,6 +615,19 @@ export class Army {
       const rec = v.recoil * v.recoil, y = wrap(v.aim - heading) + (e.targetId === null && !lack ? Math.sin(time * 0.4 + e.id) * 0.3 : 0), g = EXTRA.turm[1]!, f = g[3] - rec * 0.3;
       this.put('turmkopf', tint, glow, 0, a![2], 0, 0, y);
       this.put('rohr', tint, 1, Math.sin(y) * f, g[2], Math.cos(y) * f, lack ? 0.2 : -0.02, y, 0, g[4], g[5], g[6]);
+    } else if (kind === 'blockwerk') {
+      // Der nächste Block kriecht die Schleuderbahn hinab in Stellung, bis er gespannt ist
+      const k = clamp(this.ladung[e.side]!, 0, 1), q = 0.78 - 0.62 * k;
+      this.put('brocken', WHITE, 1, 0.4, 0.95 + 5.45 * q + 0.95, 3.6 - 7.9 * q, 0, 0.4, 0, 1.05);
+      if (live && k >= 1 && Math.random() < dt * 4) this.fx.dust(wx(0.4, 3), gy + 1, wz(0.4, 3), 1.2);
+    } else if (kind === 'grubenkopf') {
+      if (!this.steht[e.side]!) v.spin = (v.spin + dt * (this.ladung[e.side]! >= 1 ? 0.4 : 2.6)) % 6.2832;
+      for (const [n, a] of EXTRA.grubenkopf.entries()) this.put('seilrad', tint, glow, a[1], a[2], a[3], n ? -v.spin : v.spin);
+      if (live && !this.steht[e.side]! && Math.random() < dt * 4) { const lx = 2.3 + Math.random(); this.fx.dust(wx(lx, 2.4), gy + 2, wz(lx, 2.4), 1.6); };
+    } else if (kind === 'schwarmhof') {
+      // So viele Startplätze sind belegt, wie der Schwarm geladen ist
+      const voll = Math.floor(clamp(this.ladung[e.side]!, 0, 1) * 24);
+      for (let i = 0; i < voll; i++) { const reihe = Math.floor(i / 6); this.put('drohne', tint, glow, -3.35 + (i % 6) * 0.92, 1.28 + reihe * 0.95, 2.6 - reihe * 1.55, 0, 0, 0, 0.8); }
     } else if (kind === 'salzwerk') {
       // Brocken auf dem Förderband
       for (let i = 0; i < 4; i++) {
@@ -639,6 +657,7 @@ export class Army {
   private zielen(a: NonNullable<ViewState['aim']>, time: number): void {
     const col = a.color ?? '#ffd27a'; if (col !== this.aimS) { this.aimS = col; this.aimC.set(col); }
     const c = this.aimC, r = Math.sqrt(c.r), g = Math.sqrt(c.g), b = Math.sqrt(c.b), k = Math.max(a.r, 1.5);
+    if (a.heading !== undefined) { this.bahn(a.x, a.z, a.heading, time * 6, r, g, b, 1); return; }
     this.circle(a.x, a.z, k, time * 6, r, g, b, 1, 0.75);
     this.circle(a.x, a.z, k * 0.93, -time * 6, r, g, b, 0.35, 0.5);
     this.dec.onGround(SHAPE.ping, a.x, a.z, 1.6 + 0.15 * Math.sin(time * 5), 0, r, g, b, 0.95);
@@ -667,6 +686,14 @@ export class Army {
   circle(x: number, z: number, r: number, time: number, cr: number, cg: number, cb: number, ca: number, dick = 0.62): void {
     const n = Math.round(r * 2.4);
     for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832 + time * 0.03; this.dec.onGround(SHAPE.dash, x + Math.sin(a) * r, z + Math.cos(a) * r, dick * this.strich, a + Math.PI / 2, cr, cg, cb, ca); }
+  }
+
+  /** Bahn des Steinschlags: zwei gestrichelte Ränder, dazwischen Pfeile in Rollrichtung */
+  bahn(x: number, z: number, heading: number, time: number, r: number, g: number, b: number, a: number): void {
+    const s = Math.sin(heading), c = Math.cos(heading), n = 22, lauf = (time * 0.25) % 1;
+    for (let i = 0; i < n; i++) { const l = -LANE + ((i + 0.5) * 2 * LANE) / n; for (const q of [-LANE_HALF, LANE_HALF]) this.dec.onGround(SHAPE.dash, x + s * l + c * q, z + c * l - s * q, 0.95 * this.strich, heading, r, g, b, a); }
+    for (const l of [-LANE, LANE]) for (let i = 0; i < 8; i++) { const q = -LANE_HALF + ((i + 0.5) * LANE_HALF) / 4; this.dec.onGround(SHAPE.dash, x + s * l + c * q, z + c * l - s * q, 0.8 * this.strich, heading + Math.PI / 2, r, g, b, a); }
+    for (let i = 0; i < 6; i++) { const l = -LANE + ((i + lauf) * 2 * LANE) / 6; for (const q of [-5, 0, 5]) this.dec.onGround(SHAPE.chevron, x + s * l + c * q, z + c * l - s * q, 1.5, heading, r, g, b, a * 0.8 * Math.min(1, (LANE - Math.abs(l)) / 4)); }
   }
 
   private ghost(state: GameState, view: ViewState, time: number): void {
