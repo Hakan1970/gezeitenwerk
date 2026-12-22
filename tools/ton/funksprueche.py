@@ -89,7 +89,7 @@ SPRUECHE = {
         },
         'fahrer': {
             'laster': {'wahl': ['Laster hört, was brauchst du?', 'Der Diesel läuft.', 'Kipper ist leer.'], 'los': ['Ich fahre los.', 'Bin gleich da.', 'Die Straße kenne ich.'], 'salz': ['Ich hole neues Salz.', 'Das wird eine volle Fuhre.', 'Zur Salzpfanne, alles klar.'], 'beschuss': ['Hilfe, die schießen auf meinen Laster!', 'Ich habe nur Salz geladen!']},
-            'werkstatt': {'wahl': ['Rüstwagen hier, zeig her.'], 'los': ['Ich komme mit dem großen Kasten.'], 'werkzeug': ['Passt nicht, wird passend gemacht.', 'Noch eine Schraube, dann rollt er.']},
+            'werkstatt': {'wahl': ['Rüstwagen hier, zeig her.'], 'los': ['Ich komme mit dem großen Kasten.'], 'werkzeug': ['Haben wir nicht, bauen wir.', 'Noch eine Schraube, dann rollt er.']},
         },
         'panzer': {
             'panzer': {'wahl': ['Panzer hört.', 'Vierzig Tonnen, gut gelaunt.'], 'los': ['Aus dem Weg, wir rollen.', 'Ketten durch den Schotter.'], 'feuer': ['Dicke Granate, Feuer!', 'Den drücken wir platt!', 'Rohr heiß, weiter!'], 'beschuss': ['Hat da wer geklopft?', 'Das gibt eine Beule!']},
@@ -153,6 +153,8 @@ def zeilen(volk, stimme):
             for i, t in enumerate(texte): yield f'{wer}_{was}{i + 1}', t
 
 
+# Regie für den lauten Teil; Leise rufen nicht
+REGIE = {('halmark', 'auge'): '[softly] ', ('thalvor', 'schatten'): '[whispers] '}
 LAUT = ('feuer', 'beschuss', 'angriff', 'basis', 'weg')
 
 
@@ -166,7 +168,7 @@ def aufnahme(volk, stimme):
 def text(volk, stimme):
     """Eine Aufnahme je Stimme: Leerzeilen erzeugen die Pausen, an denen später geschnitten wird"""
     ruhig, laut = aufnahme(volk, stimme)
-    return '\n\n'.join([t for _, t in ruhig] + [('[shouting] ' if i == 0 else '') + t for i, (_, t) in enumerate(laut)])
+    return '\n\n'.join([t for _, t in ruhig] + [(REGIE.get((volk, stimme), '[shouting] ') if i == 0 else '') + t for i, (_, t) in enumerate(laut)])
 
 
 if __name__ == '__main__':

@@ -15,7 +15,8 @@ from funksprueche import SPRUECHE, zeilen
 ORDNER = sys.argv[1]
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../src/render/ton')
 SR = 32000
-FUNK = 'highpass=f=300,lowpass=f=3800,acompressor=threshold=-20dB:ratio=4:makeup=4'
+# Funkgerät: enges Band mit betonten Mitten, dazu in funkgeraet() Verzerrung, Rauschen und Knacken der Sprechtaste
+FUNK = 'highpass=f=430:poles=2,highpass=f=430:poles=2,lowpass=f=3400:poles=2,lowpass=f=3400:poles=2,equalizer=f=1900:t=q:w=1.0:g=6,acompressor=threshold=-24dB:ratio=6:makeup=6'
 TEXTE = {v: {k: t for r in SPRUECHE[v] for k, t in zeilen(v, r)} for v in SPRUECHE}
 ohr = WhisperModel('small', compute_type='int8', cpu_threads=4)
 glatt = lambda t: re.sub('[^a-zäöüß]', '', t.lower())
@@ -64,6 +65,27 @@ def rand(y, grenze=0.02):
     return y[max(laut[0] - int(0.03 * SR), 0):laut[-1] + int(0.08 * SR)]
 
 
+def band(n, g, von, bis):
+    f = np.fft.rfftfreq(n, 1 / SR)
+    x = np.fft.irfft(np.fft.rfft(g.normal(0, 1, n)) * ((f > von) & (f < bis)), n)
+    return x / np.sqrt(np.mean(x ** 2))
+
+
+def funkgeraet(y, nr):
+    """Gleiche Lautheit für alle, dann übersteuert wie ein kleiner Lautsprecher, mit offener Leitung davor und danach"""
+    g = np.random.default_rng(nr)
+    y = y / max(np.sqrt(np.mean(y ** 2)), 1e-5) * 0.2
+    y = np.tanh(y * 2.6) * 0.42 + np.clip(y, -0.16, 0.16) * 0.9
+    vor, nach = int(0.07 * SR), int(0.13 * SR)
+    y = np.concatenate([np.zeros(vor), y, np.zeros(nach)])
+    y += band(len(y), g, 500, 3000) * 0.022
+    # Taste drücken: kurzer Klick; loslassen: Rauschstoß, der abreißt
+    k = int(0.012 * SR); y[:k] += band(k, g, 900, 3200) * np.linspace(0.3, 0, k)
+    e = int(0.075 * SR); y[-e:] += band(e, g, 700, 3200) * 0.13 * np.concatenate([np.ones(e - 160), np.linspace(1, 0, 160)])
+    y[:32] *= np.linspace(0, 1, 32); y[-64:] *= np.linspace(1, 0, 64)
+    return (np.tanh(y * 1.15) * 0.92).astype('f4')
+
+
 fertig = {v: {} for v in SPRUECHE}
 for datei, (volk, keys) in json.load(open(f'{ORDNER}/aufnahmen.json')).items():
     x16, x = lade(f'{ORDNER}/{datei}', 16000), lade(f'{ORDNER}/{datei}', SR, FUNK)
@@ -74,9 +96,7 @@ for datei, (volk, keys) in json.load(open(f'{ORDNER}/aufnahmen.json')).items():
         g = gleich(TEXTE[volk][key], gehoert)
         if g < 0.85: print(f'prüfen ({g:.2f}) {volk} {key}: „{TEXTE[volk][key]}“ gehört: „{gehoert}“')
         y = rand(x[int(schnitt[i] * SR):int(schnitt[i + 1] * SR)])
-        # gleiche Lautheit für alle, Spitzen weich begrenzt; Ein- und Ausblenden gegen Knacken
-        y = np.tanh(y / max(np.sqrt(np.mean(y ** 2)), 1e-5) * 0.2) * 0.9
-        r = min(int(0.015 * SR), len(y) // 4); y[:r] *= np.linspace(0, 1, r); y[-r:] *= np.linspace(1, 0, r)
+        y = funkgeraet(y, len(fertig[volk]))
         fertig[volk][key] = y
 
 for volk, alle in fertig.items():
