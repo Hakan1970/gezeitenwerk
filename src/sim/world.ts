@@ -1,10 +1,10 @@
 import type {
-  Blocker, BuildingKind, Command, CommandResult, Difficulty, FactionId, Entity, Game, GameEvent, GameState, Kind,
+  Blocker, BuildingKind, Command, CommandResult, Difficulty, FactionId, Entity, Game, GameEvent, GameState, House, Kind,
   NewGameOptions, PlayerState, SaltNode, SaveGame, Side, TechId, UnitKind, Vec2, Wreck,
 } from '../shared/types';
 import {
-  AIR_REPAIR, AUSBAU, dirAngle, BUILDINGS, CAPTURE_CREW, CAPTURE_TIME, EXTRA_BUILDER, FACTIONS, POWERS, HARD_YIELD, PADS, RELOAD, SALVO, SEATS, GARRISON_HIT, SALT_REGROW, SAVE_VERSION, START_BUILDERS, START_SALT, STEALTH_SIGHT, TICK, UNITS, UNIT_CAP, WRECK_SECONDS, WRECK_SHARE,
-  RANK_AT, RANK_BONUS, RICH, RANK_REGEN, TECHS, TECH_COST, TECH_IDS, TECH_TIME, boostOf, costOf, defOf, isUnitKind, techOf, type Boost, type UnitDef, type WeaponDef, buildsKind,
+  AIR_REPAIR, AUSBAU, dirAngle, BUILDINGS, CAPTURE_CREW, CAPTURE_TIME, EXTRA_BUILDER, FACTIONS, POWERS, HARD_YIELD, PADS, RELOAD, SALVO, SEATS, GARRISON_HIT, SALT_REGROW, SAVE_VERSION, START_BUILDERS, START_SALT, STEALTH_SIGHT, TICK, UNITS, UNIT_CAP, WRECK_SECONDS, WRECK_SHARE, FIRE_FAHRZEUG, FIRE_GEBAEUDE, FIRE_SECONDS, FIRE_TRUPP, MARK_BONUS, MINES, MINE_REACH, MINE_SHELL, SIEGE_FROM, SIEGE_MAX, SIEGE_STEP, STOER_DAMAGE,
+  RANK_AT, RANK_BONUS, RICH, RANK_REGEN, TECHS, TECH_COST, TECH_IDS, TECH_TIME, boostOf, costOf, defOf, isUnitKind, techOf, type Boost, type UnitDef, type WeaponDef, buildsKind, isSonderbau,
 } from '../shared/data';
 import { missionById } from '../campaign/missions';
 import { tileIndex } from '../shared/terrain';
@@ -14,6 +14,9 @@ import { Computer, INCOME } from './ai';
 import { MissionRun } from './mission';
 import { Powers } from './powers';
 import { makeRng } from './rng';
+import { Haeuser, abstand } from './haeuser';
+import { Punkte } from './punkte';
+import { umweltAus, Wetter } from './wetter';
 
 const enum Order { None, Move, AttackMove, Attack, Harvest, Repair, Build, Salvage, Capture, Enter }
 const enum Haul { Seek, ToSalt, Gather, ToDepot, Unload }
@@ -29,7 +32,8 @@ export class Ent implements Entity {
   cargo = 0;
   targetId: number | null = null;
   goal: Vec2 | null = null;
-  queue: { kind: UnitKind; progress: number }[] = [];
+  /** paid: bezahlter Preis, den es beim Abbrechen zurückgibt */
+  queue: { kind: UnitKind; progress: number; paid: number }[] = [];
   rally: Vec2 | null = null;
   hidden = false;
   jammed = false;
@@ -45,6 +49,11 @@ export class Ent implements Entity {
   weapon: WeaponDef | undefined;
   readonly stealth: UnitDef['stealth'];
   readonly jam: number | undefined;
+  readonly mark: number | undefined;
+  /** Störmast: Umkreis */
+  readonly stoer: number | undefined;
+  /** Stollen: Trupps, die an anderen Eingängen desselben Netzes warten */
+  drueben = 0;
   readonly repair: UnitDef['repair'];
   /** von der Mission geführt: Stellung halten bzw. angreifen; der Computergegner lässt solche Einheiten in Ruhe */
   script: 'posten' | 'angriff' | null = null;
@@ -56,7 +65,7 @@ export class Ent implements Entity {
   speed: number;
   readonly turn: number;
   /** halbe Kantenlänge der Grundfläche */
-  readonly half: number;
+  half: number;
   /** Werte ohne Forschung und Dienstgrad, siehe World.refit */
   base: { hp: number; speed: number; weapon: WeaponDef | undefined } | null = null;
   dead = false;
@@ -122,7 +131,7 @@ export class Ent implements Entity {
   riders: Ent[] = [];
   /** Fahrzeug oder Gebäude, in dem dieser Trupp gerade steckt */
   host: Ent | null = null;
-  get aboard(): number { return this.riders.length; }
+  get aboard(): number { return this.riders.length + this.drueben; }
   /** Zeitpunkt der letzten Bewegung und des letzten Schusses, für die Tarnung */
   movedAt = -99;
   shotAt = -99;
@@ -140,14 +149,17 @@ export class Ent implements Entity {
     this.weapon = def.weapon;
     this.seats = SEATS[kind] ?? 0;
     this.repair = isUnitKind(kind) ? UNITS[kind].repair : undefined;
-    this.stealth = isUnitKind(kind) ? UNITS[kind].stealth : undefined;
+    this.stealth = isUnitKind(kind) ? UNITS[kind].stealth : kind === 'minen' ? 'stand' : undefined;
     this.jam = isUnitKind(kind) ? UNITS[kind].jam : undefined;
+    this.mark = isUnitKind(kind) ? UNITS[kind].mark : undefined;
+    this.stoer = isUnitKind(kind) ? undefined : BUILDINGS[kind].stoer;
     this.trupp = isUnitKind(kind) && UNITS[kind].armor === 'trupp';
     this.air = isUnitKind(kind) && UNITS[kind].armor === 'luft';
     if (kind === 'jet') this.ammo = SALVO;
+    if (kind === 'minen') this.ammo = MINES;
     this.sight = def.sight;
     this.speed = isUnitKind(kind) ? UNITS[kind].speed : 0;
-    this.turn = isUnitKind(kind) && UNITS[kind].armor === 'trupp' ? 9 : kind === 'spaeher' || kind === 'geleit' ? 7 : kind === 'haubitze' ? 3.2 : kind === 'bastion' ? 2.4 : 4.2;
+    this.turn = isUnitKind(kind) && UNITS[kind].armor === 'trupp' ? 9 : kind === 'spaeher' || kind === 'geleit' ? 7 : kind === 'haubitze' || kind === 'jaeger' ? 3.2 : kind === 'bastion' ? 2.4 : 4.2;
     this.half = isUnitKind(kind) ? 0 : (BUILDINGS[kind].footprint * TILE) / 2;
   }
 }
@@ -159,11 +171,11 @@ const NEED_BUILDER = 'Gebäude errichten nur Baufahrzeuge.';
 const OK: CommandResult = { ok: true };
 const no = (reason: string): CommandResult => ({ ok: false, reason });
 const NEVER = -99;
-const SHOT_SPEED: Partial<Record<Kind, number>> = { schuetzen: 90, raketen: 38, scharf: 140, sturm: 45, saboteure: 45, moerser: 24, geleit: 90, spaeher: 90, panzer: 60, haubitze: 30, bastion: 45, turm: 55, flak: 120, heli: 45, jet: 50 };
+const SHOT_SPEED: Partial<Record<Kind, number>> = { jaeger: 75, brand: 40, soeldner: 90, schuetzen: 90, raketen: 38, scharf: 140, sturm: 45, saboteure: 45, moerser: 24, geleit: 90, spaeher: 90, panzer: 60, haubitze: 30, bastion: 45, turm: 55, flak: 120, heli: 45, jet: 50 };
 const CELL = 8;
-/** So viele Meter darf jemand der Gruppe voraus sein, bevor er bremst, und so langsam wird er höchstens */
 /** Ab diesem Abstand weicht man Stehenden und Entgegenkommenden aus */
 const AUSWEICHEN = 4.5;
+/** So viele Meter darf jemand der Gruppe voraus sein, bevor er bremst, und so langsam wird er höchstens */
 const VORSPRUNG = 3, BREMSE = 0.6;
 const HARVEST_RATE = 5, SLOTS = 8;
 /** so weit laufen Pioniere von selbst zu Beschädigten */
@@ -176,11 +188,12 @@ const SALVAGE_REACH = 3, SALVAGE_RATE = 25, SALVAGE_NEXT = 14;
 const LEASH = 30, POST_LEASH = 16;
 const RANK: Record<UnitKind, number> = {
   bastion: -1, panzer: 0, spaeher: 1, geleit: 1, sturm: 1.5, schuetzen: 2, saboteure: 2, raketen: 3, scharf: 4, moerser: 4, haubitze: 4.5, stoerer: 5, pioniere: 5, laster: 6, bauwagen: 6, flak: 3, heli: 1, jet: 1,
+  werkstatt: 5, sanitaeter: 5, jaeger: 3.5, brand: 1.5, sprenger: 0.5, drohne: 3, soeldner: 2,
 };
 /** ab diesem Tempo gilt eine Einheit als schnell und passt sich im Angriffsmarsch den übrigen an */
 const FAST_SPEED = 8;
 /** Schwere Kettenfahrzeuge überrollen gegnerische Trupps ab diesem Tempo; Schaden als Anteil der Lebenspunkte je Sekunde, Ausweichtempo in Metern je Takt */
-const HEAVY: ReadonlySet<Kind> = new Set<Kind>(['panzer', 'haubitze', 'bastion']);
+const HEAVY: ReadonlySet<Kind> = new Set<Kind>(['panzer', 'haubitze', 'bastion', 'jaeger']);
 const CRUSH_SPEED = 2.5, CRUSH = 1.9, DODGE = 0.07;
 /** Steilfeuer: schießt auf den vorhergesagten Punkt statt auf das Ziel selbst */
 const ARC: ReadonlySet<Kind> = new Set<Kind>(['haubitze', 'moerser']);
@@ -192,7 +205,7 @@ const JAM_NEAR = 0.85;
 const SCOUTS: Record<FactionId, UnitKind[]> = { halmark: ['spaeher', 'spaeher'], varnholt: ['schuetzen', 'schuetzen', 'schuetzen'], thalvor: ['geleit', 'geleit'] };
 /** Fahrzeuge eines Nachschubkonvois */
 export const CONVOY: UnitKind[] = ['geleit', 'laster', 'geleit'];
-const ARTICLE: Record<BuildingKind, string> = { kommando: 'eine', kraftwerk: 'ein', salzwerk: 'ein', kaserne: 'eine', fabrik: 'ein', lage: 'ein', turm: 'einen', flugplatz: 'einen', blockwerk: 'ein', grubenkopf: 'einen', schwarmhof: 'einen' };
+const ARTICLE: Record<BuildingKind, string> = { kommando: 'eine', kraftwerk: 'ein', salzwerk: 'ein', kaserne: 'eine', fabrik: 'ein', lage: 'ein', turm: 'einen', flugplatz: 'einen', bunker: 'einen', minen: 'ein', stollen: 'einen', mast: 'einen', blockwerk: 'ein', grubenkopf: 'einen', schwarmhof: 'einen', haus: 'ein' };
 /** Gebäude, die Einheiten hervorbringen und darum einen Sammelpunkt haben */
 const PRODUCERS: ReadonlySet<Kind> = new Set(Object.values(UNITS).map((d) => d.from));
 const PI2 = Math.PI * 2;
@@ -219,6 +232,8 @@ export class World implements Game {
   readonly n: number;
   readonly size: number;
   private readonly cells: number;
+  private readonly drohnen: Ent[] = [];
+  private readonly masten: Ent[] = [];
   readonly starts: [Vec2, Vec2];
   /** Sicht je Seite; [0] ist state.fog */
   readonly fogs: [Uint8Array, Uint8Array];
@@ -231,7 +246,12 @@ export class World implements Game {
   private nextId = 1;
   private ai: Computer;
   private aiOn = true;
-  private boarding: [Ent, Ent][] = [];
+  private boarding: [Ent, number][] = [];
+  private readonly wetter: Wetter;
+  readonly punkte: Punkte;
+  readonly haeuser: Haeuser;
+  /** Fels und Häuser: was gesperrt bleibt, wenn ein Gebäude verschwindet */
+  private readonly grund: Uint8Array;
   /** Zuschlag auf jede Ladung, siehe HARD_YIELD */
   readonly bonus: [number, number] = [1, 1];
   private mission: MissionRun | null = null;
@@ -272,7 +292,7 @@ export class World implements Game {
       salt, powerMade: 0, powerUsed: 0, unitCount: 0, unitCap: UNIT_CAP,
       powers: FACTIONS[factions[side]].powers.map((id) => ({ id, ready: POWERS[id].site ? POWERS[id].cooldown : POWERS[id].cooldown / 2, locked: true })),
       stats: { built: 0, killed: 0, lost: 0, mined: 0 },
-      tech: { trupps: 0, fahrzeuge: 0, gebaeude: 0, versorgung: 0 }, research: null,
+      tech: { trupps: 0, fahrzeuge: 0, gebaeude: 0, versorgung: 0 }, research: null, rabatt: 1,
     });
     const none = (f: FactionId) => Object.fromEntries(TECH_IDS.map((t) => [t, boostOf(t, 0, f)])) as Record<TechId, Boost>;
     this.boosts = [none(factions[0]), none(factions[1])];
@@ -280,10 +300,14 @@ export class World implements Game {
     this.state = {
       time: 0, tick: 0, map: w.map, entities: new Map(), salts: new Map(), wrecks: new Map(),
       players: [player(0, def ? def.salt : START_SALT), player(1, START_SALT)],
-      fog: this.fogs[0], winner: null, zones: [], factions, mission: null,
+      fog: this.fogs[0], winner: null, zones: [], fires: [], factions, mission: null, points: [], houses: new Map(),
+      umwelt: umweltAus(opts, w.map.kind),
     };
+    this.wetter = new Wetter(this, seed); this.punkte = new Punkte(this); this.haeuser = new Haeuser(this);
+    this.grund = w.map.blocked.slice();
+    this.haeuser.sperren(this.grund);
     this.powers = new Powers(this, seed);
-    this.nav.solid.set(w.map.blocked);
+    this.nav.solid.set(this.grund);
     for (const s of w.salts) {
       const node: SaltNode = { id: this.nextId++, x: s.x, z: s.z, amount: s.amount, max: s.amount };
       this.state.salts.set(node.id, node);
@@ -320,6 +344,8 @@ export class World implements Game {
       this.mission = new MissionRun(this, def);
       this.state.mission = this.mission.state;
     }
+    // zuletzt, damit die übrigen ids bleiben, wie sie sind
+    this.punkte.setzen(); this.haeuser.setzen();
     this.recount();
     this.updateFog(0);
     this.updateFog(1);
@@ -338,12 +364,14 @@ export class World implements Game {
     }
     st.tick++;
     st.time = st.tick * TICK;
+    this.wetter.step();
     this.seepSalt();
     this.decay();
     this.runPaths();
     this.buildHash();
     this.powers.step();
     this.updateJamming();
+    this.stepFires();
     for (const side of [0, 1] as const) this.stepResearch(side);
     for (let i = 0; i < this.buildings.length; i++) this.updateBuilding(this.buildings[i]!);
     const us = this.units;
@@ -352,7 +380,9 @@ export class World implements Game {
     this.separate();
     this.updateShots();
     this.embark();
+    this.haeuser.step();
     this.sweep();
+    this.punkte.step();
     this.releasePlans();
     if (st.tick % 5 === 0) this.updateFog(0);
     else if (st.tick % 5 === 2) this.updateFog(1);
@@ -426,6 +456,7 @@ export class World implements Game {
     const d = UNITS[kind], fac = FACTIONS[this.state.factions[side]], hp = Math.round(d.hp * (d.armor !== 'trupp' && !d.builder && !d.capacity ? fac.fahrzeugHp : 1));
     const e = new Ent(this.nextId++, side, kind, false, x, z, side === 0 ? Math.PI * 0.75 : -Math.PI * 0.25, hp, hp, d.radius);
     e.speed *= fac.speed;
+    if (kind === 'soeldner') { e.rank = 1; e.xp = RANK_AT[1]! * UNITS.soeldner.cost; }
     this.refit(e);
     if (e.air) e.alt = 1;
     else if (this.nav.isSolid(x, z)) {
@@ -464,7 +495,7 @@ export class World implements Game {
       if (!this.siteCheck(side, kind, p, false).ok) continue;
       const before = this.nav.mainSize();
       const b = this.addBuilding(kind, side, p, true);
-      if (this.nav.mainSize() >= before - f * f) return b;
+      if (kind === 'minen' || this.nav.mainSize() >= before - f * f) return b;
       this.occupy(b, 0);
       this.state.entities.delete(b.id);
       this.buildings.pop();
@@ -518,7 +549,7 @@ export class World implements Game {
     const tier = ++p.tech[r.tech];
     p.research = null;
     this.boosts[side][r.tech] = boostOf(r.tech, tier, this.state.factions[side]);
-    for (const list of [this.units, this.buildings]) for (const e of list) if (e.side === side && !e.dead) this.refit(e);
+    for (const list of [this.units, this.buildings]) for (const e of list) if (e.side === side && !e.dead && e.kind !== 'haus') this.refit(e);
     this.recount();
     this.emit({ type: 'researched', side, tech: r.tech, tier });
   }
@@ -546,15 +577,17 @@ export class World implements Game {
 
   /** Selbstreparatur durch Forschung oder höchsten Dienstgrad, nur außerhalb des Kampfes */
   private recover(e: Ent): void {
+    if (e.kind === 'haus') return;
     const rate = this.boosts[e.side][techOf(e.kind)].regen + (e.rank >= 3 ? RANK_REGEN : 0);
     if (rate && e.hp < e.maxHp && this.state.time - e.lastHit > 5) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * rate * TICK);
   }
 
   private occupy(b: Ent, v: 0 | 1): void {
+    if (b.kind === 'minen') return; // begehbar
     const x0 = Math.round((b.x - b.half) / TILE), z0 = Math.round((b.z - b.half) / TILE), f = Math.round((b.half * 2) / TILE);
     for (let z = z0; z < z0 + f; z++) for (let x = x0; x < x0 + f; x++) {
       const t = z * this.n + x;
-      this.nav.solid[t] = v || this.state.map.blocked[t]!;
+      this.nav.solid[t] = v || this.grund[t]!;
     }
     this.nav.rebuild();
     if (!v) return;
@@ -580,15 +613,71 @@ export class World implements Game {
     e.hp = 0;
     // Aus einem abgeschossenen Hubschrauber steigt niemand mehr aus
     if (e.air) { if (by !== null) this.state.players[e.side].stats.lost += e.riders.length; e.riders = []; }
+    if (e.riders.length && e.kind === 'stollen') {
+      const o = this.buildings.find((b) => b !== e && b.kind === 'stollen' && b.side === e.side && !b.dead && b.progress >= 1);
+      if (o) { for (const u of e.riders) u.host = o; o.riders.push(...e.riders); e.riders = []; }
+    }
     if (e.riders.length) this.disembark(e, by !== null);
+    if (e.kind === 'haus') { this.haeuser.ruinieren(e); return; }
     if (by !== null) {
       if (by !== e.side) this.state.players[by].stats.killed++;
       this.state.players[e.side].stats.lost++;
       this.emit({ type: 'death', id: e.id, kind: e.kind, side: e.side, x: e.x, z: e.z });
-      if (!e.isBuilding && !e.trupp && !(e.air && this.nav.isSolid(e.x, e.z))) {
+      if (!e.isBuilding && !e.trupp && e.kind !== 'sprenger' && e.kind !== 'drohne' && !(e.air && this.nav.isSolid(e.x, e.z))) {
         const kind = e.kind as UnitKind, id = this.nextId++, salt = Math.round(costOf(this.state.factions[e.side], kind) * WRECK_SHARE);
         this.state.wrecks.set(id, { id, kind, side: e.side, x: e.x, z: e.z, heading: e.heading, salt, until: this.state.time + WRECK_SECONDS });
       }
+    }
+  }
+
+  /** Sprengkarren: geht am Ziel mit voller Wirkung hoch, abgeschossen nur mit halber, dann aber für beide Seiten */
+  private zuenden(u: Ent, am: boolean): void {
+    const w = u.weapon!;
+    if (am) {
+      this.kill(u, u.side);
+      this.emit({ type: 'hit', x: u.x, z: u.z, splash: w.splash! });
+      this.spread({ t: 0, x: u.x, z: u.z, target: null, dmg: w.damage, vsB: w.vsBuilding, vsT: w.vsTruppe ?? 1, splash: w.splash!, air: 0, side: u.side, by: u, live: false }, 1, null);
+    } else this.blast(u.side, u.x, u.z, { damage: w.damage * 0.5, splash: w.splash! * 0.8, vsBuilding: 1, vsTruppe: w.vsTruppe ?? 1 });
+    this.ignite(u.x, u.z, 2.6);
+  }
+
+  // ------------------------------------------------------------------ Feuer
+
+  /** Brennt es dort schon, lodert das Feuer nur wieder auf */
+  private ignite(x: number, z: number, r: number): void {
+    const fs = this.state.fires, now = this.state.time, near = fs.find((f) => Math.hypot(f.x - x, f.z - z) < 1.8);
+    if (near) { near.until = now + FIRE_SECONDS; near.r = Math.min(Math.max(near.r, r) + 0.02, 3); return; }
+    if (fs.length >= 60) fs.shift();
+    fs.push({ id: this.nextId++, x, z, r, from: now, until: now + FIRE_SECONDS });
+  }
+  /** Alle halbe Sekunde verbrennt sich, wer im Feuer steht, egal auf welcher Seite; Brandtrupps tragen Schutzanzüge */
+  private stepFires(): void {
+    const fs = this.state.fires;
+    if (!fs.length || this.state.tick % 10) return;
+    const now = this.state.time;
+    for (let i = fs.length - 1; i >= 0; i--) if (fs[i]!.until <= now) fs.splice(i, 1);
+    for (const list of [this.units, this.buildings]) for (let i = 0; i < list.length; i++) {
+      const e = list[i]!;
+      if (e.dead || e.flying || e.kind === 'brand' || e.kind === 'minen' || !fs.some((f) => Math.hypot(e.x - f.x, e.z - f.z) - e.radius * 0.8 < f.r)) continue;
+      e.hp -= (e.isBuilding ? FIRE_GEBAEUDE : e.trupp ? FIRE_TRUPP : FIRE_FAHRZEUG) * 0.5;
+      e.lastHit = now;
+      if (e.hp <= 0) { this.kill(e, e.side === 0 ? 1 : 0); if (e.kind === 'sprenger') this.zuenden(e, false); }
+    }
+  }
+
+  /** Minenfeld: eine Ladung je Auslösung, danach kurz Ruhe */
+  private stepMinen(b: Ent): void {
+    b.hidden = this.concealed(b);
+    if (b.cool > 0) { b.cool -= TICK; return; }
+    const { head, next, units } = this, cx = (b.x / CELL) | 0, cz = (b.z / CELL) | 0;
+    for (let gz = Math.max(cz - 1, 0); gz <= Math.min(cz + 1, this.cells - 1); gz++) for (let gx = Math.max(cx - 1, 0); gx <= Math.min(cx + 1, this.cells - 1); gx++) for (let j = head[gz * this.cells + gx]!; j >= 0; j = next[j]!) {
+      const u = units[j]!;
+      if (u.side === b.side || u.dead || u.flying || Math.hypot(u.x - b.x, u.z - b.z) > MINE_REACH) continue;
+      b.cool = 0.8;
+      this.emit({ type: 'hit', x: u.x, z: u.z, splash: MINE_SHELL.splash });
+      this.spread({ t: 0, x: u.x, z: u.z, target: null, dmg: MINE_SHELL.damage, vsB: 0, vsT: MINE_SHELL.vsTruppe, splash: MINE_SHELL.splash, air: 0, side: b.side, by: b, live: false }, 1, null);
+      if (--b.ammo <= 0) this.kill(b, null);
+      return;
     }
   }
 
@@ -602,17 +691,18 @@ export class World implements Game {
         if (!e.dead) { list[w++] = e; continue; }
         changed = true;
         this.state.entities.delete(e.id);
-        if (e.isBuilding) this.occupy(e, 0);
+        if (e.isBuilding && e.kind !== 'haus') this.occupy(e, 0);
       }
       list.length = w;
     }
     if (changed) this.recount();
   }
 
-  private recount(): void {
+  recount(): void {
     for (const s of [0, 1] as const) {
       const p = this.state.players[s];
-      p.powerMade = p.powerUsed = p.unitCount = 0;
+      p.powerUsed = p.unitCount = 0;
+      p.powerMade = this.punkte.strom(s);
     }
     for (const b of this.buildings) if (b.progress >= 1) {
       const pw = BUILDINGS[b.kind as BuildingKind].power + (b.ausbau === 1 ? AUSBAU[b.kind as BuildingKind]?.power ?? 0 : 0), p = this.state.players[b.side];
@@ -631,9 +721,9 @@ export class World implements Game {
   private starved(side: Side): boolean { return this.lowPower(side) && !this.boosts[side].gebaeude.emergency; }
 
   private checkWin(): void {
-    // Verloren hat, wer kein Gebäude und kein Baufahrzeug mehr hat
+    // Verloren hat, wer kein Gebäude und kein Baufahrzeug mehr hat; besetzte Häuser zählen nicht
     let a = 0, b = 0;
-    for (const e of this.buildings) if (e.side === 0) a++; else b++;
+    for (const e of this.buildings) if (e.kind !== 'minen' && e.kind !== 'haus') { if (e.side === 0) a++; else b++; }
     for (const e of this.units) if (e.kind === 'bauwagen') { if (e.side === 0) a++; else b++; }
     if (a && b) return;
     this.end(a ? 0 : 1);
@@ -669,11 +759,12 @@ export class World implements Game {
     for (const list of [this.units, this.buildings]) for (let i = 0; i < list.length; i++) {
       const e = list[i]!;
       if (e.side !== side || e.dead) continue;
-      this.reveal(fog, e.x, e.z, e.progress < 1 ? 7 : e.sight);
+      this.reveal(fog, e.x, e.z, this.wetter.weite(e.progress < 1 ? 7 : e.sight));
     }
+    this.punkte.blick(side, (x, z, r) => this.reveal(fog, x, z, this.wetter.weite(r)));
     for (const z of this.state.zones) if (z.side === side && z.power === 'aufklaerung') this.reveal(fog, z.x, z.z, z.r);
     // Bauwerke der Superwaffen sind so groß und laut, dass der Gegner immer weiß, wo sie stehen
-    for (const b of this.buildings) if (b.side !== side && !b.dead && b.progress >= 1 && BUILDINGS[b.kind as BuildingKind].volk) this.reveal(fog, b.x, b.z, 7);
+    for (const b of this.buildings) if (b.side !== side && !b.dead && b.progress >= 1 && isSonderbau(b.kind)) this.reveal(fog, b.x, b.z, 7);
     if (side === 0) for (const s of this.scouts) this.reveal(fog, s.x, s.z, s.r);
   }
 
@@ -710,7 +801,7 @@ export class World implements Game {
   private concealed(u: Ent): boolean {
     const now = this.state.time + 1e-6;
     if (now - u.movedAt < STILL) return false;
-    if (now - u.shotAt < FLASH || this.powers.covers(u.side === 0 ? 1 : 0, 'aufklaerung', u.x, u.z)) return false;
+    if (now - u.shotAt < FLASH || this.powers.covers(u.side === 0 ? 1 : 0, 'aufklaerung', u.x, u.z) || this.gemerkt(u) || this.gestoert(u)) return false;
     const { head, next, units } = this, r = STEALTH_SIGHT;
     const x0 = Math.max(((u.x - r) / CELL) | 0, 0), x1 = Math.min(((u.x + r) / CELL) | 0, this.cells - 1);
     const z0 = Math.max(((u.z - r) / CELL) | 0, 0), z1 = Math.min(((u.z + r) / CELL) | 0, this.cells - 1);
@@ -722,14 +813,28 @@ export class World implements Game {
     return true;
   }
 
+  /** eine gegnerische Drohne markiert dieses Ziel */
+  private gemerkt(t: Ent): boolean {
+    for (const d of this.drohnen) if (d.side !== t.side && !d.dead && Math.hypot(d.x - t.x, d.z - t.z) - t.radius < d.mark!) return true;
+    return false;
+  }
+  /** im Umkreis eines gegnerischen Störmasts */
+  private gestoert(u: Ent): boolean {
+    for (const m of this.masten) if (m.side !== u.side && !m.dead && Math.hypot(m.x - u.x, m.z - u.z) < m.stoer!) return true;
+    return false;
+  }
+
   /** Störfunk: welche Gebäude gerade stillstehen */
   private updateJamming(): void {
     for (const b of this.buildings) b.jammed = this.powers.covers(b.side === 0 ? 1 : 0, 'funkstoerung', b.x, b.z, b.radius);
+    this.drohnen.length = this.masten.length = 0;
     for (let i = 0; i < this.units.length; i++) {
       const u = this.units[i]!;
+      if (u.mark && !u.dead) this.drohnen.push(u);
       if (!u.jam || u.dead) continue;
       for (const b of this.buildings) if (b.side !== u.side && this.edgeDist(u, b) <= u.jam) b.jammed = true;
     }
+    for (const b of this.buildings) if (b.stoer && !b.dead && b.progress >= 1 && !b.jammed && !this.starved(b.side)) this.masten.push(b);
   }
 
   // ------------------------------------------------------------------ Wege
@@ -943,6 +1048,7 @@ export class World implements Game {
     else if (u.kind === 'bauwagen') this.updateBuilder(u);
     else if (u.weapon) this.updateFighter(u, u.weapon);
     else if (u.repair) this.updateMender(u, u.repair);
+    else if (u.mark) this.updateDrohne(u, u.mark);
     else this.updateJammer(u, u.jam ?? 0);
     if (!u.walking) u.vel = 0;
   }
@@ -995,7 +1101,7 @@ export class World implements Game {
     // None und AttackMove suchen selbst Ziele
     const armed = t !== undefined && (t.weapon !== undefined);
     if (look && (!t || !armed || (wpn.minRange !== undefined && this.edgeDist(u, t) < wpn.minRange))) {
-      const r = u.order === Order.AttackMove ? Math.max(wpn.range, u.sight) : Math.max(wpn.range, Math.min(u.sight, wpn.range + 5));
+      const sight = this.wetter.weite(u.sight), r = u.order === Order.AttackMove ? Math.max(wpn.range, sight) : Math.max(wpn.range, Math.min(sight, wpn.range + 5));
       const n = this.acquire(u, r, wpn);
       if (n && n !== t && (!t || n.weapon || (wpn.minRange && this.edgeDist(u, t) < wpn.minRange))) { t = n; u.targetId = n.id; u.firing = false; }
     }
@@ -1043,6 +1149,14 @@ export class World implements Game {
     u.alt = Math.min(1, u.alt + TICK / 1.6);
     if (u.order !== Order.None || u.hp >= u.maxHp || this.state.time - u.lastHit < 5) return;
     if (this.buildings.some((b) => b.kind === 'flugplatz' && b.side === u.side && b.progress >= 1 && !b.jammed && this.boxDist(b, u.x, u.z) < 9)) u.hp = Math.min(u.maxHp, u.hp + u.maxHp * AIR_REPAIR * TICK);
+  }
+
+  /** Spähdrohne: kreist im Angriffsmarsch über den eigenen Kämpfern statt vorauszufliegen, sonst fliegt sie und bleibt */
+  private updateDrohne(u: Ent, mark: number): void {
+    u.state = u.walking ? 'move' : 'idle';
+    if (u.order === Order.AttackMove && this.tooFarAhead(u, -mark * 0.5)) { u.vel = 0; return; }
+    if (u.order === Order.None) { if (u.walking) this.follow(u); else this.returnToPost(u); return; }
+    if (this.follow(u)) this.finish(u);
   }
 
   /** belegte Stellplätze eines Flugplatzes */
@@ -1105,7 +1219,7 @@ export class World implements Game {
     u.walking = true;
     u.movedAt = this.state.time;
     if (u.order === Order.AttackMove && u.ammo && (this.state.tick + u.id) % 4 === 0) {
-      const t = this.acquire(u, u.sight, wpn);
+      const t = this.acquire(u, this.wetter.weite(u.sight), wpn);
       if (t) { u.order = Order.Attack; u.targetId = t.id; u.tx = t.x; u.tz = t.z; }
     }
     if (u.order === Order.Attack) {
@@ -1322,7 +1436,8 @@ export class World implements Game {
   }
 
   private hurt(u: Ent, t: Ent): boolean {
-    return t !== u && t.side === u.side && !t.dead && t.progress >= 1 && t.hp < t.maxHp;
+    if (u.repair?.nur && (u.repair.nur === 'trupp') !== t.trupp) return false;
+    return t.kind !== 'minen' && t.kind !== 'haus' && t !== u && t.side === u.side && !t.dead && t.progress >= 1 && t.hp < t.maxHp;
   }
 
   /** Nächster Beschädigter im Umkreis r (ab Rand) um (x,z) */
@@ -1341,26 +1456,46 @@ export class World implements Game {
 
   /** Zum Fahrzeug oder Gebäude laufen; aufgenommen wird am Ende des Schritts, siehe embark */
   private board(u: Ent): void {
+    const h = u.targetId === null ? undefined : this.state.houses.get(u.targetId);
+    if (h) {
+      const da = abstand(h, u.x, u.z) <= 2.6;
+      // Ob ein Gegner darin steckt, merkt der Trupp erst an der Tür
+      if (h.ruine || (da && this.haeuser.sperre(h, u.side)) || (!da && !u.walking && ++u.tries > 6)) { this.finish(u); return; }
+      u.state = 'enter';
+      if (da) { this.boarding.push([u, h.id]); return; }
+      if (!u.walking) this.walk(u, h.x, h.z);
+      this.follow(u);
+      return;
+    }
     const t = this.ent(u.targetId);
-    if (!t || t.dead || t.side !== u.side || t.riders.length >= t.seats) { this.finish(u); return; }
+    if (!t || t.dead || t.side !== u.side || t.aboard >= t.seats) { this.finish(u); return; }
     u.state = 'enter';
-    if (this.edgeDist(u, t) <= (t.isBuilding ? 2.6 : u.radius + 1)) { this.boarding.push([u, t]); return; }
+    if (this.edgeDist(u, t) <= (t.isBuilding ? 2.6 : u.radius + 1)) { this.boarding.push([u, t.id]); return; }
     if (u.repath <= 0 && (!u.walking || Math.hypot(u.dx - t.x, u.dz - t.z) > (t.isBuilding ? t.half + 5 : 3))) { u.repath = 0.5; this.walk(u, t.x, t.z); }
     if (u.walking) this.follow(u);
   }
 
   private embark(): void {
     if (!this.boarding.length) return;
-    for (const [u, t] of this.boarding) {
-      if (u.dead || t.dead || t.side !== u.side || t.riders.length >= t.seats) continue;
+    for (const [u, id] of this.boarding) {
+      if (u.dead) continue;
+      const t = this.ent(id) ?? this.haeuser.beziehen(id, u.side);
+      if (!t || t.dead || t.side !== u.side || t.aboard >= t.seats) continue;
       this.finish(u);
       u.host = t; u.hidden = false; u.walking = false; u.vel = 0;
       t.riders.push(u);
+      if (t.kind === 'stollen') this.stollenNetz(t.side);
       this.units.splice(this.units.indexOf(u), 1);
       this.state.entities.delete(u.id);
     }
     this.boarding.length = 0;
     this.recount();
+  }
+
+  private stollenNetz(side: Side): Ent[] {
+    const l = this.buildings.filter((b) => b.kind === 'stollen' && b.side === side && !b.dead && b.progress >= 1), n = l.reduce((a, b) => a + b.riders.length, 0);
+    for (const b of l) b.drueben = n - b.riders.length;
+    return l;
   }
 
   /** Alle steigen rund um das Fahrzeug oder Gebäude aus; hurt: es wurde gerade zerstört */
@@ -1444,6 +1579,7 @@ export class World implements Game {
     this.raise(b);
     b.seized = Math.min(1, b.seized + (TICK / CAPTURE_TIME[b.kind as BuildingKind]) * (1 + 0.5 * (n - 1)));
     if (b.seized < 1 - 1e-9) return;
+    b.drueben = 0;
     this.handOver(b);
   }
 
@@ -1529,7 +1665,7 @@ export class World implements Game {
   private jamTarget(u: Ent, jam: number): number | null {
     let best: number | null = null, bs = Infinity;
     for (const b of this.buildings) {
-      if (b.side === u.side || b.dead || b.progress < 1) continue;
+      if (b.side === u.side || b.dead || b.progress < 1 || b.kind === 'haus') continue;
       const d = this.edgeDist(u, b), s = d - (b.weapon ? 15 : 0);
       if (d > jam + 12 || s >= bs || !this.visible(u.side, b)) continue;
       bs = s; best = b.id;
@@ -1574,7 +1710,7 @@ export class World implements Game {
       u.firing = true;
       if (u.walking) this.halt(u);
       if (u.trupp || u.air) u.heading = turnTo(u.heading, Math.atan2(t.x - u.x, t.z - u.z), u.turn * TICK);
-      else if (u.kind === 'haubitze') u.heading = turnTo(u.heading, Math.atan2(t.x - u.x, t.z - u.z), u.turn * TICK * 0.6);
+      else if (u.kind === 'haubitze' || u.kind === 'jaeger') u.heading = turnTo(u.heading, Math.atan2(t.x - u.x, t.z - u.z), u.turn * TICK * (u.kind === 'jaeger' ? 0.5 : 0.6));
       this.aimAndFire(u, t, wpn);
       return true;
     }
@@ -1595,9 +1731,11 @@ export class World implements Game {
     if (!t) { if (!u.isBuilding) u.aim = turnTo(u.aim, u.heading, rate * 0.6); return; }
     const want = Math.atan2(t.x - u.x, t.z - u.z);
     u.aim = turnTo(u.aim, want, rate);
+    if (u.kind === 'jaeger') u.aim = u.heading + Math.max(-0.22, Math.min(0.22, wrap(u.aim - u.heading))); // ohne Turm: nur nach vorn
     if (u.cool > 0 || Math.abs(wrap(want - u.aim)) > 0.2) return;
     const d = this.edgeDist(u, t);
     if (d > wpn.range || (wpn.minRange && d < wpn.minRange)) return;
+    if (u.kind === 'sprenger') { this.zuenden(u, true); return; }
     u.cool = wpn.cooldown;
     u.shotAt = this.state.time;
     u.hidden = false;
@@ -1637,10 +1775,10 @@ export class World implements Game {
     const bp = wpn.vsBuilding > 1 ? 4 : wpn.vsBuilding < 1 ? 16 : 12;
     for (let i = 0; i < this.buildings.length; i++) {
       const t = this.buildings[i]!;
-      if (t.side === u.side || t.dead) continue;
+      if (t.side === u.side || t.dead || (t.kind === 'minen' && u.kind === 'sprenger')) continue;
       const d = this.edgeDist(u, t);
       if (d > range || (wpn.minRange && d < wpn.minRange) || !this.visible(u.side, t)) continue;
-      const s = d + (t.weapon && t.progress >= 1 ? (wpn.vsBuilding > 1 ? -6 : 1) : t.kind === 'kommando' ? bp + 6 : bp);
+      const s = d + ((t.weapon && t.progress >= 1) || t.kind === 'haus' ? (wpn.vsBuilding > 1 ? -6 : 1) : t.kind === 'kommando' ? bp + 6 : bp);
       if (s < bs) { bs = s; best = t; }
     }
     return best;
@@ -1656,6 +1794,7 @@ export class World implements Game {
       const t = s.target;
       if (t && !t.dead) { s.x = t.x; s.z = t.z; }
       this.emit({ type: 'hit', x: s.x, z: s.z, splash: s.splash });
+      if (s.by?.kind === 'brand' && !t?.flying) this.ignite(s.x, s.z, 1.7);
       if (t && !t.dead) this.damage(t, s.dmg, s);
       if (s.splash > 0) this.spread(s, t ? 0.5 : 1, t);
       s.target = null;
@@ -1683,14 +1822,22 @@ export class World implements Game {
     this.damage(t, dmg, { t: 0, x: t.x, z: t.z, target: t, dmg, vsB: 1, vsT: 1, splash: 0, air: 0, side, by: null, live: false });
   }
 
+  /** Endphase im Gefecht: je länger es dauert, desto leichter fallen Gebäude, für beide Seiten gleich */
+  siege(): number {
+    const t = this.state.time - SIEGE_FROM;
+    return this.state.mission || t <= 0 ? 1 : Math.min(SIEGE_MAX, 1.25 + t / SIEGE_STEP);
+  }
+
   private damage(t: Ent, dmg: number, s: Shot): void {
     const now = this.state.time;
     const dug = t.isBuilding || t.walking ? 1 : this.boosts[t.side][techOf(t.kind)].dug;
-    t.hp -= dmg * dug * (t.isBuilding ? s.vsB : t.trupp ? s.vsT : t.flying ? s.air : 1);
+    const lage = (this.drohnen.length && t.side !== s.side && this.gemerkt(t) ? MARK_BONUS : 1) * (this.masten.length && s.by && this.gestoert(s.by) ? STOER_DAMAGE : 1);
+    t.hp -= dmg * dug * lage * (t.isBuilding ? s.vsB * this.siege() : t.trupp ? s.vsT : t.flying ? s.air : 1);
     t.lastHit = now;
+    if (t.hp <= 0 && t.kind === 'sprenger' && !t.dead) { if (s.by && t.side !== s.side) this.credit(s.by, t); this.kill(t, s.side); this.zuenden(t, false); return; }
     if (t.side === s.side) { if (t.hp <= 0) this.kill(t, s.side); return; }
     this.raise(t, s.by);
-    if (t.isBuilding && t.riders.length && t.hp > 0) this.hitGarrison(t, s);
+    if (t.isBuilding && t.riders.length && t.hp > 0 && t.kind !== 'stollen') this.hitGarrison(t, s);
     if (t.hp <= 0) { if (!t.dead && s.by) this.credit(s.by, t); this.kill(t, s.side); return; }
     if (!s.by || s.by.dead) return;
     // Zurückschießen, Nachbarn helfen mit
@@ -1876,6 +2023,8 @@ export class World implements Game {
     }
     this.recover(b);
     this.stepAusbau(b);
+    if (b.kind === 'minen') { this.stepMinen(b); return; }
+    if (b.kind === 'stollen') { if (this.state.tick % 5 === 0) this.stollenNetz(b.side); return; }
     if (b.riders.length) this.fireAboard(b);
     if (b.weapon) {
       if (b.cool > 0) b.cool -= TICK;
@@ -1995,6 +2144,7 @@ export class World implements Game {
 
   /** at: Gebäude, das ausbilden soll; ohne Angabe zählt jedes eigene, auch ein erobertes */
   requirement(side: Side, kind: Kind, at?: Ent): Blocker {
+    if (kind === 'haus') return 'Häuser lassen sich nicht bauen, nur besetzen.';
     const unit = isUnitKind(kind), fac = FACTIONS[this.state.factions[side]], rules = side === 0 ? this.mission : null;
     if (!unit && !buildsKind(this.state.factions[side], kind)) return `${BUILDINGS[kind].name} gibt es bei ${fac.name} nicht.`;
     if (rules) {
@@ -2009,7 +2159,7 @@ export class World implements Game {
     if (!BUILDINGS[kind] || !Number.isFinite(at.x) || !Number.isFinite(at.z)) return no('Das geht hier nicht.');
     const why = this.requirement(side, kind);
     if (why) return no(why);
-    if (BUILDINGS[kind].volk && (this.buildings.some((b) => b.side === side && b.kind === kind && !b.dead) || this.plans.some((o) => o.side === side && o.kind === kind))) return no(`${BUILDINGS[kind].name}: davon kann es nur eines geben.`);
+    if (isSonderbau(kind) && (this.buildings.some((b) => b.side === side && b.kind === kind && !b.dead) || this.plans.some((o) => o.side === side && o.kind === kind))) return no(`${BUILDINGS[kind].name}: davon kann es nur eines geben.`);
     const p = snapBuild(kind, at), r = this.siteCheck(side, kind, p, true);
     if (!r.ok) return r;
     const h = (BUILDINGS[kind].footprint * TILE) / 2 + TILE - 0.1;
@@ -2034,13 +2184,15 @@ export class World implements Game {
     }
     // zwischen Gebäuden bleibt immer eine Kachel Gasse, damit sich niemand einmauert
     for (const b of this.buildings) {
-      if (b.dead) continue;
+      if (b.dead || b.kind === 'haus') continue;
       const g = half + b.half + TILE - 0.1;
       if (Math.abs(b.x - p.x) < g && Math.abs(b.z - p.z) < g) return no('Zu dicht an einem anderen Gebäude.');
     }
+    if (this.haeuser.imWeg(p.x, p.z, half)) return no('Zu dicht an einem Haus.');
+    if (this.punkte.imWeg(p.x, p.z, half)) return no('Zu nah an einem Rohstoffpunkt.');
     if (high - low > 0.45 * f) return no('Der Boden ist zu steil.');
     for (const s of this.saltList) if (Math.abs(s.x - p.x) < half + 2.6 && Math.abs(s.z - p.z) < half + 2.6) return no('Zu nah am Salzfeld.');
-    if (player && this.nav.splits(x0, z0, f)) return no('Dieser Bau würde einen Weg versperren.');
+    if (player && kind !== 'minen' && this.nav.splits(x0, z0, f)) return no('Dieser Bau würde einen Weg versperren.');
     return OK;
   }
 
@@ -2108,8 +2260,8 @@ export class World implements Game {
         return OK;
       }
       case 'repair': {
-        const t = this.ent(cmd.targetId), us = this.own(side, cmd.ids).filter((u) => u.repair && u !== t);
-        if (!us.length) return no(`Reparieren können nur ${UNITS.pioniere.name}.`);
+        const t = this.ent(cmd.targetId), us = this.own(side, cmd.ids).filter((u) => u.repair && u !== t && (!t || !u.repair.nur || (u.repair.nur === 'trupp') === t.trupp));
+        if (!us.length) return no('Das kann hier niemand reparieren oder versorgen.');
         if (!t || t.dead) return no('Das Ziel gibt es nicht mehr.');
         if (t.side !== side) return no('Das gehört dir nicht.');
         if (t.progress < 1) return no('Das Gebäude ist noch im Bau.');
@@ -2123,12 +2275,13 @@ export class World implements Game {
         return OK;
       }
       case 'enter': {
-        const t = this.ent(cmd.targetId), us = this.own(side, cmd.ids).filter((u) => u.trupp && u !== t);
+        const t = this.ent(cmd.targetId), us = this.own(side, cmd.ids).filter((u) => u.trupp && u !== t), h = this.state.houses.get(cmd.targetId);
         if (!us.length) return no('Einsteigen können nur Trupps.');
+        if (h) return this.enterHouse(side, us, h);
         if (!t || t.dead) return no('Das Ziel gibt es nicht mehr.');
         if (t.side !== side) return no('Das gehört dir nicht.');
         if (!t.seats || t.progress < 1) return no('Hier kann niemand hinein.');
-        const free = t.seats - t.riders.length;
+        const free = t.seats - t.aboard;
         if (free <= 0) return no('Hier ist kein Platz mehr frei.');
         us.sort((a, b) => Math.hypot(a.x - t.x, a.z - t.z) - Math.hypot(b.x - t.x, b.z - t.z) || a.id - b.id);
         // Ein wartender Hubschrauber holt den Trupp ab, auch wenn er gerade über Fels steht
@@ -2142,16 +2295,23 @@ export class World implements Game {
         return OK;
       }
       case 'leave': {
-        const ts = cmd.ids.map((id) => this.ent(id)).filter((t): t is Ent => !!t && t.side === side && !t.dead && t.riders.length > 0);
+        const ts = cmd.ids.map((id) => this.ent(id)).filter((t): t is Ent => !!t && t.side === side && !t.dead && t.progress >= 1 && t.aboard > 0);
         if (!ts.length) return no('Hier ist niemand an Bord.');
-        for (const t of ts) this.disembark(t, false);
+        for (const t of ts) {
+          if (t.kind === 'stollen') { const all = this.stollenNetz(side).flatMap((b) => { const l = b.riders; b.riders = []; return l; }); t.riders = all; }
+          this.disembark(t, false);
+          if (t.kind === 'stollen') this.stollenNetz(side);
+        }
+        if (ts.some((t) => t.kind === 'haus')) { this.haeuser.step(); this.sweep(); }
         return OK;
       }
       case 'capture': {
-        const t = this.ent(cmd.targetId), us = this.own(side, cmd.ids).filter((u) => u.repair);
+        const t = this.ent(cmd.targetId), us = this.own(side, cmd.ids).filter((u) => u.kind === 'pioniere');
         if (!us.length) return no(`Gebäude übernehmen können nur ${UNITS.pioniere.name}.`);
         if (!t || t.dead || !t.isBuilding || !this.tileSeen(side, t.x, t.z)) return no('Das Ziel gibt es nicht mehr.');
         if (t.side === side) return no('Das gehört dir schon.');
+        if (t.kind === 'haus') return no('Ein Haus lässt sich nicht übernehmen. Vertreibt den Gegner und besetzt es selbst.');
+        if (t.kind === 'minen') return no('Minen lassen sich nicht übernehmen, nur zerstören.');
         if (t.progress < 1) return no('Baustellen lassen sich nicht übernehmen.');
         if (t.riders.length) return no('Das Gebäude ist besetzt. Beschießt es, bis niemand mehr darin ist.');
         for (const u of us) {
@@ -2193,7 +2353,7 @@ export class World implements Game {
         return OK;
       }
       case 'salvage': {
-        const us = this.own(side, cmd.ids).filter((u) => u.repair), k = this.state.wrecks.get(cmd.wreckId);
+        const us = this.own(side, cmd.ids).filter((u) => u.kind === 'pioniere'), k = this.state.wrecks.get(cmd.wreckId);
         if (!FACTIONS[this.state.factions[side]].salvage) return no('Dein Volk kann keine Wracks bergen.');
         if (!us.length) return no(`Bergen können nur ${UNITS.pioniere.name}.`);
         if (!k || !this.tileSeen(side, k.x, k.z)) return no('Dieses Wrack gibt es nicht mehr.');
@@ -2209,17 +2369,17 @@ export class World implements Game {
         if (b.queue.length >= 5) return no('Die Warteschlange ist voll.');
         if (this.crew(side) >= p.unitCap) return no('Einheitenlimit erreicht.');
         if (cmd.kind === 'jet' && this.pads(b).length + b.queue.filter((q) => q.kind === 'jet').length >= PADS.length) return no('Auf diesem Flugplatz ist kein Stellplatz frei.');
-        const cost = costOf(this.state.factions[side], cmd.kind);
+        const cost = costOf(this.state.factions[side], cmd.kind, p.rabatt);
         if (p.salt < cost) return no('Nicht genug Salz.');
         p.salt -= cost;
-        b.queue.push({ kind: cmd.kind, progress: 0 });
+        b.queue.push({ kind: cmd.kind, progress: 0, paid: cost });
         return OK;
       }
       case 'cancelTrain': {
         const b = this.ownBuilding(side, cmd.buildingId), q = b?.queue[cmd.index];
         if (!b || !q) return no('Dieser Auftrag existiert nicht mehr.');
         b.queue.splice(cmd.index, 1);
-        p.salt += costOf(this.state.factions[side], q.kind);
+        p.salt += q.paid;
         return OK;
       }
       case 'rally': {
@@ -2233,9 +2393,10 @@ export class World implements Game {
       case 'sell': {
         const b = this.ownBuilding(side, cmd.buildingId);
         if (!b) return no('Dieses Gebäude gibt es nicht mehr.');
+        if (b.kind === 'haus') return no('Ein Haus kann nicht verkauft werden.');
         if (b.kind === 'kommando') return no(`Eine ${BUILDINGS.kommando.name} kann nicht verkauft werden.`);
         p.salt += Math.floor(BUILDINGS[b.kind as BuildingKind].cost * 0.5);
-        for (const q of b.queue) p.salt += costOf(this.state.factions[side], q.kind);
+        for (const q of b.queue) p.salt += q.paid;
         if (b.ausbau !== null && b.ausbau < 1) p.salt += AUSBAU[b.kind as BuildingKind]!.cost;
         this.kill(b, null);
         this.sweep();
@@ -2277,6 +2438,20 @@ export class World implements Game {
       }
       case 'power': return this.powers.use(side, cmd.power, cmd.at);
     }
+  }
+
+  private enterHouse(side: Side, us: Ent[], h: House): CommandResult {
+    const e = this.ent(h.id), why = this.haeuser.sperre(h, side);
+    if (why && (!e || e.side === side || this.visible(side, e))) return no(why);
+    const free = why ? SEATS.haus! : this.haeuser.frei(h);
+    us.sort((a, b) => abstand(h, a.x, a.z) - abstand(h, b.x, b.z) || a.id - b.id);
+    for (const u of us.slice(0, free)) {
+      this.halt(u);
+      u.order = Order.Enter; u.state = 'enter'; u.targetId = h.id; u.hold = false; u.tries = 0;
+      u.goal = { x: h.x, z: h.z };
+      u.firing = u.chasing = false; u.repath = 0;
+    }
+    return OK;
   }
 
   /** Gruppe in Reihen aufstellen: Bastion und Panzer vorn, Trupps in der Mitte, Haubitzen, Pioniere und Laster hinten */

@@ -5,10 +5,12 @@ import { mkdirSync } from 'node:fs';
 import { erect, launch, ready, url } from './helfer.mjs';
 
 // ---- Einstieg: hier anpassen, wenn sich das Menü ändert ---------------------------------
-async function enter(page, nation = null) {
+async function enter(page, nation = null, land = 'paesse', wetter = 'klar') {
   if (nation) {
     await page.getByRole('button', { name: /^Gefecht/ }).first().click();
     await page.locator(`[data-nation=${nation}]`).first().click();
+    await page.locator(`[data-map=${land}]`).click();
+    await page.locator(`[aria-label=Wetter] [data-wert=${wetter}]`).click();
     await page.getByRole('button', { name: 'Gefecht starten' }).click();
   } else await page.getByRole('button', { name: 'Tutorial' }).first().click();
   await ready(page);
@@ -22,6 +24,7 @@ const FORMATS = {
   'pc-klein': { viewport: { width: 1024, height: 768 } },
   tablet: { viewport: { width: 1024, height: 768 }, ...touch, deviceScaleFactor: 1 },
   hoch: { viewport: { width: 390, height: 844 }, ...touch },
+  'hoch-schmal': { viewport: { width: 360, height: 740 }, ...touch },
   'hoch-klein': { viewport: { width: 360, height: 640 }, ...touch },
   quer: { viewport: { width: 844, height: 390 }, ...touch },
   'quer-klein': { viewport: { width: 667, height: 375 }, ...touch },
@@ -300,8 +303,40 @@ for (const [fmt, opts] of formats) {
   }
   // Andere Völker: Karten, Tasten und gesperrte Einheiten am Anfang
   if (teil !== 'basis') for (const nation of ['varnholt', 'thalvor']) {
-    await page.goto('about:blank'); await page.goto(url); await enter(page, nation);
+    await page.goto('about:blank'); await page.goto(url); await enter(page, nation, { varnholt: 'oase', thalvor: 'stadt' }[nation], { varnholt: 'sandsturm', thalvor: 'nebel' }[nation]);
     await check(`${nation}-start`, 0.45);
+    // Umwelt: alle Punkte gehalten, Sturm und Meldungen, dann die Erklärungen und ein besetztes Haus
+    await page.evaluate(() => {
+      const { game: g, ui } = window.__gw, s = g.state, u = s.umwelt;
+      for (let i = 0; i < 20 * 300 && u.staerke < 0.99; i++) g.step();
+      g.drainEvents(); s.points.forEach((p) => { p.side = 0; });
+      ui.handleEvents([{ type: 'wetter', art: u.wetter, auf: true }, { type: 'punkt', id: s.points[0].id, art: s.points[0].art, side: 0, vorher: 1, x: s.points[0].x, z: s.points[0].z }]);
+    });
+    // der Zähler hüpft beim Hochzählen kurz: erst danach messen
+    await page.waitForTimeout(900); await page.evaluate(() => Promise.all([...document.querySelectorAll('.um')].map((e) => Promise.allSettled(e.getAnimations().map((x) => x.finished)))));
+    await check(`${nation}-umwelt`, 0.4);
+    if (!(await page.locator('.umw').innerText()).includes('3/3')) { failed++; console.log(`FEHLT ${fmt} gehaltene Punkte werden nicht gezählt`); }
+    for (const q of ['.um:nth-child(1)', '.um:nth-child(2)']) {
+      if (finger) await longPress(q); else { await page.locator(q).hover(); await page.waitForTimeout(500); }
+      if (!(await page.locator('.hud > .tip').isVisible())) { failed++; console.log(`FEHLT ${fmt} keine Erklärung an ${q}`); }
+      await page.screenshot({ path: `${dir}/${fmt}-${nation}-tipp-${q.includes('1') ? 'wetter' : 'rohstoff'}.png`, timeout: 120000 });
+      await page.waitForTimeout(finger ? 2600 : 0);
+    }
+    const from = await page.evaluate(() => { const c = window.__gw.renderer.camera; return [c.x, c.z]; });
+    await press('.um:nth-child(2)'); await page.waitForTimeout(1500);
+    if (await page.evaluate(([x, z]) => { const c = window.__gw.renderer.camera; return Math.hypot(c.x - x, c.z - z) < 5; }, from)) { failed++; console.log(`FEHLT ${fmt} Rohstoffknopf springt nicht`); }
+    if (!finger) await page.mouse.move(600, 300);
+    // der Schwenk zum Punkt muss zu Ende sein, sonst zieht er die Kamera gleich wieder weg
+    await page.waitForFunction(() => { const c = window.__gw.renderer.camera, w = window, still = w.__alt && Math.hypot(c.x - w.__alt[0], c.z - w.__alt[1]) < 0.01; w.__alt = [c.x, c.z]; return still; }, null, { polling: 400, timeout: 30000 });
+    await page.evaluate(() => {
+      const { game: g, renderer: r } = window.__gw, s = g.state, h = s.houses.values().next().value, a = [1, 2].map(() => g.addUnit('schuetzen', 0, h.x, h.z + h.d / 2 + 5));
+      g.command(0, { type: 'enter', ids: a.map((e) => e.id), targetId: h.id });
+      for (let i = 0; i < 20 * 30 && (s.entities.get(h.id)?.aboard ?? 0) < 2; i++) g.step();
+      r.camera.x = h.x; r.camera.z = h.z + 4;
+    });
+    await poke('haus');
+    await check(`${nation}-haus`, 0.3);
+    await press('.sel .mini');
     await erect(page, ['kaserne', 'fabrik']);
     let cards = 0, shut = 0; const keys = [];
     for (const b of ['kaserne', 'fabrik']) {
@@ -310,7 +345,7 @@ for (const [fmt, opts] of formats) {
       cards += q.n; shut += q.shut; keys.push(...q.keys); if (q.side !== nation) cards = -99;
       await press('.sel .mini');
     }
-    if (cards !== 8 || shut < 1 || (!finger && new Set(keys).size !== 8)) { failed++; console.log(`FEHLT ${fmt} ${nation} Karten: ${JSON.stringify({ cards, shut, keys })}`); }
+    if (cards !== 12 || shut < 1 || (!finger && new Set(keys).size !== 12)) { failed++; console.log(`FEHLT ${fmt} ${nation} Karten: ${JSON.stringify({ cards, shut, keys })}`); }
   }
   await ctx.close();
 }

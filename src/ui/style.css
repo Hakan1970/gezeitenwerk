@@ -76,6 +76,14 @@ p { margin: 0; }
 .tool.crew.free { box-shadow: inset 0 0 0 2px var(--chalk); }
 .tool.main .badge { background: var(--ink); color: var(--brass); }
 
+/* Tageszeit, Wetter und Rohstoffpunkte: ein Streifen, der nur bei Sturm oder Besitz Farbe bekommt */
+.umw { grid-area: umw; justify-self: start; display: flex; height: 48px; padding: 0 2px; }
+.um { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 44px; height: 46px; padding: 0 8px; border-radius: var(--r2); font: 700 16px/1 var(--head); font-variant-numeric: tabular-nums; color: var(--dim); }
+.um + .um::before { content: ""; width: 1px; height: 20px; margin: 0 4px 0 -8px; background: var(--line); }
+.um .ic { width: 20px; height: 20px; } .um .um-s { opacity: .55; } .um.an .um-s { opacity: 1; color: var(--brass); }
+.um.an > b { color: var(--chalk); } .um + .um.an .ic { color: var(--art); }
+@media (hover: hover) { .um:hover { background: rgba(255, 255, 255, .11); } }
+
 /* Minikarte; .big ist die aufgeklappte Fassung am Handy */
 .map { position: relative; width: 104px; height: 104px; padding: 3px; align-self: start; }
 .map canvas { width: 100%; height: 100%; display: block; border-radius: 6px; touch-action: none; cursor: pointer; }
@@ -174,6 +182,7 @@ p { margin: 0; }
 .card { container-type: inline-size; } .need { display: flex; align-items: center; gap: 4px; height: 13px; font: 600 13px/1 var(--head); color: var(--brass); white-space: nowrap; } .need .ic { width: 13px; height: 13px; } .need-i .ic { display: block; width: 16px; height: 16px; color: var(--dim); } .need-t { display: none; } @container (max-width: 72px) { .card-t > b { font-size: 12px; letter-spacing: -.03em; } }
 /* Schmale Karten: Strom steht oben rechts neben dem Bild, wo am PC die Taste ist */
 @container (max-width: 84px) { .hud[data-input="touch"] .card-t { position: static; } .hud[data-input="touch"] .card .pw { position: absolute; right: 6px; top: 8px; margin: 0; } }
+@container (max-width: 64px) { .fam .card-t > b { font-size: 10.8px; letter-spacing: -.03em; } }
  @container (min-width: 104px) { .need-t { display: block; } .need-i { display: none; } }
 .sub.jam { color: var(--brass); font-weight: 600; } .sub.cloak { color: var(--own-lt); } .unit.cloak { outline: 1px dashed var(--own-lt); outline-offset: -2px; }
 .card.locked { background: rgba(255, 255, 255, .035); } .card.locked .card-t { color: var(--dim); }
@@ -226,6 +235,7 @@ p { margin: 0; }
 
 /* Hochformat */
 @media (max-width: 699px) and (orientation: portrait) {
+  .hud[data-umw="an"] { grid-template: "res sys" 48px "umw map" 48px "notes map" 48px "notes groups" minmax(0, 1fr) "toasts groups" auto "low low" auto "dock dock" auto / minmax(0, 1fr) 104px; }
   .hud[data-low="bld"] .dock { display: none; } /* Produktion braucht den Platz der Leiste */
 }
 @media (max-width: 699px) and (max-height: 699px) and (orientation: portrait) { .hud[data-low="bld"] .side, .power.locked { display: none; } .notes > .objs.open { max-height: 232px; } }
@@ -391,3 +401,5 @@ table { border-collapse: collapse; width: 100%; font-size: 15px; } th, td { padd
 .card.full .cost { display: none; } .card.full .card-t > b { color: var(--teal); }
 @media (min-width: 1000px) and (min-height: 600px) { .sheet .tech-n { font-size: 11px; } }
 @media (max-width: 460px) { .lab-c { --cols: 2; } .tech-c { min-height: 70px; } }
+/* Meldungen mit Sprungziel sind am Tablet auch im breiten Aufbau Tippflächen */
+.hud[data-input="touch"] .toast { min-height: 44px; }

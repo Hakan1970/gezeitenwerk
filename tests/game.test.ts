@@ -105,7 +105,7 @@ describe('Bauen', () => {
       expect(Math.hypot(u.x - to.x, u.z - to.z)).toBeLessThan(6);
     }
     expect(reason(w.command(0, { type: 'harvest', ids: [mine(w, 0, 'schuetzen')[0]!.id], saltId: w.salts()[0]!.id }))).toBe('Nur Förderlaster können Salz abbauen.');
-    expect(reason(w.command(0, { type: 'repair', ids: [mine(w, 0, 'schuetzen')[0]!.id], targetId: b.id }))).toBe('Reparieren können nur Pioniere.');
+    expect(reason(w.command(0, { type: 'repair', ids: [mine(w, 0, 'schuetzen')[0]!.id], targetId: b.id }))).toBe('Das kann hier niemand reparieren oder versorgen.');
   });
   it('Strommangel halbiert die Produktion und schaltet Türme ab', () => {
     const w = make(), lf = mine(w, 0, 'salzwerk')[0]!, h = w.starts[0];

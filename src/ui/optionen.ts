@@ -43,7 +43,7 @@ export const BEFEHLE: Befehl[] = [
     when: (_, us) => us.some(mender), run: c => c.setMode('repair'), on: c => c.mode === 'repair' },
   { id: 'aussteigen', icon: 'aussteigen', label: 'Aussteigen', key: 'G', info: 'Alle Trupps an Bord steigen aus.',
     when: load, run: c => c.hop() },
-  { id: 'einsteigen', icon: 'einsteigen', label: 'Einsteigen', key: 'G', info: 'Danach ein eigenes Fahrzeug oder Gebäude wählen. Aus Gebäuden schießen Trupps aus der Deckung, und niemand kann es übernehmen. Rechtsklick geht auch direkt.',
+  { id: 'einsteigen', icon: 'einsteigen', label: 'Einsteigen', key: 'G', info: 'Danach ein eigenes Fahrzeug, ein eigenes Gebäude oder ein leeres Haus wählen. Aus Gebäuden schießen Trupps aus der Deckung, und niemand kann es übernehmen. Rechtsklick geht auch direkt.',
     when: (c, us) => !load(c) && us.some(foot), run: c => c.setMode('enter'), on: c => c.mode === 'enter' },
   { id: 'stopp', icon: 'stopp', label: 'Stopp', key: 'S', info: c => `Bricht den laufenden Befehl ab.${c.units().some(e => e.kind === 'jet') ? ' Jagdbomber kehren zum Flugplatz zurück.' : ''}`,
     when: (_, us) => us.length > 0, run: c => c.stop() },
