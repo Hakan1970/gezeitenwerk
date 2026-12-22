@@ -320,6 +320,8 @@ p { margin: 0; }
   .sheet > .cards { padding-top: 16px; } .sheet > .fams { min-height: 97px; } .sheet .pw { display: none; }
 }
 @media (min-width: 1000px) and (max-width: 1199px) and (min-height: 600px) {
+  /* Neun Gruppen und drei Fähigkeiten passen hier nur ohne Namen in eine Reihe, der Name steht im Tooltip */
+  .powers:has(.power.super:not([hidden])) .power { min-width: 0; } .powers:has(.power.super:not([hidden])) .power-w { display: none; }
   .hud { --map: 160px; --low: 268px; } .unit { width: 49px; } .sheet .card { min-height: 72px; } .hud > :is(.sel, .sel.bld, .place) { padding: 10px; } .sheet .cards .cost { font-size: 12px; }
 }
 
