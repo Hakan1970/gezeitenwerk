@@ -9,14 +9,19 @@
 export type Side = 0 | 1; // 0 = Mensch, 1 = Computer. Welches Volk dahintersteht, sagt GameState.factions
 export type FactionId = 'halmark' | 'varnholt' | 'thalvor';
 /** Kartentyp im freien Spiel, siehe MAPS in data.ts */
-export type MapKind = 'paesse' | 'pfanne' | 'schlucht';
+export type MapKind = 'paesse' | 'pfanne' | 'schlucht' | 'oase' | 'hochgebirge' | 'revier' | 'stadt';
+export type Tageszeit = 'morgen' | 'mittag' | 'abend' | 'nacht';
+export type Jahreszeit = 'fruehling' | 'sommer' | 'herbst' | 'winter';
+export type WetterArt = 'klar' | 'nebel' | 'schneesturm' | 'sandsturm';
+/** Umkämpfter Rohstoff einer Landschaft, siehe ROHSTOFFE in data.ts */
+export type Rohstoff = 'wasser' | 'kohle' | 'erz' | 'fracht';
 export type Difficulty = 'leicht' | 'normal' | 'schwer';
 
 export type UnitKind = 'bauwagen' | 'laster' | 'schuetzen' | 'raketen' | 'scharf' | 'sturm' | 'saboteure' | 'moerser' | 'geleit' | 'stoerer' | 'spaeher' | 'panzer' | 'haubitze' | 'pioniere' | 'bastion' | 'flak' | 'heli' | 'jet'
   | 'werkstatt' | 'sanitaeter' | 'jaeger' | 'brand' | 'sprenger' | 'drohne' | 'soeldner';
 /** Anlass eines Funkspruchs. Wer dafür keinen eigenen Spruch hat, sagt den zu 'los'. */
 export type Funk = 'wahl' | 'los' | 'feuer' | 'salz' | 'bau' | 'werkzeug' | 'bergen' | 'erobern';
-export type BuildingKind = 'kommando' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'lage' | 'turm' | 'flugplatz' | 'bunker' | 'minen' | 'stollen' | 'mast' | SonderbauKind;
+export type BuildingKind = 'kommando' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'lage' | 'turm' | 'flugplatz' | 'haus' | 'bunker' | 'minen' | 'stollen' | 'mast' | SonderbauKind;
 /** Bauwerk einer Superwaffe, je Volk eines */
 export type SonderbauKind = 'blockwerk' | 'grubenkopf' | 'schwarmhof';
 /** Kommandofähigkeit eines Volks, siehe POWERS in data.ts */
@@ -95,6 +100,42 @@ export interface GameMap {
   rocks: { x: number; z: number; r: number; seed: number }[];
   /** Bahnlinie quer über die Karte als Linienzug, befahrbar und nicht bebaubar; leer, wenn es keine gibt */
   rail: Vec2[];
+  /** Straßen als Linienzüge, nur Optik */
+  roads: Vec2[][];
+  /** Seen; ihre Kacheln sind in blocked gesperrt, y ist der Wasserspiegel */
+  water: { x: number; z: number; r: number; y: number }[];
+  /** Umkämpfte Rohstoffpunkte */
+  points: { x: number; z: number; r: number; art: Rohstoff }[];
+  /** Häuser neutraler Orte. Ihre Kacheln stehen NICHT in blocked, die Simulation sperrt sie selbst. */
+  houses: HouseSpot[];
+}
+
+/** Grundriss auf ganzen Kacheln: Mitte x/z, Breite w (in x) und Tiefe d (in z) in Metern, etagen 1..4 */
+export interface HouseSpot { x: number; z: number; w: number; d: number; etagen: number; seed: number }
+/** Neutrales Haus. Steckt ein Trupp darin, gibt es zusätzlich eine Entity mit derselben id und kind 'haus'. */
+export interface House extends HouseSpot {
+  id: number; hp: number; maxHp: number;
+  /** wer es gerade besetzt hält */
+  side: Side | null;
+  /** zerschossen, nicht mehr zu besetzen, steht aber weiter im Weg */
+  ruine: boolean;
+}
+export interface ResourcePoint {
+  id: number; art: Rohstoff; x: number; z: number; r: number;
+  side: Side | null;
+  /** wer gerade einnimmt und wie weit, 0..1 */
+  von: Side | null; stand: number;
+  /** Truppen beider Seiten stehen im Kreis, es geht nicht weiter */
+  streit: boolean;
+}
+export interface Umwelt {
+  tageszeit: Tageszeit; jahreszeit: Jahreszeit;
+  /** Wetter dieser Partie; es zieht mehrmals auf und wieder ab */
+  wetter: WetterArt;
+  /** 0 = klar, 1 = Sturm auf dem Höhepunkt; ändert sich langsam */
+  staerke: number;
+  /** Faktor auf die Sichtweite beider Seiten, 1 bei klarem Himmel */
+  sicht: number;
 }
 
 export interface PlayerState {
@@ -110,6 +151,8 @@ export interface PlayerState {
   tech: Record<TechId, number>;
   /** laufende Forschung im Lagezentrum; progress 0..1 */
   research: { tech: TechId; progress: number } | null;
+  /** Faktor auf den Preis von Kampffahrzeugen durch gehaltenes Erz, sonst 1; siehe costOf */
+  rabatt: number;
 }
 
 /** Warum etwas nicht geht oder null; Bedienung zeigt den Satz im Tooltip */
@@ -131,6 +174,9 @@ export interface GameState {
   /** brennende Flächen, schaden jedem, der darin steht */
   fires: Fire[];
   factions: [FactionId, FactionId];
+  umwelt: Umwelt;
+  points: ResourcePoint[];
+  houses: Map<number, House>;
   /** nur in der Kampagne gesetzt */
   mission: MissionState | null;
 }
@@ -235,7 +281,13 @@ export type GameEvent =
   /** Die Grube bricht ein */
   | { type: 'collapse'; x: number; z: number; r: number }
   /** Kamera soll dorthin schwenken */
-  | { type: 'focus'; x: number; z: number };
+  | { type: 'focus'; x: number; z: number }
+  /** Wetter zieht auf oder ab */
+  | { type: 'wetter'; art: WetterArt; auf: boolean }
+  /** Rohstoffpunkt eingenommen; vorher = bisheriger Besitzer */
+  | { type: 'punkt'; id: number; art: Rohstoff; side: Side; vorher: Side | null; x: number; z: number }
+  /** Haus zerschossen */
+  | { type: 'ruine'; id: number; x: number; z: number };
 
 export type SpeakerId = 'brandt' | 'veit' | 'grat' | 'hedda' | 'arn' | 'kolb';
 
@@ -279,6 +331,8 @@ export interface NewGameOptions {
   map?: MapKind;
   /** große Karte im freien Spiel; Missionen spielen immer auf der kleinen */
   big?: boolean;
+  /** Umwelt im freien Spiel, bereits ausgewürfelt; sonst Abend im Sommer bei klarem Himmel */
+  tageszeit?: Tageszeit; jahreszeit?: Jahreszeit; wetter?: WetterArt;
   /** Id aus src/campaign/missions.ts; Karte und Regeln kommen dann von dort */
   mission?: string;
 }

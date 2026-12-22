@@ -1,4 +1,4 @@
-import type { BuildingKind, Difficulty, FactionId, Kind, MapKind, PowerId, SonderbauKind, SuperId, TechId, UnitKind } from './types';
+import type { BuildingKind, Difficulty, FactionId, Jahreszeit, Kind, MapKind, PowerId, Rohstoff, SonderbauKind, SuperId, Tageszeit, TechId, UnitKind, WetterArt } from './types';
 
 export const TICK = 1 / 20;
 export const MIN_ZOOM = 22;
@@ -57,7 +57,7 @@ export interface UnitDef extends Def {
   builder?: boolean;
 }
 /** So viele Trupps passen hinein. Aus Gebäuden und aus der Bastion schießen sie mit, in den übrigen Fahrzeugen fahren sie nur mit. */
-export const SEATS: Partial<Record<Kind, number>> = { spaeher: 1, geleit: 2, panzer: 1, bastion: 2, kommando: 4, kaserne: 3, fabrik: 2, lage: 2, salzwerk: 2, heli: 1, bunker: 3, stollen: 6 };
+export const SEATS: Partial<Record<Kind, number>> = { spaeher: 1, geleit: 2, panzer: 1, bastion: 2, kommando: 4, kaserne: 3, fabrik: 2, lage: 2, salzwerk: 2, heli: 1, bunker: 3, stollen: 6, haus: 2 };
 /** Jagdbomber: Raketen je Flug, Sekunden zum Nachladen, Stellplätze je Flugplatz und deren Lage zur Gebäudemitte */
 export const SALVO = 2, RELOAD = 14, PADS: readonly (readonly [number, number])[] = [[-3.7, -0.5], [-1.25, -0.5], [1.2, -0.5], [3.65, -0.5]];
 /** Anteil der Lebenspunkte je Sekunde, den ein Flugplatz an gelandeten Jagdbombern und wartenden Hubschraubern repariert */
@@ -114,6 +114,7 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   stollen: { name: 'Stolleneingang', info: 'Alle Eingänge sind unter Tage verbunden: Trupps gehen am einen hinein und kommen am anderen heraus. Platz für sechs.', cost: 300, time: 10, hp: 1500, radius: 2.4, sight: 16, power: 0, footprint: 2, needs: ['kaserne'], volk: 'varnholt' },
   mast: { name: 'Störmast', info: 'Stört die Zielgeräte: Gegner im Umkreis richten 25 % weniger Schaden an, Getarnte fallen auf. Braucht Strom.', cost: 350, time: 11, hp: 900, radius: 1.8, sight: 24, power: -15, footprint: 2, needs: ['fabrik'], stoer: 19, volk: 'thalvor' },
   flugplatz: { name: 'Flugplatz', info: 'Baut Kampfhubschrauber und Jagdbomber. Vier Stellplätze zum Nachladen und Reparieren.', cost: 800, time: 20, hp: 1900, radius: 4, sight: 22, power: -25, footprint: 4, needs: ['fabrik'] },
+  haus: { name: 'Wohnhaus', info: 'Trupps können es besetzen und daraus schießen.', cost: 0, time: 1, hp: 900, radius: 2.6, sight: 18, power: 0, footprint: 2 },
   blockwerk: { name: 'Blockwerk', info: 'Schleudert Granitblöcke aus dem Gebirge, die eine Schneise durch die Gegnerbasis rollen. Der Gegner sieht das Bauwerk und seinen Countdown.', cost: 1500, time: 40, hp: 2600, radius: 4, sight: 18, power: -40, footprint: 4, needs: ['lage'], volk: 'halmark' },
   grubenkopf: { name: 'Grubenkopf', info: 'Schickt eine Vortriebsmaschine unter das Ziel und lässt den Boden einbrechen. Der Gegner sieht das Bauwerk und seinen Countdown.', cost: 1500, time: 40, hp: 2600, radius: 4, sight: 18, power: -40, footprint: 4, needs: ['lage'], volk: 'varnholt' },
   schwarmhof: { name: 'Schwarmhof', info: 'Startet einen Schwarm Lieferdrohnen mit Sprengladung in ein großes Gebiet. Der Gegner sieht das Bauwerk und seinen Countdown.', cost: 1500, time: 40, hp: 2600, radius: 4, sight: 18, power: -40, footprint: 4, needs: ['lage'], volk: 'thalvor' },
@@ -130,14 +131,49 @@ export const MAPS: Record<MapKind, { name: string; info: string }> = {
   paesse: { name: 'Gebirgspässe', info: 'Zwei Gebirgszüge mit mehreren Pässen. Ausgewogen, gut zum Verteidigen.' },
   pfanne: { name: 'Offene Salzpfanne', info: 'Weites, flaches Land mit wenigen Felsen und mehr Salz in der Mitte. Schnelle Angriffe von allen Seiten.' },
   schlucht: { name: 'Enge Schlucht', info: 'Dicke Felsmassive mit nur zwei versetzten Durchgängen je Seite. Wer die Engstellen hält, bestimmt das Gefecht.' },
+  oase: { name: 'Wüste mit Oase', info: 'Dünen und Tafelberge. Wer die Oase hält, hat Wasser, und alle eigenen Truppen erholen sich.' },
+  hochgebirge: { name: 'Verschneites Hochgebirge', info: 'Schroffe Kämme und Schneefelder. Die Kohlengruben liefern Strom für die Basis.' },
+  revier: { name: 'Altes Bergbaurevier', info: 'Halden, Tagebaue und Fördertürme. Erz macht Kampffahrzeuge günstiger.' },
+  stadt: { name: 'Handelsstadt', info: 'Straßen und Häuser, in denen sich Trupps verschanzen. Die Frachtlager bringen laufend Nachschub.' },
 };
+export const TAGESZEITEN: Record<Tageszeit, string> = { morgen: 'Morgen', mittag: 'Mittag', abend: 'Abend', nacht: 'Nacht' };
+export const JAHRESZEITEN: Record<Jahreszeit, string> = { fruehling: 'Frühling', sommer: 'Sommer', herbst: 'Herbst', winter: 'Winter' };
+export const WETTER: Record<WetterArt, { name: string; info: string; /** Sichtfaktor auf dem Höhepunkt, für beide Seiten gleich */ sicht: number }> = {
+  klar: { name: 'Klar', info: 'Freie Sicht die ganze Partie.', sicht: 1 },
+  nebel: { name: 'Nebel', info: 'Nebelbänke ziehen auf und ab und verkürzen die Sicht für beide Seiten.', sicht: 0.65 },
+  schneesturm: { name: 'Schneesturm', info: 'Schneestürme ziehen auf und ab und verkürzen die Sicht für beide Seiten.', sicht: 0.55 },
+  sandsturm: { name: 'Sandsturm', info: 'Sandstürme ziehen auf und ab und verkürzen die Sicht für beide Seiten.', sicht: 0.55 },
+};
+/** Welches Wetter zu Landschaft und Jahreszeit passt, klar geht immer */
+export function wetterFuer(map: MapKind, zeit: Jahreszeit): WetterArt[] {
+  if (map === 'oase') return ['klar', 'sandsturm'];
+  if (map === 'hochgebirge') return zeit === 'sommer' ? ['klar', 'nebel'] : ['klar', 'nebel', 'schneesturm'];
+  if (zeit === 'winter') return ['klar', 'nebel', 'schneesturm'];
+  if (map === 'revier' || map === 'stadt') return ['klar', 'nebel'];
+  return zeit === 'sommer' ? ['klar', 'sandsturm'] : ['klar', 'nebel', 'sandsturm'];
+}
+/** Anteil des Bodens unter Schnee, 0..1 */
+export const schneeAuf = (map: MapKind, zeit: Jahreszeit): number => (map === 'oase' ? 0 : map === 'hochgebirge' ? { fruehling: 0.6, sommer: 0.3, herbst: 0.7, winter: 1 }[zeit] : zeit === 'winter' ? 0.85 : 0);
+
+/** Besondere Rohstoffe: für jedes Volk dieselbe Wirkung, je gehaltenem Punkt */
+export const ROHSTOFFE: Record<Rohstoff, { name: string; ort: string; info: string; farbe: string }> = {
+  wasser: { name: 'Wasser', ort: 'Oase', info: 'Alle eigenen Einheiten erholen sich außerhalb des Kampfes.', farbe: '#58c4e8' },
+  kohle: { name: 'Kohle', ort: 'Kohlengrube', info: 'Mehr Strom für die Basis.', farbe: '#b9b2a6' },
+  erz: { name: 'Erz', ort: 'Erzgrube', info: 'Kampffahrzeuge kosten weniger.', farbe: '#e08a4a' },
+  fracht: { name: 'Fracht', ort: 'Frachtlager', info: 'Regelmäßig trifft eine Lieferung Salz ein.', farbe: '#e6c65a' },
+};
+/** Sekunden bis zur Einnahme, wenn nur eine Seite im Kreis steht */
+export const PUNKT_ZEIT = 8;
+/** Anteil der Lebenspunkte je Sekunde, Strom, Preisnachlass, Salz je Lieferung und Abstand der Lieferungen in Sekunden; je Punkt */
+export const WASSER_HEILT = 0.002, KOHLE_STROM = 20, ERZ_RABATT = 0.05, FRACHT_SALZ = 50, FRACHT_TAKT = 45;
+
 
 /** Faktor auf die Salzmenge der Karte je Schwierigkeit, gilt für beide Seiten */
 export const RICH: Record<Difficulty, number> = { leicht: 1.25, normal: 0.9, schwer: 0.65 };
 /** Im Gefecht auf Schwer holt der Computer mehr aus jeder Ladung, sonst zahlt sich sein großer Fuhrpark bei knappem Salz nicht aus */
 export const HARD_YIELD = 1.25;
 /** Sekunden, die ein Pioniertrupp zum Übernehmen braucht; jeder weitere (höchstens CAPTURE_CREW) hilft halb so viel mit */
-export const CAPTURE_TIME: Record<BuildingKind, number> = { kommando: 24, kraftwerk: 10, salzwerk: 10, kaserne: 12, fabrik: 14, lage: 14, turm: 10, flugplatz: 16, bunker: 10, minen: 5, stollen: 10, mast: 10, blockwerk: 20, grubenkopf: 20, schwarmhof: 20 };
+export const CAPTURE_TIME: Record<BuildingKind, number> = { kommando: 24, kraftwerk: 10, salzwerk: 10, kaserne: 12, fabrik: 14, lage: 14, turm: 10, flugplatz: 16, bunker: 10, minen: 5, stollen: 10, mast: 10, blockwerk: 20, grubenkopf: 20, schwarmhof: 20, haus: 10 };
 export const CAPTURE_CREW = 3;
 export const START_SALT = 1500;
 export const UNIT_CAP = 60;
@@ -274,12 +310,12 @@ export const techOf = (k: Kind): TechId => (!isUnitKind(k) ? 'gebaeude' : UNITS[
 export const RANKS = ['', 'Erfahren', 'Veteran', 'Elite'];
 export const RANK_AT = [0, 1, 2.5, 5], RANK_BONUS = 0.1, RANK_REGEN = 0.01;
 
-/** Preis einer Einheit für ein Volk */
-export const costOf = (f: FactionId, k: UnitKind): number => {
+/** Preis einer Einheit für ein Volk; rabatt aus PlayerState.rabatt */
+export const costOf = (f: FactionId, k: UnitKind, rabatt = 1): number => {
   const d = UNITS[k];
   const kampf = d.armor !== 'trupp' && !d.builder && !d.capacity;
-  return Math.round((d.cost * (kampf ? FACTIONS[f].fahrzeugCost : 1)) / 5) * 5;
+  return Math.round((d.cost * (kampf ? FACTIONS[f].fahrzeugCost * rabatt : 1)) / 5) * 5;
 };
 
 /** Bei jeder Änderung an Regeln, Werten, Karten oder Missionen erhöhen: alte Spielstände passen dann nicht mehr. */
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;

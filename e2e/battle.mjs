@@ -10,6 +10,8 @@ page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 await page.goto(url);
 await page.getByRole('button', { name: /^Gefecht/ }).tap();
+// Klarer Himmel: im Sturm sieht die Armee die Basis erst später
+await page.locator('[aria-label=Wetter] [data-wert=klar]').tap();
 await page.getByRole('button', { name: 'Gefecht starten' }).tap();
 await ready(page);
 await page.waitForTimeout(800);
