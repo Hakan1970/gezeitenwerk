@@ -488,7 +488,9 @@ export class Computer {
         // Wahl merken (außer sie ist hinfällig, weil das Lagezentrum fiel), sonst gewinnt beim Sparen immer die billigste Einheit
         if (this.pick[from] && w.requirement(side, this.pick[from])) delete this.pick[from];
         const kind = this.pick[from] ??= this.choose(from, t, army);
-        if (p.salt < costOf(this.fac, kind) + reserve || !w.command(side, { type: 'train', buildingId: b.id, kind }).ok) break;
+        // Auf eine Bastion wird gespart, sonst kauft die Kaserne ihr das Salz weg und das Werk steht still
+        const spar = from === 'kaserne' && army >= 8 && this.pick.fabrik === 'bastion' ? costOf(this.fac, 'bastion') : 0;
+        if (p.salt < costOf(this.fac, kind) + reserve + spar || !w.command(side, { type: 'train', buildingId: b.id, kind }).ok) break;
         delete this.pick[from];
         tally(kind);
         if (from === 'flugplatz') { this.lastWing = t; break; }

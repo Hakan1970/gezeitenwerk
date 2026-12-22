@@ -39,7 +39,7 @@ function mini(name: IconName, label: string, f: () => void, cl = ''): HTMLButton
 }
 
 /** Spalten für n Gebäudekarten in höchstens zwei Reihen */
-const columns = (n: number): number => (n === 4 ? 2 : n > 6 ? 4 : clamp(n, 1, 3));
+const columns = (n: number): number => (n === 4 ? 2 : n > 8 ? 5 : n > 6 ? 4 : clamp(n, 1, 3));
 interface Research { el: HTMLButtonElement; set(): void }
 interface Card { kind: Kind; el: HTMLButtonElement; set(why: string, count: number, progress: number, key: string): void }
 
