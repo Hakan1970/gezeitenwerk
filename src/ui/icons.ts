@@ -1,4 +1,4 @@
-import type { Kind, PowerId } from '../shared/types';
+import type { Kind, PowerId, TechId } from '../shared/types';
 
 /** Eigene Zeichnungen, 32er Raster. .s = Linie, .l = leichter Ton, sonst Fläche. */
 const ART = {
@@ -63,6 +63,8 @@ export const kindIcon = (k: Kind): IconName => _kinds[k];
 const _powers: Record<PowerId, IconName> = {
   aufklaerung: 'aufklaerung', versorgung: 'versorgung', trommelfeuer: 'trommelfeuer', bergung: 'bergung', konvoi: 'konvoi', funkstoerung: 'funkstoerung',
 };
+const _techs: Record<TechId, IconName> = { trupps: 'schuetzen', fahrzeuge: 'panzer', gebaeude: 'turm', versorgung: 'salz' };
+export const techIcon = (t: TechId): IconName => _techs[t];
 export const powerIcon = (p: PowerId): IconName => _powers[p];
 
 export function icon(name: IconName, cls = ''): SVGSVGElement {

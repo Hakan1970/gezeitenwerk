@@ -1,5 +1,5 @@
-import type { BuildingKind, Difficulty, FactionId, PowerId, Side, UnitKind, Vec2 } from '../shared/types';
-import { BUILDINGS, FACTIONS, POWERS, TICK, UNITS, costOf } from '../shared/data';
+import type { BuildingKind, Difficulty, FactionId, PowerId, Side, TechId, UnitKind, Vec2 } from '../shared/types';
+import { BUILDINGS, FACTIONS, POWERS, TECH_COST, TICK, UNITS, costOf } from '../shared/data';
 import { N, SIZE, TILE } from './map';
 import type { Rng } from './rng';
 import { CONVOY, type Ent, type World } from './world';
@@ -33,6 +33,8 @@ interface Config {
   power: number;
   queue: number;
   retreat: boolean;
+  /** Forschung: höchste Stufe und Sekunden Pause zwischen zwei Stufen */
+  tech: { max: number; gap: number };
   /** ab wann er Bastionen baut */
   bastion: number;
 }
@@ -40,15 +42,15 @@ interface Config {
 const CONFIG: Record<Difficulty, Config> = {
   leicht: {
     think: 2, first: 290, gap: 110, wave: 3, grow: 1, maxWave: 12, guard: 3, army: (t) => 4 + t / 60, haulers: 5, builders: 2,
-    salzwerk: [0], kaserne: [35], fabrik: [75], turm: [120, 400], lage: [420], power: 200, queue: 1, retreat: false, bastion: Infinity,
+    salzwerk: [0], kaserne: [35], fabrik: [75], turm: [120, 400], lage: [420], power: 200, queue: 1, retreat: false, tech: { max: 1, gap: 150 }, bastion: Infinity,
   },
   normal: {
     think: 1, first: 205, gap: 105, wave: 4, grow: 2, maxWave: 24, guard: 2, army: (t) => 5 + t / 32, haulers: 7, builders: 2,
-    salzwerk: [0, 170], kaserne: [10], fabrik: [25, 330], turm: [75, 170, 300, 480], lage: [230], power: 45, queue: 2, retreat: true, bastion: 600,
+    salzwerk: [0, 170], kaserne: [10], fabrik: [25, 330], turm: [75, 170, 300, 480], lage: [230], power: 45, queue: 2, retreat: true, tech: { max: 3, gap: 60 }, bastion: 600,
   },
   schwer: {
     think: 0.5, first: 150, gap: 75, wave: 6, grow: 4, maxWave: 36, guard: 3, army: (t) => 8 + t / 15, haulers: 12, builders: 3,
-    salzwerk: [0, 110, 360], kaserne: [5, 400], fabrik: [12, 135, 330], turm: [70, 140, 240, 380, 540], lage: [160], power: 15, queue: 2, retreat: true, bastion: 400,
+    salzwerk: [0, 110, 360], kaserne: [5, 400], fabrik: [12, 135, 330], turm: [70, 140, 240, 380, 540], lage: [160], power: 15, queue: 2, retreat: true, tech: { max: 4, gap: 20 }, bastion: 400,
   },
 };
 
@@ -61,6 +63,8 @@ const STYLE: Record<FactionId, { trupps: number; wave: number; army: number; gap
   varnholt: { trupps: 0.35, wave: 1.2, army: 1, gap: 1, turm: 1, pioniere: 1 },
   thalvor: { trupps: 0.25, wave: 1, army: 1, gap: 0.9, turm: 1.3, pioniere: 0 },
 };
+/** Reihenfolge der Forschung: was zum Volk passt, kommt zuerst */
+const RESEARCH: Record<FactionId, TechId[]> = { halmark: ['trupps', 'fahrzeuge', 'gebaeude', 'versorgung'], varnholt: ['fahrzeuge', 'trupps', 'versorgung', 'gebaeude'], thalvor: ['fahrzeuge', 'versorgung', 'trupps', 'gebaeude'] };
 /** schnell und leicht: Raketen lohnen gegen sie kaum */
 const FAST: ReadonlySet<UnitKind> = new Set<UnitKind>(['spaeher', 'geleit']);
 /** So viel zählt eine Einheit für Armeegröße und Wellen: Trupps und leichte Fahrzeuge sind billiger und schwächer als Panzer */
@@ -101,6 +105,9 @@ export class Computer {
   private prey: { t: number; x: number; z: number } | null = null;
   /** Salz, das er für eine gerade lohnende Fähigkeit zurücklegt */
   private hoard = 0;
+  /** Forschung: Salz, das er dafür zurücklegt, und frühester Zeitpunkt der nächsten Stufe */
+  private grant = 0;
+  private nextTech = 0;
 
   constructor(private w: World, private side: Side, level: Difficulty, private rng: Rng) {
     this.fac = w.state.factions[side];
@@ -130,6 +137,7 @@ export class Computer {
     this.look();
     this.powers(t);
     this.build(t - this.since);
+    this.research(t);
     this.train(t - this.since);
     this.fight(t);
     this.recover();
@@ -335,6 +343,19 @@ export class Computer {
     return draw({ panzer: t < 120 ? 0.85 - light : 0.8 - light, spaeher: t < 120 ? light + 0.15 : light * 0.7, haubitze: 0.3 }, 'panzer');
   }
 
+  /** Im freien Spiel eine Stufe nach der anderen; in Missionen bleibt der Gegner, wie die Mission ihn stellt */
+  private research(t: number): void {
+    const { w, side, cfg } = this, p = w.state.players[side];
+    this.grant = 0;
+    if (w.state.mission || p.research || t < this.nextTech || !w.owns(side, 'lage')) return;
+    // immer den am wenigsten erforschten Zweig, bei Gleichstand den wichtigeren
+    const tech = RESEARCH[this.fac].reduce((a, b) => (p.tech[b] < p.tech[a] ? b : a));
+    if (p.tech[tech] >= cfg.tech.max || w.researchBlock(side, tech)) return;
+    const cost = TECH_COST[p.tech[tech]]!;
+    if (p.salt < cost + this.saving) { this.grant = cost; return; }
+    if (w.command(side, { type: 'research', tech }).ok) this.nextTech = t + cfg.tech.gap;
+  }
+
   private train(t: number): void {
     const { w, side, cfg } = this, p = w.state.players[side];
     let haulers = 0, army = 0, trupps = 0, builders = 0;
@@ -354,14 +375,14 @@ export class Computer {
       if (b.kind === 'kommando' && builders < Math.min(cfg.builders, t > 200 ? 9 : 2) && b.queue.length < 2 && p.salt >= UNITS.bauwagen.cost * (builders ? 1.5 : 1)) {
         if (w.command(side, { type: 'train', buildingId: b.id, kind: 'bauwagen' }).ok) builders++;
       }
-      if (b.kind === 'kommando' && haulers < want && !b.queue.length && p.salt >= UNITS.laster.cost + (this.count('fabrik') ? 0 : this.saving)) {
+      if (b.kind === 'salzwerk' && haulers < want && !b.queue.length && p.salt >= UNITS.laster.cost + (this.count('fabrik') ? 0 : this.saving)) {
         if (w.command(side, { type: 'train', buildingId: b.id, kind: 'laster' }).ok) haulers++;
       }
       const from = b.kind;
       if (from !== 'fabrik' && from !== 'kaserne') continue;
       if (!b.rally) w.command(side, { type: 'rally', buildingId: b.id, to: this.front });
       // wer für ein Gebäude spart, stellt die Produktion nicht ganz ein
-      const reserve = !builders && this.count('kommando') ? UNITS.bauwagen.cost : army < 3 ? 0 : Math.max(this.saving, this.hoard) + (cfg.retreat && haulers < want ? UNITS.laster.cost : 0);
+      const reserve = !builders && this.count('kommando') ? UNITS.bauwagen.cost : army < 3 ? 0 : Math.max(this.saving, this.hoard, army < cfg.army(t) * 0.5 ? 0 : this.grant) + (cfg.retreat && haulers < want ? UNITS.laster.cost : 0);
       while (b.queue.length < cfg.queue && army < cfg.army(t)) {
         // Trupps sind schnell ausgebildet: sie dürfen den Fahrzeugen nicht alle Plätze wegnehmen
         if (from === 'kaserne' && trupps >= Math.max(1, army * (fabrik ? STYLE[this.fac].trupps : 0.6))) break;

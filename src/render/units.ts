@@ -127,7 +127,7 @@ function crew(g: Geo, x: number, y: number, z: number, reach = 0.4): void {
 }
 
 export type UnitPart = 'schuetze' | 'raketner' | 'pionier' | 'laster' | 'rad' | 'schaufel' | 'ladung' | 'spaeher' | 'mg'
-  | 'panzer' | 'panzerturm' | 'haubitze' | 'haubitzturm' | 'bastion' | 'bastionturm' | 'kette' | 'rohr' | 'panzerung' | 'verkleidung'
+  | 'panzer' | 'panzerturm' | 'haubitze' | 'haubitzturm' | 'bastion' | 'bastionturm' | 'kette' | 'rohr' | 'panzerung' | 'verkleidung' | 'zusatz' | 'abzeichen' | 'mast' | 'schutz'
   | 'scharf' | 'stuermer' | 'saboteur' | 'moerser' | 'geleit' | 'geleitturm' | 'bauwagen' | 'ausleger' | 'propeller' | 'stoerer' | 'stoerant' | 'flieger' | 'kiste';
 
 export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): void {
@@ -434,6 +434,22 @@ export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): 
   { // Versorgungskiste mit Gurten, Kantenlänge 1
     const g = new Geo(); g.add(box(1, 0.72, 0.8, 0.04), HOLZ, 0, 0.36, 0); for (const x of [-0.28, 0.28]) g.add(box(0.12, 0.76, 0.84, 0), TEAM, x, 0.37, 0); g.add(box(0.36, 0.03, 0.4, 0), { c: '#8fd070', glow: 0.3, metal: 0, flat: true }, 0, 0.75, 0);
     r.kiste = g.build(0.2);
+  }
+
+  // ---- Ausbaustufen, für alle Völker gleich, damit man sie auf einen Blick erkennt
+  {
+    const PL: Mat = { c: '#4a4f45', metal: 0.25, flat: true, lack: true }, HELL: Mat = { c: '#ffd98a', team: 0.5, glow: 0.9, metal: 0, flat: true }, BT: Mat = { c: '#a49b89', metal: 0.03, flat: true, lack: true };
+    const z = new Geo(); // Zusatzpanzerung: Kacheln an den Seiten und am Bug, Einheitsmaß wie die Anbauteile
+    for (const s of [-1, 1]) for (let i = 0; i < 5; i++) z.add(box(0.07, 0.3, 0.165, 0.01), PL, s * 0.57, 0.2, -0.38 + i * 0.19);
+    for (let i = 0; i < 4; i++) z.add(box(0.22, 0.24, 0.045, 0.01), PL, -0.36 + i * 0.24, 0.24, 0.53, -0.4);
+    r.zusatz = z.build(0.1);
+    const a = new Geo(); a.add(box(0.3, 0.06, 0.12, 0), LOCH, 0, 0, 0); a.add(box(0.24, 0.07, 0.07, 0), HELL, 0, 0.012, 0); // ein Leuchtstrich je Stufe
+    r.abzeichen = a.build(0);
+    const m = new Geo(); m.add(cyl(0.03, 0.05, 2.0, 5), STAHL, 0, 1, 0); m.add(box(0.5, 0.03, 0.03, 0), STAHL, 0, 1.5, 0); m.add(box(0.3, 0.03, 0.03, 0), STAHL, 0, 1.75, 0); m.add(ball(0.08, 6, 4), HELL, 0, 2.05, 0); // Stufe 4: Funkmast mit Licht
+    r.mast = m.build(0);
+    const b = new Geo(); // Betonwände an den Ecken der Bodenplatte, Einheitsmaß wie der Zierrat
+    for (const [x, q] of [[-1, 1], [1, 1], [1, -1], [-1, -1]] as const) { b.add(box(0.2, 0.75, 0.05, 0.01, 1, 0.5), BT, x * 0.46, 0.78, q * 0.545); b.add(box(0.05, 0.75, 0.2, 0.01, 0.5, 1), BT, x * 0.545, 0.78, q * 0.46); }
+    r.schutz = b.build(0.2);
   }
 
   // ---- Anbauteile je Fraktion, Einheitsmaß: Breite 1 (±0.5), Länge 1 (±0.5), y in Metern

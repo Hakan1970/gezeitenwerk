@@ -1,7 +1,7 @@
-import { BUILDINGS, BUILD_ORDER, FACTIONS, POWERS, UNITS, costOf } from '../shared/data';
-import type { BuildingKind, FactionId, PowerId, UnitKind } from '../shared/types';
+import { BUILDINGS, BUILD_ORDER, FACTIONS, POWERS, TECHS, TECH_COST, TECH_IDS, UNITS, costOf, techStep } from '../shared/data';
+import type { BuildingKind, FactionId, PowerId, TechId, UnitKind } from '../shared/types';
 import { h } from './dom';
-import { icon, kindIcon, powerIcon } from './icons';
+import { icon, kindIcon, powerIcon, techIcon } from './icons';
 import { screen, type Nav, type Route } from './screen';
 import { flag, sicon } from './screen-icons';
 
@@ -46,6 +46,8 @@ export interface TechOptions {
   buildings: readonly BuildingKind[]; units: readonly UnitKind[]; powers: readonly PowerId[];
   /** in der Partie: was schon steht */
   has?(b: BuildingKind): boolean;
+  /** in der Partie: erforschte Stufen */
+  tier?(t: TechId): number;
 }
 export const fullTech = (f: FactionId): TechOptions => ({ buildings: BUILD_ORDER, units: FACTIONS[f].units, powers: FACTIONS[f].powers });
 
@@ -54,7 +56,7 @@ export function techTree(f: FactionId, o: TechOptions): HTMLElement {
   if (!o.buildings.length && !o.units.length) return h('p', { class: 'soft' }, 'In dieser Mission baust du nichts. Du führst nur die Truppe, die schon da ist.');
   const all: BuildingKind[] = ['kommando', ...BUILD_ORDER.filter(b => o.buildings.includes(b) || o.has?.(b))];
   const needs = (d: { needs?: BuildingKind[] }) => (d.needs ?? []).filter(b => all.includes(b));
-  const item = (ic: SVGSVGElement, name: string, cost: number, sub = '', done = false) => h('li', { class: done ? 'done' : '' }, ic, h('span', {}, name, sub ? h('small', {}, sub) : null), price(cost));
+  const item = (ic: Element, name: string, cost: number, sub = '', done = false) => h('li', { class: done ? 'done' : '' }, ic, h('span', {}, name, sub ? h('small', {}, sub) : null), price(cost));
   const group = (title: string, items: HTMLElement[]) => (items.length ? [h('h4', {}, title), h('ul', {}, ...items)] : []);
   const steps = all.flatMap(b => {
     const next = all.filter(k => k !== 'kommando' && (b === 'kommando' ? !needs(BUILDINGS[k]).length : needs(BUILDINGS[k]).includes(b)));
@@ -70,7 +72,13 @@ export function techTree(f: FactionId, o: TechOptions): HTMLElement {
       ...group('Schaltet Fähigkeiten frei', powers.map(p => item(icon(powerIcon(p)), POWERS[p].name, POWERS[p].cost))),
       ...group(b === 'kommando' ? 'Von Anfang an baubar' : 'Schaltet Gebäude frei', next.map(k => item(icon(kindIcon(k)), BUILDINGS[k].name, BUILDINGS[k].cost, '', !!o.has?.(k)))))];
   });
-  return h('div', { class: 'tech paper' }, h('ol', { class: 'steps' }, ...steps));
+  const lab = all.includes('lage') ? [h('h3', { class: 'tech-h' }, 'Forschung im Lagezentrum'), h('ol', { class: 'steps' }, ...TECH_IDS.map(t => {
+    const n = o.tier?.(t) ?? 0;
+    return h('li', { class: `step ${n >= 4 ? 'built' : ''}` },
+      h('div', { class: 'step-h' }, h('span', { class: 'step-i' }, icon(techIcon(t))), h('b', {}, TECHS[t].name), o.tier ? h('span', { class: 'step-s' }, `${n} von 4`) : null),
+      h('ul', { class: 'tiers' }, ...[1, 2, 3, 4].map(i => { const s = techStep(t, i, f); return item(i <= n ? icon('ok') : h('b', { class: 'tier-n' }, String(i)), s.name, TECH_COST[i - 1]!, s.info, i <= n); })));
+  }))] : [];
+  return h('div', { class: 'tech paper' }, h('ol', { class: 'steps' }, ...steps), ...lab);
 }
 
 /** Technikbaum als eigener Bildschirm, erreichbar aus Gefecht und Anleitung */

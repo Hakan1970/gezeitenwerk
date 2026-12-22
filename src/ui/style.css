@@ -372,3 +372,21 @@ table { border-collapse: collapse; width: 100%; font-size: 15px; } th, td { padd
 @media (min-width: 900px) and (min-height: 561px) { .menu { padding: 7vh 6vw; } .menu header { text-align: left; } }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ---- Forschung im Lagezentrum */
+.lab-c { --cols: 4; } .sel.lab { max-width: 100%; }
+.tech-c { min-height: 86px; } .tech-n { font: 600 12px/1 var(--head); color: var(--dim); }
+.tech-c .card-t > b { overflow-wrap: anywhere; } .tech-c .cost { min-height: 13px; }
+.pips { grid-area: k; display: grid; grid-template-columns: repeat(2, 7px); gap: 3px; align-self: center; position: relative; }
+.pips i { width: 7px; height: 7px; border-radius: 1px; background: rgba(255, 255, 255, .16); } .pips .an { background: var(--brass); } .pips .lauf { box-shadow: inset 0 0 0 1.5px var(--brass); }
+.card.full .cost { display: none; } .card.full .card-t > b { color: var(--teal); }
+@media (min-width: 1000px) and (min-height: 600px) {
+  .hud > .sel.lab { gap: 4px; } .sel.lab .lab-c { flex: 1 1 100%; order: 3; } .sel.lab .tech-c { min-height: 88px; padding: 5px 6px; }
+  .sel.lab .who { padding-right: 150px; } .sel.lab .acts { position: absolute; right: 52px; top: 0; margin: 0; flex: none; order: 0; } .sel.lab .acts .tool { height: 44px; min-height: 0; } .sel.lab .acts > .mini { right: -52px; }
+}
+@media (max-width: 460px) { .lab-c { --cols: 2; } .tech-c { min-height: 70px; } }
+/* schmale Kommandoleiste: zwei mal zwei Karten, der Kopf rückt zusammen */
+@media (min-width: 1000px) and (max-width: 1199px) and (min-height: 600px) {
+  .hud > .sel.lab { gap: 0; } .lab-c { --cols: 2; gap: 4px; } .sel.lab .tech-c { min-height: 64px; padding: 3px 6px; } .tech-n { display: none; } .tech-c .card-t > b { font-size: 12.5px; }
+  .sel.lab .who { padding: 0 98px 0 0; min-height: 50px; } .sel.lab .who > .ic, .sel.lab .who .sub, .sel.lab .nums { display: none; } .sel.lab .acts { right: 48px; } .sel.lab .acts > .mini { right: -48px; } .sel.lab .acts .tool { width: 44px; min-width: 44px; flex: none; } .sel.lab .acts .tool > span { font-size: 12px; }
+}

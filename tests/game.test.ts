@@ -76,8 +76,9 @@ describe('Bauen', () => {
     for (const u of us) expect(solidAt(w, u)).toBe(false);
   });
   it('Warteschlange: höchstens 5, Abbruch erstattet, fertige Einheit erscheint', () => {
-    const w = make(), p = w.state.players[0], lf = mine(w, 0, 'kommando')[0]!;
+    const w = make(), p = w.state.players[0], lf = mine(w, 0, 'salzwerk')[0]!;
     p.salt = 5000;
+    expect(w.command(0, { type: 'train', buildingId: mine(w, 0, 'kommando')[0]!.id, kind: 'laster' }).ok).toBe(false);
     for (let i = 0; i < 5; i++) expect(w.command(0, { type: 'train', buildingId: lf.id, kind: 'laster' }).ok).toBe(true);
     expect(reason(w.command(0, { type: 'train', buildingId: lf.id, kind: 'laster' }))).toContain('voll');
     expect(reason(w.command(0, { type: 'train', buildingId: lf.id, kind: 'panzer' }))).not.toBe('ok');
@@ -107,7 +108,7 @@ describe('Bauen', () => {
     expect(reason(w.command(0, { type: 'repair', ids: [mine(w, 0, 'schuetzen')[0]!.id], targetId: b.id }))).toBe('Reparieren können nur Pioniere.');
   });
   it('Strommangel halbiert die Produktion und schaltet Türme ab', () => {
-    const w = make(), lf = mine(w, 0, 'kommando')[0]!, h = w.starts[0];
+    const w = make(), lf = mine(w, 0, 'salzwerk')[0]!, h = w.starts[0];
     const t = (w as unknown as { addBuilding(...a: unknown[]): ReturnType<typeof mine>[number] }).addBuilding('turm', 0, site(w, 'turm'), true);
     w.kill(mine(w, 0, 'kraftwerk')[0]!, null);
     w.step();

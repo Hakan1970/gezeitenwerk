@@ -17,6 +17,8 @@ export type BuildingKind = 'kommando' | 'kraftwerk' | 'salzwerk' | 'kaserne' | '
 /** Kommandofähigkeit eines Volks, siehe POWERS in data.ts */
 export type PowerId = 'aufklaerung' | 'trommelfeuer' | 'versorgung' | 'bergung' | 'konvoi' | 'funkstoerung';
 export type Kind = UnitKind | BuildingKind;
+/** Forschungszweig, je TECH_STUFEN Stufen; siehe TECHS in data.ts */
+export type TechId = 'trupps' | 'fahrzeuge' | 'gebaeude' | 'versorgung';
 
 export interface Vec2 { x: number; z: number }
 
@@ -48,6 +50,10 @@ export interface Entity {
   hidden: boolean;
   /** Störfunk: Waffe und Produktion eines Gebäudes stehen still */
   jammed: boolean;
+  /** Dienstgrad durch Abschüsse, 0..3 */
+  rank: number;
+  /** erforschte Stufe des Zweigs, zu dem diese Einheit oder dieses Gebäude gehört, 0..4 */
+  tier: number;
 }
 
 /** Wrack eines Fahrzeugs; Varnholt kann es bergen. Verschwindet nach WRECK_SECONDS. */
@@ -81,6 +87,10 @@ export interface PlayerState {
   /** Fähigkeiten des Volks; ready = Sekunden bis zur nächsten Nutzung, locked = Lagezentrum fehlt oder Mission erlaubt sie nicht */
   powers: { id: PowerId; ready: number; locked: boolean }[];
   stats: { built: number; killed: number; lost: number; mined: number };
+  /** erforschte Stufen je Zweig */
+  tech: Record<TechId, number>;
+  /** laufende Forschung im Lagezentrum; progress 0..1 */
+  research: { tech: TechId; progress: number } | null;
 }
 
 /** Warum etwas nicht geht oder null; Bedienung zeigt den Satz im Tooltip */
@@ -148,6 +158,9 @@ export type Command =
   | { type: 'cancelTrain'; buildingId: number; index: number }
   | { type: 'rally'; buildingId: number; to: Vec2 }
   | { type: 'sell'; buildingId: number }
+  /** nächste Stufe eines Zweigs im Lagezentrum erforschen */
+  | { type: 'research'; tech: TechId }
+  | { type: 'cancelResearch' }
   /** at nur bei Fähigkeiten mit Zielgebiet */
   | { type: 'power'; power: PowerId; at?: Vec2 };
 
@@ -162,6 +175,8 @@ export type GameEvent =
   | { type: 'deposit'; side: Side; amount: number; x: number; z: number }
   | { type: 'underAttack'; side: Side; x: number; z: number }
   | { type: 'salvage'; side: Side; amount: number; x: number; z: number }
+  | { type: 'researched'; side: Side; tech: TechId; tier: number }
+  | { type: 'promoted'; id: number; side: Side; rank: number; x: number; z: number }
   | { type: 'gameOver'; winner: Side }
   /** etwa zweimal je Sekunde, solange repariert wird */
   | { type: 'repair'; from: number; to: number; x: number; z: number; tx: number; tz: number }
@@ -181,6 +196,8 @@ export interface Game {
   command(side: Side, cmd: Command): CommandResult;
   /** fehlende Voraussetzung (Volk, Mission, Tech-Baum), ohne Salz und Warteschlange */
   requirement(side: Side, kind: Kind): Blocker;
+  /** Warum die nächste Stufe gerade nicht erforscht werden kann, ohne Salz */
+  researchBlock(side: Side, tech: TechId): Blocker;
   /** Bauplatz prüfen, ohne zu bauen */
   canPlace(side: Side, kind: BuildingKind, at: Vec2): CommandResult;
   /** Ereignisse seit dem letzten Aufruf holen und leeren */

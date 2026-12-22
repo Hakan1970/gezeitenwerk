@@ -1,7 +1,7 @@
-import { BUILDINGS, BUILD_ORDER, POWERS, defOf } from '../shared/data';
+import { BUILDINGS, BUILD_ORDER, POWERS, TECHS, defOf, techStep } from '../shared/data';
 import { CHAPTERS } from '../campaign/missions';
 import { tileIndex } from '../shared/terrain';
-import type { BuildingKind, Entity, GameEvent, UIContext } from '../shared/types';
+import type { BuildingKind, Entity, GameEvent, TechId, UIContext } from '../shared/types';
 import { speaker } from './briefing';
 import { Cam } from './camera';
 import { createChronicle } from './chronicle';
@@ -75,7 +75,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
   /** In Missionen nur das Erlaubte */
   function tech() {
     const all = st.mission ? ctl.roster().filter(k => ctl.mayTrain(k)) : ctl.roster();
-    return { buildings: BUILD_ORDER.filter(b => ctl.mayBuild(b)), units: all, powers: st.players[0].powers.map(p => p.id), has: (b: BuildingKind) => ctl.standing(b) === 'fertig' };
+    return { buildings: BUILD_ORDER.filter(b => ctl.mayBuild(b)), units: all, powers: st.players[0].powers.map(p => p.id), has: (b: BuildingKind) => ctl.standing(b) === 'fertig', tier: (t: TechId) => st.players[0].tech[t] };
   }
   function finish(won: boolean): void {
     if (ended) return;
@@ -153,6 +153,10 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
           clearTimeout(haul.t); haul.t = window.setTimeout(() => { hud.toast(`${haul.n === 1 ? 'Wrack geborgen' : `${haul.n} Wracks geborgen`}: ${Math.round(haul.salt)} Salz.`); haul.n = haul.salt = 0; }, 500);
         } else if (e.type === 'built' && e.side === 0 && st.time > 1) {
           hud.toast(`Fertig gebaut: ${BUILDINGS[e.kind].name}.`);
+        } else if (e.type === 'researched' && e.side === 0) {
+          hud.toast(`Erforscht: ${techStep(e.tech, e.tier, st.factions[0]).name} (${TECHS[e.tech].name}, Stufe ${e.tier}).`); dirty.v = true;
+        } else if (e.type === 'promoted' && e.side === 0 && e.rank === 3) {
+          hud.toast(`Jetzt Elite: ${defOf(st.entities.get(e.id)?.kind ?? 'schuetzen').name}.`, 'info', { x: e.x, z: e.z });
         } else if (e.type === 'radio') radio.push(e);
         else if (e.type === 'focus') cam.goTo(e);
         else if (e.type === 'unlock') hud.toast(`Ab jetzt verfügbar: ${defOf(e.kind).name}.`);
