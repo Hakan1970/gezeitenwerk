@@ -270,6 +270,8 @@ export interface CameraState {
   x: number; z: number;
   /** Abstand in Metern, MIN_ZOOM..MAX_ZOOM */
   dist: number;
+  /** Feste Kamera für Szenen: Neigung, Drehung und Öffnungswinkel in Grad */
+  szene?: { neigung: number; drehung: number; winkel: number };
 }
 
 export type Quality = 'niedrig' | 'mittel' | 'hoch';
