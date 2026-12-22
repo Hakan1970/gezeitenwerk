@@ -1,0 +1,39 @@
+# Quellen der Tondateien
+
+`bauen.py` erzeugt alle Dateien in `src/render/ton`.
+
+## Geräusche
+
+Alle Aufnahmen stammen von Freesound, bezogen über den Datensatz FSD50K, und stehen dort unter [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Eine Namensnennung ist nicht nötig, wir danken trotzdem.
+
+| Nummer | Titel | Von | Seite |
+|---|---|---|---|
+| 132929 | Explosion and Rubble/Debris | CkSned | https://freesound.org/s/132929/ |
+| 161343 | Howitzer Artillery Gun Shot Sound Effect 01 | qubodup | https://freesound.org/s/161343/ |
+| 162262 | Firing 25mm from LAVS during training | qubodup | https://freesound.org/s/162262/ |
+| 162361 | Launching/Shooting Propelled Grenade | qubodup | https://freesound.org/s/162361/ |
+| 162397 | M16 Single Shot 2.flac | qubodup | https://freesound.org/s/162397/ |
+| 162398 | M16 Single Shot 1.flac | qubodup | https://freesound.org/s/162398/ |
+| 162403 | M16 Single Shot 5.flac | qubodup | https://freesound.org/s/162403/ |
+| 165910 | Explosion 2.wav | Deganoth | https://freesound.org/s/165910/ |
+| 165911 | Explosion 1.wav | Deganoth | https://freesound.org/s/165911/ |
+| 171971 | Explosion, short [sidohzen 165808] | qubodup | https://freesound.org/s/171971/ |
+| 174281 | Explosion gMPnaYlErS0 | qubodup | https://freesound.org/s/174281/ |
+| 182051 | Sniper Rifle Shot [FpR3Ni1LSBg].flac | qubodup | https://freesound.org/s/182051/ |
+| 182429 | Explosion | qubodup | https://freesound.org/s/182429/ |
+| 182797 | Windy Explosion.flac | qubodup | https://freesound.org/s/182797/ |
+| 184275 | Distant Tank Shots.flac | qubodup | https://freesound.org/s/184275/ |
+| 186935 | engine_idle_loop.wav | ReadeOnly | https://freesound.org/s/186935/ |
+| 186940 | engine3_idle_loop.wav | ReadeOnly | https://freesound.org/s/186940/ |
+| 186956 | woosh.wav | ReadeOnly | https://freesound.org/s/186956/ |
+| 187767 | Cannon Shot | qubodup | https://freesound.org/s/187767/ |
+| 239138 | 50 Cal MG | qubodup | https://freesound.org/s/239138/ |
+| 396240 | Welding_Electric Sparks.wav | weaveofkev | https://freesound.org/s/396240/ |
+
+## Funksprüche
+
+Eigene Texte, gesprochen von der Sprachsynthese [Piper](https://github.com/OHF-Voice/piper1-gpl) mit der Stimme `de_DE-thorsten_emotional-medium`. Die Stimme beruht auf dem Datensatz [Thorsten-Voice](https://github.com/thorstenMueller/Thorsten-Voice) (CC0).
+
+## Musik
+
+Eigene Stücke, in `bauen.py` notiert und mit FluidSynth und dem Klangsatz FluidR3 GM (MIT-Lizenz) gespielt.

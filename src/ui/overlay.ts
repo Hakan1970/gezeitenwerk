@@ -21,16 +21,18 @@ export function segment<T extends string | number>(label: string, opts: [T, stri
   return h('div', { class: 'field' }, h('span', { class: 'lab' }, label), h('div', { class: 'seg', role: 'radiogroup', 'aria-label': label }, ...bs));
 }
 
-export function volume(sound: Sound): HTMLElement {
-  const out = h('output', {}, `${Math.round(settings.volume * 100)} %`);
+function regler(label: string, value: number, set: (v: number) => void, done: () => void): HTMLElement {
+  const out = h('output', {}, `${Math.round(value * 100)} %`);
   const inp = h('input', {
-    type: 'range', min: 0, max: 100, step: 5, value: Math.round(settings.volume * 100), 'aria-label': 'Lautstärke',
-    input: () => { const v = +inp.value / 100; out.textContent = `${inp.value} %`; inp.style.setProperty('--v', `${inp.value}%`); sound.setVolume(v); save({ volume: v }); },
-    change: () => sound.ui('click'),
+    type: 'range', min: 0, max: 100, step: 5, value: Math.round(value * 100), 'aria-label': label,
+    input: () => { out.textContent = `${inp.value} %`; inp.style.setProperty('--v', `${inp.value}%`); set(+inp.value / 100); },
+    change: done,
   });
-  inp.style.setProperty('--v', `${settings.volume * 100}%`);
-  return h('label', { class: 'field vol' }, h('span', { class: 'lab' }, 'Lautstärke'), icon('ton'), inp, out);
+  inp.style.setProperty('--v', `${value * 100}%`);
+  return h('label', { class: 'field vol' }, h('span', { class: 'lab' }, label), icon('ton'), inp, out);
 }
+export const volume = (sound: Sound): HTMLElement => regler('Lautstärke', settings.volume, v => { sound.setVolume(v); save({ volume: v }); }, () => sound.ui('click'));
+export const music = (sound: Sound): HTMLElement => regler('Musik', settings.music, v => { sound.setMusic(v); save({ music: v }); }, () => undefined);
 
 export const difficulty = (pick: (d: Difficulty) => void): HTMLElement =>
   segment<Difficulty>('Schwierigkeit', [['leicht', 'Leicht'], ['normal', 'Normal'], ['schwer', 'Schwer']], settings.difficulty, d => { save({ difficulty: d }); pick(d); });

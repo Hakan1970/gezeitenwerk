@@ -1,10 +1,10 @@
 import type { Difficulty, FactionId, MapKind, Quality } from '../shared/types';
 
-export interface Settings { volume: number; quality: Quality; speed: number; edge: boolean; difficulty: Difficulty; coachDone: boolean; /** zuletzt gewählte Völker im Gefecht, immer verschieden */ player: FactionId; enemy: FactionId; /** zuletzt gewählter Kartentyp im Gefecht */ map: MapKind }
+export interface Settings { volume: number; music: number; quality: Quality; speed: number; edge: boolean; difficulty: Difficulty; coachDone: boolean; /** zuletzt gewählte Völker im Gefecht, immer verschieden */ player: FactionId; enemy: FactionId; /** zuletzt gewählter Kartentyp im Gefecht */ map: MapKind }
 const NATIONS: FactionId[] = ['halmark', 'varnholt', 'thalvor'];
 const KEY = 'gezeitenwerk.v1';
 const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-const base: Settings = { volume: 0.6, quality: coarse ? 'mittel' : 'hoch', speed: 1, edge: true, difficulty: 'leicht', coachDone: false, player: 'halmark', enemy: 'varnholt', map: 'paesse' };
+const base: Settings = { volume: 0.6, music: 0.5, quality: coarse ? 'mittel' : 'hoch', speed: 1, edge: true, difficulty: 'leicht', coachDone: false, player: 'halmark', enemy: 'varnholt', map: 'paesse' };
 
 function load(): Settings {
   try {
@@ -12,6 +12,7 @@ function load(): Settings {
     const player = NATIONS.find(f => f === r.player) ?? base.player;
     return {
       volume: typeof r.volume === 'number' && r.volume >= 0 && r.volume <= 1 ? r.volume : base.volume,
+      music: typeof r.music === 'number' && r.music >= 0 && r.music <= 1 ? r.music : base.music,
       quality: r.quality && ['niedrig', 'mittel', 'hoch'].includes(r.quality) ? r.quality : base.quality,
       speed: r.speed && [1, 1.5, 2].includes(r.speed) ? r.speed : 1,
       edge: r.edge !== false,

@@ -1,0 +1,204 @@
+"""Baut die Tondateien in src/render/ton. Nur nötig, wenn sich an Aufnahmen, Funksprüchen oder Musik etwas ändern soll.
+
+  python3 -m venv v && v/bin/pip install piper-tts mido numpy    (dazu ffmpeg, fluidsynth und fluid-soundfont-gm)
+  v/bin/python tools/ton/bauen.py <Arbeitsordner>
+
+Der Arbeitsordner enthält clips/<Nummer>.wav (Freesound-Nummern, siehe quellen.md) und stimme.onnx samt stimme.onnx.json.
+"""
+import json, os, random, subprocess, sys, wave
+import mido
+import numpy as np
+
+WORK = sys.argv[1]
+OUT = os.path.join(os.path.dirname(__file__), '../../src/render/ton')
+SR = 32000
+rng = random.Random(904)
+
+
+def lade(path, filt=''):
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, *(['-af', filt] if filt else []), '-ac', '1', '-ar', str(SR), '-f', 'f32le', '-'], check=True, capture_output=True).stdout
+    return np.frombuffer(raw, '<f4').copy()
+
+
+def norm(x, peak=0.9):
+    return x * (peak / max(np.abs(x).max(), 1e-6))
+
+
+def clip(nr, start, dur, filt='', out=0.35, vor=0.012):
+    """Ausschnitt ab dem ersten lauten Punkt nach start; blendet am Ende aus"""
+    x = lade(f'{WORK}/clips/{nr}.wav', filt)[int(start * SR):]
+    on = int(np.argmax(np.abs(x) > np.abs(x[:int(max(dur, 0.6) * SR)]).max() * 0.25))
+    x = x[max(on - int(vor * SR), 0):][:int(dur * SR)]
+    n, k = int(vor * SR), int(min(out, dur * 0.7) * SR)
+    x[:n] *= np.linspace(0, 1, n)
+    x[-k:] *= np.linspace(1, 0, k) ** 2
+    return norm(x)
+
+
+def schleife(nr, start, dur, filt=''):
+    """nahtlose Schleife: das Ende wird in den Anfang geblendet"""
+    x, n, k = lade(f'{WORK}/clips/{nr}.wav', filt)[int(start * SR):], int(dur * SR), int(0.4 * SR)
+    x = x[:n + k]
+    t = np.linspace(0, 1, k)
+    y = x[:n].copy()
+    y[:k] = x[:k] * np.sqrt(t) + x[n:n + k] * np.sqrt(1 - t)
+    return norm(y, 0.8)
+
+
+EFFEKTE = {
+    # Handwaffen
+    'gewehr1': lambda: clip(162397, 0, 0.55), 'gewehr2': lambda: clip(162398, 0, 0.55), 'gewehr3': lambda: clip(162403, 0, 0.55),
+    'mg': lambda: clip(239138, 0, 0.75, 'highpass=f=60'), 'kanone': lambda: clip(162262, 0.2, 0.8),
+    'scharf': lambda: clip(182051, 0, 1.8, out=1.0), 'rakete': lambda: clip(162361, 0, 1.0, out=0.6), 'zisch': lambda: clip(186956, 0, 1.2, out=0.8),
+    # schwere Waffen
+    'panzer1': lambda: clip(187767, 0, 1.9, out=1.2), 'panzer2': lambda: clip(187767, 6.2, 1.9, out=1.2),
+    'haubitze': lambda: clip(161343, 0, 0.75, out=0.4), 'bastion': lambda: clip(182797, 0.4, 2.2, out=1.5),
+    # Einschläge
+    'knall1': lambda: clip(171971, 0, 1.4, out=0.9), 'knall2': lambda: clip(174281, 0, 1.8, out=1.2),
+    'explosion1': lambda: clip(182429, 0, 2.6, out=1.8), 'explosion2': lambda: clip(165911, 0.5, 2.8, out=1.8), 'explosion3': lambda: clip(165910, 0.7, 2.8, out=1.8),
+    'einsturz': lambda: clip(132929, 0, 5.0, out=2.5), 'grollen': lambda: clip(184275, 1.0, 3.2, 'lowpass=f=420', out=2.2),
+    'schweissen': lambda: clip(396240, 0.6, 1.0, out=0.3),
+    # Dauerschleifen
+    'raeder': lambda: schleife(186935, 0.3, 4.0), 'ketten': lambda: schleife(186940, 0.0, 3.2, 'lowpass=f=1800'),
+}
+
+# Funksprüche je Truppenart und Anlass; die Völker unterscheiden sich im Spiel durch die Tonlage
+SPRUECHE = {
+    'trupp_wahl': ['Trupp bereit.', 'Wir hören.', 'Was liegt an?'], 'trupp_los': ['Verstanden, wir rücken vor.', 'Sind unterwegs.', 'Bewegung, Leute!'],
+    'trupp_feuer': ['Feuer frei!', 'Ziel erfasst.', 'Auf sie!'],
+    'wagen_wahl': ['Besatzung bereit.', 'Motor läuft.', 'Fahrzeug hört.'], 'wagen_los': ['Wir rollen.', 'Kurs liegt an.', 'Verstanden, fahren los.'],
+    'wagen_feuer': ['Geschütz geladen, Feuer!', 'Ziel im Visier.', 'Wir greifen an.'],
+    'bau_wahl': ['Baufahrzeug hier.', 'Wo soll es hin?'], 'bau_los': ['Wird gebaut.', 'Fahren zur Baustelle.'],
+    'laster_wahl': ['Laster hier.', 'Fahrer bereit.'], 'laster_los': ['Holen die nächste Ladung.', 'Bin unterwegs.'],
+    'pionier_wahl': ['Pioniere bereit.', 'Was ist kaputt?'], 'pionier_los': ['Das kriegen wir hin.', 'Werkzeug ist dabei.'],
+    'lage_fertig': ['Gebäude fertiggestellt.'], 'lage_einheit': ['Verstärkung eingetroffen.'], 'lage_angriff': ['Wir werden angegriffen!'], 'lage_basis': ['Unsere Basis wird angegriffen!'],
+    'lage_verloren': ['Gebäude verloren.'], 'lage_sieg': ['Auftrag erfüllt. Gute Arbeit.'], 'lage_niederlage': ['Wir haben die Stellung verloren.'],
+}
+
+
+def sprueche():
+    from piper_tts import PiperVoice, SynthesisConfig
+    stimme = PiperVoice.load(f'{WORK}/stimme.onnx')
+    funk = 'highpass=f=380,lowpass=f=3000,acompressor=threshold=-20dB:ratio=5:makeup=6,volume=2,asoftclip'
+    for name, zeilen in SPRUECHE.items():
+        for i, text in enumerate(zeilen):
+            p = f'{WORK}/s.wav'
+            laut = 1 if name.endswith(('feuer', 'angriff', 'basis')) else 4
+            with wave.open(p, 'wb') as w:
+                stimme.synthesize_wav(text, w, syn_config=SynthesisConfig(speaker_id=laut, length_scale=0.88))
+            x = norm(lade(p, funk + ',silenceremove=start_periods=1:start_threshold=-38dB'), 0.8)
+            r = np.random.default_rng(i).normal(0, 0.012, len(x) + int(0.16 * SR)).astype('f4')  # Rauschen der offenen Leitung
+            r[int(0.05 * SR):int(0.05 * SR) + len(x)] += x
+            r[:int(0.012 * SR)] *= 6
+            yield f'{name}{i + 1}', r
+
+
+def sprite(datei, teile, rate):
+    """alles hintereinander in eine Datei, dazu ein Verzeichnis [Beginn, Dauer]"""
+    pos, stueck, liste = 0, [], {}
+    for name, x in teile:
+        liste[name] = [round(pos / SR, 3), round(len(x) / SR, 3)]
+        stueck += [x, np.zeros(int(0.08 * SR), 'f4')]
+        pos += len(stueck[-2]) + len(stueck[-1])
+    pcm = np.concatenate(stueck)
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-c:a', 'libmp3lame', '-b:a', rate, f'{OUT}/{datei}.mp3'], input=pcm.astype('<f4').tobytes(), check=True)
+    json.dump(liste, open(f'{OUT}/{datei}.json', 'w'), separators=(',', ':'))
+    print(datei, f'{pos / SR:.1f} s', os.path.getsize(f'{OUT}/{datei}.mp3') // 1000, 'kB')
+
+
+# ---- Musik: eigene Stücke, gespielt vom Orchester des General-MIDI-Klangsatzes ----
+STREICHER, CELLO, BASS, HORN, POSAUNE, CHOR, PAUKE, HARFE, OBOE = 48, 42, 43, 60, 57, 52, 47, 46, 68
+
+
+class Stueck:
+    def __init__(self, bpm):
+        self.bpm, self.ev, self.kan = bpm, [], {}
+
+    def note(self, inst, t, dauer, hoehe, vel):
+        k = 9 if inst == 'drum' else self.kan.setdefault(inst, [c for c in range(16) if c != 9][len(self.kan)])
+        t += rng.uniform(0, 0.012)
+        self.ev += [(max(t, 0), 1, k, hoehe, min(int(vel * rng.uniform(0.92, 1.06)), 127)), (t + dauer, 0, k, hoehe, 0)]
+
+    def schreibe(self, datei, schlaege, rate='72k'):
+        m = mido.MidiFile(ticks_per_beat=480)
+        tr = mido.MidiTrack(); m.tracks.append(tr)
+        tr.append(mido.MetaMessage('set_tempo', tempo=mido.bpm2tempo(self.bpm)))
+        for inst, k in self.kan.items():
+            tr.append(mido.Message('program_change', channel=k, program=inst)); tr.append(mido.Message('control_change', channel=k, control=91, value=70))
+        jetzt = 0
+        for t, an, k, h, v in sorted(self.ev):
+            tick = round(t * 480)
+            tr.append(mido.Message('note_on' if an else 'note_off', channel=k, note=h, velocity=v, time=tick - jetzt)); jetzt = tick
+        m.save(f'{WORK}/m.mid')
+        subprocess.run(['fluidsynth', '-ni', '-q', '-g', '0.6', '-R', '1', '-F', f'{WORK}/m.wav', '-r', '44100', '/usr/share/sounds/sf2/FluidR3_GM.sf2', f'{WORK}/m.mid'], check=True, capture_output=True)
+        # Schleife: der Ausklang nach dem letzten Takt wird auf den Anfang gelegt
+        raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', f'{WORK}/m.wav', '-ac', '2', '-ar', '44100', '-f', 'f32le', '-'], check=True, capture_output=True).stdout
+        x = np.frombuffer(raw, '<f4').reshape(-1, 2).copy(); n = int(schlaege * 60 / self.bpm * 44100)
+        y, rest = x[:n].copy(), x[n:n + 4 * 44100]; y[:len(rest)] += rest
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', '44100', '-ac', '2', '-i', '-', '-af', 'loudnorm=I=-18:TP=-2', '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', rate, f'{OUT}/{datei}.mp3'], input=y.astype('<f4').tobytes(), check=True)
+        print(datei, f'{n / 44100:.0f} s', os.path.getsize(f'{OUT}/{datei}.mp3') // 1000, 'kB')
+
+
+def akkord(wurzel, moll=True):
+    return [wurzel, wurzel + (3 if moll else 4), wurzel + 7]
+
+
+def musik():
+    # Menü: getragen, d-Moll, Hornthema über Streichern
+    s = Stueck(66)
+    folge = [(50, 1), (46, 0), (41, 0), (48, 0), (50, 1), (43, 1), (46, 0), (45, 0)]
+    thema = [[(0, 2, 62), (2, 1, 65), (3, 1, 69)], [(0, 3, 70), (3, 1, 69)], [(0, 2, 65), (2, 2, 60)], [(0, 3, 64), (3, 1, 62)],
+             [(0, 2, 62), (2, 1, 65), (3, 1, 69)], [(0, 2, 74), (2, 2, 70)], [(0, 2, 69), (2, 1, 67), (3, 1, 65)], [(0, 4, 64)]]
+    for rund in range(3):
+        for i, (w, moll) in enumerate(folge):
+            t = (rund * 8 + i) * 4
+            for h in akkord(w + 12, moll): s.note(STREICHER, t, 4, h, 48 + rund * 9)
+            s.note(BASS, t, 4, w - 12, 62)
+            s.note(CELLO, t, 3.8, w, 50 + rund * 6)
+            if rund: [s.note(HORN, t + a, d * 0.96, h, 60 + rund * 10) for a, d, h in thema[i]]
+            else: [s.note(HARFE, t + k * 0.5, 1.5, akkord(w + 12, moll)[k % 3] + 12 * (k // 3 % 2), 46) for k in range(8)]
+            if rund == 2:
+                for h in akkord(w + 12, moll)[:2]: s.note(CHOR, t, 4, h, 52)
+                for k in (0, 2.5, 3): s.note('drum', t + k, 0.5, 41, 58)
+            s.note(PAUKE, t, 1, 38 if w in (50, 46) else 41, 52 + rund * 12)
+    s.schreibe('menue', 96)
+
+    # Aufbau: ruhig und wachsam, wenig Melodie, damit es beim Bauen nicht stört
+    s = Stueck(84)
+    folge = [(45, 1), (45, 1), (41, 0), (43, 0), (45, 1), (38, 1), (40, 1), (40, 0)]
+    for rund in range(4):
+        for i, (w, moll) in enumerate(folge):
+            t = (rund * 8 + i) * 4
+            for h in akkord(w + 12, moll): s.note(STREICHER, t, 4, h, 38 + (rund % 2) * 6)
+            for k in range(8): s.note(45, t + k * 0.5, 0.3, [w, w + 7, w + 12, w + 7][k % 4] + (12 if rund % 2 else 0), 50 - (k % 2) * 10)
+            s.note(BASS, t, 3.5, w - 12, 56)
+            if rund % 2 and i % 2 == 0: [s.note(OBOE, t + a, d, w + h, 50) for a, d, h in ((0.5, 1.5, 24), (2, 1, 26), (3, 2.5, 27 if moll else 28))]
+            for k, v in ((0, 50), (1.5, 30), (2.5, 38)): s.note('drum', t + k, 0.4, 41, v)
+            for k in range(4): s.note('drum', t + k + 0.5, 0.2, 42, 18)
+    s.schreibe('aufbau', 128)
+
+    # Kampf: treibender Streicherpuls, Pauken, kleine Trommel und Blechbläser
+    s = Stueck(126)
+    folge = [(38, 1), (38, 1), (41, 0), (43, 0), (38, 1), (46, 0), (43, 1), (45, 0)]
+    ruf = [(0, 1.5, 0), (1.5, 0.5, 3), (2, 2, 7)], [(0, 1, 12), (1, 1, 10), (2, 2, 7)]
+    for rund in range(6):
+        for i, (w, moll) in enumerate(folge):
+            t = (rund * 8 + i) * 4
+            for k in range(16): s.note(CELLO if k % 2 else STREICHER, t + k * 0.25, 0.2, w + (12 if k % 8 in (3, 6) else 7 if k % 8 == 5 else 0) + 12, 74 if k % 4 == 0 else 54)
+            s.note(BASS, t, 1.8, w, 78); s.note(BASS, t + 2, 1.8, w, 70)
+            for k, v in ((0, 100), (0.75, 66), (1.5, 84), (2, 92), (3, 78), (3.5, 70)): s.note('drum', t + k, 0.3, 41 if k % 1 == 0 else 43, v)
+            for k in range(8): s.note('drum', t + k * 0.5, 0.1, 38, 62 if k in (2, 6) else 26)
+            if i == 0: s.note('drum', t, 2, 49, 72)
+            if rund in (1, 2, 4, 5):
+                for a, d, h in ruf[i % 2]:
+                    s.note(POSAUNE, t + a, d * 0.9, w + 12 + h + (1 if h == 3 and not moll else 0), 82)
+                    if rund in (2, 5): s.note(HORN, t + a, d * 0.9, w + 24 + h + (1 if h == 3 and not moll else 0), 76)
+            if rund in (3, 5):
+                for h in akkord(w + 24, moll): s.note(STREICHER, t, 4, h, 60)
+    s.schreibe('kampf', 192)
+
+
+os.makedirs(OUT, exist_ok=True)
+sprite('effekte', ((n, f()) for n, f in EFFEKTE.items()), '96k')
+sprite('stimmen', sprueche(), '56k')
+musik()

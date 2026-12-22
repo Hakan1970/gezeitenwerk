@@ -255,6 +255,11 @@ export interface Sound {
   setVolume(v: number): void;
   handleEvents(events: GameEvent[], state: GameState, cam: CameraState): void;
   ui(kind: 'click' | 'select' | 'order' | 'error' | 'place'): void;
+  setMusic(v: number): void;
+  /** Menümusik oder Musik der Partie */
+  scene(s: 'menue' | 'spiel'): void;
+  /** Funkspruch der eigenen Einheit */
+  say(what: 'wahl' | 'los' | 'feuer', kind: UnitKind, faction: FactionId): void;
 }
 
 export interface UI {

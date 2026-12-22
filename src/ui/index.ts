@@ -14,7 +14,7 @@ import { bindInput } from './input';
 import { createMinimap } from './minimap';
 import { nominative, techTree } from './nation';
 import { createObjectives } from './objectives';
-import { button, dialog, edgeScroll, howTo, quality, speed as tempo, sure, volume } from './overlay';
+import { button, dialog, edgeScroll, howTo, quality, speed as tempo, sure, music, volume } from './overlay';
 import { recordWin } from './progress';
 import { createRadio } from './radio';
 import { SLOTS, slotList } from './saves';
@@ -63,7 +63,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
       leaveNote.textContent = 'Speichern hat nicht geklappt. Der Speicher des Browsers ist voll oder gesperrt. Beendest du jetzt, ist die Partie verloren.';
     });
     over = dialog(root, 'Pause', 'pause',
-      h('div', { class: 'fields' }, volume(sound), quality(q => { renderer.setQuality(q); sound.ui('click'); }),
+      h('div', { class: 'fields' }, volume(sound), music(sound), quality(q => { renderer.setQuality(q); sound.ui('click'); }),
         tempo(v => { speed = v; hud.speed(v); sound.ui('click'); }), ctl.touch ? null : edgeScroll()),
       h('div', {},
         h('details', {}, h('summary', {}, 'Speichern und laden'), slotList(SLOTS, { save: ses.save, load: ses.load })),
