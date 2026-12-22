@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MISSIONS } from '../src/campaign/missions';
-import { FACTIONS, MARK_BONUS, SIEGE_FROM, SIEGE_MAX, SPEZIAL, STOER_DAMAGE, UNITS, buildsKind } from '../src/shared/data';
+import { BUILDINGS, FACTIONS, MARK_BONUS, SIEGE_FROM, SIEGE_MAX, SPEZIAL, STOER_DAMAGE, TECH_TIME, UNITS, buildsKind } from '../src/shared/data';
 import type { FactionId } from '../src/shared/types';
 import { World } from '../src/sim/world';
 
@@ -84,6 +84,36 @@ describe('neue Einheiten', () => {
     expect(k2.dead).toBe(true); expect(n.hp).toBeLessThan(1e5);
   });
   it('Söldner beginnen erfahren', () => { const { w, x, z } = feld('thalvor'), s = w.addUnit('soeldner', 0, x, z); expect(s.rank).toBe(1); expect(s.maxHp).toBeGreaterThan(UNITS.soeldner.hp); });
+});
+
+describe('Forschung an eigenen Waffen', () => {
+  /** alle vier Stufen auf dem regulären Weg */
+  const learn = (w: World, n = 4) => {
+    w.placeBuilding('lage', 0, w.starts[0]); w.state.players[0].salt = 9000;
+    for (let i = 0; i < n; i++) { expect(w.command(0, { type: 'research', tech: 'spezial' }).ok).toBe(true); run(w, TECH_TIME[i]! * 2 + 1); }
+    expect(w.state.players[0].tech.spezial).toBe(n);
+  };
+  it('Halmark: Jagdpanzer stärker, Minen wachsen nach', () => {
+    const { w, x, z } = feld('halmark'), j = w.addUnit('jaeger', 0, x, z), p = w.addUnit('panzer', 0, x + 6, z), m = w.placeBuilding('minen', 0, { x: x + 20, z });
+    m.ammo = 2; learn(w);
+    expect(j.weapon!.damage).toBeCloseTo(UNITS.jaeger.weapon!.damage * 1.2); expect(p.weapon!.damage).toBeCloseTo(UNITS.panzer.weapon!.damage);
+    run(w, 60); expect(m.ammo).toBe(4);
+  });
+  it('Varnholt: Feuer brennt länger und heißer, Stollen heilen', () => {
+    const { w, x, z } = feld('varnholt'), a = w.placeBuilding('stollen', 0, { x, z }), u = w.addUnit('sturm', 0, a.x + 4, a.z + 4); u.hp = u.maxHp * 0.3;
+    learn(w); w.command(0, { type: 'enter', ids: [u.id], targetId: a.id }); run(w, 25); expect(u.hp).toBeGreaterThan(u.maxHp * 0.9);
+    const b = w.addUnit('brand', 0, x + 20, z); zaeh(w.addUnit('laster', 1, x + 25, z)); w.command(0, { type: 'move', ids: [b.id], to: { x: x + 22, z }, attackMove: true }); run(w, 4);
+    const f = w.state.fires[0]!; expect(f.k).toBe(1.5); expect(f.until - w.state.time).toBeGreaterThan(9);
+  });
+  it('Thalvor: Drohne und Störmast reichen weiter, Söldner kommen als Veteranen', () => {
+    const { w, x, z } = feld('thalvor'), d = w.addUnit('drohne', 0, x, z), m = w.placeBuilding('mast', 0, { x, z }); learn(w);
+    expect(d.mark).toBeCloseTo(UNITS.drohne.mark! * 1.3); expect(m.stoer).toBeCloseTo(BUILDINGS.mast.stoer! * 1.25);
+    expect(w.addUnit('soeldner', 0, x + 5, z).rank).toBe(2);
+  });
+  it('gibt es in Missionen nicht', () => {
+    const c = new World({ seed: 1, difficulty: 'normal', mission: MISSIONS[0]!.id });
+    expect(c.researchBlock(1, 'spezial')).toMatch(/nur im Gefecht/);
+  });
 });
 
 describe('Endphase', () => {

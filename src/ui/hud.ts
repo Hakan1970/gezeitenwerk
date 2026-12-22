@@ -486,7 +486,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
         if (one.progress < 1) { resume = tip(btn(kindIcon('bauwagen'), 'Weiterbauen', () => { ctl.resume(one); }), () => ({ t: 'Weiterbauen', d: 'Schickt das nächste freie Baufahrzeug zu dieser Baustelle.', why: ctl.whyNoBuilder() })); acts.append(resume); }
         if (one.kind !== 'kommando' || one.progress < 1) acts.append(sell(one.id, one.kind));
       }
-      const lab = one.kind === 'lage' && !enemy && one.progress >= 1 && ctl.mayBuild('lage') ? TECH_IDS.map(research) : [];
+      const lab = one.kind === 'lage' && !enemy && one.progress >= 1 && ctl.mayBuild('lage') ? TECH_IDS.filter(t => t !== 'spezial' || !st.mission).map(research) : [];
       cls(sel, 'lab', lab.length > 0);
       shut();
       // In der Kommandoleiste stehen die Karten links fest, hier wären sie doppelt

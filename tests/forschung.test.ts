@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FACTIONS, RANK_AT, TECHS, TECH_COST, TECH_IDS, TECH_TIME, TICK, UNITS, boostOf, costOf } from '../src/shared/data';
+import { FACTIONS, RANK_AT, TECHS, TECH_COST, TECH_IDS, TECH_TIME, TICK, UNITS, boostOf, costOf, techStep } from '../src/shared/data';
 import type { FactionId, TechId } from '../src/shared/types';
 import { World } from '../src/sim/world';
 import { loadGame } from '../src/sim';
@@ -19,7 +19,7 @@ const learn = (w: World, t: TechId, n = 4): void => {
 describe('Forschung', () => {
   it('jeder Zweig hat vier Stufen, die letzte je Volk eine eigene', () => {
     for (const t of TECH_IDS) {
-      expect(TECHS[t].steps).toHaveLength(3);
+      for (const f of Object.keys(TECHS[t].last) as FactionId[]) expect([1, 2, 3, 4].map((i) => techStep(t, i, f).info)).not.toContain(undefined);
       expect(new Set(Object.values(TECHS[t].last).map((s) => s.name)).size).toBe(3);
     }
   });

@@ -400,13 +400,13 @@ table { border-collapse: collapse; width: 100%; font-size: 15px; } th, td { padd
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 /* ---- Forschung im Lagezentrum */
-.lab-c { --cols: 4; } .sel.lab { max-width: 100%; }
+.lab-c { --cols: 5; } .lab-c:not(:has(> :nth-child(5))) { --cols: 4; } .sel.lab { max-width: 100%; }
 .tech-c { min-height: 86px; } .tech-n { font: 600 12px/1 var(--head); color: var(--dim); }
 .tech-c .card-t > b { overflow-wrap: anywhere; } .tech-c .cost { min-height: 13px; }
 .pips { grid-area: k; display: grid; grid-template-columns: repeat(2, 7px); gap: 3px; align-self: center; position: relative; }
 .pips i { width: 7px; height: 7px; border-radius: 1px; background: rgba(255, 255, 255, .16); } .pips .an { background: var(--brass); } .pips .lauf { box-shadow: inset 0 0 0 1.5px var(--brass); }
 .card.full .cost { display: none; } .card.full .card-t > b { color: var(--teal); }
-@media (min-width: 1000px) and (min-height: 600px) { .sel .lab-c { --cols: 2; gap: 6px; order: 3; } .sel.lab .tech-c { min-height: 74px; padding: 7px 8px; } .sel.lab { gap: 8px; } }
+@media (min-width: 1000px) and (min-height: 600px) { .sel .lab-c { --cols: 2; gap: 6px; order: 3; } .lab-c > :nth-child(5) { grid-column: 1 / -1; } .sel.lab .tech-c { min-height: 74px; padding: 7px 8px; } .sel.lab { gap: 8px; } }
 @media (max-width: 599px) { .sheet > .cards .pw { display: none; } }
 @media (min-width: 1000px) and (max-width: 1199px) and (min-height: 600px) { .sheet > .cards .pw { display: none; } .sheet > .cards { gap: 3px; } }
-@media (max-width: 460px) { .lab-c { --cols: 2; } .tech-c { min-height: 70px; } }
+@media (max-width: 460px) { .lab-c { --cols: 3; } .lab-c:not(:has(> :nth-child(5))) { --cols: 2; } .tech-c { min-height: 70px; } }

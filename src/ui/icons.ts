@@ -91,7 +91,7 @@ const _powers: Record<PowerId, IconName> = {
   aufklaerung: 'aufklaerung', versorgung: 'versorgung', trommelfeuer: 'trommelfeuer', bergung: 'bergung', konvoi: 'konvoi', funkstoerung: 'funkstoerung',
   steinschlag: 'steinschlag', grubenbruch: 'grubenbruch', frachtschwarm: 'frachtschwarm',
 };
-const _techs: Record<TechId, IconName> = { trupps: 'schuetzen', fahrzeuge: 'panzer', gebaeude: 'turm', versorgung: 'salz' };
+const _techs: Record<TechId, IconName> = { trupps: 'schuetzen', fahrzeuge: 'panzer', gebaeude: 'turm', versorgung: 'salz', spezial: 'ziel' };
 export const techIcon = (t: TechId): IconName => _techs[t];
 export const powerIcon = (p: PowerId): IconName => _powers[p];
 

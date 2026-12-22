@@ -74,7 +74,7 @@ const STYLE: Record<FactionId, { trupps: number; wave: number; army: number; gap
   thalvor: { trupps: 0.25, wave: 1, army: 1, gap: 0.9, turm: 1.3, pioniere: 0 },
 };
 /** Reihenfolge der Forschung: was zum Volk passt, kommt zuerst */
-const RESEARCH: Record<FactionId, TechId[]> = { halmark: ['trupps', 'fahrzeuge', 'gebaeude', 'versorgung'], varnholt: ['fahrzeuge', 'trupps', 'versorgung', 'gebaeude'], thalvor: ['fahrzeuge', 'versorgung', 'trupps', 'gebaeude'] };
+const RESEARCH: Record<FactionId, TechId[]> = { halmark: ['trupps', 'fahrzeuge', 'gebaeude', 'spezial', 'versorgung'], varnholt: ['fahrzeuge', 'trupps', 'spezial', 'versorgung', 'gebaeude'], thalvor: ['fahrzeuge', 'versorgung', 'trupps', 'spezial', 'gebaeude'] };
 /** schnell und leicht: Raketen lohnen gegen sie kaum */
 const FAST: ReadonlySet<UnitKind> = new Set<UnitKind>(['spaeher', 'geleit']);
 /** So viel zählt eine Einheit für Armeegröße und Wellen: Trupps und leichte Fahrzeuge sind billiger und schwächer als Panzer */

@@ -77,7 +77,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
   /** In Missionen nur das Erlaubte */
   function tech() {
     const all = st.mission ? ctl.roster().filter(k => ctl.mayTrain(k)) : ctl.roster();
-    return { buildings: BUILD_ORDER.filter(b => ctl.mayBuild(b)), units: all, powers: st.players[0].powers.map(p => p.id), has: (b: BuildingKind) => ctl.standing(b) === 'fertig', tier: (t: TechId) => st.players[0].tech[t] };
+    return { mission: !!st.mission, buildings: BUILD_ORDER.filter(b => ctl.mayBuild(b)), units: all, powers: st.players[0].powers.map(p => p.id), has: (b: BuildingKind) => ctl.standing(b) === 'fertig', tier: (t: TechId) => st.players[0].tech[t] };
   }
   function finish(won: boolean): void {
     if (ended) return;

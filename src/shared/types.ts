@@ -25,7 +25,7 @@ export type PowerId = 'aufklaerung' | 'trommelfeuer' | 'versorgung' | 'bergung' 
 export type SuperId = 'steinschlag' | 'grubenbruch' | 'frachtschwarm';
 export type Kind = UnitKind | BuildingKind;
 /** Forschungszweig, je TECH_STUFEN Stufen; siehe TECHS in data.ts */
-export type TechId = 'trupps' | 'fahrzeuge' | 'gebaeude' | 'versorgung';
+export type TechId = 'trupps' | 'fahrzeuge' | 'gebaeude' | 'versorgung' | 'spezial';
 
 export interface Vec2 { x: number; z: number }
 
@@ -135,7 +135,7 @@ export interface GameState {
   mission: MissionState | null;
 }
 
-export interface Fire { id: number; x: number; z: number; r: number; /** Spielzeit in Sekunden */ from: number; until: number }
+export interface Fire { id: number; x: number; z: number; r: number; /** Schadensfaktor */ k: number; /** Spielzeit in Sekunden */ from: number; until: number }
 
 export interface PowerZone {
   id: number; power: PowerId; side: Side;
