@@ -72,10 +72,10 @@ const NEU: ReadonlySet<UnitKind> = new Set<UnitKind>(['werkstatt', 'sanitaeter',
 const STYLE: Record<FactionId, { trupps: number; wave: number; army: number; gap: number; turm: number; pioniere: number }> = {
   halmark: { trupps: 0.32, wave: 1, army: 1, gap: 1, turm: 0.75, pioniere: 0 },
   varnholt: { trupps: 0.35, wave: 1.2, army: 1, gap: 1, turm: 1, pioniere: 1 },
-  thalvor: { trupps: 0.25, wave: 1, army: 1, gap: 0.9, turm: 1.3, pioniere: 0 },
+  thalvor: { trupps: 0.25, wave: 1, army: 1, gap: 0.9, turm: 0.9, pioniere: 0 },
 };
 /** Reihenfolge der Forschung: was zum Volk passt, kommt zuerst */
-const RESEARCH: Record<FactionId, TechId[]> = { halmark: ['trupps', 'fahrzeuge', 'gebaeude', 'versorgung'], varnholt: ['fahrzeuge', 'trupps', 'versorgung', 'gebaeude'], thalvor: ['fahrzeuge', 'versorgung', 'trupps', 'gebaeude'] };
+const RESEARCH: Record<FactionId, TechId[]> = { halmark: ['trupps', 'fahrzeuge', 'gebaeude', 'spezial', 'versorgung'], varnholt: ['fahrzeuge', 'trupps', 'spezial', 'versorgung', 'gebaeude'], thalvor: ['fahrzeuge', 'versorgung', 'trupps', 'spezial', 'gebaeude'] };
 /** schnell und leicht: Raketen lohnen gegen sie kaum */
 const FAST: ReadonlySet<UnitKind> = new Set<UnitKind>(['spaeher', 'geleit']);
 /** So viel zählt eine Einheit für Armeegröße und Wellen: Trupps und leichte Fahrzeuge sind billiger und schwächer als Panzer */
@@ -441,13 +441,13 @@ export class Computer {
         sturm: 0.35,
         saboteure: own('saboteure') < 1 + army / 5 ? 0.45 : 0,
         brand: own('brand') < 1 + army / 7 ? 0.35 : 0,
-        soeldner: t > 300 ? 0.4 : 0,
+        soeldner: t > 240 ? 0.45 : 0,
         sanitaeter: army >= 8 && own('sanitaeter') < 1 ? 0.35 : 0,
       }, 'schuetzen');
     }
     const light = 0.45 - 0.35 * heavy, werkstatt = army >= 9 && own('werkstatt') < 1 + Math.floor(army / 25) ? 0.25 : 0;
     if (fac === 'varnholt') return draw({ panzer: 0.6, moerser: t < 120 ? 0.2 : light, bastion: t > this.cfg.bastion && army >= 8 && own('bastion') < 3 ? 0.25 : 0, sprenger: army >= 6 && own('sprenger') < 3 ? 0.35 : 0, werkstatt }, 'panzer');
-    if (fac === 'thalvor') return draw({ panzer: 0.55, geleit: light + 0.1, stoerer: army >= 6 && own('stoerer') < (army > 15 ? 2 : 1) ? 0.4 : 0, drohne: army >= 4 && own('drohne') < (army > 15 ? 2 : 1) ? 0.3 : 0, werkstatt }, 'panzer');
+    if (fac === 'thalvor') return draw({ panzer: 0.55, geleit: light + 0.1, stoerer: army >= 6 && own('stoerer') < (army > 15 ? 2 : 1) ? 0.4 : 0, drohne: army >= 3 && own('drohne') < (army > 15 ? 2 : 1) ? 0.3 : 0, werkstatt }, 'panzer');
     return draw({ panzer: t < 120 ? 0.85 - light : 0.8 - light, spaeher: t < 120 ? light + 0.15 : light * 0.7, haubitze: 0.3, jaeger: t < 180 ? 0 : 0.1 + 0.3 * heavy, werkstatt }, 'panzer');
   }
 

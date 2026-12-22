@@ -26,6 +26,8 @@ const ROHBAU: PartName[] = ['kommando', 'kraftwerk', 'salzwerk', 'kaserne', 'fab
 const TOP: Record<Kind, number> = { blockwerk: 7.4, grubenkopf: 10.4, schwarmhof: 8, flak: 3.2, heli: 3.0, jet: 2.4, flugplatz: 5.2, haus: 6, laster: 2.8, schuetzen: 2.5, raketen: 2.5, spaeher: 2.7, panzer: 2.7, haubitze: 3.0, pioniere: 2.5, bastion: 3.9, kommando: 8.4, kraftwerk: 5, salzwerk: 5.2, kaserne: 3.4, fabrik: 5.4, turm: 4.0, scharf: 2.4, sturm: 2.5, saboteure: 2.4, moerser: 2.8, geleit: 2.7, bauwagen: 4.2, stoerer: 4.6, lage: 5.6,
   werkstatt: 3.6, sanitaeter: 2.5, jaeger: 2.4, brand: 2.5, sprenger: 2.4, drohne: 2, soeldner: 2.5, bunker: 3, minen: 1.1, stollen: 3.6, mast: 8 };
 
+/** erforschte Stufen an den eigenen Waffen, für die Kreise um Drohne und Störmast */
+const sonder = (state: GameState, side: 0 | 1) => boostOf('spezial', state.players[side].tech.spezial, state.factions[side]);
 /** Fahrzeuge aus Baukastenteilen. gun: Höhe und Vorlauf ab Turmmitte, Dicke, Länge, Ruhewinkel */
 interface Wagen { turm: PartName; ty: number; tz: number; gun: [number, number, number, number, number]; ketten: number[]; ks: [number, number, number]; kick: number }
 const WAGEN: Partial<Record<UnitKind, Wagen>> = {
@@ -268,8 +270,8 @@ export class Army {
       }
       if (sel && e.rally && e.side === 0) this.rally(e, x, z, state, time, tint);
       if (sel && e.kind === 'flak') this.circle(x, z, UNITS.flak.weapon!.range, time, 0.55, 0.85, 1, 0.4);
-      if (sel && e.kind === 'drohne') this.circle(x, z, UNITS.drohne.mark!, time, 1, 0.8, 0.4, 0.45, 0.4);
-      if (sel && e.kind === 'mast') this.circle(x, z, BUILDINGS.mast.stoer!, time, 0.72, 0.5, 1, 0.55);
+      if (sel && e.kind === 'drohne') this.circle(x, z, UNITS.drohne.mark! * sonder(state, e.side).mark, time, 1, 0.8, 0.4, 0.45, 0.4);
+      if (sel && e.kind === 'mast') this.circle(x, z, BUILDINGS.mast.stoer! * sonder(state, e.side).stoer, time, 0.72, 0.5, 1, 0.55);
       if (sel && e.kind === 'stoerer') this.circle(x, z, UNITS.stoerer.jam!, time, 0.72, 0.5, 1, 0.55);
       if (sel && e.kind === 'turm') this.circle(x, z, BUILDINGS.turm.weapon!.range * FACTIONS[this.volk[e.side]!].turmRange * boostOf('gebaeude', e.tier, this.volk[e.side]!).range, time, 0.55, 1, 0.86, 0.5);
     }

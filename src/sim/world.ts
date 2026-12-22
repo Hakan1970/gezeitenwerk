@@ -3,7 +3,7 @@ import type {
   NewGameOptions, PlayerState, SaltNode, SaveGame, Side, TechId, UnitKind, Vec2, Wreck,
 } from '../shared/types';
 import {
-  AIR_REPAIR, FIRE_FAHRZEUG, FIRE_GEBAEUDE, FIRE_SECONDS, FIRE_TRUPP, MARK_BONUS, MINES, MINE_REACH, MINE_SHELL, SIEGE_FROM, SIEGE_MAX, SIEGE_STEP, STOER_DAMAGE, BUILDINGS, CAPTURE_CREW, CAPTURE_TIME, EXTRA_BUILDER, FACTIONS, POWERS, HARD_YIELD, PADS, RELOAD, SALVO, SEATS, GARRISON_HIT, SALT_REGROW, SAVE_VERSION, START_BUILDERS, START_SALT, STEALTH_SIGHT, TICK, UNITS, UNIT_CAP, WRECK_SECONDS, WRECK_SHARE,
+  AIR_REPAIR, FIRE_FAHRZEUG, FIRE_GEBAEUDE, FIRE_SECONDS, FIRE_TRUPP, MARK_BONUS, MINES, MINE_REACH, MINE_SHELL, SIEGE_FROM, SIEGE_MAX, SIEGE_STEP, STOER_DAMAGE, BUILDINGS, EIGEN, CAPTURE_CREW, CAPTURE_TIME, EXTRA_BUILDER, FACTIONS, POWERS, HARD_YIELD, PADS, RELOAD, SALVO, SEATS, GARRISON_HIT, SALT_REGROW, SAVE_VERSION, START_BUILDERS, START_SALT, STEALTH_SIGHT, TICK, UNITS, UNIT_CAP, WRECK_SECONDS, WRECK_SHARE,
   RANK_AT, RANK_BONUS, RICH, RANK_REGEN, TECHS, TECH_COST, TECH_IDS, TECH_TIME, boostOf, costOf, defOf, isUnitKind, techOf, buildsKind, isSonderbau, type Boost, type UnitDef, type WeaponDef,
 } from '../shared/data';
 import { missionById } from '../campaign/missions';
@@ -45,9 +45,9 @@ export class Ent implements Entity {
   weapon: WeaponDef | undefined;
   readonly stealth: UnitDef['stealth'];
   readonly jam: number | undefined;
-  readonly mark: number | undefined;
+  mark: number | undefined;
   /** Störmast: Umkreis */
-  readonly stoer: number | undefined;
+  stoer: number | undefined;
   /** Stollen: Trupps, die an anderen Eingängen desselben Netzes warten */
   drueben = 0;
   readonly repair: UnitDef['repair'];
@@ -288,7 +288,7 @@ export class World implements Game {
       salt, powerMade: 0, powerUsed: 0, unitCount: 0, unitCap: UNIT_CAP,
       powers: FACTIONS[factions[side]].powers.map((id) => ({ id, ready: POWERS[id].site ? POWERS[id].cooldown : POWERS[id].cooldown / 2, locked: true })),
       stats: { built: 0, killed: 0, lost: 0, mined: 0 },
-      tech: { trupps: 0, fahrzeuge: 0, gebaeude: 0, versorgung: 0 }, research: null, rabatt: 1,
+      tech: { trupps: 0, fahrzeuge: 0, gebaeude: 0, versorgung: 0, spezial: 0 }, research: null, rabatt: 1,
     });
     const none = (f: FactionId) => Object.fromEntries(TECH_IDS.map((t) => [t, boostOf(t, 0, f)])) as Record<TechId, Boost>;
     this.boosts = [none(factions[0]), none(factions[1])];
@@ -452,7 +452,7 @@ export class World implements Game {
     const d = UNITS[kind], fac = FACTIONS[this.state.factions[side]], hp = Math.round(d.hp * (d.armor !== 'trupp' && !d.builder && !d.capacity ? fac.fahrzeugHp : 1));
     const e = new Ent(this.nextId++, side, kind, false, x, z, side === 0 ? Math.PI * 0.75 : -Math.PI * 0.25, hp, hp, d.radius);
     e.speed *= fac.speed;
-    if (kind === 'soeldner') { e.rank = 1; e.xp = RANK_AT[1]! * UNITS.soeldner.cost; }
+    if (kind === 'soeldner') { e.rank = 1 + this.boosts[side].spezial.vet; e.xp = RANK_AT[e.rank]! * UNITS.soeldner.cost; }
     this.refit(e);
     if (e.air) e.alt = 1;
     else if (this.nav.isSolid(x, z)) {
@@ -526,11 +526,13 @@ export class World implements Game {
 
   /** Werte einer Einheit oder eines Gebäudes aus Grundwert, Forschung und Dienstgrad; der Anteil der Lebenspunkte bleibt */
   private refit(e: Ent): void {
-    const base = (e.base ??= { hp: e.maxHp, speed: e.speed, weapon: e.weapon }), t = techOf(e.kind), b = this.boosts[e.side][t], r = 1 + e.rank * RANK_BONUS;
+    const base = (e.base ??= { hp: e.maxHp, speed: e.speed, weapon: e.weapon }), t = techOf(e.kind), b = this.boosts[e.side][t], s = this.boosts[e.side].spezial, r = 1 + e.rank * RANK_BONUS;
     const max = Math.round(base.hp * b.hp * r), w = base.weapon;
     e.hp *= max / e.maxHp; e.maxHp = max;
     e.speed = base.speed * b.speed;
-    if (w) e.weapon = { ...w, damage: w.damage * b.damage * r, range: w.range * b.range, cooldown: w.cooldown / b.rate };
+    if (w) e.weapon = { ...w, damage: w.damage * b.damage * r * (EIGEN.has(e.kind) ? s.damage : 1), range: w.range * b.range, cooldown: w.cooldown / b.rate };
+    if (e.mark) e.mark = UNITS[e.kind as UnitKind].mark! * s.mark;
+    if (e.stoer) e.stoer = BUILDINGS[e.kind as BuildingKind].stoer! * s.stoer;
     e.tier = this.state.players[e.side].tech[t];
   }
 
@@ -553,6 +555,7 @@ export class World implements Game {
   researchBlock(side: Side, tech: TechId): Blocker {
     const p = this.state.players[side];
     if (side === 0 && this.mission && !this.mission.allows('lage')) return 'Das steht dir in dieser Mission nicht zur Verfügung.';
+    if (tech === 'spezial' && this.mission) return 'Diese Forschung gibt es nur im Gefecht.';
     if (p.tech[tech] >= 4) return 'Alle vier Stufen sind erforscht.';
     if (!this.owns(side, 'lage')) return `Dafür brauchst du ein ${BUILDINGS.lage.name}.`;
     return p.research ? `Es läuft schon eine Forschung: ${TECHS[p.research.tech].name}.` : null;
@@ -633,17 +636,17 @@ export class World implements Game {
       this.emit({ type: 'hit', x: u.x, z: u.z, splash: w.splash! });
       this.spread({ t: 0, x: u.x, z: u.z, target: null, dmg: w.damage, vsB: w.vsBuilding, vsT: w.vsTruppe ?? 1, splash: w.splash!, air: 0, side: u.side, by: u, live: false }, 1, null);
     } else this.blast(u.side, u.x, u.z, { damage: w.damage * 0.5, splash: w.splash! * 0.8, vsBuilding: 1, vsTruppe: w.vsTruppe ?? 1 });
-    this.ignite(u.x, u.z, 2.6);
+    this.ignite(u.x, u.z, 2.6, u.side);
   }
 
   // ------------------------------------------------------------------ Feuer
 
   /** Brennt es dort schon, lodert das Feuer nur wieder auf */
-  private ignite(x: number, z: number, r: number): void {
-    const fs = this.state.fires, now = this.state.time, near = fs.find((f) => Math.hypot(f.x - x, f.z - z) < 1.8);
-    if (near) { near.until = now + FIRE_SECONDS; near.r = Math.min(Math.max(near.r, r) + 0.02, 3); return; }
+  private ignite(x: number, z: number, r: number, side: Side): void {
+    const { burn, fire: k } = this.boosts[side].spezial, fs = this.state.fires, now = this.state.time, near = fs.find((f) => Math.hypot(f.x - x, f.z - z) < 1.8);
+    if (near) { near.until = Math.max(near.until, now + FIRE_SECONDS * burn); near.k = Math.max(near.k, k); near.r = Math.min(Math.max(near.r, r) + 0.02, 3); return; }
     if (fs.length >= 60) fs.shift();
-    fs.push({ id: this.nextId++, x, z, r, from: now, until: now + FIRE_SECONDS });
+    fs.push({ id: this.nextId++, x, z, r, k, from: now, until: now + FIRE_SECONDS * burn });
   }
   /** Alle halbe Sekunde verbrennt sich, wer im Feuer steht, egal auf welcher Seite; Brandtrupps tragen Schutzanzüge */
   private stepFires(): void {
@@ -653,8 +656,11 @@ export class World implements Game {
     for (let i = fs.length - 1; i >= 0; i--) if (fs[i]!.until <= now) fs.splice(i, 1);
     for (const list of [this.units, this.buildings]) for (let i = 0; i < list.length; i++) {
       const e = list[i]!;
-      if (e.dead || e.flying || e.kind === 'brand' || e.kind === 'minen' || !fs.some((f) => Math.hypot(e.x - f.x, e.z - f.z) - e.radius * 0.8 < f.r)) continue;
-      e.hp -= (e.isBuilding ? FIRE_GEBAEUDE : e.trupp ? FIRE_TRUPP : FIRE_FAHRZEUG) * 0.5;
+      if (e.dead || e.flying || e.kind === 'brand' || e.kind === 'minen') continue;
+      let k = 0;
+      for (const f of fs) if (f.k > k && Math.hypot(e.x - f.x, e.z - f.z) - e.radius * 0.8 < f.r) k = f.k;
+      if (!k) continue;
+      e.hp -= (e.isBuilding ? FIRE_GEBAEUDE : e.trupp ? FIRE_TRUPP : FIRE_FAHRZEUG) * 0.5 * k;
       e.lastHit = now;
       if (e.hp <= 0) { this.kill(e, e.side === 0 ? 1 : 0); if (e.kind === 'sprenger') this.zuenden(e, false); }
     }
@@ -663,6 +669,8 @@ export class World implements Game {
   /** Minenfeld: eine Ladung je Auslösung, danach kurz Ruhe */
   private stepMinen(b: Ent): void {
     b.hidden = this.concealed(b);
+    const { mine, refill } = this.boosts[b.side].spezial;
+    if (refill && b.ammo < MINES) b.ammo = Math.min(MINES, b.ammo + refill * TICK);
     if (b.cool > 0) { b.cool -= TICK; return; }
     const { head, next, units } = this, cx = (b.x / CELL) | 0, cz = (b.z / CELL) | 0;
     for (let gz = Math.max(cz - 1, 0); gz <= Math.min(cz + 1, this.cells - 1); gz++) for (let gx = Math.max(cx - 1, 0); gx <= Math.min(cx + 1, this.cells - 1); gx++) for (let j = head[gz * this.cells + gx]!; j >= 0; j = next[j]!) {
@@ -670,8 +678,8 @@ export class World implements Game {
       if (u.side === b.side || u.dead || u.flying || Math.hypot(u.x - b.x, u.z - b.z) > MINE_REACH) continue;
       b.cool = 0.8;
       this.emit({ type: 'hit', x: u.x, z: u.z, splash: MINE_SHELL.splash });
-      this.spread({ t: 0, x: u.x, z: u.z, target: null, dmg: MINE_SHELL.damage, vsB: 0, vsT: MINE_SHELL.vsTruppe, splash: MINE_SHELL.splash, air: 0, side: b.side, by: b, live: false }, 1, null);
-      if (--b.ammo <= 0) this.kill(b, null);
+      this.spread({ t: 0, x: u.x, z: u.z, target: null, dmg: MINE_SHELL.damage * mine, vsB: 0, vsT: MINE_SHELL.vsTruppe, splash: MINE_SHELL.splash, air: 0, side: b.side, by: b, live: false }, 1, null);
+      if (--b.ammo < 1) this.kill(b, null);
       return;
     }
   }
@@ -1524,7 +1532,7 @@ export class World implements Game {
   /** Treffer auf ein besetztes Gebäude verletzen auch die Trupps darin, einen nach dem anderen */
   private hitGarrison(t: Ent, s: Shot): void {
     const u = t.riders[0]!;
-    u.hp -= s.dmg * s.vsT * GARRISON_HIT;
+    u.hp -= s.dmg * s.vsT * GARRISON_HIT * this.boosts[t.side].spezial.garrison;
     if (u.hp > 0) return;
     t.riders.shift();
     if (s.by) this.credit(s.by, u);
@@ -1781,7 +1789,7 @@ export class World implements Game {
       const t = s.target;
       if (t && !t.dead) { s.x = t.x; s.z = t.z; }
       this.emit({ type: 'hit', x: s.x, z: s.z, splash: s.splash });
-      if (s.by?.kind === 'brand' && !t?.flying) this.ignite(s.x, s.z, 1.7);
+      if (s.by?.kind === 'brand' && !t?.flying) this.ignite(s.x, s.z, 1.7, s.side);
       if (t && !t.dead) this.damage(t, s.dmg, s);
       if (s.splash > 0) this.spread(s, t ? 0.5 : 1, t);
       s.target = null;
@@ -1818,7 +1826,7 @@ export class World implements Game {
   private damage(t: Ent, dmg: number, s: Shot): void {
     const now = this.state.time;
     const dug = t.isBuilding || t.walking ? 1 : this.boosts[t.side][techOf(t.kind)].dug;
-    const lage = (this.drohnen.length && t.side !== s.side && this.gemerkt(t) ? MARK_BONUS : 1) * (this.masten.length && s.by && this.gestoert(s.by) ? STOER_DAMAGE : 1);
+    const lage = (this.drohnen.length && t.side !== s.side && this.gemerkt(t) ? MARK_BONUS + this.boosts[s.side].spezial.sign : 1) * (this.masten.length && s.by && this.gestoert(s.by) ? STOER_DAMAGE : 1);
     t.hp -= dmg * dug * lage * (t.isBuilding ? s.vsB * this.siege() : t.trupp ? s.vsT : t.flying ? s.air : 1);
     t.lastHit = now;
     if (t.hp <= 0 && t.kind === 'sprenger' && !t.dead) { if (s.by && t.side !== s.side) this.credit(s.by, t); this.kill(t, s.side); this.zuenden(t, false); return; }
@@ -2010,7 +2018,12 @@ export class World implements Game {
     }
     this.recover(b);
     if (b.kind === 'minen') { this.stepMinen(b); return; }
-    if (b.kind === 'stollen') { if (this.state.tick % 5 === 0) this.stollenNetz(b.side); return; }
+    if (b.kind === 'stollen') {
+      if (this.state.tick % 5 === 0) this.stollenNetz(b.side);
+      const { heal } = this.boosts[b.side].spezial;
+      if (heal) for (const u of b.riders) u.hp = Math.min(u.maxHp, u.hp + u.maxHp * heal * TICK);
+      return;
+    }
     if (b.riders.length) this.fireAboard(b);
     if (b.weapon) {
       if (b.cool > 0) b.cool -= TICK;

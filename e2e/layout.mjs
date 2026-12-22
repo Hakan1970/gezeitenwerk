@@ -169,7 +169,7 @@ for (const [fmt, opts] of formats) {
     await page.evaluate(() => { const g = window.__gw.game, p = g.state.players[0], t = p.tech; p.salt = 9000; g.command(0, { type: 'research', tech: 'versorgung' }); t.gebaeude = 2; t.fahrzeuge = 4; });
     await poke('lage');
     await check('forschung', 0.15);
-    if ((await page.locator('.tech-c').count()) !== 4) { failed++; console.log(`FEHLT ${fmt} Forschungskarten`); }
+    if ((await page.locator('.tech-c').count()) !== (await page.evaluate(() => (window.__gw.game.state.mission ? 4 : 5)))) { failed++; console.log(`FEHLT ${fmt} Forschungskarten`); }
     await press('.sel .mini');
     await page.evaluate(() => {
       const g = window.__gw.game, s = g.state, me = s.players[0];
