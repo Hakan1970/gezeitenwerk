@@ -204,7 +204,9 @@ const AMMO: Partial<Record<Kind, Ammo>> = {
   bastion: { v: 45, w: 0.22, l: 1.7, flash: 1.9, boom: 1.3 }, haubitze: { v: 30, w: 0.24, l: 0.8, flash: 1.6, boom: 1.4 },
   scharf: { v: 140, w: 0.06, l: 2.6, flash: 0.4, boom: 0 }, sturm: { v: 45, w: 0.07, l: 1.1, flash: 0.42, boom: 0 }, saboteure: { v: 45, w: 0.05, l: 1.1, flash: 0.26, boom: 0 },
   moerser: { v: 24, w: 0.18, l: 0.6, flash: 1.05, boom: 1.1 }, geleit: { v: 90, w: 0.1, l: 1.7, flash: 0.62, boom: 0 },
+  flak: { v: 120, w: 0.08, l: 2.1, flash: 0.5, boom: 0 }, heli: { v: 45, w: 0.8, l: 0.8, flash: 0.6, boom: 0.6 }, jet: { v: 50, w: 1.7, l: 1.7, flash: 1, boom: 2 },
 };
+const ROCKET: ReadonlySet<Kind> = new Set<Kind>(['raketen', 'heli', 'jet']);
 const TRACER = [1, 0.5, 0.12], GRANATE = [0.5, 0.2, 0.06];
 
 export class Effects {
@@ -290,8 +292,9 @@ export class Effects {
     const f = 1 - Math.hypot(x - this.cx, z - this.cz) / (this.cd * 0.9);
     if (f > 0) this.shake = Math.min(this.shake + amt * f, 0.9);
   }
-  explode(x: number, z: number, s: number): void {
-    const g = heightAt(this.map, x, z), y = g + 0.4 * s;
+  /** h: Höhe über Grund, in der Luft ohne Staub und Brandfleck */
+  explode(x: number, z: number, s: number, h = 0): void {
+    const g = heightAt(this.map, x, z), y = g + h + 0.4 * s;
     this.part(x, y + 0.3, z, 0, 0, 0, 0.16, 2.2 * s, 3.2 * s, 1, 0.72, 0.36, 0.9, 1, 0);
     const n = Math.round(5 + s * 3);
     for (let i = 0; i < n; i++) {
@@ -300,6 +303,7 @@ export class Effects {
       this.part(x, y, z, Math.cos(a) * v * 1.3, rand(1.2, 3) * s, Math.sin(a) * v * 1.3, rand(0.9, 1.8), 0.6 * s, 1.9 * s, 0.10, 0.085, 0.085, 0.6, 0, 0.6);
     }
     this.spark(x, y, z, Math.round(5 + s * 4), 7 + s * 2);
+    if (h > 2) return;
     for (let i = 0; i < 3 + s * 2; i++) this.dust(x + rand(-1, 1) * s, g, z + rand(-1, 1) * s, 1.6 * s);
     this.dec.timed(SHAPE.disc, x, z, 1.3 * s, 1.5 * s, 9, 0.2, 0.16, 0.14, 0.62);
     this.dec.timed(SHAPE.wave, x, z, 0.5 * s, 3.2 * s, 0.4, 1, 0.9, 0.75, 0.32);
@@ -321,7 +325,7 @@ export class Effects {
         for (let i = 0; i < 5; i++) this.part(x, y, z, dx * rand(1, 6), rand(0.2, 1.2) + up * 3, dz * rand(1, 6), rand(0.6, 1.2), 0.3 * f, 0.95 * f, 0.6, 0.55, 0.48, 0.42, 0, 0);
         const g = heightAt(this.map, x, z); if (y - g < 3.5) for (let i = 0; i < 3; i++) this.dust(x + rand(-0.6, 0.6), g, z + rand(-0.6, 0.6), 1.1 * f);
       }
-      if (kind === 'raketen') for (let i = 0; i < 4; i++) this.part(x - dx * 1.4, y, z - dz * 1.4, -dx * rand(2, 5), rand(0, 0.8), -dz * rand(2, 5), rand(0.5, 0.9), 0.25, 0.85, 0.7, 0.66, 0.6, 0.5, 0, 0); // Rückstrahl
+      if (ROCKET.has(kind)) for (let i = 0; i < 4; i++) this.part(x - dx * 1.4, y, z - dz * 1.4, -dx * rand(2, 5), rand(0, 0.8), -dz * rand(2, 5), rand(0.5, 0.9), 0.25, 0.85, 0.7, 0.66, 0.6, 0.5, 0, 0); // Rückstrahl
     }
     let s: Shot | null = null;
     for (let i = 0; i < SMAX; i++) if (!this.shots[i]!.on) { s = this.shots[i]!; break; }
@@ -334,7 +338,7 @@ export class Effects {
     const s = splash >= 3 ? 1.5 : splash > 0 ? 0.85 : 0;
     for (let i = 0; i < SMAX; i++) {
       const p = this.shots[i]!;
-      if (p.on && p.boom === 0 && p.t < p.dur * 1.2 && Math.abs(p.x1 - x) < 2 && Math.abs(p.z1 - z) < 2 && (splash > 0) === (p.arc > 0 || p.kind === 'panzer' || p.kind === 'bastion')) { p.boom = s || -1; return true; }
+      if (p.on && p.boom === 0 && p.t < p.dur * 1.2 && Math.abs(p.x1 - x) < 2 && Math.abs(p.z1 - z) < 2 && (splash > 0) === (p.arc > 0 || p.kind === 'panzer' || p.kind === 'bastion' || p.kind === 'heli' || p.kind === 'jet')) { p.boom = s || -1; return true; }
     }
     if (seen && s > 0) this.impact(x, z, s);
     return false;
@@ -346,7 +350,7 @@ export class Effects {
     this.part(x, y + 0.2, z, 0.3, 0.9, 0, 1.1, 0.2, 0.8, 0.5, 0.5, 0.5, 0.3, 0, 0);
   }
   private impact(x: number, z: number, s: number, y = heightAt(this.map, x, z) + 0.7): void {
-    if (s > 0) { this.explode(x, z, s); return; }
+    if (s > 0) { this.explode(x, z, s, Math.max(y - heightAt(this.map, x, z) - 1, 0)); return; }
     this.spark(x, y - 0.3, z, 2, 3.6);
     if (Math.random() < 0.6) this.part(x, y - 0.4, z, 0, 0.8, 0, 0.5, 0.15, 0.55, 0.6, 0.45, 0.32, 0.4, 0, 0);
   }
@@ -369,9 +373,9 @@ export class Effects {
       if (!s.seen) continue;
       D.set(s.x1 - s.x0, s.y1 - s.y0 + s.arc * 4 * (1 - 2 * k), s.z1 - s.z0).normalize();
       Q.setFromUnitVectors(FWD, D);
-      if (s.kind === 'raketen') rocket.push(M.compose(P, Q, S.set(1.25, 1.25, 1.25)), tints[0]!, 1);
+      if (ROCKET.has(s.kind)) rocket.push(M.compose(P, Q, S.setScalar(s.kind === 'raketen' ? 1.25 : m.w)), tints[0]!, 1);
       else bolt.push(M.compose(P, Q, S.set(m.w, m.w, m.l)), s.arc ? GRANATE : TRACER, 1);
-      if (s.kind === 'raketen') {
+      if (ROCKET.has(s.kind)) {
         this.trail(s, P.x - D.x * 0.5, P.y - D.y * 0.5, P.z - D.z * 0.5, 0.02, 0.22, 0.6, 0.95, 0.78, dt);
         this.part(P.x - D.x * 0.55, P.y - D.y * 0.55, P.z - D.z * 0.55, 0, 0, 0, 0.05, 0.42, 0.2, 1, 0.6, 0.2, 0.9, 0.9, 0);
       } else if (s.arc) this.trail(s, P.x, P.y, P.z, 0.035, 0.12, 0.45, 0.7, 0.6, dt);

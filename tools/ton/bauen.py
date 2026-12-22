@@ -6,7 +6,7 @@
 Der Arbeitsordner enthält clips/<Nummer>.wav (Freesound-Nummern, siehe quellen.md) dazu die Piper-Stimmen
 stimme.onnx (de_DE-thorsten_emotional-medium) und kerstin.onnx (de_DE-kerstin-low), jeweils mit .onnx.json.
 """
-import difflib, json, os, random, re, subprocess, sys, wave
+import hashlib, difflib, json, os, random, re, subprocess, sys, wave
 import mido
 import numpy as np
 
@@ -46,6 +46,25 @@ def schleife(nr, start, dur, filt=''):
     return norm(y, 0.8)
 
 
+def rotor(n=22, hz=11.0):
+    """Hubschrauber, künstlich: dumpfe Rotorschläge über Turbinenrauschen, nahtlos nach n Schlägen"""
+    g, m = np.random.default_rng(7), int(n / hz * SR)
+    f = np.fft.rfftfreq(m, 1 / SR)
+    band = lambda von, bis: np.fft.irfft(np.fft.rfft(g.normal(0, 1, m)) * ((f > von) & (f < bis)), m)
+    ph = (np.arange(m) / SR * hz) % 1
+    x = np.exp(-ph * 9) * (np.sin(2 * np.pi * 62 * ph / hz) * 1.6 + band(60, 420) * 3.2) + band(500, 2600) * (0.35 + 0.5 * np.exp(-ph * 5)) * 1.1
+    return norm(x.astype('f4'), 0.8)
+
+
+def duese(dur=3.0):
+    """Strahltriebwerk, künstlich: breites Rauschen mit leisem Pfeifen; im Frequenzraum gebaut, darum nahtlos"""
+    g, m = np.random.default_rng(8), int(dur * SR)
+    f = np.fft.rfftfreq(m, 1 / SR)
+    x = np.fft.irfft(np.fft.rfft(g.normal(0, 1, m)) / (1 + (f / 420) ** 1.1) * (f > 45), m)
+    t = np.arange(m) / SR
+    return norm((x / np.abs(x).max() + 0.05 * np.sin(2 * np.pi * 2300 * t) + 0.03 * np.sin(2 * np.pi * 3100 * t)).astype('f4'), 0.8)
+
+
 EFFEKTE = {
     # Handwaffen
     'gewehr1': lambda: clip(162397, 0, 0.55), 'gewehr2': lambda: clip(162398, 0, 0.55), 'gewehr3': lambda: clip(162403, 0, 0.55),
@@ -61,14 +80,15 @@ EFFEKTE = {
     'schweissen': lambda: clip(396240, 0.6, 1.0, out=0.3),
     # Dauerschleifen
     'raeder': lambda: schleife(186935, 0.3, 4.0), 'ketten': lambda: schleife(186940, 0.0, 3.2, 'lowpass=f=1800'),
+    'rotor': rotor, 'duese': duese,
 }
 
 # Jede Truppenart hat ihren eigenen Funker: Stimme, Ausdruck (Sprechernummer der Thorsten-Stimme), Tonlage, Tempo.
 # Die Völker unterscheiden sich zusätzlich im Spiel durch die Tonlage.
 FUNKER = {
-    'schuetzen': ('stimme', 4, 1.0, 0.86), 'raketen': ('kerstin', None, 0.97, 0.98), 'scharf': ('stimme', 4, 0.9, 1.05), 'sturm': ('stimme', 1, 0.97, 0.92), 'saboteure': ('kerstin', None, 0.9, 1.02),
-    'pioniere': ('stimme', 4, 1.08, 0.94), 'bauwagen': ('stimme', 4, 0.94, 1.0), 'laster': ('kerstin', None, 1.05, 1.0), 'spaeher': ('stimme', 4, 1.15, 0.9), 'geleit': ('kerstin', None, 1.1, 0.96),
-    'moerser': ('stimme', 0, 1.05, 0.98), 'stoerer': ('kerstin', None, 1.0, 1.0), 'panzer': ('stimme', 4, 0.87, 0.98), 'haubitze': ('stimme', 0, 0.94, 1.0), 'bastion': ('stimme', 4, 0.8, 1.02), 'lage': ('stimme', 4, 1.03, 0.88),
+    'schuetzen': ('stimme', 4, 1.0, 0.86), 'raketen': ('kerstin', None, 0.97, 0.98), 'scharf': ('stimme', 4, 0.9, 1.05), 'sturm': ('stimme', 1, 0.97, 0.92), 'saboteure': ('kerstin', None, 0.96, 1.0),
+    'pioniere': ('stimme', 4, 1.08, 0.94), 'bauwagen': ('stimme', 4, 0.94, 1.0), 'laster': ('stimme', 4, 0.97, 0.97), 'spaeher': ('stimme', 4, 1.15, 0.9), 'geleit': ('kerstin', None, 1.1, 0.96),
+    'moerser': ('stimme', 0, 1.05, 0.98), 'stoerer': ('kerstin', None, 1.0, 1.0), 'panzer': ('stimme', 4, 0.87, 0.98), 'haubitze': ('stimme', 0, 0.94, 1.0), 'bastion': ('stimme', 4, 0.8, 1.02), 'flak': ('stimme', 0, 1.1, 0.94), 'heli': ('stimme', 4, 1.04, 0.9), 'jet': ('kerstin', None, 0.94, 0.94), 'lage': ('stimme', 4, 1.03, 0.88),
 }
 # Sprüche je Truppenart und Auftrag: wahl, los (fahren, gehen), feuer, dazu salz, bau, werkzeug (reparieren), bergen, erobern
 SPRUECHE = {
@@ -80,7 +100,7 @@ SPRUECHE = {
     'pioniere': {'wahl': ['Pioniere bereit.', 'Wer braucht uns?', 'Werkzeug ist dabei.'], 'los': ['Wir packen zusammen.', 'Kommen zu Fuß.'], 'feuer': ['Lieber würde ich schrauben, aber gut.', 'Wir wehren uns.'],
                  'werkzeug': ['Das kriegen wir wieder hin.', 'Schweißgerät läuft.', 'Wir flicken das.'], 'bergen': ['Da ist noch Gutes dran.', 'Wir zerlegen das Wrack.'], 'erobern': ['Das Gebäude gehört gleich uns.', 'Wir tauschen die Schlösser aus.', 'Tür ist offen, wir gehen rein.']},
     'bauwagen': {'wahl': ['Baufahrzeug hier.', 'Wo soll es hin?', 'Pläne liegen bereit.'], 'los': ['Ich fahre schon mal vor.', 'Langsam, aber sicher.'], 'bau': ['Das wird gebaut.', 'Fundament kommt sofort.', 'Fahren zur Baustelle.'], 'werkzeug': ['Wir bessern das aus.', 'Kommt wieder in Ordnung.']},
-    'laster': {'wahl': ['Laster hier.', 'Motor ist warm.', 'Was soll ich holen?'], 'los': ['Bin auf der Straße.', 'Der Tank ist voll, ich fahre.', 'Ich komme, macht Platz.'], 'salz': ['Wir laden Salz.', 'Nächste Ladung kommt.', 'Mache den Kipper voll.']},
+    'laster': {'wahl': ['Laster hier.', 'Der Motor läuft.', 'Was soll ich holen?'], 'los': ['Bin auf der Straße.', 'Der Tank ist voll, ich fahre.', 'Ich komme, macht Platz.'], 'salz': ['Das Salz wird geladen.', 'Nächste Ladung kommt.', 'Mache den Kipper voll.']},
     'spaeher': {'wahl': ['Späher hört!', 'Ich sehe alles.', 'Fernglas ist sauber.'], 'los': ['Bin schon weg!', 'Ich schaue mal nach.', 'Vollgas!'], 'feuer': ['Ich ärgere sie ein bisschen.', 'Kurzer Feuerstoß, dann weg.']},
     'geleit': {'wahl': ['Geleitwagen bereit.', 'Wen begleiten wir?', 'Maschinengewehr besetzt.'], 'los': ['Wir halten die Straße frei.', 'Kolonne, folgen.', 'Schnell und sauber.'], 'feuer': ['Wir holen sie ein.', 'Wir geben Dauerfeuer!', 'Runter von unserer Straße!']},
     'moerser': {'wahl': ['Mörserwagen steht.', 'Granaten sind gestapelt.', 'Entfernung?'], 'los': ['Rohr runter, wir fahren.', 'Neue Stellung, verstanden.', 'Wir verlegen.'], 'feuer': ['Granate im Rohr!', 'Köpfe einziehen da drüben!', 'Es regnet gleich.']},
@@ -88,6 +108,9 @@ SPRUECHE = {
     'panzer': {'wahl': ['Panzer einsatzbereit.', 'Luke ist zu.', 'Der Turm ist besetzt.'], 'los': ['Ketten rollen.', 'Wir walzen durch.', 'Panzer fährt.'], 'feuer': ['Geschütz geladen, Feuer!', 'Turm auf Ziel!', 'Den machen wir platt.']},
     'haubitze': {'wahl': ['Haubitze in Stellung.', 'Koordinaten, bitte.', 'Wir reichen weit.'], 'los': ['Stützen hoch, wir rollen.', 'Das dauert einen Moment.', 'Neue Feuerstellung, verstanden.'], 'feuer': ['Schwere Granate, Feuer!', 'Koordinaten bestätigt.', 'Einschlag in wenigen Sekunden.']},
     'bastion': {'wahl': ['Bastion hört.', 'Uns hält nichts auf.', 'Alle Rohre bereit.'], 'los': ['Der Boden bebt schon.', 'Aus dem Weg!', 'Bastion setzt sich in Bewegung.'], 'feuer': ['Volle Breitseite!', 'Nichts bleibt stehen.', 'Feuer aus allen Rohren!']},
+    'flak': {'wahl': ['Flugabwehr bereit.', 'Der Himmel ist klar.', 'Radar läuft.'], 'los': ['Wir fahren mit und schauen nach oben.', 'Neue Stellung, verstanden.', 'Radar bleibt an.'], 'feuer': ['Holt sie herunter!', 'Ziel auf dem Schirm!', 'Der Himmel gehört uns.']},
+    'heli': {'wahl': ['Hubschrauber hört.', 'Rotor dreht.', 'Wo sollen wir hin?'], 'los': ['Wir fliegen los.', 'Im Tiefflug, verstanden.', 'Über den Berg geht es schneller.'], 'feuer': ['Wir greifen von oben an.', 'Raketen los!', 'Ziel liegt unter uns.']},
+    'jet': {'wahl': ['Pilotin bereit zum Start.', 'Triebwerk läuft.', 'Nennen Sie mir das Ziel.'], 'los': ['Ich sehe mir das von oben an.', 'Startfreigabe erhalten.', 'Bin gleich dort.'], 'feuer': ['Anflug auf das Ziel.', 'Raketen sind scharf.', 'Zwei Raketen, ein Ziel.']},
     'lage': {'fertig': ['Gebäude fertiggestellt.'], 'forschung': ['Forschung abgeschlossen.'], 'einheit': ['Verstärkung eingetroffen.'], 'angriff': ['Wir werden angegriffen!'], 'basis': ['Unsere Basis wird angegriffen!'],
              'verloren': ['Gebäude verloren.'], 'erobert': ['Gebäude übernommen.'], 'weg': ['Der Feind hat ein Gebäude übernommen!'], 'sieg': ['Auftrag erfüllt. Gute Arbeit.'], 'niederlage': ['Wir haben die Stellung verloren.']},
 }
@@ -118,6 +141,8 @@ def sprueche():
         for was, zeilen in anlass.items():
             for i, text in enumerate(zeilen):
                 p = f'{WORK}/s.wav'
+                merk = f'{WORK}/fertig/{hashlib.sha1(repr((text, was, FUNKER[wer], i)).encode()).hexdigest()}.npy'
+                if os.path.exists(merk): yield f'{wer}_{was}{i + 1}', np.load(merk); continue
                 laut = 1 if stimme == 'stimme' and (was in ('angriff', 'basis', 'weg') or was == 'feuer' and wer == 'schuetzen') else art
                 best = -1.0
                 for anlauf in range(8 if hoert else 1):
@@ -135,6 +160,7 @@ def sprueche():
                 r = np.random.default_rng(i).normal(0, 0.012, len(x) + int(0.16 * SR)).astype('f4')  # Rauschen der offenen Leitung
                 r[int(0.05 * SR):int(0.05 * SR) + len(x)] += x
                 r[:int(0.012 * SR)] *= 6
+                os.makedirs(f'{WORK}/fertig', exist_ok=True); np.save(merk, r)
                 yield f'{wer}_{was}{i + 1}', r
 
 

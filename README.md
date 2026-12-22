@@ -13,8 +13,9 @@ Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projek
 - **Kampagnen:** drei, je Volk eine, alle von Anfang an offen: „Die Wacht am Kaltjoch“ (Halmark), „Grubenluft“ (Varnholt) und „Nach Fahrplan“ (Thalvor). Jede hat eigene Lagekarte, Briefings, Funksprüche, Haupt- und Nebenziele und Auszeichnungen
 - **Baufahrzeuge:** Gebäude entstehen nur, wo ein Baufahrzeug arbeitet. Mehrere bauen schneller, weitere Aufträge werden vorgemerkt. Zieht das Fahrzeug ab, ruht der Bau
 - **Gefecht:** freie Partie auf einer gewürfelten oder selbst gewählten Karte (klein oder groß) in einem von drei Geländen (Gebirgspässe, Offene Salzpfanne, Enge Schlucht). Du wählst dein Volk und den Gegner, dazu einen von drei Schwierigkeitsgraden
-- **Drei Völker:** Halmark setzt auf Stellungen und Reichweite, Varnholt auf schwere Fahrzeuge und das Bergen von Wracks, Thalvor auf Tempo, Konvois und Störfunk. Jedes Volk hat neun Einheiten und zwei Kommandofähigkeiten
+- **Drei Völker:** Halmark setzt auf Stellungen und Reichweite, Varnholt auf schwere Fahrzeuge und das Bergen von Wracks, Thalvor auf Tempo, Konvois und Störfunk. Jedes Volk hat zwölf Einheiten und zwei Kommandofähigkeiten
 - **Technikbaum:** Kaserne, Fahrzeugwerk und Lagezentrum schalten nacheinander stärkere Einheiten frei. Die Übersicht gibt es im Gefecht, in der Pause und in der Anleitung
+- **Luftwaffe:** Der Flugplatz baut Kampfhubschrauber, die über Fels und Schluchten fliegen und einen Trupp mitnehmen, und Jagdbomber, die nach zwei Raketen zum Nachladen auf ihren Stellplatz zurückkehren. Dagegen helfen Flakpanzer, Raketentrupps und Geschütztürme. In den Missionen gibt es noch keinen Flugplatz
 - **Statistik:** Am Ende einer Partie stehen Zahlen beider Seiten und der Verlauf der Truppenstärke
 - **Forschung:** Im Lagezentrum gibt es je vier Stufen für Soldaten, Fahrzeuge, Gebäude und Versorgung. Die vierte Stufe ist bei jedem Volk eine andere. Erforschte Stufen sieht man an den Modellen
 - **Erfahrung:** Einheiten steigen durch Abschüsse in drei Graden auf, werden stärker und heilen sich im höchsten Grad selbst
@@ -56,9 +57,9 @@ Eine andere Adresse geht mit `URL=http://localhost:5204/ node e2e/play.mjs`.
 | Bewegen, angreifen, Salz abbauen, Wrack bergen, weiterbauen | Ziel antippen | Rechtsklick |
 | Gebäude bauen | Baufahrzeug wählen oder „Bauen“, Bauplatz ziehen und bestätigen | Z, U, I, O und H, J, K, L, dann Linksklick auf den Bauplatz |
 | Nächstes Baufahrzeug ohne Arbeit | „Baufahrzeug“ | D |
-| Einheiten bestellen | „Bauen“, dann „Einheiten“, oder das Gebäude antippen | Q, W, E, R und Y, X, C, V |
+| Einheiten bestellen | „Bauen“, dann „Einheiten“, oder das Gebäude antippen | Q, W, E, R, Komma und Y, X, C, V, Flugzeuge mit P und Ü |
 | Kommandofähigkeit einsetzen | runder Knopf, Kreis auf das Ziel ziehen, „Auslösen“ | N und M, dann Linksklick auf das Ziel |
-| Zwischen Gebäuden und Einheiten wechseln | Reiter im Baumenü | B |
+| Zwischen Gebäuden, Einheiten und Luft wechseln | Reiter im Baumenü | B |
 | Gegnerisches Gebäude übernehmen | Pioniere wählen, dann Gebäude antippen | Pioniere wählen, dann Rechtsklick auf das Gebäude |
 | Einsteigen, Gebäude besetzen | Trupp wählen, „Einsteigen“, dann Fahrzeug oder Gebäude antippen | Trupp wählen, dann Rechtsklick auf Fahrzeug oder Gebäude, oder G |
 | Aussteigen | Knopf „Aussteigen“ | G |

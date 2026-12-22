@@ -12,10 +12,10 @@ export type FactionId = 'halmark' | 'varnholt' | 'thalvor';
 export type MapKind = 'paesse' | 'pfanne' | 'schlucht';
 export type Difficulty = 'leicht' | 'normal' | 'schwer';
 
-export type UnitKind = 'bauwagen' | 'laster' | 'schuetzen' | 'raketen' | 'scharf' | 'sturm' | 'saboteure' | 'moerser' | 'geleit' | 'stoerer' | 'spaeher' | 'panzer' | 'haubitze' | 'pioniere' | 'bastion';
+export type UnitKind = 'bauwagen' | 'laster' | 'schuetzen' | 'raketen' | 'scharf' | 'sturm' | 'saboteure' | 'moerser' | 'geleit' | 'stoerer' | 'spaeher' | 'panzer' | 'haubitze' | 'pioniere' | 'bastion' | 'flak' | 'heli' | 'jet';
 /** Anlass eines Funkspruchs. Wer dafür keinen eigenen Spruch hat, sagt den zu 'los'. */
 export type Funk = 'wahl' | 'los' | 'feuer' | 'salz' | 'bau' | 'werkzeug' | 'bergen' | 'erobern';
-export type BuildingKind = 'kommando' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'lage' | 'turm';
+export type BuildingKind = 'kommando' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'lage' | 'turm' | 'flugplatz';
 /** Kommandofähigkeit eines Volks, siehe POWERS in data.ts */
 export type PowerId = 'aufklaerung' | 'trommelfeuer' | 'versorgung' | 'bergung' | 'konvoi' | 'funkstoerung';
 export type Kind = UnitKind | BuildingKind;
@@ -64,6 +64,10 @@ export interface Entity {
   aboard: number;
   /** so viele Trupps passen hinein */
   seats: number;
+  /** Flughöhe, 0 = am Boden, 1 = Reiseflug. Am Boden trifft jede Waffe, in der Luft nur Flugabwehr. */
+  alt: number;
+  /** nur Jagdbomber: Raketen an Bord */
+  ammo: number;
 }
 
 /** Wrack eines Fahrzeugs; Varnholt kann es bergen. Verschwindet nach WRECK_SECONDS. */

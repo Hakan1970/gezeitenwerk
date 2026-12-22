@@ -12,7 +12,7 @@ export type Stueck = 'menue' | 'aufbau' | 'kampf';
 export type Spruch = 'trupp' | 'wagen' | 'bau' | 'laster' | 'pionier' | 'lage';
 const URLS: Record<Stueck, string> = { menue, aufbau, kampf };
 /** Tonlage der Funker je Volk */
-const LAGE: Record<FactionId, number> = { halmark: 1, varnholt: 0.9, thalvor: 1.09 };
+const LAGE: Record<FactionId, number> = { halmark: 1, varnholt: 0.97, thalvor: 1.04 };
 
 export interface Ton {
   /** Aufnahme abspielen; false, solange sie noch nicht geladen ist (dann springt der künstliche Klang ein) */

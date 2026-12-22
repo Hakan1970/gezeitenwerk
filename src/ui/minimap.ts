@@ -77,9 +77,10 @@ export function createMinimap(ctl: Controller, cam: Cam): { el: HTMLElement; dra
     for (const e of st.entities.values()) {
       if (!ctl.seen(e)) continue;
       const r = e.isBuilding ? Math.max(e.radius * s * 1.1, 2.6) : 1.8 * big;
-      g.fillStyle = '#0a1c26'; g.fillRect(e.x * s - r - 0.8, e.z * s - r - 0.8, r * 2 + 1.6, r * 2 + 1.6);
+      g.fillStyle = '#0a1c26'; if (e.kind !== 'heli' && e.kind !== 'jet') g.fillRect(e.x * s - r - 0.8, e.z * s - r - 0.8, r * 2 + 1.6, r * 2 + 1.6);
       g.fillStyle = ctl.selected.has(e.id) ? '#fff' : FACTIONS[st.factions[e.side]].color;
-      g.fillRect(e.x * s - r, e.z * s - r, r * 2, r * 2);
+      if (e.kind === 'heli' || e.kind === 'jet') { const q = r * 1.7; g.beginPath(); g.moveTo(e.x * s, e.z * s - q); g.lineTo(e.x * s + q, e.z * s + q); g.lineTo(e.x * s - q, e.z * s + q); g.fill(); }
+      else g.fillRect(e.x * s - r, e.z * s - r, r * 2, r * 2);
     }
     // Missionsziele: Gebiet gestrichelt, Mitte als Raute
     if (st.mission) for (const o of st.mission.objectives) {

@@ -1,4 +1,4 @@
-import { BUILDINGS, BUILD_ORDER, FACTIONS, POWERS, RANKS, TECHS, TECH_COST, TECH_IDS, TECH_TIME, UNITS, defOf, isUnitKind, techStep } from '../shared/data';
+import { SALVO, BUILDINGS, BUILD_ORDER, FACTIONS, POWERS, RANKS, TECHS, TECH_COST, TECH_IDS, TECH_TIME, UNITS, defOf, isUnitKind, techStep } from '../shared/data';
 import type { UnitDef } from '../shared/data';
 import type { BuildingKind, Entity, Kind, ObjectiveState, PowerId, TechId, UnitKind, Vec2, Wreck } from '../shared/types';
 import { builder, type Controller } from './controller';
@@ -8,14 +8,15 @@ import { POWER_KEYS } from './nation';
 import { sicon } from './screen-icons';
 
 export interface HudHooks { pause(): void; jump(p: Vec2): void }
-type Tab = 'gebaeude' | 'einheiten';
+type Tab = 'gebaeude' | 'einheiten' | 'luft';
 const num = (n: number): string => Math.floor(n).toLocaleString('de-DE');
 const STATE: Record<Entity['state'], string> = { idle: 'Wartet', move: 'Unterwegs', attack: 'Greift an', harvest: 'Baut Salz ab', return: 'Bringt Salz', build: 'Baut', repair: 'Repariert', capture: 'Übernimmt ein Gebäude', enter: 'Steigt ein', salvage: 'Birgt ein Wrack' };
+const flight = (e: Entity): string => (e.alt > 0 ? (e.state === 'attack' ? 'Fliegt an' : e.state === 'return' ? 'Kehrt heim' : 'Unterwegs') : e.ammo < SALVO ? 'Lädt nach' : 'Startbereit') + `, ${e.ammo} von ${SALVO} Raketen`;
 type From = UnitDef['from'];
 /** Tasten je Kartenreihe. Sie liegen auf der Tastatur so wie die Karten im Baumenü, jede steht für genau eine Karte, egal welcher Reiter offen ist. */
-const UNIT_KEYS = [['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT'], ['KeyZ', 'KeyX', 'KeyC', 'KeyV']], BUILD_KEYS = ['KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyH', 'KeyJ', 'KeyK', 'KeyL'];
+const UNIT_KEYS = [['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT'], ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'Comma'], ['KeyP', 'BracketLeft']], BUILD_KEYS = ['KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyH', 'KeyJ', 'KeyK', 'KeyL'];
 /** Aufschrift der Taste; ohne Auskunft des Browsers gilt die deutsche Tastatur */
-const CAPS = new Map<string, string>([['KeyY', 'Z'], ['KeyZ', 'Y']]);
+const CAPS = new Map<string, string>([['KeyY', 'Z'], ['KeyZ', 'Y'], ['Comma', ','], ['BracketLeft', 'Ü']]);
 void (navigator as { keyboard?: { getLayoutMap?(): Promise<Map<string, string>> } }).keyboard?.getLayoutMap?.()
   .then(m => { for (const c of [...UNIT_KEYS.flat(), ...BUILD_KEYS, ...POWER_KEYS.map(p => p[0])]) { const v = m.get(c); if (v) CAPS.set(c, v.toLocaleUpperCase('de-DE')); } }).catch(() => { /* bleibt deutsch */ });
 /** erlaubte Trennstellen, damit lange Namen auf schmalen Karten umbrechen */
@@ -43,11 +44,12 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
   const root = ctl.ctx.root, st = ctl.state, me = st.players[0];
   /** sheet: Baumenü am Handy offen. In der Kommandoleiste (wide) stehen die Karten immer da. */
   let sheet = false, tab: Tab = 'gebaeude';
-  // Zwei Reihen: oben alles auf Rädern und Ketten aus Zentrale und Fahrzeugwerk, unten die Kaserne. So bleiben es höchstens fünf nebeneinander.
+  // Zwei Reihen im Reiter „Einheiten“, damit es höchstens fünf nebeneinander bleiben; die dritte steht im Reiter „Luftwaffe“
   // Alle Karten anlegen: Missionen reichen Einheiten nach, eroberte Gebäude bringen fremde mit
   const universe: UnitKind[] = [...ctl.roster(), ...(Object.keys(UNITS) as UnitKind[]).filter(k => !ctl.roster().includes(k))];
   const from = (f: From): UnitKind[] => universe.filter(k => UNITS[k].from === f);
-  const ROWS: { from: From; kinds: UnitKind[] }[][] = [[{ from: 'kommando', kinds: from('kommando') }, { from: 'salzwerk', kinds: from('salzwerk') }, { from: 'fabrik', kinds: from('fabrik') }], [{ from: 'kaserne', kinds: from('kaserne') }]];
+  const ROWS: { from: From; kinds: UnitKind[] }[][] = [[{ from: 'kommando', kinds: from('kommando') }, { from: 'fabrik', kinds: from('fabrik') }], [{ from: 'kaserne', kinds: from('kaserne') }, { from: 'salzwerk', kinds: from('salzwerk') }], [{ from: 'flugplatz', kinds: from('flugplatz') }]];
+  const flies = (k: Kind): boolean => isUnitKind(k) && UNITS[k].from === 'flugplatz';
   const UNIT_KINDS = ROWS.flat().flatMap(f => f.kinds);
   /** Eine Mission kann Einheiten nachreichen, darum zählt immer der aktuelle Stand */
   function codeOf(k: Kind): string {
@@ -122,7 +124,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
     const rows: [string, string][] = [['Kosten', `${num(cost)} Salz`], ['Dauer', `${d.time} s`]];
     if (power) rows.push(['Strom', power > 0 ? `+${power}` : `−${-power}`]);
     rows.push(['Leben', num(d.hp)]);
-    if (w) rows.push(['Schaden', String(w.damage)], ['Reichweite', `${w.range} m`]);
+    if (w) rows.push(['Schaden', String(w.damage)], ['Reichweite', `${w.range} m`], ['Gegen Luftziele', !w.air ? 'nein' : w.air < 1 ? 'schwach' : w.air > 1 ? 'stark' : 'ja']);
     if (rep) rows.push(['Reparatur', `${rep.rate} je s`]);
     if (isUnitKind(kind) && UNITS[kind].jam) rows.push(['Störfeld', `${UNITS[kind].jam} m`]);
     tip(el, () => ({ t: d.name, key: keyOf(kind), d: d.info, rows, why: why() }), true);
@@ -201,11 +203,11 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
     const text = h('span');
     return { ...f, text, el: h('div', { class: 'fam', role: 'group', 'aria-label': BUILDINGS[f.from].name }, h('div', { class: 'fam-h' }, text), h('div', { class: 'cards' }, ...cardsU.filter(c => f.kinds.includes(c.kind as UnitKind)).map(c => c.el))) };
   }));
-  const famRows = fams.map(r => h('div', { class: 'fam-r' }, ...r.map(f => f.el))), gridU = h('div', { class: 'fams' }, ...famRows);
+  const famRows = fams.map(r => h('div', { class: 'fam-r' }, ...r.map(f => f.el))), gridU = h('div', { class: 'fams' }, ...famRows.slice(0, 2)), gridL = h('div', { class: 'fams luft' }, famRows[2]!);
   const tabBtn = (t: Tab, ic: SVGSVGElement, label: string) => h('button', { type: 'button', role: 'tab', click: () => { ctl.ctx.sound.ui('click'); tab = t; paint(); }, mousedown: noFocus }, ic, h('span', {}, label));
-  const tB = tip(tabBtn('gebaeude', sicon('kran'), 'Gebäude'), () => ({ t: 'Gebäude', key: 'B' })), tU = tip(tabBtn('einheiten', icon('trupp'), 'Einheiten'), () => ({ t: 'Einheiten', key: 'B' }));
+  const tB = tip(tabBtn('gebaeude', sicon('kran'), 'Gebäude'), () => ({ t: 'Gebäude', key: 'B' })), tU = tip(tabBtn('einheiten', icon('trupp'), 'Einheiten'), () => ({ t: 'Einheiten', key: 'B' })), tL = tip(tabBtn('luft', icon('jet'), 'Luft'), () => ({ t: 'Luftwaffe', key: 'B' }));
   const sheetEl = h('section', { class: 'sheet panel', 'aria-label': 'Baumenü' },
-    h('div', { class: 'sheet-h' }, h('div', { class: 'tabs', role: 'tablist' }, tB, tU), mini('zu', 'Baumenü schließen', () => toggleSheet(false), 'shut')), gridB, gridU);
+    h('div', { class: 'sheet-h' }, h('div', { class: 'tabs', role: 'tablist' }, tB, tU, tL), mini('zu', 'Baumenü schließen', () => toggleSheet(false), 'shut')), gridB, gridU, gridL);
 
   const sel = h('section', { class: 'sel panel', 'aria-label': 'Auswahl', hidden: true });
   const pName = h('b'), pWhy = h('span');
@@ -382,7 +384,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
 
   const hintEls: Record<string, HTMLElement[]> = { idle: [bIdle], army: [bArmy], crew: [bCrew] };
   for (const c of cardsB) hintEls[c.kind] = [c.el, tB, bBuild];
-  for (const c of cardsU) hintEls[c.kind] = [c.el, tU, bBuild];
+  for (const c of cardsU) hintEls[c.kind] = [c.el, flies(c.kind) ? tL : tU, bBuild];
   let selCards: Card[] = [];
   let hinted: string | null = null;
 
@@ -392,7 +394,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
 
   function toggleSheet(on?: boolean): void {
     ctl.ctx.sound.ui('click'); hideTip();
-    if (wide.matches) tab = on === true ? 'gebaeude' : on === false ? tab : tab === 'gebaeude' ? 'einheiten' : 'gebaeude';
+    if (wide.matches) tab = on === true ? 'gebaeude' : on === false ? tab : tab === 'gebaeude' ? 'einheiten' : tab === 'einheiten' && ctl.roster().some(flies) ? 'luft' : 'gebaeude';
     else {
       sheet = on ?? !sheet;
       if (sheet && ctl.building()) ctl.clear();
@@ -430,7 +432,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
     const bFix = tip(btn('reparieren', 'Reparatur', () => ctl.setMode('repair')), () => ({ t: 'Reparieren und erobern', key: 'F', d: 'Danach ein beschädigtes eigenes Ziel oder ein gegnerisches Gebäude wählen. Rechtsklick darauf geht auch direkt.' }));
     const bIn = tip(btn('einsteigen', 'Einsteigen', () => ctl.setMode('enter')), () => ({ t: 'Einsteigen', key: 'G', d: 'Danach ein eigenes Fahrzeug oder Gebäude wählen. Aus Gebäuden schießen Trupps aus der Deckung, und niemand kann es übernehmen. Rechtsklick geht auch direkt.' }));
     const bOut = tip(btn('aussteigen', 'Aussteigen', () => ctl.hop()), () => ({ t: 'Aussteigen', key: 'G', d: 'Alle Trupps an Bord steigen aus.' })), full = !enemy && ctl.list().some(e => e.side === 0 && e.aboard > 0);
-    const bStop = tip(btn('stopp', 'Stopp', () => ctl.stop()), () => ({ t: 'Stopp', key: 'S', d: 'Bricht den laufenden Befehl ab.' }));
+    const bStop = tip(btn('stopp', 'Stopp', () => ctl.stop()), () => ({ t: 'Stopp', key: 'S', d: `Bricht den laufenden Befehl ab.${ctl.units().some(e => e.kind === 'jet') ? ' Jagdbomber kehren zum Flugplatz zurück.' : ''}` }));
     const acts = h('div', { class: 'acts' }, own && kinds.some(k => UNITS[k].weapon) ? bAtk : null, own && kinds.some(k => UNITS[k].repair) ? bFix : null, full ? bOut : own && kinds.some(k => UNITS[k].armor === 'trupp') ? bIn : null, own ? bStop : null);
     const shut = () => acts.append(close); // immer ganz rechts, damit der Daumen es blind findet
     // Baufahrzeuge zeigen, was sie bauen können. In der Kommandoleiste stehen dieselben Karten schon links.
@@ -468,7 +470,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
         for (const c of lab) c.set();
         hp.set(e.hp / e.maxHp); txt(nums, `${num(Math.ceil(e.hp))} / ${num(e.maxHp)}`);
         txt(sub, e.seized > 0 ? `${e.side === 0 ? 'Der Gegner übernimmt dieses Gebäude' : 'Wird übernommen'}: ${Math.floor(e.seized * 100)} %` : e.jammed ? 'Funk gestört. Waffe und Produktion stehen still.' : enemy ? FACTIONS[st.factions[1]].name : building ? (e.progress < 1 ? (resting.has(e.id) ? `Der Bau ruht bei ${Math.floor(e.progress * 100)} %. Schicke ein Baufahrzeug hierher.` : e.progress > 0 ? `Im Bau, ${Math.floor(e.progress * 100)} %` : 'Das Baufahrzeug ist unterwegs.') : ctl.mode === 'rally' ? 'Wohin sollen neue Einheiten?' : lab.length ? (me.research ? `Erforscht wird: ${techStep(me.research.tech, me.tech[me.research.tech] + 1, st.factions[0]).name}, ${Math.floor(me.research.progress * 100)} %` : 'Bereit für die nächste Forschung.') : !prod.length ? defOf(e.kind).info : e.queue.length ? `In Arbeit: ${UNITS[e.queue[0]!.kind].name}` : 'Bereit')
-          : ctl.mode === 'enter' ? 'Wo sollen die Trupps hinein?' : ctl.mode === 'repair' ? 'Eigenes Ziel reparieren oder gegnerisches Gebäude erobern' : `${e.state === 'build' ? crewWork(e) : STATE[e.state]}${e.kind === 'laster' ? `, ${Math.floor(e.cargo)} von ${UNITS.laster.capacity} Salz` : ''}${e.hidden ? ', Getarnt' : ''}${e.rank ? `, ${RANKS[e.rank]}` : ''}`);
+          : ctl.mode === 'enter' ? 'Wo sollen die Trupps hinein?' : ctl.mode === 'repair' ? 'Eigenes Ziel reparieren oder gegnerisches Gebäude erobern' : `${e.state === 'build' ? crewWork(e) : e.kind === 'jet' ? flight(e) : STATE[e.state]}${e.kind === 'laster' ? `, ${Math.floor(e.cargo)} von ${UNITS.laster.capacity} Salz` : ''}${e.hidden ? ', Getarnt' : ''}${e.rank ? `, ${RANKS[e.rank]}` : ''}`);
         if (!enemy && e.aboard) txt(sub, `${sub.textContent!.replace(/\.$/, '')}, ${e.aboard} von ${e.seats} Trupps ${building ? 'im Gebäude' : 'an Bord'}`);
         cls(sub, 'jam', e.jammed); cls(sub, 'cloak', e.hidden && !enemy);
         modes(); if (rally) mode(rally, 'rally'); if (resume) { show(resume, resting.has(e.id)); attr(resume, 'aria-disabled', String(!!ctl.whyNoBuilder())); }
@@ -557,14 +559,15 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
   function paint(): void {
     const w = wide.matches, ghost = ctl.view.ghost, aiming = ctl.aiming, held = !!ctl.placing, o = options(), t = performance.now(), prod = ctl.producer(), any = o.build || o.train;
     // Kommandoleiste: Karten folgen der Auswahl, der Reiter bleibt trotzdem frei wählbar
-    if ((prod?.id ?? -1) !== lastProd) { lastProd = prod?.id ?? -1; if (w) tab = prod ? 'einheiten' : 'gebaeude'; }
-    if (!o.build) tab = 'einheiten'; else if (!o.train) tab = 'gebaeude';
+    if ((prod?.id ?? -1) !== lastProd) { lastProd = prod?.id ?? -1; if (w) tab = prod?.kind === 'flugplatz' ? 'luft' : prod ? 'einheiten' : 'gebaeude'; }
+    const air = o.train && ctl.roster().some(flies); if (tab === 'luft' && !air) tab = 'einheiten';
+    if (!o.build && tab === 'gebaeude') tab = 'einheiten'; else if (!o.train) tab = 'gebaeude';
     if (!w && sheet && (ctl.building() || !any)) sheet = false;
     // Baufahrzeug gewählt: Gebäudekarten nach vorn
     const crewing = ctl.crew().length > 0; if (crewing !== lastCrew) { lastCrew = crewing; if (crewing && o.build) tab = 'gebaeude'; }
     show(saltChip, o.eco); show(powerChip, o.grid); show(bIdle, o.gather); show(bCrew, o.crew); show(bBuild, !w && any); show(bMap, !w);
     show(sheetEl, any && (w || (sheet && !held))); attr(bBuild, 'aria-expanded', String(sheet));
-    show(gridB, tab === 'gebaeude'); show(gridU, tab !== 'gebaeude'); attr(tB, 'aria-selected', String(tab === 'gebaeude')); attr(tU, 'aria-selected', String(tab !== 'gebaeude'));
+    show(gridB, tab === 'gebaeude'); show(gridU, tab === 'einheiten'); show(gridL, tab === 'luft'); attr(tL, 'aria-selected', String(tab === 'luft')); show(tL, air); attr(tB, 'aria-selected', String(tab === 'gebaeude')); attr(tU, 'aria-selected', String(tab === 'einheiten'));
     show(tB, o.build); show(tU, o.train);
     let nB = 0;
     for (const c of cardsB) {
@@ -612,7 +615,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
       if (till < t) { freshTill.delete(k); continue; }
       for (const e of [...selCards.filter(c => c.kind === k).map(c => c.el), ...(hintEls[k] ?? [])]) if (seenEl(e)) { fresh.add(e); break; }
     }
-    for (const e of [bIdle, bCrew, bArmy, bBuild, tB, tU, ...powerEls.map(p => p.el), ...cardsB.map(c => c.el), ...cardsU.map(c => c.el), ...selCards.map(c => c.el)]) { cls(e, 'hint', e === target); cls(e, 'fresh', fresh.has(e) && e !== target); }
+    for (const e of [bIdle, bCrew, bArmy, bBuild, tB, tU, tL, ...powerEls.map(p => p.el), ...cardsB.map(c => c.el), ...cardsU.map(c => c.el), ...selCards.map(c => c.el)]) { cls(e, 'hint', e === target); cls(e, 'fresh', fresh.has(e) && e !== target); }
     if (tipFor) { if (seenEl(tipFor.el)) fillTip(); else hideTip(); }
   }
 
@@ -649,7 +652,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
       if (pi >= 0) { const p = powerEls[pi]; if (!p || p.el.hidden) return false; ctl.usePower(p.id); sheet = false; paint(); return true; }
       const kind = [...UNIT_KINDS, ...BUILD_ORDER].find(k => codeOf(k) === code);
       if (!kind) return false;
-      if (isUnitKind(kind)) { if (!ctl.mayTrain(kind)) return true; tab = 'einheiten'; ctl.train(kind, trainFrom(kind)); }
+      if (isUnitKind(kind)) { if (!ctl.mayTrain(kind)) return true; tab = flies(kind) ? 'luft' : 'einheiten'; ctl.train(kind, trainFrom(kind)); }
       else { if (!ctl.mayBuild(kind)) return true; tab = 'gebaeude'; ctl.startPlacing(kind); if (ctl.view.ghost && !wide.matches) sheet = false; }
       paint();
       return true;

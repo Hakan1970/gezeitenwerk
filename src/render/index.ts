@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MAX_ZOOM, MIN_ZOOM, TICK, UNITS, isUnitKind } from '../shared/data';
+import { MAX_ZOOM, MIN_ZOOM, TICK, UNITS, isUnitKind, liftOf } from '../shared/data';
 import { heightAt, tileIndex } from '../shared/terrain';
 import type { CameraState, GameEvent, GameState, Kind, Quality, Renderer, Vec2 } from '../shared/types';
 import { Army } from './army';
@@ -158,12 +158,19 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       state = st;
       for (const e of events) {
         switch (e.type) {
-          case 'shot': { const u = st.entities.get(e.from), a = seen(e.x, e.z) && !(u?.side === 1 && u.hidden); if (a || seen(e.tx, e.tz)) army.shotFrom(e.from, e.kind, e.x, e.z, e.tx, e.tz, st, a); break; }
+          case 'shot': { const u = st.entities.get(e.from), a = seen(e.x, e.z) && !(u?.side === 1 && u.hidden); if (a || seen(e.tx, e.tz)) army.shotFrom(e.from, e.kind, e.x, e.z, e.tx, e.tz, st, a, liftOf(st.entities.get(e.to) ?? {})); break; }
           case 'hit': { const a = seen(e.x, e.z); if (!zonen.einschlag(st, e.x, e.z, e.splash, a)) fx.hit(e.x, e.z, e.splash, a); break; }
           case 'power': zonen.power(e, st, seen(e.x, e.z)); break;
           case 'death': {
             if (!seen(e.x, e.z)) break;
             if (trupp(e.kind)) { army.wipe(e.id, e.kind, e.side); fx.dust(e.x, heightAt(map, e.x, e.z), e.z, 1.2); break; }
+            if (e.kind === 'heli' || e.kind === 'jet') { // Volltreffer in der Luft, dann schlagen die Trümmer auf
+              const h = army.hoch(e.id, e.x, e.z, st);
+              fx.explode(e.x, e.z, 1.5, h); fx.debris(e.x, heightAt(map, e.x, e.z) + h + 1, e.z, 14, e.side, 1.3);
+              for (let i = 0; i < 6; i++) fx.smoke(e.x, heightAt(map, e.x, e.z) + (h * i) / 6, e.z, 1.4, 0.9);
+              if (h > 2) fx.later(e.x, e.z, 0.55, 1.2, e.side);
+              break;
+            }
             const big = e.kind in DEATH ? DEATH[e.kind]! : 1.2, y = heightAt(map, e.x, e.z) + 1;
             fx.explode(e.x, e.z, big); fx.debris(e.x, y, e.z, big > 2 ? 14 : 7, e.side, big > 2 ? 1.8 : 1);
             if (big > 2) for (let i = 1; i < 7; i++) fx.later(e.x + (Math.random() - 0.5) * big * 2.4, e.z + (Math.random() - 0.5) * big * 2.4, i * 0.13, 1 + Math.random() * 0.9, e.side);
@@ -243,4 +250,4 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   };
 }
 
-const DEATH: Partial<Record<string, number>> = { laster: 1.4, spaeher: 0.95, panzer: 1.6, haubitze: 1.5, bastion: 2.4, kommando: 3.4, kraftwerk: 2.3, salzwerk: 2.8, kaserne: 2.3, fabrik: 2.9, turm: 2.1, lage: 2.4, moerser: 1.25, geleit: 1.3, stoerer: 1.4, bauwagen: 1.5 };
+const DEATH: Partial<Record<string, number>> = { laster: 1.4, spaeher: 0.95, panzer: 1.6, haubitze: 1.5, bastion: 2.4, kommando: 3.4, kraftwerk: 2.3, salzwerk: 2.8, kaserne: 2.3, fabrik: 2.9, turm: 2.1, lage: 2.4, flugplatz: 3.2, moerser: 1.25, geleit: 1.3, stoerer: 1.4, bauwagen: 1.5 };

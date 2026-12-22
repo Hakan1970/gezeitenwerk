@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { Geo, ball, box, cyl, rng, type Mat } from './geo';
 import { STIEL } from './materials';
 
@@ -128,7 +128,7 @@ function crew(g: Geo, x: number, y: number, z: number, reach = 0.4): void {
 
 export type UnitPart = 'schuetze' | 'raketner' | 'pionier' | 'laster' | 'rad' | 'schaufel' | 'ladung' | 'spaeher' | 'mg'
   | 'panzer' | 'panzerturm' | 'haubitze' | 'haubitzturm' | 'bastion' | 'bastionturm' | 'kette' | 'rohr' | 'panzerung' | 'verkleidung' | 'zusatz' | 'abzeichen' | 'mast' | 'schutz'
-  | 'scharf' | 'stuermer' | 'saboteur' | 'moerser' | 'geleit' | 'geleitturm' | 'bauwagen' | 'ausleger' | 'propeller' | 'stoerer' | 'stoerant' | 'flieger' | 'kiste';
+  | 'scharf' | 'stuermer' | 'saboteur' | 'moerser' | 'geleit' | 'geleitturm' | 'bauwagen' | 'ausleger' | 'propeller' | 'stoerer' | 'stoerant' | 'flieger' | 'kiste' | 'flak' | 'flakturm' | 'heli' | 'rotor' | 'jet' | 'bombe';
 
 export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): void {
   r.schuetze = soldat('schuetze'); r.raketner = soldat('rakete'); r.pionier = soldat('pionier');
@@ -430,6 +430,67 @@ export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): 
     }
     g.add(box(1.95, 0.08, 0.55, 0.02), W, 0, 1.08, -2.72); g.add(ball(0.22, 8, 5), LOCH, 0, -0.44, 1.2);
     r.flieger = g.build(0);
+  }
+  // ---- Flugabwehrpanzer: kurze Wanne (Ketten extra), breiter Turm mit Suchradar (Drehantenne und Rohre extra)
+  {
+    const g = new Geo();
+    g.add(box(1.55, 0.6, 3.5, 0.12), LACK2, 0, 0.62, 0); g.add(box(2.3, 0.28, 3.0, 0.07, 0.96, 0.97), LACK, 0, 0.98, -0.2); g.add(box(1.6, 0.12, 1.2, 0.03), LACK, 0, 0.9, 1.42, 0.45);
+    for (const s of [-1, 1]) { g.add(box(0.06, 0.34, 2.8, 0.02), LACK, s * 1.2, 0.82, -0.15); g.add(box(0.05, 0.16, 1.6, 0), TEAM, s * 1.24, 0.9, -0.3); g.add(box(0.16, 0.14, 0.08, 0), LAMPE, s * 0.66, 1.0, 1.3); }
+    g.add(box(1.3, 0.05, 0.7, 0), DARK, 0, 1.14, -1.4); g.add(box(0.5, 0.1, 0.36, 0.03), DARK, 0.4, 1.12, 0.95);
+    r.flak = g.build(0.3);
+    const t = new Geo();
+    t.add(cyl(0.78, 0.84, 0.12, 12), DARK, 0, 0.04, 0); t.add(box(1.15, 0.7, 1.7, 0.1, 0.86, 0.86), LACK, 0, 0.44, -0.2); t.add(box(0.8, 0.03, 0.9, 0), TEAM, 0, 0.81, -0.1);
+    for (const s of [-1, 1]) { t.add(box(0.42, 0.5, 1.15, 0.05), LACK2, s * 0.82, 0.5, 0.1); t.add(box(0.44, 0.1, 0.6, 0), DARK, s * 0.82, 0.78, 0.0); }
+    t.add(cyl(0.26, 0.26, 0.14, 10), LACK2, 0, 0.62, 0.78, PI / 2); t.add(cyl(0.2, 0.2, 0.03, 10), LAMPE, 0, 0.62, 0.86, PI / 2);
+    t.beam(DARK, 0, 0.8, -0.75, 0, 1.3, -0.75, 0.07, 0.06, 6);
+    r.flakturm = t.build(0.1);
+  }
+
+  // ---- Kampfhubschrauber: schmaler Rumpf, zwei Kanzeln hintereinander, Stummelflügel (Rotoren extra). Ursprung unter dem Rumpf
+  {
+    const g = new Geo();
+    g.add(box(1.0, 1.15, 2.7, 0.22, 0.84, 0.9), LACK, 0, 0.95, 0.35); g.add(box(0.86, 0.5, 1.1, 0.16, 0.7, 0.6), LACK, 0, 0.72, 1.95);
+    g.add(box(0.72, 0.46, 0.8, 0.12, 0.74, 0.62), GLAS, 0, 1.22, 1.72, 0.18); g.add(box(0.78, 0.5, 0.8, 0.12, 0.74, 0.74), GLAS, 0, 1.6, 0.98, 0.1);
+    g.add(box(0.9, 0.56, 1.5, 0.12, 0.8, 0.86), LACK2, 0, 1.72, -0.2); g.add(cyl(0.12, 0.2, 0.5, 8), DARK, 0, 2.1, 0.0);
+    g.beam(LACK, 0, 1.2, -0.8, 0, 1.42, -3.7, 0.36, 0.14, 7); g.add(box(0.1, 1.15, 0.62, 0.03, 1, 0.7), TEAM, 0, 1.92, -3.75, -0.28); g.add(box(1.5, 0.07, 0.42, 0.02), LACK, 0, 1.36, -3.2);
+    g.add(box(0.06, 0.24, 1.4, 0), TEAM, 0.3, 1.32, -1.9, 0, 0.09); g.add(box(0.06, 0.24, 1.4, 0), TEAM, -0.3, 1.32, -1.9, 0, -0.09);
+    for (const s of [-1, 1]) {
+      g.add(cyl(0.22, 0.24, 1.1, 9), LACK2, s * 0.56, 1.72, -0.3, PI / 2); g.add(cyl(0.17, 0.17, 0.04, 9), LOCH, s * 0.56, 1.72, 0.27, PI / 2); g.add(cyl(0.16, 0.16, 0.04, 9), LOCH, s * 0.56, 1.72, -0.87, PI / 2);
+      g.add(box(1.1, 0.09, 0.62, 0.03), LACK, s * 0.95, 0.98, 0.05); g.add(box(0.34, 0.1, 0.64, 0.02), TEAM, s * 1.28, 0.99, 0.05);
+      g.add(cyl(0.2, 0.2, 1.05, 9), LACK2, s * 1.0, 0.72, 0.12, PI / 2); g.add(cyl(0.16, 0.16, 0.03, 9), LOCH, s * 1.0, 0.72, 0.66, PI / 2); g.beam(DARK, s * 1.42, 0.86, -0.4, s * 1.42, 0.86, 0.65, 0.07, 0.05, 6);
+      g.beam(DARK, s * 0.45, 0.5, 0.7, s * 0.72, 0.12, 0.7, 0.05, 0.05, 5); g.beam(DARK, s * 0.45, 0.5, -0.6, s * 0.72, 0.12, -0.6, 0.05, 0.05, 5); g.beam(DARK, s * 0.72, 0.08, -1.0, s * 0.72, 0.08, 1.2, 0.05, 0.05, 5);
+    }
+    g.add(ball(0.2, 8, 5), DARK, 0, 0.46, 2.2); g.beam(WAFFE, 0, 0.38, 2.2, 0, 0.34, 2.9, 0.05, 0.05, 5);
+    r.heli = g.build(0);
+    const b = new Geo(); // Rotor, dreht um y: vier Blätter mit hellen Spitzen
+    b.add(cyl(0.16, 0.2, 0.18, 8), STAHL, 0, 0, 0);
+    for (let i = 0; i < 4; i++) { const a = (i * PI) / 2, s = Math.sin(a), c = Math.cos(a); b.add(box(0.22, 0.035, 2.5, 0), { c: '#23231f', metal: 0.1 }, s * 1.35, 0.03, c * 1.35, 0, a, 0.08); b.add(box(0.225, 0.037, 0.24, 0), { c: '#d8b23c', metal: 0 }, s * 2.45, 0.03, c * 2.45, 0, a, 0.08); }
+    r.rotor = b.build(0);
+  }
+
+  // ---- Jagdbomber: Keilflügel, zwei Leitwerke, Lufteinläufe; Bug zeigt nach +z
+  {
+    const g = new Geo();
+    const fl = (m: Mat, pts: [number, number][], y: number, d: number): void => { // flache Platte aus einem Umriss (x, z)
+      const sh = new THREE.Shape(); pts.forEach(([x, z], i) => (i ? sh.lineTo(x, z) : sh.moveTo(x, z))); sh.closePath();
+      const q = new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false }); q.rotateX(PI / 2); q.deleteAttribute('uv'); g.add(q, m, 0, y, 0);
+    };
+    g.add(box(0.62, 0.56, 3.1, 0.18, 0.8, 0.95), LACK, 0, 0.98, -0.3); g.add(cyl(0.02, 0.29, 1.5, 9), LACK, 0, 0.95, 1.95, PI / 2); g.beam(STAHL, 0, 0.95, 2.6, 0, 0.95, 3.0, 0.02, 0.01, 4);
+    g.add(box(0.42, 0.36, 1.15, 0.14, 0.7, 0.66), GLAS, 0, 1.3, 0.85); g.add(box(0.3, 0.26, 1.7, 0.08, 0.7, 0.9), LACK, 0, 1.24, -0.6);
+    for (const s of [-1, 1]) {
+      g.add(box(0.34, 0.44, 1.9, 0.06), LACK2, s * 0.44, 0.92, -0.35); g.add(box(0.26, 0.34, 0.04, 0), LOCH, s * 0.45, 0.92, 0.62);
+      fl(LACK, s > 0 ? [[0.4, 0.75], [2.15, -0.95], [2.15, -1.35], [0.4, -1.45]] : [[-0.4, 0.75], [-0.4, -1.45], [-2.15, -1.35], [-2.15, -0.95]], 1.02, 0.09);
+      fl(TEAM, s > 0 ? [[1.72, -0.53], [2.17, -0.97], [2.17, -1.36], [1.72, -1.38]] : [[-1.72, -0.53], [-1.72, -1.38], [-2.17, -1.36], [-2.17, -0.97]], 1.035, 0.12);
+      fl(LACK2, s > 0 ? [[0.3, -1.6], [1.05, -2.15], [1.05, -2.45], [0.3, -2.4]] : [[-0.3, -1.6], [-0.3, -2.4], [-1.05, -2.45], [-1.05, -2.15]], 0.98, 0.07);
+      g.add(box(0.07, 0.85, 0.75, 0.02, 1, 0.6), TEAM, s * 0.42, 1.52, -1.65, -0.3, 0, -s * 0.2);
+      g.add(cyl(0.2, 0.17, 0.5, 9), DARK, s * 0.24, 0.96, -2.0, PI / 2); g.add(cyl(0.15, 0.15, 0.04, 9), { c: '#ff9b3d', glow: 0.8, metal: 0 }, s * 0.24, 0.96, -2.25, PI / 2);
+      g.beam(DARK, s * 0.4, 0.75, -0.7, s * 0.55, 0.2, -0.7, 0.05, 0.04, 5); g.add(cyl(0.17, 0.17, 0.12, 8), GUMMI, s * 0.57, 0.18, -0.7, 0, 0, PI / 2);
+    }
+    g.beam(DARK, 0, 0.75, 1.3, 0, 0.2, 1.4, 0.05, 0.04, 5); g.add(cyl(0.15, 0.15, 0.1, 8), GUMMI, 0, 0.16, 1.4, 0, 0, PI / 2);
+    r.jet = g.build(0);
+    const b = new Geo(); // schwere Rakete unter dem Flügel
+    b.add(cyl(0.1, 0.1, 1.1, 7), { c: '#d9d5c6', metal: 0.1 }, 0, 0, 0, PI / 2); b.add(cyl(0, 0.1, 0.3, 7), { c: '#c9482f', metal: 0.1 }, 0, 0, 0.7, PI / 2); for (let i = 0; i < 2; i++) b.add(box(0.42, 0.02, 0.2, 0), DARK, 0, 0, -0.42, 0, 0, (i * PI) / 2);
+    r.bombe = b.build(0);
   }
   { // Versorgungskiste mit Gurten, Kantenlänge 1
     const g = new Geo(); g.add(box(1, 0.72, 0.8, 0.04), HOLZ, 0, 0.36, 0); for (const x of [-0.28, 0.28]) g.add(box(0.12, 0.76, 0.84, 0), TEAM, x, 0.37, 0); g.add(box(0.36, 0.03, 0.4, 0), { c: '#8fd070', glow: 0.3, metal: 0, flat: true }, 0, 0.75, 0);

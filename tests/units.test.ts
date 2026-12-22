@@ -240,7 +240,7 @@ describe('Computergegner', () => {
   for (const level of ['leicht', 'normal', 'schwer'] as const) it(`${level}: mischt Trupps und Fahrzeuge`, () => {
     const w = make(2, level, true), n = { trupp: 0, fahrzeug: 0 };
     for (const b of w.buildings) if (b.side === 0) b.maxHp = b.hp = 1e9;
-    run(w, 600, () => { for (const e of w.drainEvents()) if (e.type === 'trained' && e.side === 1 && e.kind !== 'laster' && e.kind !== 'bauwagen') n[UNITS[e.kind].armor]++; });
+    run(w, 600, () => { for (const e of w.drainEvents()) if (e.type === 'trained' && e.side === 1 && e.kind !== 'laster' && e.kind !== 'bauwagen') { const a = UNITS[e.kind].armor; if (a !== 'luft') n[a]++; }; });
     console.log(`KI ${level}, 10 min: ${n.trupp} Trupps, ${n.fahrzeug} Fahrzeuge`);
     expect(mine(w, 1, 'kaserne').length).toBeGreaterThan(0);
     expect(n.trupp / (n.trupp + n.fahrzeug)).toBeGreaterThan(0.25);

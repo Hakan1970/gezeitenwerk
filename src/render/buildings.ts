@@ -14,7 +14,7 @@ const WEISS: Mat = { c: '#ded8c8', metal: 0.03, flat: true };
 const GELB: Mat = { c: '#d09c2e', metal: 0.05, flat: true };
 const PI = Math.PI;
 
-export type BuildPart = 'kommando' | 'radar' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'turm' | 'turmkopf' | 'lage' | 'zierH' | 'zierV' | 'zierT';
+export type BuildPart = 'kommando' | 'radar' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'turm' | 'turmkopf' | 'lage' | 'flugplatz' | 'zierH' | 'zierV' | 'zierT';
 
 /** Sandsackreihe von a nach b, zwei Lagen */
 function saecke(g: Geo, ax: number, az: number, bx: number, bz: number, y = 0.5, lagen = 2): void {
@@ -187,6 +187,32 @@ export function buildBuildings(r: Partial<Record<BuildPart, THREE.BufferGeometry
     g.add(box(0.6, 0.7, 0.45, 0.04), LACK2, 0.35, 0.7, -0.1); g.beam(GUMMI, 0.35, 0.4, 0.1, 1.0, 0.4, 1.0, 0.05, 0.05, 4); g.beam(GUMMI, 0.6, 0.42, -0.1, 1.7, 0.42, -0.9, 0.05, 0.05, 4);
     saecke(g, -0.5, 2.0, 0.1, 2.0, 0.35, 2);
     r.lage = g.build(0.35);
+  }
+
+  // ---- Flugplatz: vier Stellplätze nach vorn, davor der Rollweg, hinten Halle, Kontrollturm und Tank
+  {
+    const g = new Geo(), ASPHALT: Mat = { c: '#4d4c49', metal: 0.03, flat: true }, T = 0.35;
+    platte(g, 9.4, 9.4, T);
+    g.add(box(9.2, 0.04, 2.7, 0), ASPHALT, 0, T + 0.01, 3.2); for (let i = 0; i < 6; i++) g.add(box(0.85, 0.02, 0.13, 0), WEISS, -3.75 + i * 1.5, T + 0.04, 3.2);
+    for (const z of [2.0, 4.4]) g.add(box(9.0, 0.02, 0.07, 0), GELB, 0, T + 0.04, z);
+    for (const x of [-3.7, -1.25, 1.2, 3.65]) {
+      g.add(box(2.15, 0.04, 4.3, 0), ASPHALT, x, T + 0.01, -0.35); g.add(box(0.09, 0.02, 3.4, 0), GELB, x, T + 0.04, 0.1);
+      for (const s of [-1, 1]) g.add(box(0.1, 0.12, 0.1, 0), { ...LAMPE, c: '#58c8ff', glow: 1 }, x + s * 1.05, T + 0.08, 1.7);
+      g.add(box(0.7, 0.02, 0.12, 0), WEISS, x, T + 0.04, 1.55);
+    }
+    // offene Halle mit flachem Tonnendach
+    g.add(box(4.6, 1.5, 0.16, 0), BLECH2, 1.9, T + 0.75, -4.45);
+    for (const s of [-1, 1]) g.add(box(0.16, 1.5, 1.7, 0), BLECH2, 1.9 + s * 2.3, T + 0.75, -3.65);
+    for (let i = 0; i < 6; i++) { const a = (i - 2.5) * 0.36; g.add(box(0.98, 0.1, 1.95, 0), i % 2 ? BLECH : TEAM, 1.9 + Math.sin(a) * 2.6, T + 0.05 + Math.cos(a) * 2.15, -3.6, 0, 0, -a * 0.86); }
+    g.add(box(4.3, 1.3, 0.05, 0), LOCH, 1.9, T + 0.66, -3.3); fass(g, -0.1, T, -2.95, ROT); fass(g, 0.3, T, -2.8, LACK2);
+    // Kontrollturm
+    g.add(box(1.25, 2.7, 1.25, 0.06), PUTZ, -3.6, T + 1.35, -3.75); g.add(box(1.3, 0.24, 1.3, 0.03), TEAM, -3.6, T + 2.5, -3.75);
+    g.add(box(1.75, 0.7, 1.75, 0.05, 1.12, 1.12), GLAS, -3.6, T + 3.1, -3.75); g.add(box(2.05, 0.16, 2.05, 0.04), DACH, -3.6, T + 3.52, -3.75); g.add(box(0.5, 0.95, 0.06, 0), LOCH, -3.6, T + 0.5, -3.1);
+    g.beam(STAHL, -4.1, T + 3.5, -4.2, -4.1, T + 4.9, -4.2, 0.05, 0.025, 5); g.add(ball(0.09, 6, 4), { ...LAMPE, c: '#ff5a3c', glow: 1 }, -4.1, T + 4.95, -4.2);
+    // Kerosintank
+    g.add(cyl(0.55, 0.55, 1.5, 12), WEISS, -1.7, T + 0.72, -3.9, 0, 0, PI / 2); g.add(cyl(0.56, 0.56, 0.2, 12), ROT, -1.7, T + 0.72, -3.9, 0, 0, PI / 2);
+    for (const x of [-2.15, -1.25]) g.add(box(0.14, 0.4, 0.9, 0), DARK, x, T + 0.2, -3.9);
+    r.flugplatz = g.build(0.35);
   }
 
   // ---- Zierrat je Volk rund um die Platte. Kantenlänge 1 (±0.5), Höhe in Metern; wird auf die Grundfläche gezogen

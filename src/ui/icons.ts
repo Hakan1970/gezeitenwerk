@@ -36,6 +36,10 @@ const ART = {
   bauen: '<path d="M2 17h5l1-5h6v10H2z"/><path d="M1 24h16v5H3a2 2 0 0 1-2-2z"/><path class="s" d="M12 18l8-13 8 9"/><path d="M23 15l8-2v8a5 5 0 0 1-7 1z"/>',
   armee: '<path d="M6 11l5-7 5 7-5 5zM16 11l5-7 5 7-5 5z"/><path class="l" d="M11 22l5-7 5 7-5 6z"/>',
   basis: '<path d="M16 3l13 11h-4v14h-7v-8h-4v8H7V14H3z"/>',
+  flak: '<path d="M4 21h20l4 3-3 5H6l-3-5z"/><path class="l" d="M8 14h11v7H8z"/><path class="s" d="M17 15L28 4M20 17L30 8"/><path class="s" d="M8 13c-3-2-4-6-2-9M6 9l5 4"/>',
+  heli: '<path class="s" d="M3 7h26M16 7v4"/><path d="M8 12h11c5 0 8 3 9 7H15l-2-3H8z"/><path class="l" d="M20 13c3 .5 5 2.500 6 5h-6z"/><path d="M1 9h3l1 4h6v3H4z"/><path class="s" d="M12 25h15M17 19v6M23 19v6"/>',
+  jet: '<path d="M16 1l3 9v3l11 8v3l-11-3v4l4 4v2l-7-2-7 2v-2l4-4v-4L2 24v-3l11-8v-3z"/><path class="l" d="M14.500 7h3v6h-3z"/>',
+  flugplatz: '<path d="M2 22h28v7H2z"/><path class="l" d="M5 25h4v1.500H5zM14 25h4v1.500h-4zM23 25h4v1.500h-4z"/><path d="M4 12h5v9H4zM2.500 6h8v5h-8z"/><path d="M22 3l1.500 6L30 14v2l-6.500-2v3l2 2v1l-3.500-1-3.500 1v-1l2-2v-3L14 16v-2l6.500-5z"/>',
   angriff: '<circle class="s" cx="16" cy="16" r="9"/><path class="s" d="M16 2v9M16 21v9M2 16h9M21 16h9"/>',
   reparieren: '<path d="M29 9l-5 5-4-2-1-4 5-5c-6-1-10 3-10 8l-1 2L3 23c-2 2-1 4 0 5s4 1 5 0l10-10 2-1c5 0 10-3 9-8z"/>',
   karte: '<path class="s" d="M3 7l8-3 10 4 8-3v20l-8 3-10-4-8 3zM11 4v20M21 8v20"/>',
@@ -60,6 +64,7 @@ const _kinds: Record<Kind, IconName> = {
   laster: 'laster', schuetzen: 'schuetzen', raketen: 'raketen', spaeher: 'spaeher', panzer: 'panzer', haubitze: 'haubitze', kommando: 'kommando',
   kraftwerk: 'kraftwerk', salzwerk: 'salzwerk', kaserne: 'kaserne', fabrik: 'fabrik', turm: 'turm', pioniere: 'pioniere', bastion: 'bastion',
   scharf: 'scharf', sturm: 'sturm', saboteure: 'saboteure', moerser: 'moerser', geleit: 'geleit', bauwagen: 'bauwagen', stoerer: 'stoerer', lage: 'lage',
+  flak: 'flak', heli: 'heli', jet: 'jet', flugplatz: 'flugplatz',
 };
 export const kindIcon = (k: Kind): IconName => _kinds[k];
 const _powers: Record<PowerId, IconName> = {

@@ -14,6 +14,7 @@ const WAFFE: Partial<Record<Kind, { n: Effekt[]; g: number; r?: number; mal?: nu
   saboteure: { n: ['gewehr1'], g: 0.13, r: 0.72, mal: 3, takt: 0.08 }, scharf: { n: ['scharf'], g: 0.42 },
   geleit: { n: ['kanone'], g: 0.42 }, raketen: { n: ['rakete'], g: 0.34, dazu: 'zisch' }, moerser: { n: ['rakete'], g: 0.44, r: 0.7 },
   panzer: { n: ['panzer1', 'panzer2'], g: 0.5 }, turm: { n: ['panzer2', 'panzer1'], g: 0.42, r: 1.12 },
+  flak: { n: ['mg'], g: 0.3, r: 1.3 }, heli: { n: ['rakete'], g: 0.26, r: 1.2, dazu: 'zisch' }, jet: { n: ['rakete'], g: 0.5, r: 0.8, dazu: 'zisch' },
   haubitze: { n: ['haubitze'], g: 0.75, r: 0.9 }, bastion: { n: ['bastion'], g: 0.62, r: 0.92 },
 };
 /** Wer sich am Funk meldet */
@@ -256,14 +257,14 @@ export function createSound(): Sound {
   const lauf: { g: GainNode; s: AudioBufferSourceNode }[] = [];
   const aufnahmen = (c: AudioContext) => {
     if (!bus || !ton || lauf.length) return;
-    for (const n of ['raeder', 'ketten'] as const) { const g = c.createGain(); g.gain.value = 0; g.connect(bus); const s = ton.schleife(n, g); if (s) lauf.push({ g, s }); }
+    for (const n of ['raeder', 'ketten', 'rotor', 'duese'] as const) { const g = c.createGain(); g.gain.value = 0; g.connect(bus); const s = ton.schleife(n, g); if (s) lauf.push({ g, s }); }
   };
   const horchen = () => {
     if (!ac || ac.state !== 'running' || motor.length < 2) return;
     // Kampfmusik, solange geschossen wird, danach noch eine Weile
     ton?.musik(szene === 'menue' ? 'menue' : ac.currentTime - gefecht < 14 ? 'kampf' : 'aufbau');
     if (szene === 'spiel') grollen();
-    let a = 0, b = 0;
+    let a = 0, b = 0, c = 0, d = 0;
     // Steht die Spielzeit (Pause, Menü), gehen die Motoren aus
     if (world && view && world.tick !== seenTick) {
       const reach = view.dist * 0.7;
@@ -275,11 +276,15 @@ export function createSound(): Sound {
         if (trupp(e.kind)) { if (steht) brenner(nahe, Math.min(Math.max(dx / view.dist, -0.8), 0.8)); continue; }
         if (steht && e.kind === 'bauwagen' && e.state === 'build') baustelle(nahe, Math.min(Math.max(dx / view.dist, -0.8), 0.8));
         const k = nahe * (steht ? (e.state === 'build' ? 0.7 : 0.18) : 1);
+        if (e.kind === 'heli') { c += nahe; continue; }
+        if (e.kind === 'jet') { if (e.alt) d += nahe * 1.4; continue; }
         if (e.kind === 'laster' || e.kind === 'spaeher' || e.kind === 'moerser' || e.kind === 'stoerer') a += k; else if (e.kind === 'geleit') a += k * 1.3; else b += k * (e.kind === 'bastion' ? 1.8 : 1);
       }
       seenTick = world.tick;
     }
     const nah = view ? Math.min(1.25 - view.dist / 100, 1) : 0;
+    // Rotoren und Triebwerke gibt es nur als Aufnahme
+    [c, d].forEach((x, i) => { const l = lauf[i + 2], t = ac!.currentTime; if (!l) return; const k = 1 - Math.exp(-x * 0.6); l.g.gain.setTargetAtTime(k * Math.max(nah, 0.15) * (i ? 0.2 : 0.22), t, i ? 0.35 : 0.25); l.s.playbackRate.setTargetAtTime(i ? 0.9 + k * 0.25 : 1, t, 0.4); });
     [a, b].forEach((x, i) => { const m = motor[i]!, k = 1 - Math.exp(-x * 0.55), t = ac!.currentTime, l = lauf[i];
       if (l) { l.g.gain.setTargetAtTime(k * nah * (i ? 0.17 : 0.13), t, 0.25); l.s.playbackRate.setTargetAtTime(0.85 + k * 0.4, t, 0.4); m.g.gain.setTargetAtTime(0, t, 0.2); return; }
       m.g.gain.setTargetAtTime(k * nah * (i ? 0.036 : 0.024), t, 0.25); m.o.detune.setTargetAtTime(k * 260 - 100, t, 0.4); });
@@ -399,4 +404,4 @@ export function createSound(): Sound {
   };
 }
 
-const BIG = { bastion: 1, kommando: 1, kraftwerk: 1, salzwerk: 1, kaserne: 1, fabrik: 1, turm: 1, lage: 1 };
+const BIG = { bastion: 1, kommando: 1, kraftwerk: 1, salzwerk: 1, kaserne: 1, fabrik: 1, turm: 1, lage: 1, flugplatz: 1 };

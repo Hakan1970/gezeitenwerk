@@ -315,7 +315,9 @@ describe('Computer spielt jedes Volk', () => {
     }
     for (const [s, f] of [a, b].entries()) {
       for (const k of built[s]!) expect(FACTIONS[f].units).toContain(k);
-      expect(built[s]!.size).toBeGreaterThanOrEqual(FACTIONS[f].units.length - 2);
+      // Flugzeuge kommen spät und Flugabwehr nur als Antwort darauf, das prüft luft.test.ts
+      const boden = FACTIONS[f].units.filter((k) => UNITS[k].armor !== 'luft' && k !== 'flak');
+      expect(boden.filter((k) => built[s]!.has(k)).length).toBeGreaterThanOrEqual(boden.length - 2);
       expect(FACTIONS[f].powers.some((p) => powers.has(p))).toBe(true);
     }
   }, 60000);
