@@ -78,6 +78,10 @@ export interface Entity {
   alt: number;
   /** Jagdbomber: Raketen an Bord; Minenfeld: Ladungen, die noch liegen */
   ammo: number;
+  /** nur Gebäude: Ausrichtung in Vierteldrehungen, 0 zeigt mit der Vorderseite nach +z, siehe dirAngle() */
+  dir: number;
+  /** nur Gebäude mit Eintrag in AUSBAU: null = nicht ausgebaut, unter 1 läuft der Ausbau, 1 = fertig */
+  ausbau: number | null;
 }
 
 /** Wrack eines Fahrzeugs; Varnholt kann es bergen. Verschwindet nach WRECK_SECONDS. */
@@ -235,7 +239,8 @@ export type Command =
   | { type: 'capture'; ids: number[]; targetId: number }
   | { type: 'stop'; ids: number[] }
   /** nur Baufahrzeuge: neuen Bau beginnen; Salz wird sofort abgezogen, der Bau startet bei Ankunft */
-  | { type: 'build'; ids: number[]; kind: BuildingKind; at: Vec2 }
+  /** dir: Ausrichtung in Vierteldrehungen; mit Angabe verlassen neue Einheiten das Gebäude durch die Vorderseite */
+  | { type: 'build'; ids: number[]; kind: BuildingKind; at: Vec2; dir?: number }
   /** nur Baufahrzeuge: an einem angefangenen eigenen Bau weiterarbeiten oder mithelfen */
   | { type: 'construct'; ids: number[]; targetId: number }
   /** nur Pioniere von Völkern mit salvage: Wrack bergen */
@@ -244,6 +249,9 @@ export type Command =
   | { type: 'cancelTrain'; buildingId: number; index: number }
   | { type: 'rally'; buildingId: number; to: Vec2 }
   | { type: 'sell'; buildingId: number }
+  /** Gebäude ausbauen, siehe AUSBAU; abgebrochen kommt das Salz zurück */
+  | { type: 'upgrade'; buildingId: number }
+  | { type: 'cancelUpgrade'; buildingId: number }
   /** nächste Stufe eines Zweigs im Lagezentrum erforschen */
   | { type: 'research'; tech: TechId }
   | { type: 'cancelResearch' }
@@ -263,6 +271,7 @@ export type GameEvent =
   | { type: 'captured'; id: number; kind: BuildingKind; side: Side; x: number; z: number }
   | { type: 'underAttack'; side: Side; x: number; z: number }
   | { type: 'salvage'; side: Side; amount: number; x: number; z: number }
+  | { type: 'upgraded'; id: number; kind: BuildingKind; side: Side }
   | { type: 'researched'; side: Side; tech: TechId; tier: number }
   | { type: 'promoted'; id: number; side: Side; rank: number; x: number; z: number }
   | { type: 'gameOver'; winner: Side }
@@ -342,7 +351,7 @@ export interface ViewState {
   selected: ReadonlySet<number>;
   hoverId: number | null;
   /** Bauvorschau */
-  ghost: { kind: BuildingKind; x: number; z: number; ok: boolean } | null;
+  ghost: { kind: BuildingKind; x: number; z: number; ok: boolean; dir: number } | null;
   /** Zielvorschau einer Fähigkeit: Ring am Boden, color als CSS-Farbe */
   aim?: { x: number; z: number; r: number; color?: string; /** Steinschlag: Rollrichtung, dann ist das Gebiet eine Bahn statt eines Kreises */ heading?: number } | null;
 }

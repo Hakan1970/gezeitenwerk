@@ -15,8 +15,8 @@ const idle = (c: Controller): boolean => !c.builders().length || !!c.crew().leng
 const BUSY = `Dein ${W} arbeitet noch. Sobald es fertig ist, geht es mit dem nächsten Gebäude weiter.`;
 
 const build = (kind: BuildingKind, why: string): Step => ({
-  touch: c => (idle(c) ? `${why} Tippe ${c.crew().length ? '' : 'auf „Bauen“, dann '}auf „${BUILDINGS[kind].name}“ und bestätige den Platz. Das ${W} fährt hin und baut.` : BUSY),
-  mouse: c => (idle(c) ? `${why} Klicke unten auf „${BUILDINGS[kind].name}“ und dann auf einen freien Platz. Das ${W} fährt hin und baut.` : BUSY),
+  touch: c => (idle(c) ? `${why} Tippe ${c.crew().length ? '' : `auf „${W}“, dann `}auf „${BUILDINGS[kind].name}“. Zieh die Vorschau an ihren Platz, langes Drücken dreht sie, „Hier bauen“ startet den Bau.` : BUSY),
+  mouse: c => (idle(c) ? `${why} Klicke ${c.crew().length ? 'unten ' : `auf ein ${W}, dann `}auf „${BUILDINGS[kind].name}“ und auf einen freien Platz. Das Mausrad dreht die Vorschau.` : BUSY),
   hint: kind, needs: kind, done: c => mine(c, kind) > 0,
 });
 const order = (kind: UnitKind, from: string): Step => ({

@@ -1,4 +1,4 @@
-import { BUILDINGS, FACTIONS, BUILD_ORDER, POWERS, SIEGE_FROM, TECHS, defOf, isSuper, techStep, isSonderbau } from '../shared/data';
+import { AUSBAU, BUILDINGS, FACTIONS, BUILD_ORDER, POWERS, TECHS, defOf, techStep, isSuper, SIEGE_FROM, isSonderbau } from '../shared/data';
 import { CHAPTERS } from '../campaign/missions';
 import { tileIndex } from '../shared/terrain';
 import type { BuildingKind, Entity, GameEvent, TechId, UIContext } from '../shared/types';
@@ -95,11 +95,9 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
       if (over) { resume(); return; }
       if (ctl.placing) ctl.cancelPlacing();
       else if (ctl.mode !== 'normal') ctl.setMode(ctl.mode);
-      else if (hud.sheetOpen && !hud.wide) hud.toggleSheet(false);
       else if (ctl.selected.size) ctl.clear();
       else pause();
     },
-    toggleBuild: () => hud.toggleSheet(),
     hotkey: hud.hotkey,
     wreck: hud.wreck,
     setTouch(on) { if (ctl.touch !== on) { ctl.touch = on; dirty.v = true; } },
@@ -172,6 +170,8 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
           clearTimeout(haul.t); haul.t = window.setTimeout(() => { hud.toast(`${haul.n === 1 ? 'Wrack geborgen' : `${haul.n} Wracks geborgen`}: ${Math.round(haul.salt)} Salz.`); haul.n = haul.salt = 0; }, 500);
         } else if (e.type === 'built' && e.side === 0 && st.time > 1) {
           hud.toast(`Fertig gebaut: ${BUILDINGS[e.kind].name}.`);
+        } else if (e.type === 'upgraded' && e.side === 0) {
+          hud.toast(`Ausgebaut: ${AUSBAU[e.kind]!.name}.`); dirty.v = true;
         } else if (e.type === 'captured') {
           const b = st.entities.get(e.id), extra = e.side === 0 && b ? ctl.trainables(b).filter(k => !FACTIONS[st.factions[0]].units.includes(k)) : [];
           if (e.side === 0) hud.toast(`Erobert: ${BUILDINGS[e.kind].name}.${extra.length ? ` Neu im Angebot: ${extra.map(k => defOf(k).name).join(', ')}.` : ''}`, 'info', { x: e.x, z: e.z });
