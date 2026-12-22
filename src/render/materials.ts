@@ -10,7 +10,7 @@ export interface Stimmung { sonne: [number, number, number]; farbe: number; kraf
 export type StimmungName = 'tag' | 'abend' | 'daemmerung';
 export const STIMMUNG: Record<StimmungName, Stimmung> = {
   tag: { sonne: [-0.72, 0.6, -0.28], farbe: 0xffc68c, kraft: 4.1, himmel: 0xa9c4e6, boden: 0xb06a4a, umgebung: 1.55, gegen: 0.65, belichtung: 1.05, fenster: 0, dunst: [0.04, 0.03, 0.027], ferne: [0.62, 0.4, 0.28] },
-  abend: { sonne: [-0.82, 0.4, -0.34], farbe: 0xffb066, kraft: 5.4, himmel: 0x8fb2ea, boden: 0x9a5a44, umgebung: 1.25, gegen: 0.55, belichtung: 1.08, fenster: 0.9, dunst: [0.03, 0.032, 0.042], ferne: [0.7, 0.42, 0.26] },
+  abend: { sonne: [-0.82, 0.4, -0.34], farbe: 0xffa452, kraft: 6.2, himmel: 0x7ea6f0, boden: 0x8a5548, umgebung: 1.15, gegen: 0.5, belichtung: 1.08, fenster: 0.9, dunst: [0.03, 0.032, 0.042], ferne: [0.7, 0.42, 0.26] },
   daemmerung: { sonne: [-0.86, 0.3, -0.16], farbe: 0xff8a48, kraft: 1.7, himmel: 0x6a96dc, boden: 0x3c4a66, umgebung: 1.3, gegen: 0.7, belichtung: 1.12, fenster: 1.5, dunst: [0.02, 0.026, 0.045], ferne: [0.26, 0.3, 0.44] },
 };
 
