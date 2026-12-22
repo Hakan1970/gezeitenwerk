@@ -1,4 +1,5 @@
-"""Baut die Tondateien in src/render/ton. Nur nötig, wenn sich an Aufnahmen, Funksprüchen oder Musik etwas ändern soll.
+"""Baut die Tondateien in src/render/ton. Nur nötig, wenn sich an Aufnahmen, Funksprüchen oder Menümusik etwas ändern soll.
+Die Musik der Partien baut tools/ton/musik/bauen.py.
 
   python3 -m venv v && v/bin/pip install piper-tts mido numpy    (dazu ffmpeg, fluidsynth und fluid-soundfont-gm)
   v/bin/python tools/ton/bauen.py <Arbeitsordner> [effekte] [stimmen] [musik]
@@ -177,8 +178,8 @@ def sprite(datei, teile, rate):
     print(datei, f'{pos / SR:.1f} s', os.path.getsize(f'{OUT}/{datei}.mp3') // 1000, 'kB')
 
 
-# ---- Musik: eigene Stücke, gespielt vom Orchester des General-MIDI-Klangsatzes ----
-STREICHER, CELLO, BASS, HORN, POSAUNE, CHOR, PAUKE, HARFE, OBOE = 48, 42, 43, 60, 57, 52, 47, 46, 68
+# ---- Menümusik (die Musik der Partien baut musik/bauen.py): eigenes Stück, gespielt vom Orchester des General-MIDI-Klangsatzes ----
+STREICHER, CELLO, BASS, HORN, CHOR, PAUKE, HARFE = 48, 42, 43, 60, 52, 47, 46
 
 
 class Stueck:
@@ -233,40 +234,6 @@ def musik():
                 for k in (0, 2.5, 3): s.note('drum', t + k, 0.5, 41, 58)
             s.note(PAUKE, t, 1, 38 if w in (50, 46) else 41, 52 + rund * 12)
     s.schreibe('menue', 96)
-
-    # Aufbau: ruhig und wachsam, wenig Melodie, damit es beim Bauen nicht stört
-    s = Stueck(84)
-    folge = [(45, 1), (45, 1), (41, 0), (43, 0), (45, 1), (38, 1), (40, 1), (40, 0)]
-    for rund in range(4):
-        for i, (w, moll) in enumerate(folge):
-            t = (rund * 8 + i) * 4
-            for h in akkord(w + 12, moll): s.note(STREICHER, t, 4, h, 38 + (rund % 2) * 6)
-            for k in range(8): s.note(45, t + k * 0.5, 0.3, [w, w + 7, w + 12, w + 7][k % 4] + (12 if rund % 2 else 0), 50 - (k % 2) * 10)
-            s.note(BASS, t, 3.5, w - 12, 56)
-            if rund % 2 and i % 2 == 0: [s.note(OBOE, t + a, d, w + h, 50) for a, d, h in ((0.5, 1.5, 24), (2, 1, 26), (3, 2.5, 27 if moll else 28))]
-            for k, v in ((0, 50), (1.5, 30), (2.5, 38)): s.note('drum', t + k, 0.4, 41, v)
-            for k in range(4): s.note('drum', t + k + 0.5, 0.2, 42, 18)
-    s.schreibe('aufbau', 128)
-
-    # Kampf: treibender Streicherpuls, Pauken, kleine Trommel und Blechbläser
-    s = Stueck(126)
-    folge = [(38, 1), (38, 1), (41, 0), (43, 0), (38, 1), (46, 0), (43, 1), (45, 0)]
-    ruf = [(0, 1.5, 0), (1.5, 0.5, 3), (2, 2, 7)], [(0, 1, 12), (1, 1, 10), (2, 2, 7)]
-    for rund in range(6):
-        for i, (w, moll) in enumerate(folge):
-            t = (rund * 8 + i) * 4
-            for k in range(16): s.note(CELLO if k % 2 else STREICHER, t + k * 0.25, 0.2, w + (12 if k % 8 in (3, 6) else 7 if k % 8 == 5 else 0) + 12, 74 if k % 4 == 0 else 54)
-            s.note(BASS, t, 1.8, w, 78); s.note(BASS, t + 2, 1.8, w, 70)
-            for k, v in ((0, 100), (0.75, 66), (1.5, 84), (2, 92), (3, 78), (3.5, 70)): s.note('drum', t + k, 0.3, 41 if k % 1 == 0 else 43, v)
-            for k in range(8): s.note('drum', t + k * 0.5, 0.1, 38, 62 if k in (2, 6) else 26)
-            if i == 0: s.note('drum', t, 2, 49, 72)
-            if rund in (1, 2, 4, 5):
-                for a, d, h in ruf[i % 2]:
-                    s.note(POSAUNE, t + a, d * 0.9, w + 12 + h + (1 if h == 3 and not moll else 0), 82)
-                    if rund in (2, 5): s.note(HORN, t + a, d * 0.9, w + 24 + h + (1 if h == 3 and not moll else 0), 76)
-            if rund in (3, 5):
-                for h in akkord(w + 24, moll): s.note(STREICHER, t, 4, h, 60)
-    s.schreibe('kampf', 192)
 
 
 os.makedirs(OUT, exist_ok=True)
