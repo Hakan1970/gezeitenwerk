@@ -3,7 +3,6 @@ import { UNITS, WETTER } from '../src/shared/data';
 import type { SaveGame } from '../src/shared/types';
 import { createGame, loadGame } from '../src/sim';
 import type { World } from '../src/sim/world';
-import { CHAPTERS } from '../src/campaign/missions';
 import { rival } from './duel';
 import { flat, make, run } from './helpers';
 

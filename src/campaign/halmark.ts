@@ -401,7 +401,7 @@ export const HALMARK: MissionDef[] = [
         ],
         zeilen: [
           { ab: 0.5, speaker: 'veit', text: 'Dreital. In den Fenstern brennt Licht. Geräumt sieht das nicht aus.' },
-          { ab: 6.2, speaker: 'marrek', text: 'Alle Blockwerke laden. In zwanzig Minuten ist die Strecke Geschichte.' },
+          { ab: 6.2, speaker: 'marrek', text: 'Alle Blockwerke laden. In fünfundzwanzig Minuten ist die Strecke Geschichte.' },
         ],
       },
       {
@@ -449,18 +449,18 @@ export const HALMARK: MissionDef[] = [
       { side: 1, kind: 'turm', at: [-4, 50] },
       { side: 1, kind: 'schuetzen', at: [-10, 50], count: 3, order: 'posten' },
       { side: 1, kind: 'raketen', at: [-6, 54], count: 2, order: 'posten' },
-      { side: 1, kind: 'panzer', at: [2, 48], count: 4, order: 'posten' },
+      { side: 1, kind: 'panzer', at: [2, 48], count: 3, order: 'posten' },
       { side: 1, kind: 'blockwerk', at: [62, 0], tag: 'werk', schutz: true },
       { side: 1, kind: 'turm', at: [50, 8] },
       { side: 1, kind: 'turm', at: [50, -10] },
       { side: 1, kind: 'schuetzen', at: [46, 2], count: 3, order: 'posten' },
       { side: 1, kind: 'raketen', at: [50, 14], count: 2, order: 'posten' },
-      { side: 1, kind: 'panzer', at: [46, -4], count: 4, order: 'posten' },
+      { side: 1, kind: 'panzer', at: [46, -4], count: 3, order: 'posten' },
       { side: 1, kind: 'bunker', at: [46, -2] },
       { side: 1, kind: 'haubitze', at: [68, -10], order: 'posten' },
     ],
     objectives: [
-      { id: 'werke', text: 'Nimm die drei Blockwerke mit Pionieren ein', frist: 1200, done: { type: 'erobert', tag: 'werk' }, marker: { at: [6, -62], r: 10 } },
+      { id: 'werke', text: 'Nimm die drei Blockwerke mit Pionieren ein', frist: 1500, done: { type: 'erobert', tag: 'werk' }, marker: { at: [6, -62], r: 10 } },
       { id: 'mast', text: 'Erobere den Funkmast und hol die Dritte Kompanie zurück', hidden: true, done: { type: 'erobert', tag: 'mast' }, marker: { at: [-26, 34], r: 9 } },
       { id: 'bunker', text: 'Baue östlich der Stadt einen Bunker, bevor Marrek von Hand zündet', hidden: true, frist: 150, done: { type: 'have', kind: 'bunker', count: 1, at: [40, 0], r: 14 }, marker: { at: [40, 0], r: 14 } },
       { id: 'alle', text: 'Bring mindestens zwei der getäuschten Trupps lebend zurück', optional: true, hidden: true, done: { type: 'after', trigger: 'zurueck', seconds: 1 }, fail: { type: 'dead', tag: 'kompanie', count: 3 } },
@@ -482,7 +482,7 @@ export const HALMARK: MissionDef[] = [
       { id: 'stoss1b', when: { type: 'time', at: 260 }, actions: [
         { type: 'spawn', side: 1, units: { panzer: 3, raketen: 2 }, at: [30, 50], order: 'angriff' },
       ] },
-      { id: 'stoss1c', when: { type: 'time', at: 400 }, actions: [
+      { id: 'stoss1c', when: { type: 'time', at: 480 }, actions: [
         funk('veit', 'Die Zweite Brigade kommt über beide Flanken. Sie hat es eilig.'),
         { type: 'spawn', side: 1, units: { panzer: 2, schuetzen: 3 }, at: [40, -40], order: 'angriff' },
         { type: 'spawn', side: 1, units: { panzer: 2, spaeher: 2 }, at: [40, 44], order: 'angriff' },

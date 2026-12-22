@@ -10,7 +10,7 @@ Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projek
 
 ## Was es gibt
 
-- **Kampagnen:** drei, je Volk eine, alle von Anfang an offen: „Die Wacht am Kaltjoch“ (Halmark), „Grubenluft“ (Varnholt) und „Nach Fahrplan“ (Thalvor). Jede hat eigene Lagekarte, Briefings, Funksprüche, Haupt- und Nebenziele und Auszeichnungen
+- **Kampagnen:** drei, je Volk eine, alle von Anfang an offen: „Die Wacht am Kaltjoch“ (Halmark), „Grubenluft“ (Varnholt) und „Nach Fahrplan“ (Thalvor). Jede hat eigene Lagekarte, Briefings, Funksprüche, Haupt- und Nebenziele und Auszeichnungen. Halmark spielt bereits die neue Geschichte um Wagen 13: ein führerloser Zug, eine Lawine, eine Nacht ohne Basis und ein verweigerter Befehl, mit Zwischensequenzen in Spielgrafik (überspringbar), Entscheidungen mit Folgen und gefälschten Funksprüchen, die man an einer leisen Bahnglocke erkennt
 - **Baufahrzeuge:** Gebäude entstehen nur, wo ein Baufahrzeug arbeitet. Mehrere bauen schneller, weitere Aufträge werden vorgemerkt. Zieht das Fahrzeug ab, ruht der Bau
 - **Gefecht:** freie Partie auf einer gewürfelten oder selbst gewählten Karte (klein oder groß) in einer von sieben Landschaften. Du wählst Tageszeit, Jahreszeit und Wetter oder lässt alles würfeln, dazu dein Volk samt Kommandant, den Gegner und einen von drei Schwierigkeitsgraden
 - **Landschaften und Rohstoffe:** Salz gibt es überall. Vier Landschaften haben zusätzlich umkämpfte Punkte, die jedem Volk denselben Nutzen bringen. Eine Truppe im Kreis nimmt sie in wenigen Sekunden ein
@@ -104,7 +104,7 @@ Die Leiste zeigt nur, was die Auswahl kann. Jede Taste steht für genau eine Kar
 
 - `src/shared`: Schnittstellen, Spielwerte (`data.ts`) und Geländefunktionen
 - `src/sim`: Spiellogik, Wegfindung, Karte, Missionsablauf und Computergegner, ohne Browser lauffähig
-- `src/campaign`: Kapitel, Missionen, Briefings und Sprecher als reine Daten
+- `src/campaign`: Kapitel, Missionen, Briefings, Zwischensequenzen und Sprecher als reine Daten; alle Bedingungen und Aktionen stehen in `types.ts`
 - `src/render`: 3D-Darstellung mit three.js, Effekte und Ton
 - `src/ui`: alles, was über der Karte liegt
   - `menu.ts`, `campaign.ts`, `briefing.ts`, `skirmish.ts`, `nation.ts`, `pages.ts`, `ending.ts`: Bildschirme vom Hauptmenü bis zum Abschluss
