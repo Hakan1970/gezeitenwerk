@@ -207,7 +207,7 @@ export class World implements Game {
     const def = opts.mission === undefined ? null : missionById(opts.mission);
     if (def === undefined) throw new Error(`Unbekannte Mission: ${opts.mission}`);
     const seed = def ? def.seed : opts.seed, level = def?.ai.level?.[opts.difficulty] ?? opts.difficulty;
-    const w = generateMap(seed);
+    const w = generateMap(seed, def ? 'paesse' : opts.map);
     this.difficulty = opts.difficulty;
     this.income = [1, INCOME[level]];
     this.starts = w.starts;

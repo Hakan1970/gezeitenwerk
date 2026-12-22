@@ -8,6 +8,8 @@
  */
 export type Side = 0 | 1; // 0 = Mensch, 1 = Computer. Welches Volk dahintersteht, sagt GameState.factions
 export type FactionId = 'halmark' | 'varnholt' | 'thalvor';
+/** Kartentyp im freien Spiel, siehe MAPS in data.ts */
+export type MapKind = 'paesse' | 'pfanne' | 'schlucht';
 export type Difficulty = 'leicht' | 'normal' | 'schwer';
 
 export type UnitKind = 'bauwagen' | 'laster' | 'schuetzen' | 'raketen' | 'scharf' | 'sturm' | 'saboteure' | 'moerser' | 'geleit' | 'stoerer' | 'spaeher' | 'panzer' | 'haubitze' | 'pioniere' | 'bastion';
@@ -54,6 +56,7 @@ export interface Wreck { id: number; kind: UnitKind; side: Side; x: number; z: n
 export interface SaltNode { id: number; x: number; z: number; amount: number; max: number }
 
 export interface GameMap {
+  kind: MapKind;
   /** Kantenlänge in Metern */
   size: number;
   tile: number;
@@ -205,6 +208,8 @@ export interface NewGameOptions {
   enemy?: FactionId;
   /** eigenes Volk im freien Spiel, sonst Halmark */
   player?: FactionId;
+  /** Kartentyp im freien Spiel, sonst 'paesse'. Missionen spielen immer auf 'paesse'. */
+  map?: MapKind;
   /** Id aus src/campaign/missions.ts; Karte und Regeln kommen dann von dort */
   mission?: string;
 }

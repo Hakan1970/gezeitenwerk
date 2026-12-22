@@ -1,4 +1,4 @@
-import type { GameMap, Vec2 } from '../shared/types';
+import type { GameMap, MapKind, Vec2 } from '../shared/types';
 import { tileIndex } from '../shared/terrain';
 import { makeRng, type Rng } from './rng';
 
@@ -71,7 +71,7 @@ function layRail(lean: number, bend: number): Vec2[] {
   return [...half.map(mirror).reverse(), { x: SIZE / 2, z: SIZE / 2 }, ...half];
 }
 
-function attempt(seed: number): World0 | null {
+function attempt(seed: number, kind: MapKind): World0 | null {
   const rng = makeRng(seed);
   const m = N + 1;
   // auf einer Kachelecke, damit beide Kommandozentralen spiegelgleich einrasten
@@ -92,7 +92,10 @@ function attempt(seed: number): World0 | null {
   };
   // Zwei bis drei Pässe je Gebirgszug. Der mittlere liegt neben der Hauptachse, damit niemand von Basis zu Basis sieht.
   const three = rng() < 0.6;
-  const passes = three
+  const passes = kind === 'schlucht'
+    // versetzte Durchgänge: durch die Punktspiegelung liegen sie sich nie gegenüber
+    ? [{ v: s * (11 + j(2)), w: 8 + rng() }, { v: -s * (46 + j(4)), w: 10 + rng() * 2 }].sort((a, b) => a.v - b.v)
+    : three
     ? [{ v: -52 + j(5), w: 9 + rng() * 2 }, { v: s * (9 + rng() * 5), w: 10 + rng() * 2 }, { v: 52 + j(5), w: 9 + rng() * 2 }]
     : [{ v: -34 + j(6), w: 11 + rng() * 2 }, { v: 34 + j(6), w: 11 + rng() * 2 }];
   const phase = rng() * 6.28;
@@ -103,12 +106,19 @@ function attempt(seed: number): World0 | null {
     const n = Math.max(1, Math.round((b - a) / 14));
     for (let k = 0; k < n; k++) {
       const v0 = a + ((b - a) * k) / n, v1 = a + ((b - a) * (k + 1)) / n;
-      addPair(bendU(v0), v0, bendU(v1), v1, 6 + rng() * 2, 5 + rng() * 2.5);
+      addPair(bendU(v0), v0, bendU(v1), v1, (kind === 'schlucht' ? 9 : 6) + rng() * 2, 5 + rng() * 2.5);
     }
   };
-  const R = 7;
-  for (const p of passes) { wall(from, p.v - p.w - R * 0.7); from = p.v + p.w + R * 0.7; }
-  wall(from, 100);
+  const R = kind === 'schlucht' ? 10 : 7;
+  if (kind === 'pfanne') {
+    // statt Gebirgszügen einzelne Felsinseln: Deckung, aber keine Sperre
+    addPair(-24 + j(3), s * (4 + j(2)), -28 + j(3), s * (15 + j(3)), 5.5 + rng(), 4.5 + rng());
+    addPair(-31 + j(3), -s * (44 + j(4)), -26 + j(3), -s * (53 + j(4)), 5 + rng() * 1.5, 4 + rng() * 2);
+    addPair(-25 + j(3), s * (40 + j(3)), -22 + j(3), s * (45 + j(3)), 4 + rng(), 4 + rng());
+  } else {
+    for (const p of passes) { wall(from, p.v - p.w - R * 0.7); from = p.v + p.w + R * 0.7; }
+    wall(from, 100);
+  }
   // einzelne Felsen auf der Hochebene hinter den Pässen
   addPair(-50 + j(3), -s * (48 + j(4)), -46 + j(3), -s * (54 + j(4)), 4.5 + rng(), 3.6 + rng());
   addPair(-66 + j(4), s * (62 + j(3)), -60 + j(4), s * (66 + j(3)), 5 + rng(), 4 + rng());
@@ -122,7 +132,8 @@ function attempt(seed: number): World0 | null {
   /** Salzpfannen: flache, etwas eingesenkte Teller */
   const pans: { x: number; z: number; r: number; h: number }[] = [];
   const pan = (p: Vec2, r: number, h: number): void => { pans.push({ ...p, r, h }, { ...mirror(p), r, h }); };
-  pan(near, 9, 0.9); pan(mid, 9, -0.35); pan(outer, 9, -0.35);
+  const wide = kind === 'pfanne' ? 5 : 0;
+  pan(near, 9 + wide * 0.4, 0.9); pan(mid, 9 + wide, -0.35); pan(outer, 9 + wide, -0.35);
 
   // --- Trockentäler: gewundene Rinnen von der Hochebene durch die Pässe zur Bahn ---
   const wadis: Capsule[] = [];
@@ -141,7 +152,7 @@ function attempt(seed: number): World0 | null {
     const noise = n1(x, z) * 0.75 + n2(x, z) * 0.4 + n3(x, z) * 0.1;
     // die Hochebene fällt von den Basen über die Pässe sanft zum Bahntal ab
     const u = Math.abs((x - z) * R2);
-    let h = 0.15 + 1.55 * smooth((u - 14) / 30) + Math.tanh(noise * 1.3) * 0.7;
+    let h = 0.15 + 1.55 * smooth((u - 14) / 30) + Math.tanh(noise * 1.3) * (kind === 'pfanne' ? 0.35 : 0.7);
     for (const c of wadis) h -= c.h * (1 - smooth(capsuleDist(c, x, z) / c.r)) * 0.6;
     for (const p of pans) h += (p.h + noise * 0.08 - h) * (1 - smooth((Math.hypot(x - p.x, z - p.z) - p.r) / 6));
     for (const [bx, bz] of [[start0.x, start0.z], [SIZE - start0.x, SIZE - start0.z]] as const) {
@@ -183,7 +194,7 @@ function attempt(seed: number): World0 | null {
     const rock = (ridges[i]! + ridges[i + 1]! + ridges[i + m]! + ridges[i + m + 1]!) / 4 > 1.5;
     if (steep || rock || ix === 0 || iz === 0 || ix === N - 1 || iz === N - 1) blocked[iz * N + ix] = 1;
   }
-  const map: GameMap = { size: SIZE, tile: TILE, n: N, heights, blocked, rocks: [], rail };
+  const map: GameMap = { kind, size: SIZE, tile: TILE, n: N, heights, blocked, rocks: [], rail };
   const start1 = mirror(start0);
   const t0 = tileIndex(map, start0.x, start0.z), t1 = tileIndex(map, start1.x, start1.z);
   for (let i = 0; i < N * N; i++) {
@@ -227,7 +238,7 @@ function attempt(seed: number): World0 | null {
   homeFields.push(home, mirror(home));
   if (!field(home, 6, 1000, 6)) return null;
   if (!field(near, 5, 1300, 7)) return null;
-  if (!field(mid, 5, 1500, 7)) return null;
+  if (!field(mid, kind === 'pfanne' ? 8 : 5, 1500, kind === 'pfanne' ? 9 : 7)) return null;
   if (!field(outer, 5, 1500, 7)) return null;
 
   // rund um die Basis muss genug ebenes Bauland liegen
@@ -265,9 +276,9 @@ export function flood(blocked: Uint8Array, from: number): Uint8Array {
   return seen;
 }
 
-export function generateMap(seed: number): World0 {
+export function generateMap(seed: number, kind: MapKind = 'paesse'): World0 {
   for (let k = 0; k < 200; k++) {
-    const w = attempt((Math.imul(seed | 0, 2654435761) + k * 7919) >>> 0);
+    const w = attempt((Math.imul(seed | 0, 2654435761) + k * 7919) >>> 0, kind);
     if (w) return w;
   }
   throw new Error('Keine gültige Karte gefunden');

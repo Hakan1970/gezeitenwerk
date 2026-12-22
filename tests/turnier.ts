@@ -1,16 +1,16 @@
 /**
  * Turnier Computer gegen Computer, um die Völker auszubalancieren. Kein Teil der Testsuite.
- *   npx vite-node tests/turnier.ts <Volk A> <Volk B> [Karten = 12] [Stufe = normal] [erste Karte = 1]
+ *   npx vite-node tests/turnier.ts <Volk A> <Volk B> [Karten = 12] [Stufe = normal] [erste Karte = 1] [Gelände = paesse]
  * Jede Karte wird mit getauschten Seiten zweimal gespielt.
  */
 import { FACTIONS, UNITS } from '../src/shared/data';
-import type { Difficulty, FactionId, UnitKind } from '../src/shared/types';
+import type { Difficulty, FactionId, MapKind, UnitKind } from '../src/shared/types';
 import { duel } from './duel';
 
-const [a, b, maps = '12', level = 'normal', first = '1'] = process.argv.slice(process.argv.findIndex((x) => x in FACTIONS)) as [FactionId, FactionId, string?, Difficulty?, string?];
+const [a, b, maps = '12', level = 'normal', first = '1', land = 'paesse'] = process.argv.slice(process.argv.findIndex((x) => x in FACTIONS)) as [FactionId, FactionId, string?, Difficulty?, string?, MapKind?];
 const wins = { a: 0, b: 0, offen: 0, links: 0 }, times: number[] = [], sum: [Record<string, number>, Record<string, number>] = [{}, {}], powers: Record<string, number> = {};
 for (let seed = +first; seed < +first + +maps; seed++) for (const swap of [false, true]) {
-  const d = swap ? duel(b, a, seed, level) : duel(a, b, seed, level), won = d.winner === null ? 'offen' : (d.winner === 0) !== swap ? 'a' : 'b';
+  const d = swap ? duel(b, a, seed, level, 2700, land) : duel(a, b, seed, level, 2700, land), won = d.winner === null ? 'offen' : (d.winner === 0) !== swap ? 'a' : 'b';
   wins[won]++; if (d.winner === 0) wins.links++;
   times.push(d.time / 60);
   d.trained.forEach((t, s) => { for (const k in t) { const o = sum[swap ? 1 - s : s]!; o[k] = (o[k] ?? 0) + t[k]!; } });

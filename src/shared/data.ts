@@ -1,4 +1,4 @@
-import type { BuildingKind, FactionId, Kind, PowerId, UnitKind } from './types';
+import type { BuildingKind, FactionId, Kind, MapKind, PowerId, UnitKind } from './types';
 
 export const TICK = 1 / 20;
 export const MIN_ZOOM = 22;
@@ -89,6 +89,12 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
 export const BUILD_ORDER: BuildingKind[] = ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'lage', 'turm', 'kommando'];
 export const isUnitKind = (k: Kind): k is UnitKind => k in UNITS;
 export const defOf = (k: Kind): UnitDef | BuildingDef => (isUnitKind(k) ? UNITS[k] : BUILDINGS[k]);
+
+export const MAPS: Record<MapKind, { name: string; info: string }> = {
+  paesse: { name: 'Gebirgspässe', info: 'Zwei Gebirgszüge mit mehreren Pässen. Ausgewogen, gut zum Verteidigen.' },
+  pfanne: { name: 'Offene Salzpfanne', info: 'Weites, flaches Land mit wenigen Felsen und mehr Salz in der Mitte. Schnelle Angriffe von allen Seiten.' },
+  schlucht: { name: 'Enge Schlucht', info: 'Dicke Felsmassive mit nur zwei versetzten Durchgängen je Seite. Wer die Engstellen hält, bestimmt das Gefecht.' },
+};
 
 export const START_SALT = 1500;
 export const UNIT_CAP = 60;

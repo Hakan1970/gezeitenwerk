@@ -126,13 +126,13 @@ export class Ground {
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     g.setAttribute('aInfo', new THREE.BufferAttribute(info, 3));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
-    const mat = patch(new THREE.MeshLambertMaterial(), sh, 'gw-terrain', (s) => {
+    const mat = patch(new THREE.MeshLambertMaterial(), sh, `gw-terrain-${map.kind}`, (s) => {
       s.vertexShader = s.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec3 aInfo; varying vec3 vInfo; varying vec3 vWN;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInfo = aInfo; vWN = normal;');
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vInfo; varying vec3 vWN;')
-        .replace('#include <color_fragment>', TERRAIN_COLOR)
+        .replace('#include <color_fragment>', TERRAIN_COLOR.replace('/*LAND*/', LAND[map.kind]))
         .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gwN, 0.)).xyz);');
     });
     const mesh = new THREE.Mesh(g, mat);
@@ -219,6 +219,13 @@ function tiefland(map: GameMap): number {
   h.sort((a, b) => a - b); return h[Math.floor(h.length * 0.1)] ?? -99;
 }
 
+/** Eigene Farbstimmung je Kartentyp, vor Salz und Fels auf die Erde gerechnet */
+const LAND: Record<GameMap['kind'], string> = {
+  paesse: '',
+  pfanne: 'erde = mix(erde, vec3(dot(erde, vec3(.34))) * vec3(1.42, 1.36, 1.22), .62);',
+  schlucht: 'erde *= vec3(1.10, .80, .66);',
+};
+
 const TERRAIN_COLOR = /* glsl */ `
 vec2 gp = vWP.xz; float gH = vWP.y;
 vec4 nA = texture2D(uNoise, gp * .0137);
@@ -238,6 +245,7 @@ erde = mix(erde, vec3(.46,.40,.20), halm * .55);
 vec4 nD = texture2D(uNoise, mat2(.31,.95,-.95,.31) * gp * .83);
 erde *= .80 + .40 * mix(nC.r, nD.r, .5);
 erde *= mix(1., .62 + .76 * nD.g, .2 + schotter * .55);
+/*LAND*/
 gwN = normalize(gwN + vec3(nC.b - .5, 0., nC.a - .5) * (.30 + rock * .6 + schotter * .3) + vec3(nD.b - .5, 0., nD.a - .5) * (.05 + schotter * .35));
 // Salzpfanne: heller Teller mit ausgefranstem Rand und Schwundrissen
 float pfanne = smoothstep(.34, .60, vInfo.z + (nB.r - .5) * .55 + (nC.r - .5) * .16) * (1. - rock);
