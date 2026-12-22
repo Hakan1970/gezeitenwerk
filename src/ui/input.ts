@@ -97,7 +97,7 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
     if (was === 'pinch') { cam.grab(); g = pts.size ? 'pan' : 'none'; return; }
     g = 'none';
     if (cancel) { box.hidden = true; return; }
-    if (was === 'press') tap(p.sx, p.sy);
+    if (was === 'press') tap(p.sx, p.sy, e.timeStamp);
     else if (was === 'pan') cam.release();
     else if (was === 'box') {
       box.hidden = true;
@@ -106,13 +106,13 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
       if (n) vibrate(15);
     }
   }
-  function tap(x: number, y: number): void {
+  /** t: Zeitpunkt der Berührung, nicht der Verarbeitung, sonst scheitert das doppelte Tippen bei stockendem Bild */
+  function tap(x: number, y: number, t: number): void {
     if (ctl.placing) { ctl.movePlacing(ctl.ctx.renderer.screenToGround(x, y)); vibrate(8); return; }
-    const t = performance.now();
     if (t - last.t < 330 && last.id >= 0 && Math.hypot(x - last.x, y - last.y) < 44) {
       const e = ctl.state.entities.get(last.id);
       last.t = 0;
-      if (e && !e.isBuilding) { ctl.select(ctl.onScreen(e.kind)); vibrate(15); return; }
+      if (e) { ctl.selectKind(e); vibrate(15); return; }
     }
     last = { t, x, y, id: -1, kind: '' };
     const p = ctl.pick(x, y, TOUCH_R);
@@ -123,12 +123,12 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
     if (p.own) { last.id = p.own.id; ctl.select([p.own.id]); return; }
     if (units.length) {
       if ((p.enemy && units.some(armed)) || (p.salt && units.some(e => e.kind === 'laster'))) { ctl.order(x, y, p); return; }
-      if (p.ownB) { ctl.select([p.ownB.id]); return; }
+      if (p.ownB) { last.id = p.ownB.id; ctl.select([p.ownB.id]); return; }
       ctl.order(x, y, p); return;
     }
     const o = p.enemy ?? p.ownB;
     if (!o && p.wreck) hooks.wreck(p.wreck, x, y);
-    if (o) ctl.select([o.id]); else ctl.clear();
+    if (o) { if (o.side === 0) last.id = o.id; ctl.select([o.id]); } else ctl.clear();
   }
 
   // ---- Maus --------------------------------------------------------------
@@ -163,11 +163,12 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
     const s = press;
     press = null; box.hidden = true;
     if (s.box) { ctl.box(s.x, s.y, e.clientX, e.clientY, s.shift); return; }
-    const p = ctl.pick(e.clientX, e.clientY, MOUSE_R), t = performance.now();
+    const p = ctl.pick(e.clientX, e.clientY, MOUSE_R), t = e.timeStamp;
     const o = p.own ?? p.enemy ?? p.ownB;
     if (!o) { if (!s.shift) ctl.clear(); return; }
-    if (o.side === 0 && !o.isBuilding && click.kind === o.kind && t - click.t < 350 && Math.hypot(click.x - e.clientX, click.y - e.clientY) < 8) {
-      ctl.select(ctl.onScreen(o.kind), s.shift); click.t = 0; return;
+    // Doppelklick oder Strg: alle derselben Art, mit Umschalt zur Auswahl dazu
+    if (o.side === 0 && (e.ctrlKey || e.metaKey || (click.kind === o.kind && t - click.t < 350 && Math.hypot(click.x - e.clientX, click.y - e.clientY) < 8))) {
+      ctl.selectKind(o, s.shift); click.t = 0; return;
     }
     click = { t, x: e.clientX, y: e.clientY, kind: o.side === 0 ? o.kind : '' };
     if (s.shift && o.side === 0) ctl.toggle(o.id); else ctl.select([o.id]);
