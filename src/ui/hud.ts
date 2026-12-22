@@ -1,8 +1,9 @@
-import { SALVO, BUILDINGS, BUILD_ORDER, FACTIONS, POWERS, RANKS, TECHS, TECH_COST, TECH_IDS, TECH_TIME, UNITS, defOf, isUnitKind, techStep } from '../shared/data';
+import { SALVO, BUILDINGS, BUILD_ORDER, FACTIONS, POWERS, RANKS, TECHS, TECH_COST, TECH_IDS, TECH_TIME, UNITS, defOf, isSuper, isUnitKind, techStep } from '../shared/data';
 import type { UnitDef } from '../shared/data';
 import type { BuildingKind, Entity, Kind, ObjectiveState, PowerId, TechId, UnitKind, Vec2, Wreck } from '../shared/types';
+import { LANE, LANE_HALF } from '../shared/superwaffen';
 import { builder, type Controller } from './controller';
-import { attr, clamp, cls, css, h, reducedMotion, show, txt, vibrate } from './dom';
+import { attr, clamp, cls, css, h, mmss, reducedMotion, show, txt, vibrate } from './dom';
 import { icon, kindIcon, powerIcon, techIcon, type IconName } from './icons';
 import { POWER_KEYS } from './nation';
 import { sicon } from './screen-icons';
@@ -16,9 +17,9 @@ type From = UnitDef['from'];
 /** Tasten je Kartenreihe. Sie liegen auf der Tastatur so wie die Karten im Baumenü, jede steht für genau eine Karte, egal welcher Reiter offen ist. */
 const UNIT_KEYS = [['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT'], ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'Comma'], ['KeyP', 'BracketLeft']], BUILD_KEYS = ['KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyH', 'KeyJ', 'KeyK', 'KeyL'];
 /** Aufschrift der Taste; ohne Auskunft des Browsers gilt die deutsche Tastatur */
-const CAPS = new Map<string, string>([['KeyY', 'Z'], ['KeyZ', 'Y'], ['Comma', ','], ['BracketLeft', 'Ü']]);
+const CAPS = new Map<string, string>([['KeyY', 'Z'], ['KeyZ', 'Y'], ['Comma', ','], ['BracketLeft', 'Ü'], ['Semicolon', 'Ö'], ['Period', '.']]);
 void (navigator as { keyboard?: { getLayoutMap?(): Promise<Map<string, string>> } }).keyboard?.getLayoutMap?.()
-  .then(m => { for (const c of [...UNIT_KEYS.flat(), ...BUILD_KEYS, ...POWER_KEYS.map(p => p[0])]) { const v = m.get(c); if (v) CAPS.set(c, v.toLocaleUpperCase('de-DE')); } }).catch(() => { /* bleibt deutsch */ });
+  .then(m => { for (const c of [...UNIT_KEYS.flat(), ...BUILD_KEYS, ...POWER_KEYS.map(p => p[0]), 'Semicolon']) { const v = m.get(c); if (v) CAPS.set(c, v.toLocaleUpperCase('de-DE')); } }).catch(() => { /* bleibt deutsch */ });
 /** erlaubte Trennstellen, damit lange Namen auf schmalen Karten umbrechen */
 const soft = (s: string): string => s.replace(/([a-zäöüß]{2})(kraftwerk|zentrale|zentrum|schützen|haubitze|panzer|laster|trupp|wagen|fahrzeug|teure|werk|turm|befestigung|geschütze|geschosse|panzerung|betrieb|rechner|werkstatt|verträge|vertrag|fernrohre|westen|lader|radar|öfen|strom|wehr|drill|gebaut)/g, '$1\u00AD$2');
 const HOLD = 450, FRESH = 8000, QUEUE = 5;
@@ -56,6 +57,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
   const UNIT_KINDS = ROWS.flat().flatMap(f => f.kinds);
   /** Eine Mission kann Einheiten nachreichen, darum zählt immer der aktuelle Stand */
   function codeOf(k: Kind): string {
+    if (!isUnitKind(k) && BUILDINGS[k].volk) return 'Semicolon';
     if (!isUnitKind(k)) return BUILD_KEYS[BUILD_ORDER.indexOf(k)] ?? '';
     const now = ctl.roster(), i = ROWS.findIndex(r => r.some(f => f.kinds.includes(k)));
     return UNIT_KEYS[i]?.[ROWS[i]!.flatMap(f => f.kinds).filter(x => now.includes(x)).indexOf(k)] ?? '';
@@ -260,9 +262,9 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
   const powerEls = me.powers.slice(0, POWER_KEYS.length).map((p, i) => {
     const id: PowerId = p.id, d = POWERS[id], left = h('b', { class: 'power-n' }), key = h('kbd', {}, cap(POWER_KEYS[i]![0]));
     const el = h('button', { type: 'button', class: 'power panel', 'data-power': id, mousedown: noFocus, click: () => { ctl.usePower(id); if (ctl.aiming) sheet = false; paint(); } },
-      h('span', { class: 'power-r' }, icon(powerIcon(id)), left), h('span', { class: 'power-t' }, h('span', { class: 'power-w' }, d.name), h('span', { class: 'cost' }, icon('salz'), num(d.cost))), key, sicon('schloss', 'power-l'));
-    const rows: [string, string][] = [['Kosten', `${num(d.cost)} Salz`], ['Pause', `${d.cooldown} s`]];
-    if (d.r) rows.push(['Radius', `${d.r} m`]);
+      h('span', { class: 'power-r' }, icon(powerIcon(id)), left), h('span', { class: 'power-t' }, h('span', { class: 'power-w' }, d.name), h('span', { class: 'cost' }, ...(isSuper(id) ? ['Super'] : [icon('salz'), num(d.cost)]))), key, sicon('schloss', 'power-l')); cls(el, 'super', isSuper(id));
+    const rows: [string, string][] = isSuper(id) ? [['Ladezeit', `${d.cooldown} s`]] : [['Kosten', `${num(d.cost)} Salz`], ['Pause', `${d.cooldown} s`]];
+    if (id === 'steinschlag') rows.push(['Bahn', `${LANE * 2} m lang, ${Math.round(LANE_HALF * 2)} m breit`]); else if (d.r) rows.push(['Radius', `${d.r} m`]);
     if (d.seconds && d.r) rows.push(['Wirkt', `${d.seconds} s`]);
     tip(el, () => ({ t: d.name, key: cap(POWER_KEYS[i]![0]), d: d.info, rows, why: ctl.whyNotPower(id) }), true);
     return { id, el, left, key };
@@ -276,15 +278,36 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
     const now = new Set<PowerId>();
     for (const p of powerEls) {
       const s = ctl.power(p.id); if (!s) continue;
+      // Die Superwaffe bekommt ihren Knopf erst mit dem Bauwerk
+      if (isSuper(p.id)) { show(p.el, !s.locked); cls(p.el, 'halt', !!s.paused); }
       const why = ctl.whyNotPower(p.id), wait = !s.locked && s.ready > 0, open = !s.locked && !wait;
       if (open) now.add(p.id);
       cls(p.el, 'locked', s.locked); cls(p.el, 'wait', wait); cls(p.el, 'poor', open && !!why); cls(p.el, 'open', !why);
-      attr(p.el, 'aria-disabled', String(!!why)); attr(p.el, 'aria-pressed', String(ctl.aiming === p.id)); attr(p.el, 'aria-label', `${POWERS[p.id].name}, ${POWERS[p.id].cost} Salz. ${why || 'Bereit.'}`);
-      css(p.el, '--p', s.locked ? '0' : (1 - clamp(s.ready / POWERS[p.id].cooldown, 0, 1)).toFixed(3));
-      show(p.left, wait); if (wait) txt(p.left, Math.ceil(s.ready)); show(p.key, !ctl.touch); txt(p.key, cap(POWER_KEYS[powerEls.indexOf(p)]![0]));
+      attr(p.el, 'aria-disabled', String(!!why)); attr(p.el, 'aria-pressed', String(ctl.aiming === p.id)); attr(p.el, 'aria-label', `${POWERS[p.id].name}${isSuper(p.id) ? '' : `, ${POWERS[p.id].cost} Salz`}. ${why || 'Bereit.'}`);
+      css(p.el, '--p', s.locked ? '0' : (1 - clamp(s.ready / (s.span ?? POWERS[p.id].cooldown), 0, 1)).toFixed(3));
+      show(p.left, wait); if (wait) txt(p.left, isSuper(p.id) ? mmss(s.ready) : Math.ceil(s.ready)); show(p.key, !ctl.touch); txt(p.key, cap(POWER_KEYS[powerEls.indexOf(p)]![0]));
       if (open && !ready.has(p.id)) toast(`Bereit: ${POWERS[p.id].name}.`);
     }
     ready = now;
+  }
+
+  // ---- Superwaffe des Gegners: Countdown, danach die Zeit bis zum Einschlag ---------
+  const foeSuper = st.players[1].powers.find(p => isSuper(p.id)), foeText = h('span'), foeTime = h('b');
+  const foeEl = h('button', { type: 'button', class: 'panel foe-super', hidden: true, mousedown: noFocus, click: () => { const at = foeSpot(); if (at) hooks.jump(at); } }, foeSuper ? icon(powerIcon(foeSuper.id)) : null, foeText, foeTime);
+  const strikeNow = () => st.zones.find(z => z.side === 1 && z.strike && st.time < z.from);
+  function foeSpot(): Vec2 | null {
+    const z = strikeNow(); if (z) return { x: z.x, z: z.z };
+    const kind = foeSuper && POWERS[foeSuper.id].site;
+    for (const e of st.entities.values()) if (e.side === 1 && e.kind === kind) return { x: e.x, z: e.z };
+    return null;
+  }
+  tip(foeEl, () => ({ t: foeSuper ? POWERS[foeSuper.id].name : '', d: foeSuper ? `${POWERS[foeSuper.id].info} Gegenmittel: ${POWERS[foeSuper.id].counter}` : '' }));
+  function paintFoe(): void {
+    const z = strikeNow(), on = !!foeSuper && (!foeSuper.locked || !!z); show(foeEl, on); if (!on) return;
+    const left = z ? z.from - st.time : foeSuper!.ready, name = POWERS[foeSuper!.id].name;
+    txt(foeText, z ? 'Einschlag' : foeSuper!.paused ? `${name} steht` : name); txt(foeTime, !z && left <= 0 ? 'bereit' : mmss(left));
+    cls(foeEl, 'hot', !!z || (!foeSuper!.paused && left <= 60)); cls(foeEl, 'halt', !z && !!foeSuper!.paused);
+    attr(foeEl, 'aria-label', `Superwaffe des Gegners: ${name}, ${z ? `Einschlag in ${mmss(left)}` : foeSuper!.paused ? 'Countdown steht' : left <= 0 ? 'bereit' : `bereit in ${mmss(left)}`}. Springt hin.`);
   }
 
   // ---- Große Karte -----------------------------------------------------------
@@ -394,6 +417,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
   let hinted: string | null = null;
 
   if (powerEls.length) hintEls['power'] = [powerEls[0]!.el];
+  notes.append(foeEl);
   const side = h('div', { class: 'side' }, powers, groups);
   const all = [bar, signs, marks, top, mapEl, notes, toasts, side, sheetEl, sel, place, dock, veil, tipEl, wreckEl];
 
@@ -599,7 +623,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
     selection(w); paintGroups(w);
     show(place, held && (ctl.touch || w)); show(pActs, ctl.touch);
     show(dock, w || !(held && ctl.touch)); txt(pOk.lastElementChild!, ghost ? 'Hier bauen' : 'Auslösen');
-    paintPowers(w);
+    paintPowers(w); paintFoe();
     if (ghost) {
       txt(pName, BUILDINGS[ghost.kind].name); cls(place, 'bad', !ghost.ok); attr(pOk, 'aria-disabled', String(!ghost.ok));
       txt(pWhy, !ghost.ok ? ctl.ghostReason : ctl.touch ? 'Platz frei. Ein Baufahrzeug fährt hin. Zum Verschieben ziehen.' : 'Platz frei. Linksklick schickt ein Baufahrzeug hin, Rechtsklick bricht ab, Umschalt setzt mehrere.');
@@ -655,7 +679,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
     hotkey(code: string): boolean {
       const pi = POWER_KEYS.findIndex(p => p[0] === code);
       if (pi >= 0) { const p = powerEls[pi]; if (!p || p.el.hidden) return false; ctl.usePower(p.id); sheet = false; paint(); return true; }
-      const kind = [...UNIT_KINDS, ...BUILD_ORDER].find(k => codeOf(k) === code);
+      const kind = [...UNIT_KINDS, ...BUILD_ORDER].find(k => codeOf(k) === code && (isUnitKind(k) || !BUILDINGS[k].volk || ctl.mayBuild(k)));
       if (!kind) return false;
       if (isUnitKind(kind)) { if (!ctl.mayTrain(kind)) return true; tab = flies(kind) ? 'luft' : 'einheiten'; ctl.train(kind, trainFrom(kind)); }
       else { if (!ctl.mayBuild(kind)) return true; tab = 'gebaeude'; ctl.startPlacing(kind); if (ctl.view.ghost && !wide.matches) sheet = false; }

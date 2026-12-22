@@ -137,6 +137,12 @@ p { margin: 0; }
 .power[aria-pressed="true"] { background: var(--rustbg); border-color: #fff; } .power[aria-pressed="true"] :is(.cost, .cost .ic) { color: #fff; }
 .power:active { background: var(--raise); } .power kbd { position: absolute; right: 3px; top: 3px; } @media (max-width: 999px), (max-height: 599px) { .hud .power kbd { display: none; } }
 
+/* Superwaffen: eigener Knopf mit doppeltem Ring, gegnerischer Countdown links oben */
+.power.super .power-r { box-shadow: 0 0 0 2px var(--rust); } .power.super .power-n { font-size: 14px; } .power.super.open .power-r { animation: laden 1.4s ease-in-out infinite; } .power.halt .power-r { filter: grayscale(1); }
+.foe-super { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; align-self: flex-start; pointer-events: auto; color: var(--chalk); font: 600 14px/1.1 var(--head); text-align: left; }
+.foe-super .ic { width: 22px; height: 22px; color: var(--rust); } .foe-super b { font: 700 18px/1 var(--head); font-variant-numeric: tabular-nums; } .foe-super.hot { border-color: var(--rust); } .foe-super.hot b { color: #ffb08c; } .foe-super.halt { opacity: .7; }
+@keyframes laden { 50% { box-shadow: 0 0 0 5px var(--rust); } } @media (prefers-reduced-motion: reduce) { .power.super .power-r { animation: none !important; } }
+
 /* Daumenleiste */
 .dock { display: flex; padding: 4px; gap: 4px; } .dock .tool { flex: 1 1 0; } .dock .crew { flex-grow: 1.7; padding-inline: 2px; }
 .tool { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 48px; min-height: 50px; padding: 4px 6px; border-radius: var(--r2); font: 600 13px/1.1 var(--head); white-space: nowrap; }

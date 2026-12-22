@@ -171,6 +171,8 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
           case 'shot': { const u = st.entities.get(e.from), a = seen(e.x, e.z) && !(u?.side === 1 && u.hidden); if (a || seen(e.tx, e.tz)) army.shotFrom(e.from, e.kind, e.x, e.z, e.tx, e.tz, st, a, liftOf(st.entities.get(e.to) ?? {})); break; }
           case 'hit': { const a = seen(e.x, e.z); if (!zonen.einschlag(st, e.x, e.z, e.splash, a)) fx.hit(e.x, e.z, e.splash, a); break; }
           case 'power': zonen.power(e, st, seen(e.x, e.z)); break;
+          case 'drone': zonen.drone(e, st); break;
+          case 'collapse': zonen.einbruch(e.x, e.z, e.r); break;
           case 'death': {
             if (!seen(e.x, e.z)) break;
             if (trupp(e.kind)) { army.wipe(e.id, e.kind, e.side); fx.dust(e.x, heightAt(map, e.x, e.z), e.z, 1.2); break; }
@@ -260,4 +262,4 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   };
 }
 
-const DEATH: Partial<Record<string, number>> = { laster: 1.4, spaeher: 0.95, panzer: 1.6, haubitze: 1.5, bastion: 2.4, kommando: 3.4, kraftwerk: 2.3, salzwerk: 2.8, kaserne: 2.3, fabrik: 2.9, turm: 2.1, lage: 2.4, flugplatz: 3.2, moerser: 1.25, geleit: 1.3, stoerer: 1.4, bauwagen: 1.5 };
+const DEATH: Partial<Record<string, number>> = { laster: 1.4, spaeher: 0.95, panzer: 1.6, haubitze: 1.5, bastion: 2.4, kommando: 3.4, kraftwerk: 2.3, salzwerk: 2.8, kaserne: 2.3, fabrik: 2.9, turm: 2.1, lage: 2.4, flugplatz: 3.2, moerser: 1.25, geleit: 1.3, stoerer: 1.4, bauwagen: 1.5, blockwerk: 3.4, grubenkopf: 3.4, schwarmhof: 3.4 };

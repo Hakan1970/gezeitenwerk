@@ -1,4 +1,4 @@
-import type { BuildingKind, Difficulty, FactionId, Kind, MapKind, PowerId, TechId, UnitKind } from './types';
+import type { BuildingKind, Difficulty, FactionId, Kind, MapKind, PowerId, SonderbauKind, SuperId, TechId, UnitKind } from './types';
 
 export const TICK = 1 / 20;
 export const MIN_ZOOM = 22;
@@ -63,7 +63,7 @@ export const AIR_REPAIR = 0.04;
 /** Anteil des Schadens an einem besetzten Gebäude, der einen Trupp darin trifft */
 export const GARRISON_HIT = 0.5;
 /** power: positiv = Erzeugung, negativ = Verbrauch */
-export interface BuildingDef extends Def { power: number; footprint: number }
+export interface BuildingDef extends Def { power: number; footprint: number; /** nur dieses Volk baut es, und nur eines zur gleichen Zeit */ volk?: FactionId }
 
 export const UNITS: Record<UnitKind, UnitDef> = {
   bauwagen: { name: 'Baufahrzeug', info: 'Fährt zum Bauplatz und errichtet dort Gebäude. Mehrere bauen schneller.', cost: 500, time: 14, hp: 420, radius: 1.5, sight: 18, speed: 6, from: 'kommando', armor: 'fahrzeug', builder: true },
@@ -95,10 +95,13 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   lage: { name: 'Lagezentrum', info: 'Schaltet schwere Einheiten und die Kommandofähigkeiten frei. Hier wird geforscht.', cost: 800, time: 20, hp: 1400, radius: 2.4, sight: 20, power: -20, footprint: 2, needs: ['fabrik'] },
   turm: { name: 'Geschützturm', info: 'Verteidigt die Umgebung, trifft Hubschrauber aber schlecht. Braucht Strom.', cost: 350, time: 10, hp: 1100, radius: 1.8, sight: 24, power: -15, footprint: 2, weapon: { damage: 42, range: 21, cooldown: 1.2, vsBuilding: 1, air: 0.6 } },
   flugplatz: { name: 'Flugplatz', info: 'Baut Kampfhubschrauber und Jagdbomber. Vier Stellplätze zum Nachladen und Reparieren.', cost: 800, time: 20, hp: 1900, radius: 4, sight: 22, power: -25, footprint: 4, needs: ['fabrik'] },
+  blockwerk: { name: 'Blockwerk', info: 'Schleudert Granitblöcke aus dem Gebirge, die eine Schneise durch die Gegnerbasis rollen. Der Gegner sieht das Bauwerk und seinen Countdown.', cost: 1500, time: 40, hp: 2600, radius: 4, sight: 18, power: -40, footprint: 4, needs: ['lage'], volk: 'halmark' },
+  grubenkopf: { name: 'Grubenkopf', info: 'Schickt eine Vortriebsmaschine unter das Ziel und lässt den Boden einbrechen. Der Gegner sieht das Bauwerk und seinen Countdown.', cost: 1500, time: 40, hp: 2600, radius: 4, sight: 18, power: -40, footprint: 4, needs: ['lage'], volk: 'varnholt' },
+  schwarmhof: { name: 'Schwarmhof', info: 'Startet einen Schwarm Lieferdrohnen mit Sprengladung in ein großes Gebiet. Der Gegner sieht das Bauwerk und seinen Countdown.', cost: 1500, time: 40, hp: 2600, radius: 4, sight: 18, power: -40, footprint: 4, needs: ['lage'], volk: 'thalvor' },
 };
 
 /** kommando zuletzt: teuer, aber so lässt sich eine zweite Basis gründen */
-export const BUILD_ORDER: BuildingKind[] = ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'lage', 'turm', 'flugplatz', 'kommando'];
+export const BUILD_ORDER: BuildingKind[] = ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'lage', 'turm', 'flugplatz', 'kommando', 'blockwerk', 'grubenkopf', 'schwarmhof'];
 /** Reiseflughöhe in Metern, nur für Darstellung und Bedienung; die Regeln kennen nur Entity.alt */
 export const liftOf = (e: { kind?: Kind; alt?: number }): number => (e.alt ?? 0) * (e.kind === 'jet' ? 8.5 : e.kind === 'heli' ? 6 : 0);
 export const isUnitKind = (k: Kind): k is UnitKind => k in UNITS;
@@ -115,7 +118,7 @@ export const RICH: Record<Difficulty, number> = { leicht: 1.25, normal: 0.9, sch
 /** Im Gefecht auf Schwer holt der Computer mehr aus jeder Ladung, sonst zahlt sich sein großer Fuhrpark bei knappem Salz nicht aus */
 export const HARD_YIELD = 1.25;
 /** Sekunden, die ein Pioniertrupp zum Übernehmen braucht; jeder weitere (höchstens CAPTURE_CREW) hilft halb so viel mit */
-export const CAPTURE_TIME: Record<BuildingKind, number> = { kommando: 24, kraftwerk: 10, salzwerk: 10, kaserne: 12, fabrik: 14, lage: 14, turm: 10, flugplatz: 16 };
+export const CAPTURE_TIME: Record<BuildingKind, number> = { kommando: 24, kraftwerk: 10, salzwerk: 10, kaserne: 12, fabrik: 14, lage: 14, turm: 10, flugplatz: 16, blockwerk: 20, grubenkopf: 20, schwarmhof: 20 };
 export const CAPTURE_CREW = 3;
 export const START_SALT = 1500;
 export const UNIT_CAP = 60;
@@ -133,15 +136,15 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
   halmark: { name: 'Halmark', accusative: 'die Halmark', color: '#2fc6b5', info: 'Grenzland am Gebirge. Seine Garnisonen halten die Pässe.', fahrzeugHp: 1, fahrzeugCost: 1, speed: 1, salvage: false,
     style: 'Stellungen, Späher und Reichweite. Geschütztürme schießen weiter.',
     units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'scharf', 'spaeher', 'panzer', 'haubitze', 'flak', 'heli', 'jet'],
-    powers: ['aufklaerung', 'trommelfeuer'], turmRange: 1.2 },
+    powers: ['aufklaerung', 'trommelfeuer', 'steinschlag'], turmRange: 1.2 },
   varnholt: { name: 'Varnholt', accusative: 'Varnholt', color: '#e2573b', info: 'Bergbaustaat, dessen Gruben ohne die Bahn stillstehen.', fahrzeugHp: 1.24, fahrzeugCost: 1.08, speed: 0.95, salvage: true,
     style: 'Wenige, schwere Fahrzeuge. Pioniere bergen Wracks und gewinnen daraus Salz.',
     units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'sturm', 'moerser', 'panzer', 'bastion', 'flak', 'heli', 'jet'],
-    powers: ['versorgung', 'bergung'], turmRange: 1 },
+    powers: ['versorgung', 'bergung', 'grubenbruch'], turmRange: 1 },
   thalvor: { name: 'Thalvor', accusative: 'Thalvor', color: '#9a6cf0', info: 'Logistikkonzern mit eigenem Werkschutz. Ihm gehören die Züge.', fahrzeugHp: 0.84, fahrzeugCost: 1, speed: 1.1, salvage: false,
     style: 'Tempo und Störfunk. Konvois bringen Nachschub, die Fahrzeuge halten weniger aus.',
     units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'saboteure', 'geleit', 'panzer', 'stoerer', 'flak', 'heli', 'jet'],
-    powers: ['konvoi', 'funkstoerung'], turmRange: 1 },
+    powers: ['konvoi', 'funkstoerung', 'frachtschwarm'], turmRange: 1 },
 };
 
 export const STEALTH_SIGHT = 8;
@@ -155,7 +158,16 @@ export interface PowerDef {
   r: number;
   /** Wirkdauer in Sekunden */
   seconds: number;
+  /** nur Superwaffen: Bauwerk, das sie auflädt; ihre Wartezeit beginnt voll, wenn es fertig ist, und von vorn, wenn es fällt */
+  site?: SonderbauKind;
+  /** nur Superwaffen: was dagegen hilft */
+  counter?: string;
 }
+/**
+ * Ladezeit jeder Superwaffe in Sekunden, für alle Völker gleich; Forschung ändert daran nichts. Jede weitere Ladung
+ * desselben Bauwerks geht um SUPER_FASTER schneller, bis SUPER_LEAST: so enden auch festgefahrene Partien.
+ */
+export const SUPER_CHARGE = 270, SUPER_FASTER = 45, SUPER_LEAST = 135;
 export const POWERS: Record<PowerId, PowerDef> = {
   aufklaerung: { name: 'Aufklärungsflug', info: 'Deckt ein Gebiet auf und enttarnt alles darin.', cost: 100, cooldown: 70, r: 22, seconds: 20 },
   versorgung: { name: 'Feldversorgung', info: 'Repariert Fahrzeuge und versorgt Trupps in einem Gebiet.', cost: 300, cooldown: 120, r: 12, seconds: 12 },
@@ -163,7 +175,13 @@ export const POWERS: Record<PowerId, PowerDef> = {
   bergung: { name: 'Großbergung', info: 'Räumt alle Wracks in einem Gebiet und schreibt ihr Salz gut.', cost: 50, cooldown: 100, r: 16, seconds: 3 },
   konvoi: { name: 'Nachschubkonvoi', info: 'Zwei Geleitwagen und ein beladener Förderlaster fahren vom Kartenrand zur Basis.', cost: 400, cooldown: 160, r: 0, seconds: 0 },
   funkstoerung: { name: 'Funkstörung', info: 'Legt gegnerische Gebäude in einem Gebiet lahm.', cost: 300, cooldown: 130, r: 13, seconds: 15 },
+  steinschlag: { name: 'Steinschlag', info: 'Sieben Granitblöcke schlagen auf und rollen vom Blockwerk weg geradeaus durch alles hindurch.', cost: 0, cooldown: SUPER_CHARGE, r: 26, seconds: 8, site: 'blockwerk', counter: 'Fels und Gebirge halten die Blöcke auf. Truppen weichen zur Seite aus.' },
+  grubenbruch: { name: 'Grubenbruch', info: 'Eine Vortriebsmaschine gräbt sich zum Ziel. Dort bricht der Boden ein und hält Truppen fest.', cost: 0, cooldown: SUPER_CHARGE, r: 14, seconds: 8, site: 'grubenkopf', counter: 'Pioniere im Zielgebiet stützen den Boden ab. Fällt oder stockt der Grubenkopf, bleibt die Maschine stecken.' },
+  frachtschwarm: { name: 'Frachtschwarm', info: 'Vierzig Drohnen suchen sich in einem großen Gebiet einzeln ihre Ziele.', cost: 0, cooldown: SUPER_CHARGE, r: 22, seconds: 15, site: 'schwarmhof', counter: 'Flakpanzer und Raketentrupps schießen Drohnen ab.' },
 };
+export const isSuper = (p: PowerId): p is SuperId => POWERS[p].site !== undefined;
+/** Darf dieses Volk das Gebäude überhaupt bauen? */
+export const buildsKind = (f: FactionId, k: BuildingKind): boolean => (BUILDINGS[k].volk ?? f) === f;
 
 /** Wirkung aller erforschten Stufen zusammen; Faktoren außer regen (Anteil der Lebenspunkte je Sekunde) und income (Salz je Sekunde) */
 export interface Boost {
@@ -239,4 +257,4 @@ export const costOf = (f: FactionId, k: UnitKind): number => {
 };
 
 /** Bei jeder Änderung an Regeln, Werten, Karten oder Missionen erhöhen: alte Spielstände passen dann nicht mehr. */
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
