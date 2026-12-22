@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { BLOCKS, BLOCK_SPEED, DIVE, DRONES, blockDelay, blockRun, drillAt, lanePoint } from '../shared/superwaffen';
 import { heightAt, tileIndex } from '../shared/terrain';
+import { isSuper } from '../shared/data';
 import type { GameEvent, GameMap, GameState, PowerId, PowerZone } from '../shared/types';
 import type { Army } from './army';
 import { SHAPE, type Decals, type Effects } from './fx';
@@ -11,17 +13,25 @@ const WARNUNG = 3;
 /** Ringfarbe je Fähigkeit, gegnerische Gebiete bekommen einen roten Innenring */
 const FARBE: Record<PowerId, [number, number, number]> = {
   aufklaerung: [0.55, 0.88, 1], versorgung: [0.4, 1, 0.5], trommelfeuer: [1, 0.22, 0.12], bergung: [1, 0.66, 0.2], konvoi: [0.95, 0.9, 0.6], funkstoerung: [0.72, 0.42, 1],
+  steinschlag: [1, 0.62, 0.2], grubenbruch: [1, 0.4, 0.14], frachtschwarm: [0.86, 0.5, 1],
 };
 const M = new THREE.Matrix4(), L = new THREE.Matrix4(), Q = new THREE.Quaternion(), EU = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1);
+const GRAU = [1, 1, 1];
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
 /** Sichtbare Seite der Kommandofähigkeiten: Gebietsringe, Flugzeug, Kisten, Einschläge, Bergung, Konvoi */
 export class Zonen {
+  /** Drohnen im Sturzflug und wie viele ihren Schwarm schon verlassen haben */
+  private sturz: { t: number; x: number; z: number; shot: boolean; w: number; tint: number[] }[] = [];
+  private weg = new Map<number, number>();
+
   constructor(private readonly map: GameMap, private readonly army: Army, private readonly dec: Decals, private readonly fx: Effects) {}
 
   draw(state: GameState, dt: number, time: number, vx0: number, vx1: number, vz0: number, vz1: number): void {
+    this.stuerzen(dt);
     for (let i = 0; i < state.zones.length; i++) {
       const z = state.zones[i]!, pad = z.r + 12; if (state.time > z.until || z.r <= 0) continue;
+      if (z.strike) { this.schlag(z, state, dt, time, vx0, vx1, vz0, vz1); continue; }
       // Fremde Gebiete sieht man dort, wo man hinsieht. Vor Trommelfeuer wird immer gewarnt.
       const sicht = state.fog[tileIndex(this.map, z.x, z.z)] === 2;
       if (z.side === 1 && !sicht && z.power !== 'trommelfeuer') continue;
@@ -71,6 +81,96 @@ export class Zonen {
     }
   }
 
+  // ---- Superwaffen. Ihr Zielgebiet sehen immer beide Seiten.
+
+  private schlag(z: PowerZone, state: GameState, dt: number, time: number, vx0: number, vx1: number, vz0: number, vz1: number): void {
+    const now = state.time, s = z.strike!, [r, g, b] = FARBE[z.power], warn = now < z.from, puls = 0.5 + 0.5 * Math.sin(time * 7), k = Math.min((now - s.start) / (z.from - s.start), 1), rest = Math.min((z.until - now) * 1.5, 1);
+    const bild = (x: number, q: number, pad = 6): boolean => x > vx0 - pad && x < vx1 + pad && q > vz0 - pad && q < vz1 + pad;
+    if (z.power === 'steinschlag') {
+      this.army.bahn(z.x, z.z, s.heading, time * 3, r, g, b, (warn ? 0.6 + 0.4 * puls : 0.35) * rest);
+      for (let i = 0; i < BLOCKS; i++) {
+        const auf = lanePoint(z.x, z.z, s.heading, i, 0), land = z.from + blockDelay(i), los = s.start + i * 0.35, wurf = 1.15 + ((i * 5) % 4) * 0.1;
+        if (now < land) {
+          const f = (now - los) / (land - los); if (f < 0) continue;
+          const x = s.ox + (auf.x - s.ox) * f, q = s.oz + (auf.z - s.oz) * f; if (!bild(x, q, 40)) continue;
+          const h = Math.max(heightAt(this.map, auf.x, auf.z)) + 6 * (1 - f) + 4 * 34 * f * (1 - f) + 1;
+          this.brocken(x, h, q, s.heading, time * 3 + i, wurf);
+          if (Math.random() < dt * 14) this.fx.dust(x, h - 0.4, q, 1.4);
+          this.dec.onGround(SHAPE.disc, auf.x, auf.z, 0.6 + 1.5 * f, 0, 0.1, 0.08, 0.06, 0.55 * f);
+          continue;
+        }
+        const d = blockRun(z, i, now), p = lanePoint(z.x, z.z, s.heading, i, d); if (!bild(p.x, p.z)) continue;
+        const y = heightAt(this.map, p.x, p.z), rollt = d < s.reach[i]!, sink = Math.max(1 - (z.until - now) / 1.2, 0) * 2.2, hop = rollt ? Math.abs(Math.sin(d * 0.55 + i)) * 0.35 : 0;
+        this.brocken(p.x, y + 1.15 * wurf + hop - sink, p.z, s.heading, (d / 1.15) + i, wurf);
+        if (now - land < 0.12) { this.fx.explode(p.x, p.z, 1.3); }
+        if (rollt && Math.random() < dt * 26) { this.fx.dust(p.x + rand(-1, 1), y, p.z + rand(-1, 1), 3); if (Math.random() < 0.35) this.dec.timed(SHAPE.disc, p.x, p.z, 1.2, 1.3, 9, 0.24, 0.18, 0.14, 0.5); }
+        if (rollt) this.fx.bump(p.x, p.z, dt * 0.5 * (BLOCK_SPEED / 9));
+      }
+    } else if (z.power === 'grubenbruch') {
+      if (warn) {
+        this.army.circle(z.x, z.z, z.r, time * 2, r, g, b, 0.6 + 0.4 * puls, 0.95); this.army.circle(z.x, z.z, Math.max(z.r * (1 - k), 0.8), 0, 1, 0.75, 0.3, 0.9, 0.6);
+        for (let i = 0; i < 4; i++) { const w = 0.785 + i * 1.571; this.dec.onGround(SHAPE.chevron, z.x + Math.sin(w) * z.r * 0.72, z.z + Math.cos(w) * z.r * 0.72, 1.5, w + Math.PI, r, g, b, 0.5 + 0.5 * puls); }
+        // Die Maschine wirft über Tage eine Furche auf
+        const p = drillAt(z, now); if (!bild(p.x, p.z)) return;
+        const y = Math.max(heightAt(this.map, p.x, p.z));
+        for (let n = Math.random() < dt * 40 ? 2 : 0; n > 0; n--) this.fx.dust(p.x + rand(-1.4, 1.4), y, p.z + rand(-1.4, 1.4), 2.8);
+        if (Math.random() < dt * 9) this.dec.timed(SHAPE.disc, p.x + rand(-0.4, 0.4), p.z + rand(-0.4, 0.4), 1.3, 1.7, 14, 0.22, 0.15, 0.1, 0.6);
+        if (Math.random() < dt * 7) this.fx.debris(p.x, y, p.z, 1, z.side, 0.5);
+        this.dec.onGround(SHAPE.wave, p.x, p.z, 1 + 2.6 * ((time * 1.4) % 1), 0, r, g, b, 0.8 * (1 - ((time * 1.4) % 1)));
+        this.fx.bump(p.x, p.z, dt * 0.45);
+      } else {
+        // Einbruch: dunkler Trichter, aus dem noch Staub steigt
+        const auf = Math.min((now - z.from) * 2.5, 1); this.dec.onGround(SHAPE.disc, z.x, z.z, z.r * auf, 0, 0.09, 0.06, 0.05, 0.85 * rest); this.dec.onGround(SHAPE.disc, z.x, z.z, z.r * 0.62 * auf, 0, 0.03, 0.02, 0.02, 0.85 * rest);
+        this.army.circle(z.x, z.z, z.r * auf, 0, 0.75, 0.52, 0.36, 0.6 * rest, 0.9);
+        if (bild(z.x, z.z, z.r) && Math.random() < dt * 24) { const w = rand(0, 6.28), q = Math.sqrt(Math.random()) * z.r; this.fx.dust(z.x + Math.sin(w) * q, heightAt(this.map, z.x, z.z), z.z + Math.cos(w) * q, 3.4); }
+      }
+    } else {
+      this.army.circle(z.x, z.z, z.r, time * 2, r, g, b, (warn ? 0.6 + 0.4 * puls : 0.6) * rest, 0.9);
+      if (warn) this.army.circle(z.x, z.z, Math.max(z.r * (1 - k), 0.8), 0, 1, 0.75, 0.3, 0.8, 0.6);
+      const c = this.army.tints[z.side]!, noch = DRONES - (this.weg.get(z.id) ?? 0), boden = Math.max(heightAt(this.map, z.x, z.z));
+      for (let i = 0; i < noch; i++) {
+        // Schwarm: zieht als langer Zug an und kreist dann in Lagen über dem Gebiet
+        const f = Math.min(Math.max((now - s.start - i * 0.06) / (z.from - s.start - DRONES * 0.06), 0), 1), e = f * f * (3 - 2 * f), w = i * 2.4 + time * (0.5 + (i % 3) * 0.12), weit = z.r * (0.25 + 0.6 * ((i * 0.618) % 1));
+        const kx = z.x + Math.sin(w) * weit, kz = z.z + Math.cos(w) * weit, x = s.ox + (kx - s.ox) * e + Math.sin(i * 5.1) * 3 * Math.sin(f * Math.PI), q = s.oz + (kz - s.oz) * e + Math.cos(i * 3.7) * 3 * Math.sin(f * Math.PI);
+        if (!bild(x, q, 14)) continue;
+        this.drohne(x, boden + Math.min(f * 9, 1) * (6.5 + (i % 5) * 0.8) + Math.sin(time * 2 + i) * 0.25, q, f < 1 ? s.heading : w + Math.PI / 2, 0.22, c);
+      }
+    }
+  }
+  private brocken(x: number, y: number, z: number, heading: number, dreh: number, mass: number): void {
+    this.army.parts.brocken.push(M.compose(P.set(x, y, z), Q.setFromEuler(EU.set(dreh, heading, 0, 'YXZ')), S.setScalar(mass * 1.25)), GRAU, 1);
+  }
+  private drohne(x: number, y: number, z: number, kurs: number, neig: number, tint: number[]): void {
+    this.army.parts.drohne.push(M.compose(P.set(x, y, z), Q.setFromEuler(EU.set(neig, kurs, 0, 'YXZ')), S.setScalar(1.15)), tint, 1);
+  }
+
+  /** Eine Drohne verlässt den Schwarm: entweder sie erreicht ihr Ziel, oder die Flugabwehr holt sie vorher herunter */
+  drone(e: Extract<GameEvent, { type: 'drone' }>, state: GameState): void {
+    const z = state.zones.find((o) => o.power === 'frachtschwarm' && Math.hypot(o.x - e.x, o.z - e.z) <= o.r + 1 && state.time >= o.from); if (!z) return;
+    for (const id of this.weg.keys()) if (!state.zones.some((o) => o.id === id)) this.weg.delete(id);
+    this.weg.set(z.id, (this.weg.get(z.id) ?? 0) + 1);
+    this.sturz.push({ t: 0, x: e.x, z: e.z, shot: e.shot, w: rand(0, 6.28), tint: this.army.tints[z.side]! });
+  }
+  private stuerzen(dt: number): void {
+    if (!this.sturz.length) return;
+    for (const o of this.sturz) {
+      o.t += dt; const f = o.t / DIVE, g = Math.max(heightAt(this.map, o.x, o.z)), x = o.x + Math.sin(o.w) * 7 * (1 - f), z = o.z + Math.cos(o.w) * 7 * (1 - f), h = g + 8 * (1 - f * f) + 0.5;
+      if (o.shot && f > 0.45) { this.fx.explode(x, z, 0.6, h - g); this.fx.spark(x, h, z, 6, 5); o.t = 9; continue; }
+      if (f < 1) this.drohne(x, h, z, o.w + Math.PI, 0.9, o.tint);
+      if (Math.random() < dt * 20) this.fx.part(x, h, z, 0, 0.3, 0, 0.5, 0.15, 0.5, 0.6, 0.56, 0.62, 0.4, 0, 0);
+    }
+    this.sturz = this.sturz.filter((o) => o.t < DIVE);
+  }
+  /** Der Boden bricht ein: Staubring, Erdbrocken, Nachbeben */
+  einbruch(x: number, z: number, r: number): void {
+    const y = heightAt(this.map, x, z);
+    for (let i = 0; i < 46; i++) { const w = i * 0.137 * 2, q = r * rand(0.5, 1); this.fx.part(x + Math.sin(w) * q, y + 0.3, z + Math.cos(w) * q, Math.sin(w) * 3, rand(2, 6), Math.cos(w) * 3, rand(1.6, 2.8), 1.2, 4.2, 0.46, 0.35, 0.26, 0.55, 0, -0.6); }
+    this.fx.debris(x, y + 0.5, z, 22, 0, 1.5);
+    this.dec.timed(SHAPE.wave, x, z, r * 0.4, r * 1.9, 1.2, 0.9, 0.7, 0.5, 0.7); this.dec.timed(SHAPE.disc, x, z, r * 0.9, r, 40, 0.13, 0.09, 0.07, 0.7);
+    for (let i = 0; i < 5; i++) this.fx.later(x + rand(-r, r) * 0.6, z + rand(-r, r) * 0.6, 0.2 + i * 0.28, 1.2, 0);
+    this.fx.bump(x, z, 0.8);
+  }
+
   /** Bahn: spiralt aus der Ferne ein, kreist über dem Gebiet und zieht wieder ab */
   private bahn(z: PowerZone, t: number, rest: number): void {
     const w = z.id + t * 0.62, weit = z.r * 0.55 + Math.max(2.6 - t, 0) * 17 + Math.max(2.6 - rest, 0) * 17;
@@ -106,7 +206,7 @@ export class Zonen {
 
   /** Einmalige Zeichen beim Auslösen */
   power(e: PowerEvent, state: GameState, seen: boolean): void {
-    if (e.side === 1 && !seen) return;
+    if (e.side === 1 && !seen && !isSuper(e.power)) return;
     const [r, g, b] = FARBE[e.power], d = this.dec, y = heightAt(this.map, e.x, e.z);
     d.timed(SHAPE.wave, e.x, e.z, 1, 5, 0.7, r, g, b, 0.8);
     if (e.power !== 'konvoi') return;
