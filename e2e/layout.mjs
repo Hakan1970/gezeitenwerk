@@ -244,8 +244,7 @@ for (const [fmt, opts] of formats) {
     await page.evaluate(() => {
       const g = window.__gw.game, own = { halmark: 'blockwerk', varnholt: 'grubenkopf', thalvor: 'schwarmhof' };
       for (const side of [0, 1]) {
-        const c = g.starts[side], kind = own[g.state.factions[side]];
-        out: for (let r = 10; r < 40; r += 2) for (let a = 0; a < 6.28; a += 0.4) { const at = { x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r }; if (g.siteCheck(side, kind, at, false).ok) { g.placeBuilding(kind, side, at); break out; } }
+        const c = g.starts[side]; g.placeBuilding(own[g.state.factions[side]], side, { x: c.x + 12, z: c.z });
       }
       g.step();
     });

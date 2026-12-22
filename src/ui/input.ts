@@ -27,6 +27,7 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
   /** Bauvorschau hängt am Finger; vorher kann langes Drücken sie noch drehen */
   let lifted = false;
   let timer = 0, ghostOff = { x: 0, y: 0 }, ghostAt = { x: 0, y: 0 };
+  let downAt = 0; // Beginn des Fingerdrucks auf der Vorschau
   let last = { t: 0, x: 0, y: 0, id: -1, kind: '' };
   const stopTimer = () => { clearTimeout(timer); hold.hidden = true; };
 
@@ -47,7 +48,7 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
       const p = ctl.project(gh);
       if (Math.hypot(p.x - e.clientX, p.y - e.clientY) < Math.max(ctl.view.aim ? p.r : p.r * 1.6, 64)) {
         g = 'ghost'; ghostOff = { x: p.x - e.clientX, y: p.y - e.clientY }; ghostAt = { x: e.clientX, y: e.clientY };
-        vibrate(8); lifted = !!ctl.view.aim;
+        vibrate(8); lifted = !!ctl.view.aim; downAt = e.timeStamp;
         if (!lifted) timer = window.setTimeout(spin, TURN);
         return;
       }
@@ -97,7 +98,9 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
     if (was === 'pinch') { cam.grab(); g = pts.size ? 'pan' : 'none'; return; }
     g = 'none';
     if (cancel) { box.hidden = true; return; }
-    if (was === 'press') tap(p.sx, p.sy, e.timeStamp);
+    // Stockt das Bild, kommt der Zeitgeber zu spät; lange gedrückt war es trotzdem
+    if (was === 'ghost') { if (!lifted && e.timeStamp - downAt >= TURN) ctl.turn(1); }
+    else if (was === 'press') tap(p.sx, p.sy, e.timeStamp);
     else if (was === 'pan') cam.release();
     else if (was === 'box') {
       box.hidden = true;
