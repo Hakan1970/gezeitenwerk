@@ -54,6 +54,10 @@ export interface UnitDef extends Def {
   /** errichtet Gebäude */
   builder?: boolean;
 }
+/** So viele Trupps passen hinein. Aus Gebäuden und aus der Bastion schießen sie mit, in den übrigen Fahrzeugen fahren sie nur mit. */
+export const SEATS: Partial<Record<Kind, number>> = { spaeher: 1, geleit: 2, panzer: 1, bastion: 2, kommando: 4, kaserne: 3, fabrik: 2, lage: 2, salzwerk: 2 };
+/** Anteil des Schadens an einem besetzten Gebäude, der einen Trupp darin trifft */
+export const GARRISON_HIT = 0.5;
 /** power: positiv = Erzeugung, negativ = Verbrauch */
 export interface BuildingDef extends Def { power: number; footprint: number }
 
@@ -67,12 +71,12 @@ export const UNITS: Record<UnitKind, UnitDef> = {
   sturm: { name: 'Sturmtrupp', info: 'Fünf Soldaten mit schweren Westen und Sprengladungen. Zäh und gefährlich für Gebäude.', cost: 240, time: 8, hp: 220, radius: 1.2, sight: 18, speed: 5.2, from: 'kaserne', armor: 'trupp', weapon: { damage: 14, range: 9, cooldown: 0.7, vsBuilding: 2.2, vsTruppe: 1.3 } },
   saboteure: { name: 'Saboteure', info: 'Kleiner Trupp mit Sprengladungen. Im Stand getarnt, gefährlich für Gebäude.', cost: 220, time: 9, hp: 170, radius: 1, sight: 20, speed: 6, from: 'kaserne', needs: ['lage'], armor: 'trupp', stealth: 'stand', weapon: { damage: 32, range: 10, cooldown: 1.2, vsBuilding: 2.5, vsTruppe: 1.4 } },
   moerser: { name: 'Mörserwagen', info: 'Günstiges Steilfeuer auf mittlere Entfernung. Stark gegen Trupps in Gruppen.', cost: 280, time: 9, hp: 190, radius: 1.4, sight: 20, speed: 6, from: 'fabrik', armor: 'fahrzeug', weapon: { damage: 30, range: 24, minRange: 7, cooldown: 2.6, splash: 3, vsBuilding: 1, vsTruppe: 1.4 } },
-  geleit: { name: 'Geleitwagen', info: 'Schneller Radpanzer mit Maschinenkanone. Schützt Konvois und jagt Förderlaster.', cost: 200, time: 7, hp: 270, radius: 1.4, sight: 24, speed: 10.5, from: 'fabrik', armor: 'fahrzeug', weapon: { damage: 12, range: 13, cooldown: 0.6, vsBuilding: 0.6, vsTruppe: 2.6 } },
+  geleit: { name: 'Geleitwagen', info: 'Schneller Radpanzer mit Maschinenkanone. Schützt Konvois, jagt Förderlaster und nimmt zwei Trupps mit.', cost: 200, time: 7, hp: 270, radius: 1.4, sight: 24, speed: 10.5, from: 'fabrik', armor: 'fahrzeug', weapon: { damage: 12, range: 13, cooldown: 0.6, vsBuilding: 0.6, vsTruppe: 2.6 } },
   stoerer: { name: 'Störwagen', info: 'Legt gegnerische Gebäude und Geschütztürme in der Nähe lahm. Unbewaffnet.', cost: 350, time: 14, hp: 240, radius: 1.4, sight: 22, speed: 6, from: 'fabrik', needs: ['lage'], armor: 'fahrzeug', jam: 18 },
-  spaeher: { name: 'Spähwagen', info: 'Schneller Geländewagen mit Maschinengewehr.', cost: 150, time: 6, hp: 150, radius: 1.1, sight: 26, speed: 11, from: 'fabrik', armor: 'fahrzeug', weapon: { damage: 9, range: 13, cooldown: 0.5, vsBuilding: 0.5, vsTruppe: 2 } },
+  spaeher: { name: 'Spähwagen', info: 'Schneller Geländewagen mit Maschinengewehr. Nimmt einen Trupp mit.', cost: 150, time: 6, hp: 150, radius: 1.1, sight: 26, speed: 11, from: 'fabrik', armor: 'fahrzeug', weapon: { damage: 9, range: 13, cooldown: 0.5, vsBuilding: 0.5, vsTruppe: 2 } },
   panzer: { name: 'Kampfpanzer', info: 'Rückgrat der Truppe. Stark gegen Fahrzeuge und Gebäude, überrollt Trupps.', cost: 350, time: 11, hp: 440, radius: 1.6, sight: 20, speed: 6.5, from: 'fabrik', armor: 'fahrzeug', weapon: { damage: 40, range: 16, cooldown: 1.5, splash: 1.5, vsBuilding: 1, vsTruppe: 0.7 } },
   haubitze: { name: 'Panzerhaubitze', info: 'Schießt sehr weit, ist aus der Nähe aber wehrlos.', cost: 420, time: 13, hp: 190, radius: 1.5, sight: 22, speed: 5.5, from: 'fabrik', needs: ['lage'], armor: 'fahrzeug', weapon: { damage: 75, range: 32, minRange: 9, cooldown: 4, splash: 3.5, vsBuilding: 1.8 } },
-  bastion: { name: 'Bastion', info: 'Überschwerer Panzer. Langsam, bricht aber jede Stellung.', cost: 1100, time: 30, hp: 1500, radius: 2.3, sight: 22, speed: 4.2, from: 'fabrik', needs: ['lage'], armor: 'fahrzeug', weapon: { damage: 110, range: 19, cooldown: 2.6, splash: 3, vsBuilding: 1.5, vsTruppe: 0.8 } },
+  bastion: { name: 'Bastion', info: 'Überschwerer Panzer. Langsam, bricht aber jede Stellung. Zwei Trupps an Bord schießen mit.', cost: 1100, time: 30, hp: 1500, radius: 2.3, sight: 22, speed: 4.2, from: 'fabrik', needs: ['lage'], armor: 'fahrzeug', weapon: { damage: 110, range: 19, cooldown: 2.6, splash: 3, vsBuilding: 1.5, vsTruppe: 0.8 } },
 };
 
 export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
@@ -120,11 +124,11 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
     style: 'Stellungen, Späher und Reichweite. Geschütztürme schießen weiter.',
     units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'scharf', 'spaeher', 'panzer', 'haubitze'],
     powers: ['aufklaerung', 'trommelfeuer'], turmRange: 1.2 },
-  varnholt: { name: 'Varnholt', accusative: 'Varnholt', color: '#e2573b', info: 'Bergbaustaat, dessen Gruben ohne die Bahn stillstehen.', fahrzeugHp: 1.24, fahrzeugCost: 1.2, speed: 0.95, salvage: true,
+  varnholt: { name: 'Varnholt', accusative: 'Varnholt', color: '#e2573b', info: 'Bergbaustaat, dessen Gruben ohne die Bahn stillstehen.', fahrzeugHp: 1.24, fahrzeugCost: 1.08, speed: 0.95, salvage: true,
     style: 'Wenige, schwere Fahrzeuge. Pioniere bergen Wracks und gewinnen daraus Salz.',
     units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'sturm', 'moerser', 'panzer', 'bastion'],
     powers: ['versorgung', 'bergung'], turmRange: 1 },
-  thalvor: { name: 'Thalvor', accusative: 'Thalvor', color: '#9a6cf0', info: 'Logistikkonzern mit eigenem Werkschutz. Ihm gehören die Züge.', fahrzeugHp: 0.88, fahrzeugCost: 1, speed: 1.1, salvage: false,
+  thalvor: { name: 'Thalvor', accusative: 'Thalvor', color: '#9a6cf0', info: 'Logistikkonzern mit eigenem Werkschutz. Ihm gehören die Züge.', fahrzeugHp: 0.84, fahrzeugCost: 1, speed: 1.1, salvage: false,
     style: 'Tempo und Störfunk. Konvois bringen Nachschub, die Fahrzeuge halten weniger aus.',
     units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'saboteure', 'geleit', 'panzer', 'stoerer'],
     powers: ['konvoi', 'funkstoerung'], turmRange: 1 },
@@ -225,4 +229,4 @@ export const costOf = (f: FactionId, k: UnitKind): number => {
 };
 
 /** Bei jeder Änderung an Regeln, Werten, Karten oder Missionen erhöhen: alte Spielstände passen dann nicht mehr. */
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;

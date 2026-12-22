@@ -148,6 +148,7 @@ export class Computer {
     this.fight(t);
     this.recover();
     this.seize();
+    this.garrison(t);
   }
 
   private toward(a: Vec2, b: Vec2, d: number): Vec2 {
@@ -520,6 +521,18 @@ export class Computer {
     let best: Vec2 = home, bd = Infinity;
     for (const s of w.salts()) { const d = Math.hypot(s.x - home.x, s.z - home.z); if (d < bd) { bd = d; best = s; } }
     return { x: this.w.size - best.x, z: this.w.size - best.z };
+  }
+
+  private nextGuard = 360;
+  /** Ein paar Trupps besetzen die Zentrale: sie schießen aus der Deckung und niemand kann sie übernehmen */
+  private garrison(t: number): void {
+    const { w, side, cfg } = this;
+    if (!cfg.retreat || w.state.mission || t < this.nextGuard) return;
+    this.nextGuard = t + 20;
+    const hq = w.buildings.find((b) => b.side === side && b.kind === 'kommando' && b.progress >= 1 && !b.dead);
+    if (!hq || hq.aboard >= (cfg.tech.max > 3 ? 2 : 1) || this.count('lage') < 1) return;
+    const u = w.units.find((o) => o.side === side && (o.kind === 'schuetzen' || o.kind === 'raketen') && !o.script && !o.dead && w.isIdle(o) && Math.hypot(o.x - hq.x, o.z - hq.z) < 40);
+    if (u) w.command(side, { type: 'enter', ids: [u.id], targetId: hq.id });
   }
 
   /** Pioniere, die mit einer Welle mitlaufen, übernehmen Gebäude, sobald dort niemand mehr kämpft */

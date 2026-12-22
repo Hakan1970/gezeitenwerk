@@ -311,6 +311,7 @@ p { margin: 0; }
   .acts { gap: 4px; } .acts .tool { flex: 1 1 auto; min-width: 0; flex-direction: column; gap: 1px; padding: 3px 2px; font-size: 13px; } .place .acts { width: 100%; }
   .sel .units { padding-right: 0; } .unit { width: 49px; height: 46px; grid-template-columns: 22px 1fr; padding: 3px 4px; } .unit .ic { width: 22px; height: 22px; } .unit b { font-size: 16px; }
   .sel:not(.bld):not(:has(.who)) .acts > .mini { position: static; width: 44px; height: 48px; }
+  .acts:has(> .tool:nth-child(4)) { gap: 2px; } .acts:has(> .tool:nth-child(4)) .tool { font-size: 12px; letter-spacing: -.03em; padding-inline: 0; }
 }
 
 /* ---------- Dialoge ---------- */

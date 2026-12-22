@@ -85,6 +85,7 @@ export function howTo(touch: boolean): HTMLElement {
     h('p', {}, `Jedes Gebäude errichtet ein ${UNITS.bauwagen.name}. Es fährt selbst zum Bauplatz, den du irgendwo im freien Gelände wählst. Mehrere bauen schneller. Wird es abgezogen oder zerstört, ruht der Bau, bis ein anderes weitermacht. Neue bildest du im Gebäude „${BUILDINGS.kommando.name}“ aus.`),
     h('p', {}, `Trupps bildest du im Gebäude „${BUILDINGS.kaserne.name}“ aus, Fahrzeuge kommen aus dem Gebäude „${BUILDINGS.fabrik.name}“. Schützen halten Infanterie auf, Raketen stoppen Panzer.`),
     h('p', {}, `Das Gebäude „${BUILDINGS.lage.name}“ schaltet schwere Einheiten und zwei Kommandofähigkeiten frei. Jede Fähigkeit kostet Salz und braucht danach Zeit, bis sie wieder bereit ist. ${touch ? 'Wenn sie ein Ziel braucht, ziehst du den Kreis an die richtige Stelle und bestätigst.' : 'Wenn sie ein Ziel braucht, klickst du an die richtige Stelle.'} Karten mit einem Schloss brauchen noch ein anderes Gebäude oder ein Baufahrzeug.`),
+    h('p', {}, 'Trupps können in Fahrzeuge einsteigen und eigene Gebäude besetzen: Trupp wählen, „Einsteigen“, dann das Ziel. Ein besetztes Gebäude schießt mit und lässt sich nicht erobern. Pioniere übernehmen unbesetzte gegnerische Gebäude.'),
     h('p', {}, 'Zerstörte Fahrzeuge lassen Wracks zurück. Pioniere von Varnholt bergen sie und gewinnen daraus Salz. Alle Pioniere reparieren Fahrzeuge und Gebäude.'),
     h('ul', {}, ...ctrl));
 }

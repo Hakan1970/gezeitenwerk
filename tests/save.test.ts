@@ -11,7 +11,7 @@ const digest = (g: Game): string => {
   const w = g as World, s = g.state;
   return JSON.stringify([
     s.time, s.tick, s.players, s.zones, [...s.wrecks.values()], s.winner, s.factions, s.mission, [...s.fog], [...s.salts.values()],
-    [...w.units, ...w.buildings].map((e) => ({ ...e })), g.save(),
+    [...w.units, ...w.buildings].map((e) => ({ ...e, riders: e.riders.map((r) => ({ ...r, host: e.id })) })), g.save(),
   ]);
 };
 const play = (opts: NewGameOptions, seconds: number): Game => {

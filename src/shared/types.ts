@@ -40,7 +40,7 @@ export interface Entity {
   radius: number;
   /** 0..1, Gebäude unter 1 sind im Bau und inaktiv; wächst nur, solange ein Baufahrzeug daran arbeitet */
   progress: number;
-  state: 'idle' | 'move' | 'attack' | 'harvest' | 'return' | 'build' | 'repair' | 'salvage' | 'capture';
+  state: 'idle' | 'move' | 'attack' | 'harvest' | 'return' | 'build' | 'repair' | 'salvage' | 'capture' | 'enter';
   /** getragenes Salz (nur Förderlaster) */
   cargo: number;
   targetId: number | null;
@@ -60,6 +60,10 @@ export interface Entity {
   volk: FactionId | null;
   /** nur Gebäude: wie weit gegnerische Pioniere es übernommen haben, 0..1 */
   seized: number;
+  /** Trupps an Bord eines Fahrzeugs oder in einem Gebäude; sie selbst stehen so lange nicht in entities */
+  aboard: number;
+  /** so viele Trupps passen hinein */
+  seats: number;
 }
 
 /** Wrack eines Fahrzeugs; Varnholt kann es bergen. Verschwindet nach WRECK_SECONDS. */
@@ -153,6 +157,10 @@ export type Command =
   | { type: 'harvest'; ids: number[]; saltId: number }
   /** nur Pioniere; Ziel ist eine eigene beschädigte Einheit oder ein eigenes Gebäude */
   | { type: 'repair'; ids: number[]; targetId: number }
+  /** Trupps steigen in ein eigenes Fahrzeug ein oder besetzen ein eigenes Gebäude */
+  | { type: 'enter'; ids: number[]; targetId: number }
+  /** alle an Bord steigen aus */
+  | { type: 'leave'; ids: number[] }
   /** Pioniere übernehmen ein fertiges gegnerisches Gebäude */
   | { type: 'capture'; ids: number[]; targetId: number }
   | { type: 'stop'; ids: number[] }

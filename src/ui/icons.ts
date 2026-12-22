@@ -41,6 +41,8 @@ const ART = {
   karte: '<path class="s" d="M3 7l8-3 10 4 8-3v20l-8 3-10-4-8 3zM11 4v20M21 8v20"/>',
   ziel: '<path d="M16 3l5 5-5 5-5-5z"/><path class="s" d="M16 13v8"/><path class="s l" d="M6 20c-6 5 2 9 10 9s16-4 10-9"/>',
   weiser: '<path d="M16 6l10 18-10-5-10 5z"/>',
+  einsteigen: '<path d="M17 3h12v26H17v-5h7V8h-7z"/><path d="M3 13h9V8l9 8-9 8v-5H3z"/>',
+  aussteigen: '<path d="M15 3H3v26h12v-5H8V8h7z"/><path d="M12 13h9V8l9 8-9 8v-5h-9z"/>',
   stopp: '<path d="M10 3h12l7 7v12l-7 7H10l-7-7V10z" class="l"/><path d="M10 14h12v4H10z"/>',
   sammelpunkt: '<path class="s" d="M8 30V4"/><path d="M9 4l17 6-17 7z"/>',
   verkaufen: '<path class="s" d="M4 28h24M16 3v15M9 12l7 7 7-7"/><path class="l" d="M4 23h24v3H4z"/>',

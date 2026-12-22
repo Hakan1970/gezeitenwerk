@@ -4,11 +4,12 @@ import type { Funk, BuildingKind, Command, Entity, FactionId, Kind, PowerId, Sal
 import type { Cam } from './camera';
 import { clamp, mmss, vibrate } from './dom';
 
-export type Mode = 'normal' | 'attack' | 'rally' | 'repair';
+export type Mode = 'normal' | 'attack' | 'rally' | 'repair' | 'enter';
 export interface Pick { own: Entity | null; ownB: Entity | null; enemy: Entity | null; salt: SaltNode | null; wreck: Wreck | null }
 export type Notify = (text: string, kind?: 'info' | 'warn' | 'alarm', at?: Vec2) => void;
 
 export const armed = (e: Entity): boolean => !!UNITS[e.kind as UnitKind]?.weapon;
+export const foot = (e: Entity): boolean => !e.isBuilding && UNITS[e.kind as UnitKind].armor === 'trupp';
 export const mender = (e: Entity): boolean => !!UNITS[e.kind as UnitKind]?.repair;
 export const damaged = (e: Entity): boolean => e.side === 0 && e.progress >= 1 && e.hp < e.maxHp - 0.5;
 /** Baufahrzeug */
@@ -317,6 +318,13 @@ export class Controller {
       this.mode = 'normal'; this.changed();
       return true;
     }
+    const host = this.host(p);
+    if (this.mode === 'enter' || (host && !am && !(patient && menders.length))) {
+      if (!host) { this.fail('Hier kann niemand einsteigen oder es ist kein Platz frei.'); return true; }
+      if (this.send({ type: 'enter', ids: ids(us.filter(foot)), targetId: host.id })) this.ordered(host, 'move');
+      if (this.mode === 'enter') { this.mode = 'normal'; this.changed(); }
+      return true;
+    }
     let ok = false;
     const crew = us.filter(builder), site = p.ownB && p.ownB.progress < 1 ? p.ownB : null;
     const salvors = p.wreck && this.salvages ? us.filter(mender) : [];
@@ -365,6 +373,17 @@ export class Controller {
     if (p.enemy) return false;
     const t = p.own && damaged(p.own) ? p.own : p.ownB && damaged(p.ownB) ? p.ownB : null;
     return !!t && this.units().some(e => mender(e) && e.id !== t.id);
+  }
+  /** Eigenes Fahrzeug oder Gebäude unter dem Zeiger, in dem noch Platz für die gewählten Trupps ist */
+  host(p: Pick): Entity | null {
+    const t = [p.own, p.ownB].find(e => e && e.progress >= 1 && e.seats > e.aboard) ?? null;
+    return t && !p.enemy && this.units().some(e => foot(e) && e.id !== t.id) ? t : null;
+  }
+  /** Knopf und Taste G: wer jemanden an Bord hat, lässt ihn aussteigen, sonst wird ein Ziel zum Einsteigen gewählt */
+  hop(): void {
+    const full = this.list().filter(e => e.side === 0 && e.aboard > 0);
+    if (full.length) { if (this.send({ type: 'leave', ids: full.map(e => e.id) })) this.ctx.sound.ui('order'); }
+    else if (this.units().some(foot)) this.setMode('enter');
   }
   /** Nur Unbewaffnete gewählt, darunter Pioniere, und unter dem Zeiger steht ein fertiges gegnerisches Gebäude */
   canCapture(p: Pick): boolean { const us = this.units(); return !!p.enemy?.isBuilding && p.enemy.progress >= 1 && us.some(mender) && (this.mode === 'repair' || !us.some(armed)); }

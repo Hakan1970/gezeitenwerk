@@ -60,6 +60,8 @@ Eine andere Adresse geht mit `URL=http://localhost:5204/ node e2e/play.mjs`.
 | Kommandofähigkeit einsetzen | runder Knopf, Kreis auf das Ziel ziehen, „Auslösen“ | N und M, dann Linksklick auf das Ziel |
 | Zwischen Gebäuden und Einheiten wechseln | Reiter im Baumenü | B |
 | Gegnerisches Gebäude übernehmen | Pioniere wählen, dann Gebäude antippen | Pioniere wählen, dann Rechtsklick auf das Gebäude |
+| Einsteigen, Gebäude besetzen | Trupp wählen, „Einsteigen“, dann Fahrzeug oder Gebäude antippen | Trupp wählen, dann Rechtsklick auf Fahrzeug oder Gebäude, oder G |
+| Aussteigen | Knopf „Aussteigen“ | G |
 | Angriffsmarsch, Stopp, Reparatur | Knöpfe in der Auswahl | A, S, F |
 | Gruppe speichern, abrufen | Gruppenknopf lange drücken, antippen | Strg oder Umschalt und Zahl, Zahl |
 | Werte einer Karte ansehen | Karte lange drücken | Mauszeiger darüber |
