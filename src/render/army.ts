@@ -23,7 +23,7 @@ const NOSHADOW: PartName[] = ['geschoss', 'rakete', 'truemmer', 'ladung', 'rad',
 const SOLDATEN: PartName[] = ['schuetze', 'raketner', 'pionier', 'scharf', 'stuermer', 'saboteur', 'sani', 'flammer', 'soeldner'];
 /** Gebäude, die im Bau auf ihre Bauhöhe gekappt werden, auch im Schatten */
 const ROHBAU: PartName[] = ['kommando', 'kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'turm', 'lage', 'flugplatz', 'bunker', 'minen', 'stollen', 'mast', 'blockwerk', 'grubenkopf', 'schwarmhof'];
-const TOP: Record<Kind, number> = { blockwerk: 7.4, grubenkopf: 10.4, schwarmhof: 8, flak: 3.2, heli: 3.0, jet: 2.4, flugplatz: 5.2, laster: 2.8, schuetzen: 2.5, raketen: 2.5, spaeher: 2.7, panzer: 2.7, haubitze: 3.0, pioniere: 2.5, bastion: 3.9, kommando: 8.4, kraftwerk: 5, salzwerk: 5.2, kaserne: 3.4, fabrik: 5.4, turm: 4.0, scharf: 2.4, sturm: 2.5, saboteure: 2.4, moerser: 2.8, geleit: 2.7, bauwagen: 4.2, stoerer: 4.6, lage: 5.6,
+const TOP: Record<Kind, number> = { blockwerk: 7.4, grubenkopf: 10.4, schwarmhof: 8, flak: 3.2, heli: 3.0, jet: 2.4, flugplatz: 5.2, haus: 6, laster: 2.8, schuetzen: 2.5, raketen: 2.5, spaeher: 2.7, panzer: 2.7, haubitze: 3.0, pioniere: 2.5, bastion: 3.9, kommando: 8.4, kraftwerk: 5, salzwerk: 5.2, kaserne: 3.4, fabrik: 5.4, turm: 4.0, scharf: 2.4, sturm: 2.5, saboteure: 2.4, moerser: 2.8, geleit: 2.7, bauwagen: 4.2, stoerer: 4.6, lage: 5.6,
   werkstatt: 3.6, sanitaeter: 2.5, jaeger: 2.4, brand: 2.5, sprenger: 2.4, drohne: 2, soeldner: 2.5, bunker: 3, minen: 1.1, stollen: 3.6, mast: 8 };
 
 /** erforschte Stufen an den eigenen Waffen, für die Kreise um Drohne und Störmast */
@@ -121,6 +121,7 @@ export class Army {
       this.parts[k].mesh.name = k; this.group.add(this.parts[k].mesh);
     }
     for (const k of Object.keys(BUILDINGS) as BuildingKind[]) {
+      if (k === 'haus') continue; // zeichnet stadt.ts
       const g = new THREE.Group(); g.visible = false;
       g.add(new THREE.Mesh(this.ghostGeo(k), this.ghostMat));
       for (const [p, x, y, z, sx, sy, sz] of EXTRA[k]) { const m = new THREE.Mesh(this.ghostGeo(p), this.ghostMat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); g.add(m); }
@@ -265,7 +266,7 @@ export class Army {
       if (sel || hov || frac < 0.999 || building || e.seized > 0 || (e.aboard && e.side === 0)) {
         const q = e.queue[0];
         const second = building ? e.progress : e.seized > 0 ? e.seized : e.side === 0 && q ? q.progress : e.aboard && e.side === 0 ? e.aboard / e.seats : e.kind === 'laster' && e.side === 0 && (sel || hov) ? e.cargo / UNITS.laster.capacity! : -1;
-        this.bars.put(x, y + (building ? Math.max(TOP[e.kind] * 0.6, 3) : TOP[e.kind]), z, e.isBuilding ? 58 : e.kind === 'bastion' ? 54 : e.kind in TRUPP ? 28 : 36, frac, second, e.isBuilding ? 8 : 4, e.side, e.kind === 'laster');
+        this.bars.put(x, y + (e.kind === 'haus' ? (state.houses.get(e.id)?.etagen ?? 2) * 2.2 + 2.5 : building ? Math.max(TOP[e.kind] * 0.6, 3) : TOP[e.kind]), z, e.isBuilding ? 58 : e.kind === 'bastion' ? 54 : e.kind in TRUPP ? 28 : 36, frac, second, e.isBuilding ? 8 : 4, e.side, e.kind === 'laster');
       }
       if (sel && e.rally && e.side === 0) this.rally(e, x, z, state, time, tint);
       if (sel && e.kind === 'flak') this.circle(x, z, UNITS.flak.weapon!.range, time, 0.55, 0.85, 1, 0.4);
@@ -601,7 +602,8 @@ export class Army {
   }
 
   private building(e: Entity, v: Vis, x: number, z: number, gy: number, heading: number, tint: number[], lack: boolean, dt: number, time: number, live: boolean): number {
-    const kind = e.kind as BuildingKind, dim = DIM[kind], p = e.progress, done = p >= 1;
+    if (e.kind === 'haus') return gy; // zeichnet stadt.ts
+    const kind = e.kind as Exclude<BuildingKind, 'haus'>, dim = DIM[kind], p = e.progress, done = p >= 1;
     if (e.progress > v.prog + 1e-6) { if (v.prog >= 0) v.busy = 0.8; v.prog = e.progress; } else v.busy = Math.max(v.busy - dt, 0);
     E.makeRotationY(heading).setPosition(x, gy, z);
     // Der Bau wächst in fünf Stufen von unten nach oben: der Shader kappt das Modell auf die Bauhöhe und lässt den Rohbau grau

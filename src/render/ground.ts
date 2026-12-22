@@ -1,25 +1,65 @@
 import * as THREE from 'three';
 import { heightAt } from '../shared/terrain';
-import type { GameMap, SaltNode } from '../shared/types';
+import type { GameMap, Jahreszeit, MapKind, SaltNode } from '../shared/types';
 import { ausfahrten, buildBahn, einschnitt, gleisAbstand, type Ausfahrt } from './bahn';
 import { rng } from './geo';
-import { patch, propMaterial, upload, type Shared } from './materials';
+import { bodenShader } from './bodenfarben';
+import { NEU, angleichen, baueDeko, baueWasser, dekoMaterial, mitSchnee, wegeTextur, type Deko } from './landschaft';
+import { patch, upload, type Shared } from './materials';
 import { buildProps } from './models';
 
 /** Stützstellen jenseits des Kartenrands für das Randgebirge */
 const MARGIN = [92, 78, 66, 56, 47, 40, 34, 29, 24.5, 20.5, 17, 13.5, 10.5, 8, 5.5, 3.5, 1.6];
 const glatt = (t: number) => { const c = t < 0 ? 0 : t > 1 ? 1 : t; return c * c * (3 - 2 * c); };
 
+/** Randgebirge der neuen Landschaften: Höhe über dem Kartenrand, o = Abstand vom Rand */
+const RAND: Partial<Record<MapKind, (o: number, x: number, z: number, grat: number) => number>> = {
+  // Dünenzüge mit steiler Leeseite, dahinter einzelne Tafelberge
+  oase: (o, x, z, grat) => {
+    const t = (x * 0.86 + z * 0.51) * 0.055 + 0.8 * Math.sin(z * 0.045) + 0.5 * Math.sin(x * 0.06), f = t - Math.floor(t), d = glatt((o - 1) / 16) * (1.2 + 3.4 * glatt(f / 0.74) * (1 - glatt((f - 0.74) / 0.26)));
+    const tafel = glatt((0.5 * Math.sin(x * 0.052 + 0.6) + 0.5 * Math.sin(z * 0.061 + 2.1) + 0.25 * grat - 0.18) / 0.16) * glatt((o - 12) / 5);
+    return d + tafel * (11 + 3 * Math.floor(grat * 2.5)) * (0.55 + 0.45 * glatt((o - 20) / 4));
+  },
+  // schroffe, hohe Gipfel
+  hochgebirge: (o, x, z, grat) => {
+    const zack = 1 - Math.abs(Math.sin(x * 0.083 + 1.1 * Math.sin(z * 0.05))) * 0.55 - Math.abs(Math.sin(z * 0.097 + 0.9 * Math.sin(x * 0.041) + 1)) * 0.45;
+    return glatt((o - 2) / 38) * (14 + 30 * zack + 8 * grat) + Math.sin(x * 0.37) * Math.cos(z * 0.33) * Math.min(o * 0.1, 1.8);
+  },
+  // geschüttete Kegelhalden und Abbauterrassen
+  revier: (o, x, z, grat) => {
+    const cx = Math.round(x / 31) * 31 + 6 * Math.sin(z * 0.05), cz = Math.round(z / 31) * 31 + 6 * Math.sin(x * 0.05), kegel = Math.max(1 - Math.hypot(x - cx, z - cz) / 17, 0) * 12;
+    const b = glatt((o - 2) / 30) * (6 + 9 * Math.max(grat, 0)), s = b / 2.6, f = s - Math.floor(s);
+    return Math.max((Math.floor(s) + glatt((f - 0.5) / 0.45)) * 2.6, kegel * glatt((o - 4) / 12));
+  },
+  // sanfte, niedrige Hügel
+  stadt: (o, x, z, grat) => glatt((o - 2) / 44) * (4 + 6 * Math.max(grat, 0)) + Math.sin(x * 0.09) * Math.cos(z * 0.08) * Math.min(o * 0.04, 0.8),
+};
+
+/** Straßen, die am Kartenrand enden, laufen dort gerade weiter und brauchen ebenfalls einen Einschnitt */
+function strassenEnden(map: GameMap): Ausfahrt[] {
+  const out: Ausfahrt[] = [];
+  for (const r of map.roads) if (r.length > 1) for (const a of [r[0]!, r[r.length - 1]!]) {
+    const d = [a.x, map.size - a.x, a.z, map.size - a.z], k = d.indexOf(Math.min(...d)); if (d[k]! > 4) continue;
+    out.push({ x: a.x, z: a.z, dx: k === 0 ? -1 : k === 1 ? 1 : 0, dz: k === 2 ? -1 : k === 3 ? 1 : 0 });
+  }
+  return out;
+}
+
 /** Höhe des Geländes auch außerhalb der Karte: dort steigen geschichtete Tafelberge auf, nach Süden niedrig, damit sie die Sicht nicht verstellen */
 function randhoehe(map: GameMap, aus: Ausfahrt[]): (x: number, z: number) => number {
+  const form = RAND[map.kind];
   return (x, z) => {
     const ox = Math.max(-x, x - map.size, 0), oz = Math.max(-z, z - map.size, 0), o = Math.hypot(ox, oz), h = heightAt(map, x, z);
     if (o <= 0) return h;
     const sued = z > map.size ? glatt((z - map.size) / (ox + 6)) : 0;
     const grat = 0.5 + 0.28 * Math.sin(x * 0.071 + 1.3 * Math.sin(z * 0.043)) + 0.22 * Math.sin(z * 0.113 + x * 0.037 + 2) + 0.12 * Math.sin(x * 0.23) * Math.cos(z * 0.19);
-    let b = glatt((o - 2.5) / 34) * (13 + 17 * Math.max(grat, 0)) + Math.sin(x * 0.31) * Math.cos(z * 0.27) * Math.min(o * 0.06, 1.1);
+    let b: number;
+    if (form) b = form(o, x, z, grat);
+    else {
+    b = glatt((o - 2.5) / 34) * (13 + 17 * Math.max(grat, 0)) + Math.sin(x * 0.31) * Math.cos(z * 0.27) * Math.min(o * 0.06, 1.1);
     // Tafelberge: Stufen von gut drei Metern mit steilen Kanten
     const s = b / 3.4, f = s - Math.floor(s); b = (Math.floor(s) + glatt((f - 0.45) / 0.5)) * 3.4 * 0.75 + b * 0.25;
+    }
     b = b * (1 - sued) + Math.min(b, o * 0.24, 5) * sued;
     const frei = glatt((einschnitt(aus, x, z) - 7.5) / 7);
     return h * (1 - glatt(o / 14) * 0.4) + b * frei;
@@ -73,24 +113,28 @@ export class Ground {
   readonly small: THREE.InstancedMesh[] = [];
   readonly terrain: THREE.Mesh;
 
-  constructor(map: GameMap, sh: Shared, salts: Iterable<SaltNode>) {
-    const boden = randhoehe(map, ausfahrten(map)), felder = [...salts], still = propMaterial(sh, false), sway = propMaterial(sh, true);
+  constructor(map: GameMap, sh: Shared, salts: Iterable<SaltNode>, jahreszeit: Jahreszeit = 'sommer') {
+    const aus = [...ausfahrten(map), ...strassenEnden(map)], boden = randhoehe(map, aus), felder = [...salts], still = dekoMaterial(sh, false), sway = dekoMaterial(sh, true);
     this.trash.push(still, sway);
-    this.terrain = this.makeTerrain(map, sh, boden, felder);
+    this.terrain = this.makeTerrain(map, sh, boden, felder, jahreszeit);
     this.group.add(this.terrain);
-    const bahn = buildBahn(map, boden);
+    const bahn = buildBahn(map, boden, aus), wasser = baueWasser(map, sh);
+    if (wasser) { this.group.add(wasser); this.trash.push(wasser.geometry, wasser.material as THREE.Material); }
     // ein Netz, aber Schatten werfen nur Masten, Signale und Wagen, nicht Gleis und Drähte
-    const m = new THREE.Mesh(bahn.geo, still); m.receiveShadow = m.castShadow = true; m.matrixAutoUpdate = false; this.group.add(m); this.trash.push(bahn.geo);
+    if (bahn.geo.getAttribute('position').count) {
+    const m = new THREE.Mesh(bahn.geo, still); m.receiveShadow = m.castShadow = true; m.matrixAutoUpdate = false; this.group.add(m);
     m.onBeforeShadow = () => bahn.geo.setDrawRange(0, bahn.schatten); m.onAfterShadow = () => bahn.geo.setDrawRange(0, Infinity);
-    this.makeProps(map, boden, felder, still, sway);
+    }
+    this.trash.push(bahn.geo);
+    this.makeProps(map, boden, felder, still, sway, jahreszeit, aus);
   }
 
-  private makeTerrain(map: GameMap, sh: Shared, boden: (x: number, z: number) => number, felder: SaltNode[]): THREE.Mesh {
+  private makeTerrain(map: GameMap, sh: Shared, boden: (x: number, z: number) => number, felder: SaltNode[], jahreszeit: Jahreszeit): THREE.Mesh {
     const cs: number[] = [];
     for (const m of MARGIN) cs.push(-m);
     for (let i = 0; i <= map.n; i++) cs.push(i * map.tile);
     for (let i = MARGIN.length - 1; i >= 0; i--) cs.push(map.size + MARGIN[i]!);
-    const w = cs.length, pos = new Float32Array(w * w * 3), nor = new Float32Array(w * w * 3), info = new Float32Array(w * w * 3);
+    const w = cs.length, pos = new Float32Array(w * w * 3), nor = new Float32Array(w * w * 3), info = new Float32Array(w * w * 4), neu = NEU.has(map.kind);
     const t = map.tile, tief = tiefland(map);
     for (let iz = 0, o = 0; iz < w; iz++) for (let ix = 0; ix < w; ix++, o++) {
       const x = cs[ix]!, z = cs[iz]!;
@@ -102,18 +146,26 @@ export class Ground {
       // Mulden (0) und Kuppen (1) für falsche Umgebungsverdeckung
       const r = t * 2.5;
       const avg = (boden(x - r, z) + boden(x + r, z) + boden(x, z - r) + boden(x, z + r)) / 4;
-      info[o * 3] = Math.min(Math.max(0.5 + (h - avg) * 0.45, 0), 1);
+      info[o * 4] = Math.min(Math.max(0.5 + (h - avg) * 0.45, 0), 1);
       const bx = Math.floor(x / t), bz = Math.floor(z / t);
       let b = 0;
       for (let a = -1; a <= 0; a++) for (let c = -1; c <= 0; c++) {
         const qx = bx + a, qz = bz + c;
         if (qx >= 0 && qz >= 0 && qx < map.n && qz < map.n && map.blocked[qz * map.n + qx]) b += 0.25;
       }
-      info[o * 3 + 1] = b;
+      // vierter Wert: grüner Saum am Wasser, in der Stadt gepflasterte Plätze
+      let saum = 0;
+      for (const s of map.water) { const d = Math.hypot(s.x - x, s.z - z) - s.r; saum = Math.max(saum, 1 - glatt((d + 0.5) / (7 + s.r * 0.55))); if (d < 5 && h < s.y + 0.12) saum = 1; if (d < 4) b *= glatt((h - s.y - 0.5) / 1.2); }
+      if (map.kind === 'stadt') {
+        for (const s of map.houses) saum = Math.max(saum, 1 - glatt((Math.hypot(Math.max(Math.abs(s.x - x) - s.w / 2, 0), Math.max(Math.abs(s.z - z) - s.d / 2, 0)) - 0.6) / 4.2));
+        for (const s of map.points) saum = Math.max(saum, 1 - glatt((Math.hypot(s.x - x, s.z - z) - s.r) / 3.5));
+      }
+      info[o * 4 + 3] = saum;
+      info[o * 4 + 1] = b;
       // Salzpfannen: rund um die Vorkommen und in den tiefsten flachen Senken, nie auf dem Bahndamm
       let s = 1e9; for (const f of felder) s = Math.min(s, Math.hypot(f.x - x, f.z - z));
-      const flach = 1 - glatt((1 - nor[o * 3 + 1]!) * 30), senke = glatt((tief + 0.12 - h) / 0.5) * glatt((gleisAbstand(map.rail, x, z) - 4) / 5);
-      info[o * 3 + 2] = Math.max(1 - glatt((s - 3.5) / 7.5), senke) * flach * (1 - b);
+      const flach = 1 - glatt((1 - nor[o * 3 + 1]!) * 30), senke = neu ? 0 : glatt((tief + 0.12 - h) / 0.5) * glatt((gleisAbstand(map.rail, x, z) - 4) / 5);
+      info[o * 4 + 2] = Math.max(1 - glatt((s - 3.5) / 7.5), senke) * flach * (1 - b);
     }
     const idx = new Uint32Array((w - 1) * (w - 1) * 6);
     let k = 0;
@@ -124,15 +176,18 @@ export class Ground {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    g.setAttribute('aInfo', new THREE.BufferAttribute(info, 3));
+    g.setAttribute('aInfo', new THREE.BufferAttribute(info, 4));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
-    const mat = patch(new THREE.MeshLambertMaterial(), sh, `gw-terrain-${map.kind}`, (s) => {
+    const land = bodenShader(map, jahreszeit), wege = map.roads.length ? wegeTextur(map) : null;
+    if (wege) this.trash.push(wege);
+    const mat = patch(new THREE.MeshLambertMaterial(), sh, land.key, (s) => {
+      if (wege) s.uniforms.uWege = { value: wege };
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec3 aInfo; varying vec3 vInfo; varying vec3 vWN;')
+        .replace('#include <common>', '#include <common>\nattribute vec4 aInfo; varying vec4 vInfo; varying vec3 vWN;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInfo = aInfo; vWN = normal;');
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vInfo; varying vec3 vWN;')
-        .replace('#include <color_fragment>', TERRAIN_COLOR.replace('/*LAND*/', LAND[map.kind]))
+        .replace('#include <common>', '#include <common>\nvarying vec4 vInfo; varying vec3 vWN;' + land.kopf + mitSchnee(s.fragmentShader))
+        .replace('#include <color_fragment>', land.farbe)
         .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gwN, 0.)).xyz);');
     });
     const mesh = new THREE.Mesh(g, mat);
@@ -141,11 +196,12 @@ export class Ground {
     return mesh;
   }
 
-  private makeProps(map: GameMap, boden: (x: number, z: number) => number, felder: SaltNode[], still: THREE.Material, sway: THREE.Material): void {
-    const geos = buildProps();
+  private makeProps(map: GameMap, boden: (x: number, z: number) => number, felder: SaltNode[], still: THREE.Material, sway: THREE.Material, jahreszeit: Jahreszeit, aus: Ausfahrt[]): void {
+    const geos: Partial<Record<string, THREE.BufferGeometry>> & ReturnType<typeof buildProps> = buildProps(); angleichen(geos, map.kind, jahreszeit);
+    const neu = NEU.has(map.kind), winter = jahreszeit === 'winter';
     const rnd = rng(map.rocks.length * 31 + map.n + Math.floor(map.heights[map.n * 7]! * 100));
     type Put = [number, number, number, number, number, number]; // x y z rot scale radius
-    const lists: Record<string, Put[]> = { gras: [], busch: [], felsA: [], felsB: [] };
+    const frei = platz(map, felder), lists: Record<string, Put[]> = { gras: [], busch: [], felsA: [], felsB: [] };
     const blocked = (x: number, z: number) => {
       const ix = Math.floor(x / map.tile), iz = Math.floor(z / map.tile);
       return ix < 0 || iz < 0 || ix >= map.n || iz >= map.n || map.blocked[iz * map.n + ix] === 1;
@@ -157,29 +213,31 @@ export class Ground {
     // Felsblöcke im Randgebirge
     for (let i = 0; i < 90; i++) {
       const o = 2 + rnd() * 26, u = rnd() * (map.size + 40) - 20, s = Math.floor(rnd() * 4), x = s === 0 ? -o : s === 1 ? map.size + o : u, z = s === 2 ? -o : s === 3 ? map.size + o : u;
-      if (einschnitt(ausfahrten(map), x, z) > 8) lists[i % 3 ? 'felsA' : 'felsB']!.push([x, boden(x, z) - 0.4, z, rnd() * 6.28, 1 + rnd() * 1.7, 3]);
+      if (einschnitt(aus, x, z) > 8) lists[i % 3 ? 'felsA' : 'felsB']!.push([x, boden(x, z) - 0.4, z, rnd() * 6.28, 1 + rnd() * 1.7, 3]);
     }
     const tries = Math.min(Math.floor((map.size * map.size) / 9), 3200), salz = (x: number, z: number) => felder.reduce((d, f) => Math.min(d, Math.hypot(f.x - x, f.z - z)), 1e9);
     for (let i = 0; i < tries; i++) {
       const x = -12 + rnd() * (map.size + 24), z = -12 + rnd() * (map.size + 24);
-      if (gleisAbstand(map.rail, x, z) < 2.7 || einschnitt(ausfahrten(map), x, z) < 5) continue;
+      if (gleisAbstand(map.rail, x, z) < 2.7 || einschnitt(aus, x, z) < 5) continue;
       // Gras steht in Horsten beieinander, Büsche gern am Fuß der Felsen, auf dem Salz wächst fast nichts
       const horst = Math.sin(x * 0.17 + 2 + Math.sin(z * 0.09)) + Math.cos(z * 0.15 + x * 0.06) + rnd() * 1.3, fels = blocked(x + 3, z) || blocked(x - 3, z) || blocked(x, z + 3) || blocked(x, z - 3);
       if (salz(x, z) < 8) continue;
+      if (neu && !frei(x, z, 0.7) || winter && rnd() < 0.45 || map.kind === 'oase' && rnd() < 0.62 || map.kind === 'hochgebirge' && rnd() < 0.35) continue;
       if (horst < 1.35 && rnd() < 0.86) continue;
       const kind = rnd() < (fels ? 0.45 : 0.15) ? 'busch' : 'gras', cap = kind === 'gras' ? 700 : 210, l = lists[kind]!;
       if (l.length < cap) l.push([x, boden(x, z) - 0.05, z, rnd() * 6.28, (kind === 'busch' ? 0.6 : 0.75) + rnd() * 0.75, 0.6]);
     }
+    if (neu) for (const [name, liste] of Object.entries(pflanzen(map, boden, frei, aus, jahreszeit))) if (liste.length) { lists[name] = liste; geos[name] = baueDeko(name as Deko, jahreszeit); }
     const mt = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     for (const [name, list] of Object.entries(lists)) {
-      const g = geos[name as keyof typeof geos];
+      const g = geos[name]!;
       if (!list.length) { g.dispose(); continue; }
-      const mesh = new THREE.InstancedMesh(g, name === 'gras' ? sway : still, list.length);
+      const mesh = new THREE.InstancedMesh(g, name === 'gras' || name === 'schilf' ? sway : still, list.length);
       list.forEach(([x, y, z, rot, s], i) => mesh.setMatrixAt(i, mt.compose(p.set(x, y, z), q.setFromAxisAngle(up, rot), sc.set(s, s, s))));
-      mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = name !== 'gras';
-      if (name === 'gras' || name === 'busch') this.small.push(mesh);
+      mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = !FLACH.has(name);
+      if (KLEIN.has(name)) this.small.push(mesh);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      this.props.push({ mesh, all: (mesh.instanceMatrix.array as Float32Array).slice(), pad: name.startsWith('fels') ? 7 : 2.5 });
+      this.props.push({ mesh, all: (mesh.instanceMatrix.array as Float32Array).slice(), pad: KLEIN.has(name) ? 2.5 : 7 });
       this.group.add(mesh); this.trash.push(g, mesh);
     }
   }
@@ -213,62 +271,72 @@ export class Ground {
   dispose(): void { for (const t of this.trash) t.dispose(); }
 }
 
+/** Deko ganz ohne Schatten, und Kleinzeug, das nur auf hoher Stufe einen wirft */
+const FLACH = new Set(['gras', 'schilf']), KLEIN = new Set(['gras', 'busch', 'schilf', 'schrott']);
+
+/** Prüft, ob Deko mit Radius r auf Straßen, Gleisen, Rohstoffkreisen, Häusern, Salz oder im Wasser stünde */
+function platz(map: GameMap, felder: SaltNode[]): (x: number, z: number, r: number) => boolean {
+  const strasse = map.kind === 'stadt' ? 2.9 : 2.3;
+  return (x, z, r) => !(
+    map.points.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + r)
+    || map.houses.some((h) => Math.abs(h.x - x) < h.w / 2 + 0.5 + r && Math.abs(h.z - z) < h.d / 2 + 0.5 + r)
+    || map.water.some((w) => Math.hypot(w.x - x, w.z - z) < w.r * 1.3 && heightAt(map, x, z) < w.y + 0.06)
+    || felder.some((f) => Math.hypot(f.x - x, f.z - z) < 3 + r)
+    || gleisAbstand(map.rail, x, z) < 2.4 + r
+    || map.roads.some((w) => gleisAbstand(w, x, z) < strasse + r));
+}
+
+type Setzung = [number, number, number, number, number, number];
+/** Bäume und Gerät der neuen Landschaften. Was massiv aussieht, steht auf gesperrten Kacheln oder jenseits des Rands. */
+function pflanzen(map: GameMap, boden: (x: number, z: number) => number, frei: (x: number, z: number, r: number) => boolean, aus: Ausfahrt[], zeit: Jahreszeit): Partial<Record<Deko, Setzung[]>> {
+  const q = rng(map.n * 131 + Math.floor(map.heights[map.n * 5 + 3]! * 1000)), k = map.kind, S = map.size, out: Partial<Record<Deko, Setzung[]>> = {};
+  const zu = (x: number, z: number) => { const ix = Math.floor(x / map.tile), iz = Math.floor(z / map.tile); return ix < 0 || iz < 0 || ix >= map.n || iz >= map.n || map.blocked[iz * map.n + ix] === 1; };
+  const steil = (x: number, z: number) => Math.hypot(boden(x + 1, z) - boden(x - 1, z), boden(x, z + 1) - boden(x, z - 1)) / 2;
+  const setze = (d: Deko, x: number, z: number, s: number, r: number, cap: number, tiefer = 0.1, rot = q() * 6.28): boolean => {
+    const l = (out[d] ??= []); if (l.length >= cap || !frei(x, z, r) || einschnitt(aus, x, z) < 4 + r) return false;
+    l.push([x, boden(x, z) - tiefer, z, rot, s, r]); return true;
+  };
+  /** Rand nach Süden nur dünn bepflanzen, dort stünde es vor der Kamera */
+  const streu = (rand: number) => { const x = -rand + q() * (S + 2 * rand), z = -rand + q() * (S + 1.3 * rand); return [x, z] as const; };
+  const flaeche = (S / 160) ** 2;
+  if (k === 'oase') {
+    for (const w of map.water) {
+      for (let i = 0, n = Math.min(26 + w.r * 5, 110); i < n; i++) { // Palmen in Gruppen am Ufer
+        const gr = Math.floor(q() * 7), a = gr * 0.9 + q() * 0.55, d = w.r * (0.92 + q() * 0.3) + q() * q() * 9, x = w.x + Math.cos(a) * d, z = w.z + Math.sin(a) * d;
+        if (zu(x, z) || q() < 0.3) setze('palme', x, z, 0.8 + q() * 0.5, 0.5, 170);
+      }
+      for (let i = 0, n = 60 + w.r * 14; i < n; i++) { // Schilf dicht am Wasser, Gras weiter draußen
+        const a = q() * 6.28, d = w.r * (0.85 + q() * 0.25) + q() * q() * (6 + w.r * 0.4), x = w.x + Math.cos(a) * d, z = w.z + Math.sin(a) * d; setze('schilf', x, z, 0.6 + q() * 0.55, 0.2, 520, 0.08);
+      }
+    }
+  } else if (k === 'hochgebirge') {
+    for (let i = 0; i < 5200 * flaeche; i++) {
+      const [x, z] = streu(24), wald = Math.sin(x * 0.11 + 1.7 * Math.sin(z * 0.06)) + Math.cos(z * 0.13 + 0.8) + q() * 0.7, st = steil(x, z); if (wald < 0.25 || !zu(x, z) || st > 1.5) continue;
+      setze(Math.sin(x * 0.05 + z * 0.07) + q() * 0.8 > 0.75 ? 'kiefer' : 'tanne', x, z, 0.62 + q() * 0.55, 0.9, 520 * flaeche, 0.25);
+    }
+  } else if (k === 'revier') {
+    for (let i = 0; i < 1500 * flaeche; i++) { const [x, z] = streu(16); if (Math.sin(x * 0.14) + Math.cos(z * 0.12 + 1) + q() * 0.8 > 0.95 && zu(x, z) && steil(x, z) < 1) setze('birke', x, z, 0.75 + q() * 0.5, 0.6, 130 * flaeche, 0.15); }
+    for (let i = 0; i < 700 * flaeche; i++) { const [x, z] = streu(7); if (zu(x, z) && steil(x, z) < 0.6 && !(out.lore ?? []).some((l) => Math.hypot(l[0] - x, l[2] - z) < 11)) setze('lore', x, z, 1, 2, 26 * flaeche, 0.02); }
+    for (let i = 0; i < 260 * flaeche; i++) { const [x, z] = streu(5); if ((zu(x + 3, z) || zu(x - 3, z) || zu(x, z + 3) || zu(x, z - 3)) && steil(x, z) < 0.6) setze('schrott', x, z, 0.7 + q() * 0.4, 0.8, 80 * flaeche, 0.03); }
+  } else if (k === 'stadt') {
+    for (const w of map.roads) for (let j = 1, rest = 6; j < w.length; j++) { // lockere Reihe neben der Straße
+      const a = w[j - 1]!, b = w[j]!, l = Math.hypot(b.x - a.x, b.z - a.z) || 1, rx = (b.z - a.z) / l, rz = -(b.x - a.x) / l;
+      for (; rest < l; rest += 7 + q() * 6) { const t = rest / l, s = q() < 0.5 ? -1 : 1, o = 4.1 + q() * 0.5; setze('baum', a.x + (b.x - a.x) * t + rx * o * s, a.z + (b.z - a.z) * t + rz * o * s, 0.62 + q() * 0.2, 0.7, 90 * flaeche); }
+      rest -= l;
+    }
+    for (let i = 0; i < 1500 * flaeche; i++) { const [x, z] = streu(24); if (zu(x, z) && Math.sin(x * 0.1 + 2) + Math.cos(z * 0.11) + q() * 0.9 > 0.95 && steil(x, z) < 0.8) setze('baum', x, z, 0.8 + q() * 0.55, 0.9, 210 * flaeche, 0.15); }
+    // Feldmauern nur auf dem gesperrten Randstreifen und in den Hügeln
+    for (let i = 0; i < 260 * flaeche; i++) {
+      const [x, z] = streu(20), rot = q() < 0.5 ? -0.21 : 1.36, n = 2 + Math.floor(q() * 4);
+      for (let j = 0; j < n; j++) { const mx = x + Math.cos(rot) * 4 * j, mz = z - Math.sin(rot) * 4 * j; if (![-2, 0, 2].every((o) => zu(mx + Math.cos(rot) * o, mz - Math.sin(rot) * o)) || steil(mx, mz) > 0.3) break; setze('mauer', mx, mz, 1, 1.2, 80 * flaeche, 0.12, rot); }
+    }
+  }
+  if (zeit === 'winter' && k !== 'hochgebirge') delete out.schilf;
+  return out;
+}
+
 /** Höhe, unter der nur das tiefste Zehntel des freien Geländes liegt */
 function tiefland(map: GameMap): number {
   const h: number[] = []; for (let i = 0; i < map.n * map.n; i++) if (!map.blocked[i]) h.push(map.heights[Math.floor(i / map.n) * (map.n + 1) + (i % map.n)]!);
   h.sort((a, b) => a - b); return h[Math.floor(h.length * 0.1)] ?? -99;
 }
-
-/** Eigene Farbstimmung je Kartentyp, vor Salz und Fels auf die Erde gerechnet */
-const LAND: Record<GameMap['kind'], string> = {
-  paesse: '',
-  pfanne: 'erde = mix(erde, vec3(dot(erde, vec3(.34))) * vec3(1.42, 1.36, 1.22), .62);',
-  schlucht: 'erde *= vec3(1.10, .80, .66);',
-};
-
-const TERRAIN_COLOR = /* glsl */ `
-vec2 gp = vWP.xz; float gH = vWP.y;
-vec4 nA = texture2D(uNoise, gp * .0137);
-vec4 nB = texture2D(uNoise, mat2(.819,.574,-.574,.819) * gp * .071);
-vec4 nC = texture2D(uNoise, mat2(.602,-.799,.799,.602) * gp * .31);
-vec3 gwN = normalize(vWN);
-float slope = 1. - gwN.y;
-float rock = smoothstep(.09, .22, slope + (nB.r - .5) * .12 + (nC.g - .5) * .06);
-rock = max(rock, smoothstep(.30, .85, vInfo.y + (nB.r - .5) * .5 + (nC.r - .5) * .25) * .85);
-// Trockener Boden: Staub, rötliche Erde, Schotterfelder, Matten aus altem Gras
-vec3 erde = mix(vec3(.42,.30,.195), vec3(.62,.485,.335), smoothstep(.30, .70, nA.g * .6 + nB.r * .4));
-erde = mix(erde, vec3(.47,.275,.18), smoothstep(.55, .8, nA.r) * .5);
-float schotter = smoothstep(.50, .66, nA.b * .35 + nB.g * .65 + (.5 - vInfo.x) * .5) * (1. - rock);
-erde = mix(erde, mix(vec3(.30,.245,.20), vec3(.55,.46,.37), smoothstep(.35, .65, nC.g)), schotter * .72);
-float halm = smoothstep(.52, .72, nA.g * .4 + nB.b * .2 + nC.b * .45) * (1. - schotter);
-erde = mix(erde, vec3(.46,.40,.20), halm * .55);
-vec4 nD = texture2D(uNoise, mat2(.31,.95,-.95,.31) * gp * .83);
-erde *= .80 + .40 * mix(nC.r, nD.r, .5);
-erde *= mix(1., .62 + .76 * nD.g, .2 + schotter * .55);
-/*LAND*/
-gwN = normalize(gwN + vec3(nC.b - .5, 0., nC.a - .5) * (.30 + rock * .6 + schotter * .3) + vec3(nD.b - .5, 0., nD.a - .5) * (.05 + schotter * .35));
-// Salzpfanne: heller Teller mit ausgefranstem Rand und Schwundrissen
-float pfanne = smoothstep(.34, .60, vInfo.z + (nB.r - .5) * .55 + (nC.r - .5) * .16) * (1. - rock);
-if (pfanne > .01) {
-  vec2 q = gp * .62 + (nB.ba - .5) * .7, qi = floor(q), qf = q - qi; float d1 = 9., d2 = 9.;
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    vec2 o = vec2(float(x), float(y)), k = qi + o, h = fract(sin(vec2(dot(k, vec2(127.1, 311.7)), dot(k, vec2(269.5, 183.3)))) * 43758.5453);
-    float d = length(o + .15 + h * .7 - qf); if (d < d1) { d2 = d1; d1 = d; } else d2 = min(d2, d);
-  }
-  float e = d2 - d1, fw = fwidth(q.x) + fwidth(q.y), riss = 1. - smoothstep(.02, .07 + fw, e), wulst = smoothstep(.04, .10, e) * (1. - smoothstep(.10, .26, e));
-  vec3 sa = mix(vec3(.74,.67,.58), vec3(.93,.90,.86), smoothstep(.25, .7, nB.g + (nC.r - .5) * .4));
-  sa = mix(sa * (1. + wulst * .12), vec3(.42,.32,.23), riss * .75 * (1. - smoothstep(.25, .8, fw)));
-  sa = mix(sa, vec3(.78,.60,.55), smoothstep(.55, .8, nA.r) * .35);
-  erde = mix(erde, sa, pfanne); gwN = normalize(mix(gwN, vec3(0., 1., 0.), pfanne * .7));
-}
-// Fels in waagerechten Schichten: jede Bank mit eigener Farbe, dunkle Fugen dazwischen
-float lage = gH * 1.35 + (nB.r - .5) * .7 + (nA.r - .5) * 1.6, bank = floor(lage), lf = lage - bank, hs = fract(sin(bank * 12.9898) * 43758.5453);
-vec3 rk = hs < .3 ? vec3(.37,.215,.15) : hs < .55 ? vec3(.54,.39,.27) : hs < .8 ? vec3(.32,.24,.195) : vec3(.68,.56,.43);
-rk = mix(rk, vec3(.44,.31,.22), .28) * (.62 + .62 * mix(nC.r, nD.r, .4));
-float lw = clamp(fwidth(lage) * 1.2, .02, .5), fuge = 1. - smoothstep(.05, .14 + lw, min(lf, 1. - lf));
-rk *= 1. - fuge * .5 * (1. - smoothstep(.3, .9, lw)); rk *= .86 + .28 * lf;
-rk = mix(rk, erde * .92, smoothstep(.80, .97, gwN.y) * .55);
-vec3 gc = mix(erde, rk, rock);
-gc *= mix(.70, 1.10, smoothstep(.18, .72, vInfo.x));
-gc *= .88 + .2 * smoothstep(.3, .62, texture2D(uNoise, gp * .0042 + uTime * .0011).r); // Wolkenschatten
-diffuseColor.rgb = gc;`;

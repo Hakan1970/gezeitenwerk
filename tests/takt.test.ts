@@ -24,4 +24,8 @@ describe('Bildrate', () => {
     expect(stufe).toBe(0);
   });
   it('behält auf jeder Stufe Schatten', () => { for (const s of STUFEN) expect(s.schatten).toBeGreaterThan(0); });
+  it('nimmt das Wetter mit jeder Stufe zurück, zuletzt bleibt nur Dunst', () => {
+    STUFEN.forEach((s, i) => { if (i) expect(s.wetter).toBeLessThanOrEqual(STUFEN[i - 1]!.wetter); });
+    expect(STUFEN[0]!.wetter).toBe(1); expect(STUFEN[STUFEN.length - 1]!.wetter).toBe(0);
+  });
 });

@@ -90,8 +90,8 @@ function wagen(art: number): Geo {
 /** schatten: so viele Ecken am Anfang des Netzes werfen Schatten */
 export interface Bahn { geo: THREE.BufferGeometry; schatten: number }
 
-/** boden: Geländehöhe auch jenseits des Kartenrands */
-export function buildBahn(map: GameMap, boden: (x: number, z: number) => number): Bahn {
+/** boden: Geländehöhe auch jenseits des Kartenrands; schneisen: alle Einschnitte, auch die der Straßen */
+export function buildBahn(map: GameMap, boden: (x: number, z: number) => number, schneisen = ausfahrten(map)): Bahn {
   const g = new Geo(), s = new Geo(), q = rng(map.rail.length * 7 + 3), aus = ausfahrten(map), size = map.size;
   const draussen = (x: number, z: number) => Math.max(-x, -z, x - size, z - size);
   const draht = (a: Punkt, b: Punkt, hang: number) => {
@@ -150,8 +150,9 @@ export function buildBahn(map: GameMap, boden: (x: number, z: number) => number)
   // Hochspannung im Randgebirge: Gittermasten außerhalb des Spielfelds, im Norden und an den Seiten
   let alt: Punkt[] | null = null;
   const weg: [number, number][] = []; for (let z = size * 0.82; z > 0; z -= 27) weg.push([-9, z]); for (let x = 12; x < size; x += 27) weg.push([x, -9]); for (let z = 8; z < size * 0.8; z += 27) weg.push([size + 9, z]);
+  if (map.kind === 'oase' || map.kind === 'hochgebirge') weg.length = 0; // in der Wildnis keine Leitung
   for (let i = 0; i < weg.length; i++) {
-    const [x, z] = weg[i]!; if (einschnitt(aus, x, z) < 7) continue;
+    const [x, z] = weg[i]!; if (einschnitt(schneisen, x, z) < 7) continue;
     const e = weg[Math.min(i + 1, weg.length - 1)]!, f = weg[Math.max(i - 1, 0)]!, yaw = Math.atan2(e[0] - f[0], e[1] - f[1]), y = boden(x, z) - 0.6, c = Math.cos(yaw), d = -Math.sin(yaw), H = 11.5;
     const eck = (k: number, w: number, h: number) => { const a = (k % 4) * (PI / 2) + PI / 4 + yaw; return [x + Math.sin(a) * w, y + h, z + Math.cos(a) * w] as const; };
     for (let st = 0; st < 5; st++) { const h0 = (H * st) / 5, h1 = (H * (st + 1)) / 5, w0 = 1.35 - st * 0.24, w1 = 1.35 - (st + 1) * 0.24; for (let k = 0; k < 4; k++) { s.beam(GITTER, ...eck(k, w0, h0), ...eck(k, w1, h1), 0.075, 0.07, 4, true); s.beam(GITTER, ...eck(k, w0, h0), ...eck(k + 1, w1, h1), 0.04, 0.04, 3, true); } }
@@ -162,5 +163,6 @@ export function buildBahn(map: GameMap, boden: (x: number, z: number) => number)
   }
   const schatten = s.ecken; s.merge(g, 0, 0, 0);
   const geo = s.build(0); geo.deleteAttribute('aMask');
+  if (!schatten) geo.boundingSphere = new THREE.Sphere();
   return { geo, schatten };
 }
