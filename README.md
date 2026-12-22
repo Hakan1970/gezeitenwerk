@@ -1,8 +1,10 @@
-# Gezeitenwerk
+# Kaltjoch
 
 Ein eigenes Echtzeit-Strategiespiel für Browser und Handy. Moderner Krieg um 2005 in erfundenen Ländern: Halmark, das Bergbauland Varnholt und der Konzern Thalvor kämpfen auf einer trockenen Hochebene um Salz, Pässe und die einzige Bahnlinie. Gebaut wird mit Baufahrzeugen, die zum Bauplatz fahren und dort arbeiten.
 
-Alle Modelle, Klänge, Icons, Porträts, Karten und Texte entstehen im Code dieses Projekts. Es werden keine Dateien oder Inhalte anderer Spiele verwendet. Länder, Abzeichen und Personen sind frei erfunden.
+Das Spiel hieß früher Gezeitenwerk, Repository und Adresse tragen noch den alten Namen.
+
+Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projekts. Waffen, Explosionen und Motoren sind gemeinfreie Aufnahmen (CC0), Musik und Funksprüche eigene Stücke und Texte, siehe [Quellen](tools/ton/quellen.md). Es werden keine Dateien oder Inhalte anderer Spiele verwendet. Länder, Abzeichen und Personen sind frei erfunden.
 
 **[Jetzt im Browser spielen](https://hakan1970.github.io/gezeitenwerk/)**, am PC oder am Handy.
 

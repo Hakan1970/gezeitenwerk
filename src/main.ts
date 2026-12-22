@@ -24,7 +24,7 @@ type GameRoute = Extract<Route, { s: 'game' }>;
 const AUTOSAVE = 60;
 const app = document.getElementById('app')!;
 const sound = createSound();
-sound.setVolume(settings.volume);
+sound.setVolume(settings.volume); sound.setMusic(settings.music);
 
 // ---- Weg durch die Bildschirme ----------------------------------------------
 // stack ist die Wahrheit, der Verlauf des Browsers trägt nur die Tiefe und liefert die Zurück-Taste.
@@ -78,6 +78,7 @@ function show(): void {
   running?.stop();
   run++;
   const r = top();
+  sound.scene(r.s === 'game' ? 'spiel' : 'menue');
   if (r.s === 'game') { void play(r); return; }
   const el = r.s === 'menu' ? buildMenu(nav)
     : r.s === 'campaign' ? buildCampaign(nav, r)

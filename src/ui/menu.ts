@@ -31,7 +31,7 @@ export function buildMenu(nav: Nav): HTMLElement {
   const scene = h('div', { class: 'sky' });
   scene.innerHTML = SCENE;
   return h('main', { class: 'menu home' }, scene,
-    h('header', {}, h('h1', { tabindex: '-1' }, 'Gezeitenwerk'), h('p', {}, 'Krieg um die einzige Bahnlinie durchs Gebirge')),
+    h('header', {}, h('h1', { tabindex: '-1' }, 'Kaltjoch'), h('p', {}, 'Krieg um die einzige Bahnlinie durchs Gebirge')),
     h('nav', { class: 'berth', 'aria-label': 'Hauptmenü' },
       cont,
       camp,

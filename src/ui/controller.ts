@@ -183,7 +183,7 @@ export class Controller {
       if (keep.length !== l.length) { this.selected.clear(); keep.forEach(e => this.selected.add(e.id)); }
     }
     this.mode = 'normal'; this.sticky = false;
-    if (this.selected.size && !quiet) this.ctx.sound.ui('select');
+    if (this.selected.size && !quiet) { this.ctx.sound.ui('select'); this.say('wahl'); }
     this.changed();
   }
   toggle(id: number): void {
@@ -263,7 +263,12 @@ export class Controller {
     return true;
   }
   fail(reason: string): void { this.ctx.sound.ui('error'); this.notify(reason, 'warn'); if (this.touch) vibrate([20, 40, 20]); }
-  private ordered(at: Vec2, c: 'move' | 'attack' | 'harvest' | 'repair'): void { this.ctx.renderer.ping(at, c); this.ctx.sound.ui('order'); }
+  private ordered(at: Vec2, c: 'move' | 'attack' | 'harvest' | 'repair'): void { this.ctx.renderer.ping(at, c); this.ctx.sound.ui('order'); this.say(c === 'attack' ? 'feuer' : 'los'); }
+  /** Die häufigste eigene Truppenart der Auswahl meldet sich am Funk */
+  private say(what: 'wahl' | 'los' | 'feuer'): void {
+    const n = new Map<UnitKind, number>(); for (const e of this.units()) n.set(e.kind as UnitKind, (n.get(e.kind as UnitKind) ?? 0) + 1);
+    const k = [...n].sort((a, b) => b[1] - a[1])[0]?.[0]; if (k) this.ctx.sound.say(what, k, this.state.factions[0]);
+  }
   setMode(m: Mode, sticky = false): void {
     this.cancelPlacing();
     this.mode = this.mode === m ? 'normal' : m; this.sticky = sticky && this.mode !== 'normal';
@@ -516,7 +521,7 @@ export class Controller {
     const team = this.sendable(g), crew = team.map(e => e.id), later = team.length > 0 && team.every(e => e.state === 'build');
     if (!crew.length) { this.fail(this.whyNoBuilder()); return false; }
     if (!this.send({ type: 'build', ids: crew, kind: g.kind, at: { x: g.x, z: g.z } })) return false;
-    this.ctx.sound.ui('place'); if (this.touch) vibrate(25);
+    this.ctx.sound.ui('place'); this.ctx.sound.say('los', 'bauwagen', this.state.factions[0]); if (this.touch) vibrate(25);
     this.plans.push({ kind: g.kind, x: g.x, z: g.z });
     if (later && !again) this.notify(`Vorgemerkt: ${BUILDINGS[g.kind].name}. Das Baufahrzeug macht erst seinen Bau fertig.`);
     if (again && this.state.players[0].salt >= BUILDINGS[g.kind].cost) this.checkGhost(); else this.cancelPlacing();
