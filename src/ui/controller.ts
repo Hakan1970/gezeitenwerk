@@ -1,4 +1,4 @@
-import { BUILDINGS, FACTIONS, POWERS, TECH_COST, UNITS, boostOf, costOf, defOf, isUnitKind, liftOf } from '../shared/data';
+import { AUSBAU, BUILDINGS, FACTIONS, POWERS, TECH_COST, UNITS, boostOf, costOf, defOf, isUnitKind, liftOf } from '../shared/data';
 import { heightAt, tileIndex } from '../shared/terrain';
 import type { Funk, BuildingKind, Command, Entity, FactionId, Kind, PowerId, SaltNode, TechId, UIContext, UnitKind, Vec2, Wreck } from '../shared/types';
 import type { Cam } from './camera';
@@ -22,7 +22,7 @@ const escortAt = (e: Entity): number => { const j = UNITS[e.kind as UnitKind].ja
 /** Farbe der Zielvorschau */
 const AIM_COLOR: Partial<Record<PowerId, string>> = { aufklaerung: '#6bcfba', versorgung: '#9fdc8c', trommelfeuer: '#ff7a57', bergung: '#d9a066', funkstoerung: '#f0b549' };
 export interface Aim { x: number; z: number; r: number; color: string }
-type Held = { kind: BuildingKind; x: number; z: number; ok: boolean };
+type Held = { kind: BuildingKind; x: number; z: number; ok: boolean; dir: number };
 
 /** Auswahl, Befehle und Bauplatz. Kennt kein HUD, nur Rückrufe. */
 export class Controller {
@@ -433,6 +433,14 @@ export class Controller {
     this.changed();
   }
 
+  /** Gebäude ausbauen; läuft der Ausbau schon, bricht der Druck ihn ab */
+  extend(id: number): void {
+    const b = this.state.entities.get(id), a = b?.ausbau ?? null;
+    if (!b || !AUSBAU[b.kind as BuildingKind] || a === 1) return;
+    if (this.send({ type: a === null ? 'upgrade' : 'cancelUpgrade', buildingId: id })) this.ctx.sound.ui('queue');
+    this.changed();
+  }
+
   // ---- Kommandofähigkeiten -------------------------------------------------
   power(id: PowerId) { return this.state.players[0].powers.find(p => p.id === id); }
   /** Warum die Fähigkeit gerade nicht geht; leer, wenn sie bereit ist */
@@ -536,7 +544,7 @@ export class Controller {
       }
     }
     this.view.aim = null; this.aiming = null;
-    this.view.ghost = { kind, x: 0, z: 0, ok: false };
+    this.view.ghost = { kind, x: 0, z: 0, ok: false, dir: 0 };
     this.moveGhost(p);
     this.ctx.sound.ui('click'); this.changed();
   }
@@ -560,6 +568,13 @@ export class Controller {
     if (s.x === g.x && s.z === g.z) return;
     g.x = s.x; g.z = s.z; this.checkGhost();
   }
+  /** Vorschau um Viertelschritte drehen; der Bau beginnt erst mit der Bestätigung */
+  turn(steps: number): void {
+    const g = this.view.ghost;
+    if (!g) return;
+    g.dir = (((g.dir + steps) % 4) + 4) % 4;
+    this.ctx.sound.ui('tab'); if (this.touch) vibrate(15); this.changed();
+  }
   checkGhost(): void {
     const g = this.view.ghost;
     if (!g) return;
@@ -571,7 +586,7 @@ export class Controller {
     if (!g) return false;
     const team = this.sendable(g), crew = team.map(e => e.id), later = team.length > 0 && team.every(e => e.state === 'build');
     if (!crew.length) { this.fail(this.whyNoBuilder()); return false; }
-    if (!this.send({ type: 'build', ids: crew, kind: g.kind, at: { x: g.x, z: g.z } })) return false;
+    if (!this.send({ type: 'build', ids: crew, kind: g.kind, at: { x: g.x, z: g.z }, dir: g.dir })) return false;
     this.ctx.sound.ui('place'); this.ctx.sound.say('bau', 'bauwagen', this.state.factions[0]); if (this.touch) vibrate(25);
     this.plans.push({ kind: g.kind, x: g.x, z: g.z });
     if (later && !again) this.notify(`Vorgemerkt: ${BUILDINGS[g.kind].name}. Das Baufahrzeug macht erst seinen Bau fertig.`);

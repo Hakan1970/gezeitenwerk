@@ -97,6 +97,16 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   flugplatz: { name: 'Flugplatz', info: 'Baut Kampfhubschrauber und Jagdbomber. Vier Stellplätze zum Nachladen und Reparieren.', cost: 800, time: 20, hp: 1900, radius: 4, sight: 22, power: -25, footprint: 4, needs: ['fabrik'] },
 };
 
+/** Ausbau eines einzelnen Gebäudes, einmal je Gebäude. power: zusätzlicher Strom, range und damage: Faktor auf die Waffe */
+export interface AusbauDef { name: string; /** Wirkung in zwei, drei Wörtern für die Karte */ kurz: string; info: string; cost: number; time: number; power?: number; range?: number; damage?: number }
+/** Wer hier ein Gebäude einträgt, bekommt die Ausbaukarte in dessen Auswahl von selbst */
+export const AUSBAU: Partial<Record<BuildingKind, AusbauDef>> = {
+  kraftwerk: { name: 'Zweite Turbine', kurz: '+20 Strom', info: 'Dieses Kraftwerk liefert 20 Strom mehr.', cost: 150, time: 12, power: 20 },
+  turm: { name: 'Feuerleitgerät', kurz: 'Weiter, härter', info: 'Dieser Turm schießt ein Zehntel weiter und trifft ein Fünftel härter.', cost: 200, time: 12, range: 1.1, damage: 1.2 },
+};
+/** Blickrichtung zu einer Ausrichtung in Vierteldrehungen, gezählt wie Entity.heading */
+export const dirAngle = (dir: number): number => (dir * Math.PI) / 2;
+
 /** kommando zuletzt: teuer, aber so lässt sich eine zweite Basis gründen */
 export const BUILD_ORDER: BuildingKind[] = ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'lage', 'turm', 'flugplatz', 'kommando'];
 /** Reiseflughöhe in Metern, nur für Darstellung und Bedienung; die Regeln kennen nur Entity.alt */
@@ -239,4 +249,4 @@ export const costOf = (f: FactionId, k: UnitKind): number => {
 };
 
 /** Bei jeder Änderung an Regeln, Werten, Karten oder Missionen erhöhen: alte Spielstände passen dann nicht mehr. */
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;

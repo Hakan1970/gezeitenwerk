@@ -1,5 +1,5 @@
 import type { BuildingKind, Difficulty, FactionId, PowerId, Side, TechId, UnitKind, Vec2 } from '../shared/types';
-import { BUILDINGS, FACTIONS, POWERS, SALVO, TECH_COST, TICK, UNITS, costOf } from '../shared/data';
+import { AUSBAU, BUILDINGS, FACTIONS, POWERS, SALVO, TECH_COST, TICK, UNITS, costOf } from '../shared/data';
 import { TILE } from './map';
 import type { Rng } from './rng';
 import { CONVOY, type Ent, type World } from './world';
@@ -244,10 +244,11 @@ export class Computer {
   private build(t: number): void {
     const { w, side, cfg } = this, p = w.state.players[side], free = this.crewWork();
     this.saving = 0;
+    this.extend();
     // ohne freies Baufahrzeug gibt es nichts zu planen und nichts zu sparen
     if (!free.length) return;
     let margin = 0;
-    for (const b of w.buildings) if (b.side === side) margin += BUILDINGS[b.kind as BuildingKind].power;
+    for (const b of w.buildings) if (b.side === side) margin += BUILDINGS[b.kind as BuildingKind].power + (b.ausbau !== null ? AUSBAU[b.kind as BuildingKind]?.power ?? 0 : 0);
     for (const b of w.planned(side)) margin += BUILDINGS[b.kind].power;
     const due = (list: number[]): number => { let n = 0; for (const s of list) if (t >= s) n++; return n; };
     const plan: BuildingKind[] = [];
@@ -288,6 +289,16 @@ export class Computer {
     // Ohne Gebäude und ohne Salz ist nichts mehr zu retten: letzter Vorstoß statt Versteckspiel
     if (!w.buildings.some((b) => b.side === side) && p.salt < BUILDINGS.kraftwerk.cost) for (const u of free) if (w.isIdle(u)) w.command(side, { type: 'move', ids: [u.id], to: this.enemy });
   }
+  /** Gebäude ausbauen, eins nach dem anderen und nur aus dem Überschuss. In Missionen bleibt die Stärke beim Drehbuch. */
+  private extend(): void {
+    const { w, side, cfg } = this;
+    if (w.state.mission || cfg.tech.max < 2 || w.state.players[side].salt < 1200 || !w.buildings.some((b) => b.side === side && b.kind === 'lage' && b.progress >= 1)) return;
+    const own = w.buildings.filter((b) => b.side === side && b.progress >= 1 && !b.dead && AUSBAU[b.kind as BuildingKind]);
+    if (own.some((b) => b.ausbau !== null && b.ausbau < 1)) return;
+    const b = own.find((o) => o.ausbau === null);
+    if (b) w.command(side, { type: 'upgrade', buildingId: b.id });
+  }
+
   /** Baustelle abseits der Basis, die ein paar Kämpfer decken sollen */
   private outpost: { at: Vec2; until: number; sent: boolean } | null = null;
 

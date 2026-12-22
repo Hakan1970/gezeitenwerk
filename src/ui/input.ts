@@ -7,7 +7,6 @@ export interface InputHooks {
   /** Overlay offen: Spielfeld ignoriert alles */
   blocked(): boolean;
   escape(): void;
-  toggleBuild(): void;
   /** Taste nach ihrer Lage (KeyboardEvent.code) */
   hotkey(code: string): boolean;
   setTouch(on: boolean): void;
@@ -16,7 +15,7 @@ export interface InputHooks {
 }
 interface P { x: number; y: number; sx: number; sy: number }
 
-const TOUCH_R = 28, MOUSE_R = 14, LONG = 360, SLOP = 10, LIFT = 84;
+const TOUCH_R = 28, MOUSE_R = 14, LONG = 360, TURN = 480, AGAIN = 620, SLOP = 10, LIFT = 84;
 
 export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, box: HTMLElement, hold: HTMLElement, hooks: InputHooks): { frame(dt: number): void; dispose(): void } {
   const ac = new AbortController();
@@ -24,7 +23,9 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
 
   // ---- Finger ------------------------------------------------------------
   const pts = new Map<number, P>();
-  let g: 'none' | 'press' | 'pan' | 'pinch' | 'box' | 'ghost' | 'dead' = 'none';
+  let g: 'none' | 'press' | 'pan' | 'pinch' | 'box' | 'ghost' | 'turn' | 'dead' = 'none';
+  /** Bauvorschau hängt am Finger; vorher kann langes Drücken sie noch drehen */
+  let lifted = false;
   let timer = 0, ghostOff = { x: 0, y: 0 }, ghostAt = { x: 0, y: 0 };
   let last = { t: 0, x: 0, y: 0, id: -1, kind: '' };
   const stopTimer = () => { clearTimeout(timer); hold.hidden = true; };
@@ -46,7 +47,9 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
       const p = ctl.project(gh);
       if (Math.hypot(p.x - e.clientX, p.y - e.clientY) < Math.max(ctl.view.aim ? p.r : p.r * 1.6, 64)) {
         g = 'ghost'; ghostOff = { x: p.x - e.clientX, y: p.y - e.clientY }; ghostAt = { x: e.clientX, y: e.clientY };
-        vibrate(8); return;
+        vibrate(8); lifted = !!ctl.view.aim;
+        if (!lifted) timer = window.setTimeout(spin, TURN);
+        return;
       }
     }
     g = 'press';
@@ -57,6 +60,11 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
       g = 'box'; vibrate(30);
       css(hold, 'transform', `translate(${e.clientX}px,${e.clientY}px)`); hold.hidden = false;
     }, LONG);
+  }
+  /** Finger ruht auf der Vorschau: eine Vierteldrehung, und noch eine, solange er liegen bleibt */
+  function spin(): void {
+    if (g !== 'ghost' && g !== 'turn') return;
+    g = 'turn'; ctl.turn(1); timer = window.setTimeout(spin, AGAIN);
   }
   function touchMove(e: PointerEvent): void {
     const p = pts.get(e.pointerId);
@@ -75,7 +83,10 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
     if (g === 'press' && Math.hypot(p.x - p.sx, p.y - p.sy) > SLOP) { stopTimer(); g = 'pan'; return; }
     if (g === 'pan') cam.pan(ox, oy, p.x, p.y);
     else if (g === 'box') { hold.hidden = true; drawBox(p.sx, p.sy, p.x, p.y); }
-    else if (g === 'ghost') ghostAt = { x: p.x, y: p.y };
+    else if (g === 'ghost') {
+      if (!lifted && Math.hypot(p.x - p.sx, p.y - p.sy) > SLOP) { stopTimer(); lifted = true; }
+      ghostAt = { x: p.x, y: p.y };
+    }
   }
   function touchUp(e: PointerEvent, cancel: boolean): void {
     const p = pts.get(e.pointerId);
@@ -184,10 +195,18 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
   on(canvas, 'contextmenu', e => e.preventDefault(), false);
   on(canvas, 'mousedown', e => { if ((e as unknown as MouseEvent).button === 1) e.preventDefault(); }, false);
   on(document, 'gesturestart', e => e.preventDefault(), false);
+  let wheelT = 0, wheelSum = 0, wheelTurn = 0;
   on<WheelEvent>(canvas, 'wheel', e => {
     e.preventDefault();
     if (hooks.blocked()) return;
     const d = e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 400 : 1);
+    // Beim Bauen dreht das Rad die Vorschau, mit Strg zoomt es weiter
+    if (ctl.view.ghost && !e.ctrlKey) {
+      const t = performance.now(); if (t - wheelT > 250) wheelSum = 0;
+      wheelT = t; wheelSum += d;
+      if (Math.abs(wheelSum) >= 40 && t - wheelTurn > 110) { ctl.turn(wheelSum > 0 ? 1 : -1); wheelSum = 0; wheelTurn = t; }
+      return;
+    }
     cam.wheel(e.clientX, e.clientY, Math.exp(Math.max(-240, Math.min(240, d)) * (e.ctrlKey ? 0.01 : 0.0014)));
   }, false);
 
@@ -207,12 +226,12 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
     if (e.repeat) return;
     if (e.code === 'Space') { if (el?.matches?.('button:focus-visible')) return; e.preventDefault(); ctl.jumpAlert(); return; }
     const k = e.key.toLowerCase();
-    if (k === 'a') { if (ctl.units().some(armed)) ctl.setMode('attack'); }
+    if (k === 'r' && ctl.view.ghost) ctl.turn(1);
+    else if (k === 'a') { if (ctl.units().some(armed)) ctl.setMode('attack'); }
     else if (k === 'f') { if (ctl.units().some(mender)) ctl.setMode('repair'); }
     else if (k === 'g') ctl.hop();
     else if (k === 's') ctl.stop();
-    else if (k === 'b') hooks.toggleBuild();
-    else if (k === 'd') ctl.nextBuilder();
+    else if (k === 'd' || k === 'b') ctl.nextBuilder();
     else hooks.hotkey(e.code);
   }, false);
   on<KeyboardEvent>(window, 'keyup', e => { keys.delete(e.key); });
@@ -222,7 +241,7 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
     frame(dt) {
       let dx = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0);
       let dy = (keys.has('ArrowDown') ? 1 : 0) - (keys.has('ArrowUp') ? 1 : 0);
-      if (g === 'ghost') {
+      if (g === 'ghost' && lifted) {
         // Bauteil wandert weich über den Finger, damit er es nicht verdeckt
         const k = reducedMotion() ? 1 : 1 - Math.exp(-dt * 10);
         ghostOff.x += (0 - ghostOff.x) * k; ghostOff.y += (-LIFT - ghostOff.y) * k;

@@ -14,7 +14,7 @@ const WEISS: Mat = { c: '#ded8c8', metal: 0.03, flat: true };
 const GELB: Mat = { c: '#d09c2e', metal: 0.05, flat: true };
 const PI = Math.PI;
 
-export type BuildPart = 'kommando' | 'radar' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'turm' | 'turmkopf' | 'lage' | 'flugplatz' | 'zierH' | 'zierV' | 'zierT';
+export type BuildPart = 'kommando' | 'radar' | 'kraftwerk' | 'turbine' | 'salzwerk' | 'kaserne' | 'fabrik' | 'turm' | 'turmkopf' | 'lage' | 'flugplatz' | 'zierH' | 'zierV' | 'zierT';
 
 /** Sandsackreihe von a nach b, zwei Lagen */
 function saecke(g: Geo, ax: number, az: number, bx: number, bz: number, y = 0.5, lagen = 2): void {
@@ -115,6 +115,10 @@ export function buildBuildings(r: Partial<Record<BuildPart, THREE.BufferGeometry
     const w = new Geo(); // Lüfterrad auf dem Dach, dreht um y
     w.add(cyl(0.12, 0.12, 0.12, 7), STAHL, 0, 0, 0); for (let i = 0; i < 5; i++) { const a = (i / 5) * PI * 2; w.add(box(0.5, 0.03, 0.24, 0), { ...BLECH, c: '#c3c5bb' }, Math.cos(a) * 0.36, 0, -Math.sin(a) * 0.36, 0.35, a, 0); }
     g.merge(w, -1.15, 2.95, -0.75, 0, 0, LUEFTER); r.kraftwerk = g.build(0.35);
+    const t = new Geo(); // Ausbau: zweite Turbine auf dem Hallendach mit eigenem Abgasrohr, Ursprung in Dachhöhe
+    t.add(cyl(0.42, 0.42, 1.7, 12), BLECH, 0, 0.5, 0, PI / 2); for (const z of [-0.5, 0.5]) { t.add(cyl(0.46, 0.46, 0.16, 12), TEAM, 0, 0.5, z, PI / 2); t.add(box(0.7, 0.3, 0.14, 0), BETON2, 0, 0.12, z); }
+    t.add(cyl(0.3, 0.42, 0.34, 12), GELB, 0, 0.5, 0.98, PI / 2); t.add(cyl(0.16, 0.18, 1.7, 8), BLECH2, 0, 1.4, -0.45); t.add(cyl(0.2, 0.2, 0.26, 8), ROT, 0, 2.1, -0.45); t.add(cyl(0.12, 0.12, 0.04, 8), LOCH, 0, 2.26, -0.45);
+    r.turbine = t.build(0.2);
   }
 
   // ---- Salzwerk: Siebhalle, zwei Silos, Förderband, Halde, Abladerampe
