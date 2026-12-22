@@ -75,6 +75,33 @@ const ART = {
   bahn: '<path class="s" d="M11 3L6 29M21 3l5 26M9.500 9h13M8.500 16h15M7 24h18"/>',
   ton: '<path d="M3 11h6l8-7v24l-8-7H3z"/><path class="s" d="M21 11c3 3 3 7 0 10M25 7c5 5 5 13 0 18"/>',
   buch: '<path class="s" d="M16 7C12 4 7 4 3 5v21c4-1 9-1 13 2 4-3 9-3 13-2V5c-4-1-9-1-13 2zM16 7v20"/>',
+  haus: '<path d="M16 3l13 10v3H3v-3z"/><path fill-rule="evenodd" d="M5 17h22v12h-8v-7h-6v7H5z"/>',
+  // Tageszeiten, Jahreszeiten und Wetter
+  morgen: '<path d="M8 22a8 8 0 0 1 16 0z"/><path class="s" d="M2 27h28M16 9V3M6.500 13.500L3 10M25.500 13.500L29 10M13 6l3-3 3 3"/>',
+  mittag: '<circle cx="16" cy="16" r="6.500"/><path class="s" d="M16 2v3M16 27v3M2 16h3M27 16h3M6 6l2 2M24 24l2 2M26 6l-2 2M8 24l-2 2"/>',
+  abend: '<path d="M8 22a8 8 0 0 1 16 0z"/><path class="s" d="M2 27h28M16 3v6M6.500 13.500L3 10M25.500 13.500L29 10M13 6l3 3 3-3"/>',
+  nacht: '<path d="M20 3a13 13 0 1 0 9 18A11 11 0 0 1 20 3z"/><circle class="l" cx="26" cy="8" r="2"/>',
+  fruehling: '<path d="M16 13a5 5 0 1 1 0-10 5 5 0 0 1 0 10zM11 21a5 5 0 1 1 0-10 5 5 0 0 1 0 10zM21 21a5 5 0 1 1 0-10 5 5 0 0 1 0 10z" class="l"/><circle cx="16" cy="13" r="3.500"/><path class="s" d="M16 18v12M16 27c4 0 7-2 8-5"/>',
+  sommer: '<circle cx="16" cy="16" r="8"/><path class="s" d="M16 2v2M16 28v2M2 16h2M28 16h2"/>',
+  herbst: '<path d="M27 4C13 4 5 9 5 18c0 3 1 5 2 6 1 1 3 2 6 2 9 0 14-8 14-22z"/><path class="s" d="M4 29c2-6 5-9 9-13"/>',
+  winter: '<path class="s" d="M16 2v28M4 9l24 14M28 9L4 23M12 4l4 4 4-4M12 28l4-4 4 4"/>',
+  klar: '<circle cx="16" cy="16" r="6.500"/><path class="s" d="M16 2v3M16 27v3M2 16h3M27 16h3M6 6l2 2M24 24l2 2M26 6l-2 2M8 24l-2 2"/>',
+  nebel: '<path class="s" d="M8 8h18M3 14h20M9 20h20M4 26h18"/>',
+  schneesturm: '<path d="M8 17a6 6 0 0 1 1-12 8 8 0 0 1 14 2 5 5 0 0 1 1 10z"/><circle cx="8" cy="23" r="2"/><circle cx="16" cy="23" r="2"/><circle cx="24" cy="23" r="2"/><circle cx="12" cy="29" r="2"/><circle cx="20" cy="29" r="2"/>',
+  sandsturm: '<path class="s" d="M3 6h26M6 12h21M10 18h14M13 24h8M16 29h3"/>',
+  // Rohstoffe der Landschaften
+  wasser: '<path d="M16 2c6 8 10 13 10 18a10 10 0 0 1-20 0c0-5 4-10 10-18z"/>',
+  kohle: '<path d="M9 13l6-6 9 3 1 8-9 4-7-3z"/><path class="l" d="M2 28l3-8 8 4 1 5H2zM17 29l1-5 8-4 4 9z"/>',
+  erz: '<path d="M3 20l6-9 9-2 9 6 2 9-5 5H7z"/><path class="s" d="M8 4l2 3M16 1v4M24 4l-2 3"/>',
+  fracht: '<path fill-rule="evenodd" d="M3 9h26v19H3zM14 9v7l2-1.500 2 1.500V9z"/><path class="l" d="M6 3h20l3 5H3z"/>',
+  // Landschaften
+  land_paesse: '<path d="M1 27L10 9l5 9 2 9z"/><path class="l" d="M17 27l6-19 8 19z"/>',
+  land_pfanne: '<path class="s" d="M2 11h28"/><path class="l" d="M4 16h24l3 12H1z"/><path d="M13 19l3-4 3 4-3 4z"/>',
+  land_schlucht: '<path d="M1 4h9l3 8-2 7 2 9H1z"/><path class="l" d="M31 4h-8l-4 9 2 6-2 9h12z"/>',
+  land_oase: '<path class="s" d="M16 25c0-6 0-10 2-15"/><path d="M18 10C14 5 9 5 6 9c5-1 8 0 12 1zM18 10c5-5 9-4 12 0-5-1-8-1-12 0zM18 10c-2-4-1-7 2-9 1 4 0 6-2 9z"/><path class="l" d="M3 26c4-3 22-3 26 0-4 4-22 4-26 0z"/>',
+  land_hochgebirge: '<path class="l" d="M1 28L16 4l15 24z"/><path d="M16 4l6.500 10.500L19 13l-3 4-3-4-3.500 1.500z"/>',
+  land_revier: '<circle class="s" cx="15" cy="8" r="5"/><path class="s" d="M12 12L7 28M18 12l3 16M9 21h11"/><path class="l" d="M19 28l6-9 6 9z"/>',
+  land_stadt: '<path fill-rule="evenodd" d="M3 11h11v18H3zM6 14v3h2v-3zM10 14v3h2v-3zM6 20v3h2v-3zM10 20v3h2v-3z"/><path class="l" d="M16 4h9v25h-9zM26 16h5v13h-5z"/>',
 };
 export type IconName = keyof typeof ART & string;
 const _kinds: Record<Kind, IconName> = {
@@ -84,14 +111,14 @@ const _kinds: Record<Kind, IconName> = {
   flak: 'flak', heli: 'heli', jet: 'jet', flugplatz: 'flugplatz',
   werkstatt: 'werkstatt', sanitaeter: 'sanitaeter', jaeger: 'jaeger', brand: 'brand', sprenger: 'sprenger', drohne: 'drohne', soeldner: 'soeldner',
   bunker: 'bunker', minen: 'minen', stollen: 'stollen', mast: 'mast',
-  blockwerk: 'blockwerk', grubenkopf: 'grubenkopf', schwarmhof: 'schwarmhof',
+  blockwerk: 'blockwerk', grubenkopf: 'grubenkopf', schwarmhof: 'schwarmhof', haus: 'haus',
 };
 export const kindIcon = (k: Kind): IconName => _kinds[k];
 const _powers: Record<PowerId, IconName> = {
   aufklaerung: 'aufklaerung', versorgung: 'versorgung', trommelfeuer: 'trommelfeuer', bergung: 'bergung', konvoi: 'konvoi', funkstoerung: 'funkstoerung',
   steinschlag: 'steinschlag', grubenbruch: 'grubenbruch', frachtschwarm: 'frachtschwarm',
 };
-const _techs: Record<TechId, IconName> = { trupps: 'schuetzen', fahrzeuge: 'panzer', gebaeude: 'turm', versorgung: 'salz' };
+const _techs: Record<TechId, IconName> = { trupps: 'schuetzen', fahrzeuge: 'panzer', gebaeude: 'turm', versorgung: 'salz', spezial: 'ziel' };
 export const techIcon = (t: TechId): IconName => _techs[t];
 export const powerIcon = (p: PowerId): IconName => _powers[p];
 

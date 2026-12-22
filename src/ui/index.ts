@@ -1,4 +1,4 @@
-import { BUILDINGS, FACTIONS, BUILD_ORDER, POWERS, SIEGE_FROM, TECHS, defOf, isSuper, techStep, isSonderbau } from '../shared/data';
+import { AUSBAU, BUILDINGS, FACTIONS, BUILD_ORDER, POWERS, TECHS, defOf, techStep, isSuper, SIEGE_FROM, isSonderbau } from '../shared/data';
 import { CHAPTERS } from '../campaign/missions';
 import { tileIndex } from '../shared/terrain';
 import type { BuildingKind, Entity, GameEvent, TechId, UIContext } from '../shared/types';
@@ -20,11 +20,12 @@ import { createRadio } from './radio';
 import { SLOTS, slotList } from './saves';
 import type { GameUI, Session } from './session';
 import { settings } from './settings';
+import { punktMeldung, verlustMeldung, wetterMeldung } from './umwelt';
 
 /** Startblick: Basis, sonst die eigene Truppe, sonst die Kartenmitte */
 function lookAt(ctx: UIContext): { x: number; z: number } {
   const st = ctx.game.state, own: Entity[] = [...st.entities.values()].filter(e => e.side === 0);
-  const hq = own.find(e => e.kind === 'kommando') ?? own.find(e => e.isBuilding);
+  const hq = own.find(e => e.kind === 'kommando') ?? own.find(e => e.isBuilding && e.kind !== 'haus');
   if (hq || !own.length) return hq ?? { x: st.map.size / 2, z: st.map.size / 2 };
   const mid = { x: own.reduce((s, e) => s + e.x, 0) / own.length, z: own.reduce((s, e) => s + e.z, 0) / own.length };
   return own.reduce((a, b) => (Math.hypot(b.x - mid.x, b.z - mid.z) < Math.hypot(a.x - mid.x, a.z - mid.z) ? b : a));
@@ -77,7 +78,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
   /** In Missionen nur das Erlaubte */
   function tech() {
     const all = st.mission ? ctl.roster().filter(k => ctl.mayTrain(k)) : ctl.roster();
-    return { buildings: BUILD_ORDER.filter(b => ctl.mayBuild(b)), units: all, powers: st.players[0].powers.map(p => p.id), has: (b: BuildingKind) => ctl.standing(b) === 'fertig', tier: (t: TechId) => st.players[0].tech[t] };
+    return { mission: !!st.mission, buildings: BUILD_ORDER.filter(b => ctl.mayBuild(b)), units: all, powers: st.players[0].powers.map(p => p.id), has: (b: BuildingKind) => ctl.standing(b) === 'fertig', tier: (t: TechId) => st.players[0].tech[t] };
   }
   function finish(won: boolean): void {
     if (ended) return;
@@ -94,11 +95,9 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
       if (over) { resume(); return; }
       if (ctl.placing) ctl.cancelPlacing();
       else if (ctl.mode !== 'normal') ctl.setMode(ctl.mode);
-      else if (hud.sheetOpen && !hud.wide) hud.toggleSheet(false);
       else if (ctl.selected.size) ctl.clear();
       else pause();
     },
-    toggleBuild: () => hud.toggleSheet(),
     hotkey: hud.hotkey,
     wreck: hud.wreck,
     setTouch(on) { if (ctl.touch !== on) { ctl.touch = on; dirty.v = true; } },
@@ -120,6 +119,8 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
       input.frame(dt);
       chronicle.update();
       ctl.prune();
+      // Ein eigener Punkt wird erst herrenlos und dann gegnerisch: schon beim ersten Schritt melden
+      for (const p of ctl.scout()) { ctl.lastAlert = { x: p.x, z: p.z }; map.pulse(p); hud.toast(verlustMeldung(p.art), 'alarm', ctl.lastAlert); }
       tMap -= dt;
       if (tMap <= 0) { tMap = 0.16; map.draw(); } // vor cam.update: Projektion passt noch zur Kamera
       cam.update(dt); hud.track();
@@ -169,6 +170,8 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
           clearTimeout(haul.t); haul.t = window.setTimeout(() => { hud.toast(`${haul.n === 1 ? 'Wrack geborgen' : `${haul.n} Wracks geborgen`}: ${Math.round(haul.salt)} Salz.`); haul.n = haul.salt = 0; }, 500);
         } else if (e.type === 'built' && e.side === 0 && st.time > 1) {
           hud.toast(`Fertig gebaut: ${BUILDINGS[e.kind].name}.`);
+        } else if (e.type === 'upgraded' && e.side === 0) {
+          hud.toast(`Ausgebaut: ${AUSBAU[e.kind]!.name}.`); dirty.v = true;
         } else if (e.type === 'captured') {
           const b = st.entities.get(e.id), extra = e.side === 0 && b ? ctl.trainables(b).filter(k => !FACTIONS[st.factions[0]].units.includes(k)) : [];
           if (e.side === 0) hud.toast(`Erobert: ${BUILDINGS[e.kind].name}.${extra.length ? ` Neu im Angebot: ${extra.map(k => defOf(k).name).join(', ')}.` : ''}`, 'info', { x: e.x, z: e.z });
@@ -178,6 +181,11 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
           hud.toast(`Erforscht: ${techStep(e.tech, e.tier, st.factions[0]).name} (${TECHS[e.tech].name}, Stufe ${e.tier}).`); dirty.v = true;
         } else if (e.type === 'promoted' && e.side === 0 && e.rank === 3) {
           hud.toast(`Jetzt Elite: ${defOf(st.entities.get(e.id)?.kind ?? 'schuetzen').name}.`, 'info', { x: e.x, z: e.z });
+        } else if (e.type === 'wetter') {
+          const t = wetterMeldung(e.art, e.auf); if (t) hud.toast(t, e.auf ? 'warn' : 'info');
+        } else if (e.type === 'punkt') {
+          // Was der Gegner im Verborgenen einnimmt, bleibt geheim
+          if (e.side === 0 || st.fog[tileIndex(st.map, e.x, e.z)] === 2) hud.toast(punktMeldung(e.art, e.side), 'info', { x: e.x, z: e.z });
         } else if (e.type === 'radio') radio.push(e);
         else if (e.type === 'focus') cam.goTo(e);
         else if (e.type === 'unlock') hud.toast(`Ab jetzt verfügbar: ${defOf(e.kind).name}.`);

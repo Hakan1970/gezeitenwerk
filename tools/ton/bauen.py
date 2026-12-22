@@ -2,7 +2,7 @@
 Die Musik der Partien baut tools/ton/musik/bauen.py.
 
   python3 -m venv v && v/bin/pip install piper-tts mido numpy    (dazu ffmpeg, fluidsynth und fluid-soundfont-gm)
-  v/bin/python tools/ton/bauen.py <Arbeitsordner> [effekte] [stimmen] [musik]
+  v/bin/python tools/ton/bauen.py <Arbeitsordner> [effekte] [stimmen] [umgebung] [musik]
 
 Der Arbeitsordner enthält clips/<Nummer>.wav (Freesound-Nummern, siehe quellen.md) dazu die Piper-Stimmen
 stimme.onnx (de_DE-thorsten_emotional-medium) und kerstin.onnx (de_DE-kerstin-low), jeweils mit .onnx.json.
@@ -187,6 +187,44 @@ def sprite(datei, teile, rate):
     print(datei, f'{pos / SR:.1f} s', os.path.getsize(f'{OUT}/{datei}.mp3') // 1000, 'kB')
 
 
+# ---- Umgebung: Dauerklänge je Landschaft, Tageszeit und Wetter, dazu einzelne Rufe und Geräusche ----
+def koernig(dur=11.0):
+    """Sand prasselt gegen Blech, künstlich: tausende winzige Körner in Böen; im Kreis gerechnet, darum nahtlos"""
+    g, m = np.random.default_rng(11), int(dur * SR)
+    t = np.arange(m) / m
+    boe = 0.45 + 0.3 * np.sin(2 * np.pi * 2 * t) + 0.25 * np.sin(2 * np.pi * 5 * t + 1)
+    x = g.normal(0, 1, m) * (g.random(m) < 0.06 * boe) + 0.12 * g.normal(0, 1, m) * boe
+    f = np.fft.rfftfreq(m, 1 / SR)
+    return norm(np.fft.irfft(np.fft.rfft(x) * (f > 1800) / (1 + (f / 7000) ** 2), m).astype('f4'), 0.8)
+
+
+BETTEN = {
+    'grillen': lambda: schleife(246259, 0.2, 7.6, 'highpass=f=1500'), 'zikaden': lambda: schleife(20062, 1.0, 12.0, 'highpass=f=1200'),
+    'voegel': lambda: schleife(427085, 1.0, 20.0, 'highpass=f=900'), 'bach': lambda: schleife(403048, 0.2, 8.6, 'highpass=f=150'),
+    'sandwind': lambda: schleife(344887, 0.3, 17.0, 'highpass=f=70'), 'sand': koernig, 'schneewind': lambda: schleife(407013, 0.3, 10.6, 'highpass=f=80'),
+    'pfeifen': lambda: schleife(422865, 0.6, 2.4), 'stadt': lambda: schleife(344573, 0.5, 20.0, 'highpass=f=90,lowpass=f=2200'),
+    'werk': lambda: schleife(232882, 0.3, 14.0, 'highpass=f=60,lowpass=f=1500'), 'foerder': lambda: schleife(340708, 0.2, 5.8, 'highpass=f=70,lowpass=f=5000'),
+}
+RUFE = {
+    'kraehe1': lambda: clip(54973, 0, 0.5, out=0.15), 'kraehe2': lambda: clip(387543, 0, 2.0, 'highpass=f=400', out=0.4), 'rabe': lambda: clip(346318, 0, 2.7, 'highpass=f=350', out=0.4),
+    'eule': lambda: clip(157870, 2.5, 3.6, 'highpass=f=250,lowpass=f=1100', out=0.8, vor=0.05), 'hund': lambda: clip(54545, 2.5, 3.2, 'highpass=f=450,lowpass=f=3000', out=0.6),
+    'wolf': lambda: clip(380156, 2.0, 5.6, out=1.2, vor=0.05), 'meise': lambda: clip(429156, 0, 1.6, 'highpass=f=1500', out=0.2), 'glocke': lambda: clip(219047, 0, 3.8, 'lowpass=f=2600', out=2.0),
+    'kran1': lambda: clip(340632, 0, 1.7, out=0.6), 'kran2': lambda: clip(340634, 0, 5.2, out=1.2), 'boe': lambda: clip(400992, 0.2, 6.5, 'highpass=f=200', out=2.5, vor=0.3),
+}
+
+
+def umgebung():
+    """Dauerklänge laufen im Spiel zwischen 0,1 s und 0,1 s + Länge. Weil hinter der Länge der Anfang noch einmal steht,
+    ist die Naht unabhängig davon, wie viel Stille der Decoder davorsetzt."""
+    os.makedirs(f'{OUT}/umgebung', exist_ok=True); laenge = {}
+    for name, f in BETTEN.items():
+        x = f(); laenge[name] = round(len(x) / SR, 4)
+        y = np.concatenate([x, x[:int(0.4 * SR)]])
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-c:a', 'libmp3lame', '-b:a', '56k', f'{OUT}/umgebung/{name}.mp3'], input=y.astype('<f4').tobytes(), check=True)
+    json.dump(laenge, open(f'{OUT}/umgebung/laenge.json', 'w'), separators=(',', ':'))
+    sprite('umgebung/rufe', ((n, f()) for n, f in RUFE.items()), '64k')
+
+
 # ---- Menümusik (die Musik der Partien baut musik/bauen.py): eigenes Stück, gespielt vom Orchester des General-MIDI-Klangsatzes ----
 STREICHER, CELLO, BASS, HORN, CHOR, PAUKE, HARFE = 48, 42, 43, 60, 52, 47, 46
 
@@ -249,4 +287,5 @@ os.makedirs(OUT, exist_ok=True)
 NUR = sys.argv[2:]  # z. B. nur 'stimmen'
 if not NUR or 'effekte' in NUR: sprite('effekte', ((n, f()) for n, f in EFFEKTE.items()), '96k')
 if not NUR or 'stimmen' in NUR: sprite('stimmen', sprueche(), '40k')
+if not NUR or 'umgebung' in NUR: umgebung()
 if not NUR or 'musik' in NUR: musik()

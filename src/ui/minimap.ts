@@ -1,19 +1,53 @@
-import { FACTIONS } from '../shared/data';
+import { FACTIONS, ROHSTOFFE, schneeAuf } from '../shared/data';
 import { LANE, LANE_HALF, drillAt } from '../shared/superwaffen';
 import { tileIndex } from '../shared/terrain';
-import type { GameState, Vec2 } from '../shared/types';
+import type { GameMap, GameState, MapKind, Rohstoff, Vec2 } from '../shared/types';
+import { lineDist } from '../sim/map';
 import type { Cam } from './camera';
 import type { Controller } from './controller';
 import { h, reducedMotion } from './dom';
 
 type RGB = [number, number, number];
 const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-/** Farben der gedruckten Karte: t = 0 ist die tiefste Stelle, 1 die höchste */
-export const ROCK: RGB = [66, 63, 56];
-const TONES: [number, RGB][] = [[0, [226, 219, 200]], [0.22, [199, 180, 138]], [0.55, [168, 142, 98]], [1, [126, 108, 80]]];
-export function groundTone(t: number): RGB {
-  const k = Math.max(1, TONES.findIndex(([at]) => t <= at)), [a, ca] = TONES[k - 1]!, [b, cb] = TONES[k]!;
-  return mix(ca, cb, Math.min(Math.max((t - a) / (b - a), 0), 1));
+/** Farben der gedruckten Karte je Landschaft: vier Höhenstufen von der tiefsten zur höchsten Stelle, dazu Fels */
+interface Tones { ground: [RGB, RGB, RGB, RGB]; rock: RGB; road: RGB }
+const DRY: Tones = { ground: [[226, 219, 200], [199, 180, 138], [168, 142, 98], [126, 108, 80]], rock: [66, 63, 56], road: [120, 104, 80] };
+const TONES: Record<MapKind, Tones> = {
+  paesse: DRY, pfanne: DRY, schlucht: DRY,
+  oase: { ground: [[238, 214, 160], [226, 192, 128], [204, 162, 98], [170, 122, 74]], rock: [112, 72, 48], road: [150, 112, 72] },
+  hochgebirge: { ground: [[206, 214, 220], [180, 190, 198], [150, 160, 168], [122, 130, 138]], rock: [58, 64, 74], road: [112, 108, 104] },
+  revier: { ground: [[158, 146, 126], [134, 118, 98], [110, 94, 78], [84, 72, 62]], rock: [44, 40, 38], road: [72, 64, 58] },
+  stadt: { ground: [[182, 180, 160], [162, 160, 138], [138, 134, 114], [110, 106, 92]], rock: [58, 58, 56], road: [84, 84, 86] },
+};
+const STOPS = [0, 0.22, 0.55, 1], SNOW: RGB = [240, 244, 248], WATER: RGB = [58, 128, 168];
+/** Farbe eines Bodenpunkts; t = 0 ist die tiefste Stelle, 1 die höchste, schnee = Anteil unter Schnee */
+export function groundTone(kind: MapKind, t: number, rock: boolean, schnee = 0): RGB {
+  const T = TONES[kind];
+  if (rock) return mix(T.rock, SNOW, schnee * 0.22);
+  const k = Math.max(1, STOPS.findIndex(at => t <= at)), a = STOPS[k - 1]!, b = STOPS[k]!;
+  return mix(mix(T.ground[k - 1]!, T.ground[k]!, Math.min(Math.max((t - a) / (b - a), 0), 1)), SNOW, schnee * 0.6);
+}
+/** 1 = im See, 0 = trocken; dazwischen das Ufer */
+export function lake(map: GameMap, x: number, z: number): number {
+  let w = 0;
+  for (const l of map.water) w = Math.max(w, Math.min(1, (l.r - Math.hypot(x - l.x, z - l.z)) / map.tile + 0.5));
+  return w;
+}
+export const wet = (c: RGB, w: number): RGB => (w > 0 ? mix(c, WATER, w) : c);
+/** Straßen als Linien, s = Pixel je Meter */
+export function drawRoads(g: CanvasRenderingContext2D, map: GameMap, s: number): void {
+  g.setLineDash([]); g.lineJoin = g.lineCap = 'round'; g.lineWidth = Math.max(4 * s, 1.5); g.strokeStyle = `rgb(${TONES[map.kind].road.join()})`;
+  for (const r of map.roads) { g.beginPath(); r.forEach((p, i) => (i ? g.lineTo(p.x * s, p.z * s) : g.moveTo(p.x * s, p.z * s))); g.stroke(); }
+}
+export function drawHouse(g: CanvasRenderingContext2D, p: { x: number; z: number; w: number; d: number }, s: number, ruine = false): void {
+  const w = Math.max(p.w * s, 2), d = Math.max(p.d * s, 2);
+  g.fillStyle = ruine ? '#4a4541' : '#33302d'; g.fillRect(p.x * s - w / 2, p.z * s - d / 2, w, d);
+  if (!ruine) { g.fillStyle = '#c9a58a'; g.fillRect(p.x * s - w / 2 + 0.6, p.z * s - d / 2 + 0.6, w - 1.2, d - 1.2); }
+}
+/** Rohstoffpunkt: Scheibe in der Farbe des Besitzers, hell ohne Besitzer, in der Mitte die Farbe des Rohstoffs */
+export function drawPoint(g: CanvasRenderingContext2D, x: number, y: number, r: number, art: Rohstoff, owner: string | null): void {
+  g.setLineDash([]); g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = owner ?? '#f7f3e8'; g.fill(); g.lineWidth = Math.max(r * 0.28, 1.2); g.strokeStyle = '#0a141c'; g.stroke();
+  g.beginPath(); g.arc(x, y, r * 0.45, 0, 7); g.fillStyle = ROHSTOFFE[art].farbe; g.fill(); g.lineWidth = Math.max(r * 0.18, 0.8); g.stroke();
 }
 /** Bahnlinie mit Schwellen, s = Pixel je Meter */
 export function drawRail(g: CanvasRenderingContext2D, rail: readonly Vec2[], s: number, w: number): void {
@@ -33,16 +67,20 @@ export function createMinimap(ctl: Controller, cam: Cam): { el: HTMLElement; dra
   const og = off.getContext('2d')!;
   const img = og.createImageData(n, n), px = img.data;
 
-  // Geländefarben einmal berechnen: Salzpfannen fast weiß, Hochflächen ocker, Fels dunkel
+  // Geländefarben einmal berechnen, mit Schnee, Seen und Straßen
   const land = new Uint8Array(n * n * 3);
   {
     let lo = Infinity, hi = -Infinity;
+    const snow = schneeAuf(map.kind, st.umwelt.jahreszeit);
     for (let i = 0; i < map.heights.length; i++) { const y = map.heights[i]!; if (y < lo) lo = y; if (y > hi) hi = y; }
     for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
       const i = z * n + x, a = z * (n + 1) + x, H = map.heights;
       const y = (H[a]! + H[a + 1]! + H[a + n + 1]! + H[a + n + 2]!) / 4;
-      const c = map.blocked[i] ? ROCK : groundTone((y - lo) / Math.max(hi - lo, 0.1));
-      land.set(c.map(Math.round), i * 3);
+      const X = (x + 0.5) * map.tile, Z = (z + 0.5) * map.tile, w = lake(map, X, Z);
+      let c = groundTone(map.kind, (y - lo) / Math.max(hi - lo, 0.1), !!map.blocked[i] && !w, snow);
+      const off = map.roads.reduce((d, r) => Math.min(d, lineDist(r, X, Z)), Infinity) / map.tile;
+      if (off < 1) c = mix(c, TONES[map.kind].road, off < 0.6 ? 0.85 : 0.35);
+      land.set(wet(c, w).map(Math.round), i * 3);
     }
   }
 
@@ -69,11 +107,12 @@ export function createMinimap(ctl: Controller, cam: Cam): { el: HTMLElement; dra
     g.imageSmoothingEnabled = true;
     g.drawImage(off, 0, 0, size, size);
     drawRail(g, map.rail ?? [], s, size > 260 ? 2.6 : 1.5);
-    g.fillStyle = '#dcc8ff';
+    for (const o of st.houses.values()) if (fog[tileIndex(map, o.x, o.z)]) drawHouse(g, o, s, o.ruine);
+    g.fillStyle = '#dcc8ff'; g.strokeStyle = 'rgba(48, 34, 84, .8)'; g.lineWidth = 0.8;
     for (const n2 of st.salts.values()) {
       if (n2.amount <= 0 || !fog[tileIndex(map, n2.x, n2.z)]) continue;
       const x = n2.x * s, y = n2.z * s;
-      g.beginPath(); g.moveTo(x, y - 2.6 * big); g.lineTo(x + 2 * big, y); g.lineTo(x, y + 2.6 * big); g.lineTo(x - 2 * big, y); g.fill();
+      g.beginPath(); g.moveTo(x, y - 2.6 * big); g.lineTo(x + 2 * big, y); g.lineTo(x, y + 2.6 * big); g.lineTo(x - 2 * big, y); g.closePath(); g.fill(); g.stroke();
     }
     for (const e of st.entities.values()) {
       if (!ctl.seen(e)) continue;
@@ -83,6 +122,7 @@ export function createMinimap(ctl: Controller, cam: Cam): { el: HTMLElement; dra
       if (e.kind === 'heli' || e.kind === 'jet') { const q = r * 1.7; g.beginPath(); g.moveTo(e.x * s, e.z * s - q); g.lineTo(e.x * s + q, e.z * s + q); g.lineTo(e.x * s - q, e.z * s + q); g.fill(); }
       else g.fillRect(e.x * s - r, e.z * s - r, r * 2, r * 2);
     }
+    for (const p of st.points) { const o = ctl.owner(p); drawPoint(g, p.x * s, p.z * s, 4.4 * big, p.art, o === null ? null : FACTIONS[st.factions[o]].color); }
     // Missionsziele: Gebiet gestrichelt, Mitte als Raute
     if (st.mission) for (const o of st.mission.objectives) {
       if (!o.marker || o.status !== 'offen') continue;

@@ -1,11 +1,12 @@
-import { BUILDINGS, FACTIONS, POWERS, TECH_COST, UNITS, boostOf, buildsKind, costOf, defOf, isSuper, isUnitKind, liftOf, isSonderbau } from '../shared/data';
+import { AUSBAU, BUILDINGS, FACTIONS, POWERS, TECH_COST, UNITS, boostOf, costOf, defOf, isUnitKind, liftOf, buildsKind, isSuper, SEATS, isSonderbau } from '../shared/data';
 import { heightAt, tileIndex } from '../shared/terrain';
-import type { Funk, BuildingKind, Command, Entity, FactionId, Kind, PowerId, SaltNode, TechId, UIContext, UnitKind, Vec2, Wreck } from '../shared/types';
+import type { Funk, BuildingKind, Command, Entity, FactionId, House, Kind, PowerId, ResourcePoint, SaltNode, Side, TechId, UIContext, UnitKind, Vec2, Wreck } from '../shared/types';
 import type { Cam } from './camera';
 import { clamp, mmss, vibrate } from './dom';
+import { bekannt } from './umwelt';
 
 export type Mode = 'normal' | 'attack' | 'rally' | 'repair' | 'enter';
-export interface Pick { own: Entity | null; ownB: Entity | null; enemy: Entity | null; salt: SaltNode | null; wreck: Wreck | null }
+export interface Pick { own: Entity | null; ownB: Entity | null; enemy: Entity | null; salt: SaltNode | null; wreck: Wreck | null; /** Haus ohne Besatzung, auch zerschossen */ house: House | null }
 export type Notify = (text: string, kind?: 'info' | 'warn' | 'alarm', at?: Vec2) => void;
 
 export const armed = (e: Entity): boolean => !!UNITS[e.kind as UnitKind]?.weapon;
@@ -13,7 +14,7 @@ export const foot = (e: Entity): boolean => !e.isBuilding && UNITS[e.kind as Uni
 export const mender = (e: Entity): boolean => !!UNITS[e.kind as UnitKind]?.repair;
 /** nur sie erobern und bergen */
 export const pionier = (e: Entity): boolean => e.kind === 'pioniere';
-export const damaged = (e: Entity): boolean => e.side === 0 && e.progress >= 1 && e.hp < e.maxHp - 0.5;
+export const damaged = (e: Entity): boolean => e.side === 0 && e.kind !== 'haus' && e.progress >= 1 && e.hp < e.maxHp - 0.5;
 /** Baufahrzeug */
 export const builder = (e: Entity): boolean => !!UNITS[e.kind as UnitKind]?.builder;
 /** Unbewaffnete Begleiter: Pioniere und Störwagen. Sie greifen nie an, laufen aber mit. */
@@ -24,7 +25,7 @@ const escortAt = (e: Entity): number => { const j = UNITS[e.kind as UnitKind].ja
 /** Farbe der Zielvorschau */
 const AIM_COLOR: Partial<Record<PowerId, string>> = { aufklaerung: '#6bcfba', versorgung: '#9fdc8c', trommelfeuer: '#ff7a57', bergung: '#d9a066', funkstoerung: '#f0b549', steinschlag: '#ff9d3c', grubenbruch: '#ff7a3c', frachtschwarm: '#d58cff' };
 export interface Aim { x: number; z: number; r: number; color: string; heading?: number }
-type Held = { kind: BuildingKind; x: number; z: number; ok: boolean };
+type Held = { kind: BuildingKind; x: number; z: number; ok: boolean; dir: number };
 
 /** Auswahl, Befehle und Bauplatz. Kennt kein HUD, nur Rückrufe. */
 export class Controller {
@@ -54,7 +55,7 @@ export class Controller {
   get state() { return this.ctx.game.state; }
   get faction(): FactionId { return this.state.factions[0]; }
   /** Preis für das eigene Volk */
-  cost(k: Kind): number { return isUnitKind(k) ? costOf(this.faction, k) : BUILDINGS[k].cost; }
+  cost(k: Kind): number { return isUnitKind(k) ? costOf(this.faction, k, this.state.players[0].rabatt) : BUILDINGS[k].cost; }
   /** Einheiten, die es in dieser Partie geben kann: erst die des Volks, in Missionen dahinter nur dort erlaubte */
   roster(): UnitKind[] {
     const own = FACTIONS[this.faction].units, m = this.state.mission;
@@ -75,15 +76,35 @@ export class Controller {
     if (e.side === 0) return true;
     if (e.hidden) return false;
     const f = this.state.fog[tileIndex(this.state.map, e.x, e.z)]!;
-    return e.isBuilding ? f >= 1 : f === 2;
+    // Ob jemand in einem Haus steckt, sieht man nur, solange es in Sicht ist
+    return e.isBuilding && e.kind !== 'haus' ? f >= 1 : f === 2;
   }
+  // ---- Rohstoffpunkte ------------------------------------------------------
+  private owners = new Map<number, Side | null>();
+  private pointAt = 0;
+  /** Besitzer eines Punkts, soweit der Spieler ihn kennt */
+  owner(p: ResourcePoint): Side | null { return this.owners.get(p.id) ?? null; }
+  /** Kenntnis über die Punkte auffrischen; liefert eigene, die gerade verloren gingen */
+  scout(): ResourcePoint[] {
+    const { map, fog, points } = this.state, lost: ResourcePoint[] = [];
+    for (const p of points) {
+      const had = this.owner(p), now = bekannt(had, p, fog[tileIndex(map, p.x, p.z)] === 2);
+      if (now === had) continue;
+      this.owners.set(p.id, now); if (had === 0) lost.push(p);
+    }
+    return lost;
+  }
+  nextPoint(): void { const l = this.state.points, p = l[this.pointAt++ % l.length]; if (p) { this.ctx.sound.ui('click'); this.cam.goTo(p); } }
   list(): Entity[] {
     const out: Entity[] = [];
     for (const id of this.selected) { const e = this.state.entities.get(id); if (e) out.push(e); }
     return out;
   }
   units(): Entity[] { return this.list().filter(e => e.side === 0 && !e.isBuilding); }
-  building(): Entity | null { const l = this.list(); return l.length === 1 && l[0]!.side === 0 && l[0]!.isBuilding ? l[0]! : null; }
+  /** gewählte eigene Gebäude; mehrere sind immer von derselben Art und fertig, siehe select() */
+  buildings(): Entity[] { const l = this.list(); return l.every(e => e.side === 0 && e.isBuilding) ? l : []; }
+  /** das gewählte Gebäude, bei einer Gruppe das erste */
+  building(): Entity | null { return this.buildings()[0] ?? null; }
   producer(): Entity | null { const b = this.building(); return b && b.progress >= 1 && this.trainables(b).length ? b : null; }
   own(f: (e: Entity) => boolean): Entity[] { const o: Entity[] = []; for (const e of this.state.entities.values()) if (e.side === 0 && f(e)) o.push(e); return o; }
   project(e: { x: number; z: number; radius?: number; kind?: Kind; alt?: number }): { x: number; y: number; r: number; visible: boolean } {
@@ -93,8 +114,8 @@ export class Controller {
   }
 
   pick(sx: number, sy: number, minR: number): Pick {
-    const res: Pick = { own: null, ownB: null, enemy: null, salt: null, wreck: null };
-    let bo = 1, bb = 1, be = 1, bs = 1, bw = 1;
+    const res: Pick = { own: null, ownB: null, enemy: null, salt: null, wreck: null, house: null };
+    let bo = 1, bb = 1, be = 1, bs = 1, bw = 1, bh = 1;
     for (const e of this.state.entities.values()) {
       if (!this.seen(e)) continue;
       const p = this.project(e);
@@ -118,7 +139,21 @@ export class Controller {
       const p = this.project({ x: w.x, z: w.z, radius: 1.8 }), s = Math.hypot(p.x - sx, p.y - sy) / Math.max(p.r, minR);
       if (p.visible && s < bw) { bw = s; res.wreck = w; }
     }
+    if (this.units().some(foot)) for (const o of this.state.houses.values()) {
+      const e = this.state.entities.get(o.id);
+      if ((e && this.seen(e)) || !this.state.fog[tileIndex(this.state.map, o.x, o.z)]) continue;
+      const s = this.houseHit(o, sx, sy);
+      if (s < bh) { bh = s; res.house = o; }
+    }
     return res;
+  }
+  /** Abstand eines Bildpunkts zur Hausachse vom Boden bis unters Dach, 1 = Rand. So trifft auch ein Tipp aufs Dach. */
+  private houseHit(o: House, sx: number, sy: number): number {
+    const p = this.project({ x: o.x, z: o.z, radius: Math.min(o.w, o.d) / 2 });
+    if (!p.visible) return Infinity;
+    const q = this.ctx.renderer.worldToScreen(o.x, heightAt(this.state.map, o.x, o.z) + (o.ruine ? 1 : o.etagen * 2.6), o.z), dx = q.x - p.x, dy = q.y - p.y;
+    const t = clamp(((sx - p.x) * dx + (sy - p.y) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+    return Math.hypot(sx - p.x - dx * t, sy - p.y - dy * t) / Math.max(p.r, 12);
   }
 
   // ---- Baufahrzeuge und Wracks ---------------------------------------------
@@ -187,11 +222,11 @@ export class Controller {
   select(ids: Iterable<number>, add = false, quiet = false): void {
     if (!add) this.selected.clear();
     for (const id of ids) this.selected.add(id);
-    // Gemischt gilt: Einheiten vor Gebäuden, Eigene vor Fremden
+    // Gemischt gilt: Einheiten vor Gebäuden, Eigene vor Fremden. Gebäude bilden nur mit ihresgleichen eine Gruppe.
     const l = this.list();
     if (l.length > 1) {
       const u = l.filter(e => e.side === 0 && !e.isBuilding);
-      const keep = u.length ? u : l.slice(-1);
+      const z = l[l.length - 1]!, keep = u.length ? u : z.side === 0 && z.progress >= 1 ? l.filter(e => e.side === 0 && e.kind === z.kind && e.progress >= 1) : [z];
       if (keep.length !== l.length) { this.selected.clear(); keep.forEach(e => this.selected.add(e.id)); }
     }
     this.mode = 'normal'; this.sticky = false;
@@ -201,11 +236,15 @@ export class Controller {
   toggle(id: number): void {
     if (this.selected.has(id)) { this.selected.delete(id); this.changed(); } else this.select([id], true);
   }
+  /** Alle derselben Art: Einheiten im Bild, Gebäude auf der ganzen Karte. Baustellen bleiben für sich. */
+  selectKind(e: Entity, add = false): void {
+    this.select(!e.isBuilding ? this.onScreen(e.kind) : e.progress < 1 ? [e.id] : [...this.own(o => o.kind === e.kind && o.progress >= 1 && o.id !== e.id).map(o => o.id), e.id], add);
+  }
   clear(): void { if (this.selected.size) this.select([]); }
   /** Tote und im Nebel verschwundene Ziele entfernen */
   prune(): void {
     let c = false;
-    for (const id of this.selected) { const e = this.state.entities.get(id); if (!e || !this.seen(e)) { this.selected.delete(id); c = true; } }
+    for (const id of this.selected) { const e = this.state.entities.get(id); if (!e || !this.seen(e) || (e.side !== 0 && this.selected.size > 1)) { this.selected.delete(id); c = true; } }
     if (c) this.changed();
   }
   onScreen(kind: Kind): number[] {
@@ -237,7 +276,7 @@ export class Controller {
     this.notify('Alle Laster sind bei der Arbeit.');
   }
   home(): void {
-    const b = this.own(e => e.kind === 'kommando')[0] ?? this.own(e => e.isBuilding)[0] ?? this.own(() => true)[0];
+    const b = this.own(e => e.kind === 'kommando')[0] ?? this.own(e => e.isBuilding && e.kind !== 'haus')[0] ?? this.own(() => true)[0];
     if (b) this.cam.goTo(b);
   }
   centre(l: Entity[]): void { if (l.length) this.cam.goTo({ x: l.reduce((s, e) => s + e.x, 0) / l.length, z: l.reduce((s, e) => s + e.z, 0) / l.length }); }
@@ -297,7 +336,7 @@ export class Controller {
     const prod = this.producer();
     if (prod) {
       const at = p.salt ?? g;
-      if (at && this.send({ type: 'rally', buildingId: prod.id, to: { x: at.x, z: at.z } })) this.ordered(at, 'move');
+      if (at && this.buildings().map(b => this.send({ type: 'rally', buildingId: b.id, to: { x: at.x, z: at.z } })).some(Boolean)) this.ordered(at, 'move');
       if (this.mode === 'rally') { this.mode = 'normal'; this.changed(); }
       return true;
     }
@@ -320,7 +359,8 @@ export class Controller {
       this.mode = 'normal'; this.changed();
       return true;
     }
-    const host = this.host(p);
+    const host = this.host(p), house = !p.enemy && !host && !am && us.some(foot) ? p.house : null;
+    if (house && this.settle(house, us)) return true;
     if (this.mode === 'enter' || (host && !am && !(patient && menders.length))) {
       if (!host) { this.fail('Hier kann niemand einsteigen oder es ist kein Platz frei.'); return true; }
       if (this.send({ type: 'enter', ids: ids(us.filter(foot)), targetId: host.id })) this.ordered(host, 'move');
@@ -360,6 +400,23 @@ export class Controller {
     return true;
   }
 
+  /** Neutrales Haus besetzen: die nächsten Trupps gehen hinein, der Rest rückt nach. Falsch bei Ruinen, dann gilt der Laufbefehl. */
+  private settle(o: House, us: Entity[]): boolean {
+    if (o.ruine) {
+      const hint = 'Dieses Haus ist zerschossen.';
+      if (this.mode === 'enter') { this.fail(hint); return true; }
+      this.notify(hint); return false;
+    }
+    const far = (e: Entity) => Math.hypot(e.x - o.x, e.z - o.z), crew = us.filter(foot).sort((a, b) => far(a) - far(b)).slice(0, SEATS.haus ?? 2);
+    if (this.send({ type: 'enter', ids: crew.map(e => e.id), targetId: o.id })) {
+      this.ordered(o, 'move');
+      const rest = us.filter(e => !crew.includes(e));
+      if (rest.length && this.mode !== 'enter') this.ctx.game.command(0, { type: 'move', ids: rest.map(e => e.id), to: { x: o.x, z: o.z } });
+    }
+    if (this.mode === 'enter') { this.mode = 'normal'; this.changed(); }
+    return true;
+  }
+
   /** beschädigtes eigenes Ziel unter dem Zeiger; Einheiten vor Gebäuden */
   private patient(p: Pick, sx: number, sy: number): Entity | null {
     if (p.own && damaged(p.own)) return p.own;
@@ -381,6 +438,8 @@ export class Controller {
     const t = [p.own, p.ownB].find(e => e && e.progress >= 1 && e.seats > e.aboard) ?? null;
     return t && !p.enemy && this.units().some(e => foot(e) && e.id !== t.id) ? t : null;
   }
+  /** Haus unter dem Zeiger, das die gewählten Trupps besetzen können */
+  canSettle(p: Pick): boolean { return !!p.house && !p.house.ruine && !p.enemy && !p.own && this.units().some(foot); }
   /** Knopf und Taste G: wer jemanden an Bord hat, lässt ihn aussteigen, sonst wird ein Ziel zum Einsteigen gewählt */
   hop(): void {
     const full = this.list().filter(e => e.side === 0 && e.aboard > 0);
@@ -388,7 +447,7 @@ export class Controller {
     else if (this.units().some(foot)) this.setMode('enter');
   }
   /** Nur Unbewaffnete gewählt, darunter Pioniere, und unter dem Zeiger steht ein fertiges gegnerisches Gebäude */
-  canCapture(p: Pick): boolean { const us = this.units(); return !!p.enemy?.isBuilding && p.enemy.progress >= 1 && us.some(pionier) && (this.mode === 'repair' || !us.some(armed)); }
+  canCapture(p: Pick): boolean { const us = this.units(); return !!p.enemy?.isBuilding && p.enemy.kind !== 'haus' && p.enemy.progress >= 1 && us.some(pionier) && (this.mode === 'repair' || !us.some(armed)); }
   /** Nur Pioniere gewählt und das Ziel ist beschädigt: Antippen repariert, statt neu zu wählen */
   wantsRepair(p: Pick): boolean {
     const us = this.units(), t = p.own ?? p.ownB;
@@ -432,6 +491,19 @@ export class Controller {
   research(t: TechId): void {
     const run = this.state.players[0].research;
     if (this.send(run?.tech === t ? { type: 'cancelResearch' } : { type: 'research', tech: t })) this.ctx.sound.ui('queue');
+    this.changed();
+  }
+
+  /** Gebäude ausbauen, in einer Gruppe so viele, wie das Salz reicht; läuft der Ausbau überall schon, bricht der Druck ihn ab */
+  extend(ids: number[]): void {
+    const l = ids.map(id => this.state.entities.get(id)).filter((b): b is Entity => !!b && !!AUSBAU[b.kind as BuildingKind] && b.ausbau !== 1), open = l.filter(b => b.ausbau === null);
+    let n = 0;
+    for (const b of open.length ? open : l) {
+      if (n && open.length && this.state.players[0].salt < AUSBAU[b.kind as BuildingKind]!.cost) break;
+      if (!this.send({ type: open.length ? 'upgrade' : 'cancelUpgrade', buildingId: b.id })) break;
+      n++;
+    }
+    if (n) this.ctx.sound.ui('queue');
     this.changed();
   }
 
@@ -484,13 +556,13 @@ export class Controller {
   private fired(id: PowerId): void { this.did.power = true; this.ctx.sound.ui('place'); if (this.touch) vibrate(25); this.notify(`${POWERS[id].name} ist ausgelöst.`); this.changed(); }
 
   /** Warum diese Einheit gerade nicht ausgebildet werden kann; leer, wenn es geht */
-  whyNotTrain(kind: UnitKind, buildingId?: number): string {
+  whyNotTrain(kind: UnitKind, at?: number[]): string {
     const p = this.state.players[0];
     let queued = 0, room = false;
     for (const e of this.state.entities.values()) if (e.side === 0 && e.isBuilding) {
       queued += e.queue.length;
       if (!this.trains(e, kind)) continue;
-      if (e.progress >= 1 && e.queue.length < 5 && (buildingId == null || e.id === buildingId)) room = true;
+      if (e.progress >= 1 && e.queue.length < 5 && (!at || at.includes(e.id))) room = true;
     }
     const lock = this.lock(kind).why;
     if (lock) return lock;
@@ -516,11 +588,11 @@ export class Controller {
     return miss > 0 ? `Es fehlen ${Math.ceil(miss)} Salz.` : this.whyNoBuilder();
   }
 
-  train(kind: UnitKind, buildingId?: number): void {
+  /** at: Gebäude zur Wahl; den Auftrag bekommt das mit der kürzesten Warteschlange */
+  train(kind: UnitKind, at?: number[]): void {
     if (!this.mayTrain(kind)) return;
-    const b = buildingId != null ? this.state.entities.get(buildingId)
-      : this.own(e => this.trains(e, kind) && e.progress >= 1).sort((a, z) => a.queue.length - z.queue.length)[0];
-    const why = this.whyNotTrain(kind, buildingId);
+    const b = this.own(e => this.trains(e, kind) && e.progress >= 1 && (!at || at.includes(e.id))).sort((a, z) => a.queue.length - z.queue.length)[0];
+    const why = this.whyNotTrain(kind, at);
     if (!b || why) { this.fail(why || 'Dieses Gebäude gibt es nicht mehr.'); return; }
     if (this.send({ type: 'train', buildingId: b.id, kind })) { this.did.trained.add(kind); this.ctx.sound.ui('queue'); }
   }
@@ -542,13 +614,13 @@ export class Controller {
       this.cam.atLeast(44);
       if (near) { p = near; const q = this.project(near); if (q.y < innerHeight * 0.32 || q.y > innerHeight * 0.65 || q.x < 60 || q.x > innerWidth - 60) this.cam.goTo(near); }
       else {
-        const home = this.own(e => e.isBuilding && e.progress >= 1).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+        const home = this.own(e => e.isBuilding && e.kind !== 'haus' && e.progress >= 1).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
         const s = home && this.findSpot(kind, home, 14);
         if (s) { p = s; this.cam.goTo(s); }
       }
     }
     this.view.aim = null; this.aiming = null;
-    this.view.ghost = { kind, x: 0, z: 0, ok: false };
+    this.view.ghost = { kind, x: 0, z: 0, ok: false, dir: 0 };
     this.moveGhost(p);
     this.ctx.sound.ui('click'); this.changed();
   }
@@ -572,6 +644,13 @@ export class Controller {
     if (s.x === g.x && s.z === g.z) return;
     g.x = s.x; g.z = s.z; this.checkGhost();
   }
+  /** Vorschau um Viertelschritte drehen; der Bau beginnt erst mit der Bestätigung */
+  turn(steps: number): void {
+    const g = this.view.ghost;
+    if (!g) return;
+    g.dir = (((g.dir + steps) % 4) + 4) % 4;
+    this.ctx.sound.ui('tab'); if (this.touch) vibrate(15); this.changed();
+  }
   checkGhost(): void {
     const g = this.view.ghost;
     if (!g) return;
@@ -583,7 +662,7 @@ export class Controller {
     if (!g) return false;
     const team = this.sendable(g), crew = team.map(e => e.id), later = team.length > 0 && team.every(e => e.state === 'build');
     if (!crew.length) { this.fail(this.whyNoBuilder()); return false; }
-    if (!this.send({ type: 'build', ids: crew, kind: g.kind, at: { x: g.x, z: g.z } })) return false;
+    if (!this.send({ type: 'build', ids: crew, kind: g.kind, at: { x: g.x, z: g.z }, dir: g.dir })) return false;
     this.ctx.sound.ui('place'); this.ctx.sound.say('bau', 'bauwagen', this.state.factions[0]); if (this.touch) vibrate(25);
     this.plans.push({ kind: g.kind, x: g.x, z: g.z });
     if (later && !again) this.notify(`Vorgemerkt: ${BUILDINGS[g.kind].name}. Das Baufahrzeug macht erst seinen Bau fertig.`);

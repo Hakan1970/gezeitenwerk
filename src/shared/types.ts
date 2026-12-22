@@ -9,14 +9,19 @@
 export type Side = 0 | 1; // 0 = Mensch, 1 = Computer. Welches Volk dahintersteht, sagt GameState.factions
 export type FactionId = 'halmark' | 'varnholt' | 'thalvor';
 /** Kartentyp im freien Spiel, siehe MAPS in data.ts */
-export type MapKind = 'paesse' | 'pfanne' | 'schlucht';
+export type MapKind = 'paesse' | 'pfanne' | 'schlucht' | 'oase' | 'hochgebirge' | 'revier' | 'stadt';
+export type Tageszeit = 'morgen' | 'mittag' | 'abend' | 'nacht';
+export type Jahreszeit = 'fruehling' | 'sommer' | 'herbst' | 'winter';
+export type WetterArt = 'klar' | 'nebel' | 'schneesturm' | 'sandsturm';
+/** Umkämpfter Rohstoff einer Landschaft, siehe ROHSTOFFE in data.ts */
+export type Rohstoff = 'wasser' | 'kohle' | 'erz' | 'fracht';
 export type Difficulty = 'leicht' | 'normal' | 'schwer';
 
 export type UnitKind = 'bauwagen' | 'laster' | 'schuetzen' | 'raketen' | 'scharf' | 'sturm' | 'saboteure' | 'moerser' | 'geleit' | 'stoerer' | 'spaeher' | 'panzer' | 'haubitze' | 'pioniere' | 'bastion' | 'flak' | 'heli' | 'jet'
   | 'werkstatt' | 'sanitaeter' | 'jaeger' | 'brand' | 'sprenger' | 'drohne' | 'soeldner';
 /** Anlass eines Funkspruchs. Wer dafür keinen eigenen Spruch hat, sagt den zu 'los'. */
 export type Funk = 'wahl' | 'los' | 'feuer' | 'salz' | 'bau' | 'werkzeug' | 'bergen' | 'erobern';
-export type BuildingKind = 'kommando' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'lage' | 'turm' | 'flugplatz' | 'bunker' | 'minen' | 'stollen' | 'mast' | SonderbauKind;
+export type BuildingKind = 'kommando' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'lage' | 'turm' | 'flugplatz' | 'haus' | 'bunker' | 'minen' | 'stollen' | 'mast' | SonderbauKind;
 /** Bauwerk einer Superwaffe, je Volk eines */
 export type SonderbauKind = 'blockwerk' | 'grubenkopf' | 'schwarmhof';
 /** Kommandofähigkeit eines Volks, siehe POWERS in data.ts */
@@ -25,7 +30,7 @@ export type PowerId = 'aufklaerung' | 'trommelfeuer' | 'versorgung' | 'bergung' 
 export type SuperId = 'steinschlag' | 'grubenbruch' | 'frachtschwarm';
 export type Kind = UnitKind | BuildingKind;
 /** Forschungszweig, je TECH_STUFEN Stufen; siehe TECHS in data.ts */
-export type TechId = 'trupps' | 'fahrzeuge' | 'gebaeude' | 'versorgung';
+export type TechId = 'trupps' | 'fahrzeuge' | 'gebaeude' | 'versorgung' | 'spezial';
 
 export interface Vec2 { x: number; z: number }
 
@@ -73,6 +78,10 @@ export interface Entity {
   alt: number;
   /** Jagdbomber: Raketen an Bord; Minenfeld: Ladungen, die noch liegen */
   ammo: number;
+  /** nur Gebäude: Ausrichtung in Vierteldrehungen, 0 zeigt mit der Vorderseite nach +z, siehe dirAngle() */
+  dir: number;
+  /** nur Gebäude mit Eintrag in AUSBAU: null = nicht ausgebaut, unter 1 läuft der Ausbau, 1 = fertig */
+  ausbau: number | null;
 }
 
 /** Wrack eines Fahrzeugs; Varnholt kann es bergen. Verschwindet nach WRECK_SECONDS. */
@@ -95,6 +104,42 @@ export interface GameMap {
   rocks: { x: number; z: number; r: number; seed: number }[];
   /** Bahnlinie quer über die Karte als Linienzug, befahrbar und nicht bebaubar; leer, wenn es keine gibt */
   rail: Vec2[];
+  /** Straßen als Linienzüge, nur Optik */
+  roads: Vec2[][];
+  /** Seen; ihre Kacheln sind in blocked gesperrt, y ist der Wasserspiegel */
+  water: { x: number; z: number; r: number; y: number }[];
+  /** Umkämpfte Rohstoffpunkte */
+  points: { x: number; z: number; r: number; art: Rohstoff }[];
+  /** Häuser neutraler Orte. Ihre Kacheln stehen NICHT in blocked, die Simulation sperrt sie selbst. */
+  houses: HouseSpot[];
+}
+
+/** Grundriss auf ganzen Kacheln: Mitte x/z, Breite w (in x) und Tiefe d (in z) in Metern, etagen 1..4 */
+export interface HouseSpot { x: number; z: number; w: number; d: number; etagen: number; seed: number }
+/** Neutrales Haus. Steckt ein Trupp darin, gibt es zusätzlich eine Entity mit derselben id und kind 'haus'. */
+export interface House extends HouseSpot {
+  id: number; hp: number; maxHp: number;
+  /** wer es gerade besetzt hält */
+  side: Side | null;
+  /** zerschossen, nicht mehr zu besetzen, steht aber weiter im Weg */
+  ruine: boolean;
+}
+export interface ResourcePoint {
+  id: number; art: Rohstoff; x: number; z: number; r: number;
+  side: Side | null;
+  /** wer gerade einnimmt und wie weit, 0..1 */
+  von: Side | null; stand: number;
+  /** Truppen beider Seiten stehen im Kreis, es geht nicht weiter */
+  streit: boolean;
+}
+export interface Umwelt {
+  tageszeit: Tageszeit; jahreszeit: Jahreszeit;
+  /** Wetter dieser Partie; es zieht mehrmals auf und wieder ab */
+  wetter: WetterArt;
+  /** 0 = klar, 1 = Sturm auf dem Höhepunkt; ändert sich langsam */
+  staerke: number;
+  /** Faktor auf die Sichtweite beider Seiten, 1 bei klarem Himmel */
+  sicht: number;
 }
 
 export interface PlayerState {
@@ -110,6 +155,8 @@ export interface PlayerState {
   tech: Record<TechId, number>;
   /** laufende Forschung im Lagezentrum; progress 0..1 */
   research: { tech: TechId; progress: number } | null;
+  /** Faktor auf den Preis von Kampffahrzeugen durch gehaltenes Erz, sonst 1; siehe costOf */
+  rabatt: number;
 }
 
 /** Warum etwas nicht geht oder null; Bedienung zeigt den Satz im Tooltip */
@@ -131,11 +178,14 @@ export interface GameState {
   /** brennende Flächen, schaden jedem, der darin steht */
   fires: Fire[];
   factions: [FactionId, FactionId];
+  umwelt: Umwelt;
+  points: ResourcePoint[];
+  houses: Map<number, House>;
   /** nur in der Kampagne gesetzt */
   mission: MissionState | null;
 }
 
-export interface Fire { id: number; x: number; z: number; r: number; /** Spielzeit in Sekunden */ from: number; until: number }
+export interface Fire { id: number; x: number; z: number; r: number; /** Schadensfaktor */ k: number; /** Spielzeit in Sekunden */ from: number; until: number }
 
 export interface PowerZone {
   id: number; power: PowerId; side: Side;
@@ -189,7 +239,8 @@ export type Command =
   | { type: 'capture'; ids: number[]; targetId: number }
   | { type: 'stop'; ids: number[] }
   /** nur Baufahrzeuge: neuen Bau beginnen; Salz wird sofort abgezogen, der Bau startet bei Ankunft */
-  | { type: 'build'; ids: number[]; kind: BuildingKind; at: Vec2 }
+  /** dir: Ausrichtung in Vierteldrehungen; mit Angabe verlassen neue Einheiten das Gebäude durch die Vorderseite */
+  | { type: 'build'; ids: number[]; kind: BuildingKind; at: Vec2; dir?: number }
   /** nur Baufahrzeuge: an einem angefangenen eigenen Bau weiterarbeiten oder mithelfen */
   | { type: 'construct'; ids: number[]; targetId: number }
   /** nur Pioniere von Völkern mit salvage: Wrack bergen */
@@ -198,6 +249,9 @@ export type Command =
   | { type: 'cancelTrain'; buildingId: number; index: number }
   | { type: 'rally'; buildingId: number; to: Vec2 }
   | { type: 'sell'; buildingId: number }
+  /** Gebäude ausbauen, siehe AUSBAU; abgebrochen kommt das Salz zurück */
+  | { type: 'upgrade'; buildingId: number }
+  | { type: 'cancelUpgrade'; buildingId: number }
   /** nächste Stufe eines Zweigs im Lagezentrum erforschen */
   | { type: 'research'; tech: TechId }
   | { type: 'cancelResearch' }
@@ -217,6 +271,7 @@ export type GameEvent =
   | { type: 'captured'; id: number; kind: BuildingKind; side: Side; x: number; z: number }
   | { type: 'underAttack'; side: Side; x: number; z: number }
   | { type: 'salvage'; side: Side; amount: number; x: number; z: number }
+  | { type: 'upgraded'; id: number; kind: BuildingKind; side: Side }
   | { type: 'researched'; side: Side; tech: TechId; tier: number }
   | { type: 'promoted'; id: number; side: Side; rank: number; x: number; z: number }
   | { type: 'gameOver'; winner: Side }
@@ -235,7 +290,13 @@ export type GameEvent =
   /** Die Grube bricht ein */
   | { type: 'collapse'; x: number; z: number; r: number }
   /** Kamera soll dorthin schwenken */
-  | { type: 'focus'; x: number; z: number };
+  | { type: 'focus'; x: number; z: number }
+  /** Wetter zieht auf oder ab */
+  | { type: 'wetter'; art: WetterArt; auf: boolean }
+  /** Rohstoffpunkt eingenommen; vorher = bisheriger Besitzer */
+  | { type: 'punkt'; id: number; art: Rohstoff; side: Side; vorher: Side | null; x: number; z: number }
+  /** Haus zerschossen */
+  | { type: 'ruine'; id: number; x: number; z: number };
 
 export type SpeakerId = 'brandt' | 'veit' | 'grat' | 'hedda' | 'arn' | 'kolb';
 
@@ -279,6 +340,8 @@ export interface NewGameOptions {
   map?: MapKind;
   /** große Karte im freien Spiel; Missionen spielen immer auf der kleinen */
   big?: boolean;
+  /** Umwelt im freien Spiel, bereits ausgewürfelt; sonst Abend im Sommer bei klarem Himmel */
+  tageszeit?: Tageszeit; jahreszeit?: Jahreszeit; wetter?: WetterArt;
   /** Id aus src/campaign/missions.ts; Karte und Regeln kommen dann von dort */
   mission?: string;
 }
@@ -288,7 +351,7 @@ export interface ViewState {
   selected: ReadonlySet<number>;
   hoverId: number | null;
   /** Bauvorschau */
-  ghost: { kind: BuildingKind; x: number; z: number; ok: boolean } | null;
+  ghost: { kind: BuildingKind; x: number; z: number; ok: boolean; dir: number } | null;
   /** Zielvorschau einer Fähigkeit: Ring am Boden, color als CSS-Farbe */
   aim?: { x: number; z: number; r: number; color?: string; /** Steinschlag: Rollrichtung, dann ist das Gebiet eine Bahn statt eines Kreises */ heading?: number } | null;
 }

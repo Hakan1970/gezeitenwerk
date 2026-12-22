@@ -5,8 +5,8 @@ import { icon, type IconName } from './icons';
 import { save, settings } from './settings';
 
 /** Umschalter mit Radiogruppen-Verhalten */
-export function segment<T extends string | number>(label: string, opts: [T, string][], value: T, pick: (v: T) => void): HTMLElement {
-  const bs = opts.map(([v, name]) => h('button', {
+export function segment<T extends string | number>(label: string, opts: [T, string, (Node | null)?][], value: T, pick: (v: T) => void): HTMLElement {
+  const bs = opts.map(([v, name, pic]) => h('button', {
     type: 'button', role: 'radio', 'aria-checked': String(v === value), tabindex: v === value ? '0' : '-1',
     click: () => set(v),
     keydown: (e: KeyboardEvent) => {
@@ -15,8 +15,8 @@ export function segment<T extends string | number>(label: string, opts: [T, stri
       e.preventDefault(); e.stopPropagation();
       const i = (opts.findIndex(o => o[0] === value) + d + opts.length) % opts.length;
       set(opts[i]![0]); bs[i]!.focus();
-    },
-  }, name));
+    }, 'data-wert': pic ? String(v) : undefined,
+  }, pic, pic ? h('span', {}, name) : name));
   const set = (v: T) => { value = v; bs.forEach((b, i) => { const on = opts[i]![0] === v; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }); pick(v); };
   return h('div', { class: 'field' }, h('span', { class: 'lab' }, label), h('div', { class: 'seg', role: 'radiogroup', 'aria-label': label }, ...bs));
 }
@@ -75,18 +75,20 @@ export function dialog(host: HTMLElement, title: string, cls: string, ...kids: (
 }
 
 export function howTo(touch: boolean): HTMLElement {
-  // Tasten wie auf den Karten im Baumenü, siehe hud.ts
+  // Tasten wie auf den Karten der Auswahl, siehe hud.ts
   const li = (a: string, b: string) => h('li', {}, h('b', {}, a), h('span', {}, b));
   const ctrl = touch
-    ? [li('Tippen', 'Wählen, bewegen, angreifen, Salz abbauen, weiterbauen und Wracks bergen'), li('Doppelt tippen', 'Alle gleichen Einheiten im Bild'), li('Halten und ziehen', 'Mehrere Einheiten einrahmen'), li('Ein Finger', 'Karte verschieben'), li('Zwei Finger', 'Näher heran oder weiter weg'), li('Karte halten', 'Eine Karte im Baumenü lange drücken zeigt ihre Werte')]
-    : [li('Linksklick', 'Wählen, ziehen rahmt ein'), li('Rechtsklick', 'Bewegen, angreifen, Salz abbauen, weiterbauen und Wracks bergen'), li('A und S', 'Angriffsmarsch und Stopp'), li('B', 'Zwischen Gebäuden und Einheiten wechseln'), li('D', 'Zum nächsten Baufahrzeug ohne Arbeit'), li('Q W E R T, Y X C V, P Ü', 'Einheiten bestellen, wie auf den Karten angegeben'), li('Z U I O, H J K L, Ö', 'Gebäude bauen, wie auf den Karten angegeben'), li('N, M und Punkt', 'Kommandofähigkeiten und Superwaffe'), li('Strg + 1 bis 9', 'Gruppe speichern, Zahl ruft sie auf (auch Umschalt + Zahl)'), li('Pfeile, Rand, Mausrad', 'Karte bewegen, näher heran oder weiter weg'), li('Leertaste', 'Zum letzten Alarm')];
+    ? [li('Tippen', 'Wählen, bewegen, angreifen, Salz abbauen, weiterbauen und Wracks bergen'), li('Doppelt tippen', 'Alle gleichen Einheiten im Bild oder alle Gebäude derselben Art'), li('Halten und ziehen', 'Mehrere Einheiten einrahmen'), li('Ein Finger', 'Karte verschieben'), li('Zwei Finger', 'Näher heran oder weiter weg'), li('Baufahrzeug antippen', 'Zeigt, was es bauen kann. Jedes Gebäude und jede Einheit zeigt so ihre eigenen Möglichkeiten'), li('Bauvorschau', 'Ziehen verschiebt, langes Drücken dreht, „Hier bauen“ startet den Bau'), li('Karte halten', 'Eine Karte lange drücken zeigt ihre Werte')]
+    : [li('Linksklick', 'Wählen, ziehen rahmt ein'), li('Doppelklick oder Strg', 'Alle derselben Art wählen, Einheiten im Bild, Gebäude überall'), li('Umschalt und Klick', 'Einzelne dazunehmen oder weglassen'), li('Rechtsklick', 'Bewegen, angreifen, Salz abbauen, weiterbauen und Wracks bergen'), li('A und S', 'Angriffsmarsch und Stopp'), li('D', 'Zum nächsten Baufahrzeug ohne Arbeit'), li('Mausrad oder R', 'Beim Bauen die Vorschau drehen, Linksklick startet den Bau'), li('Q W E R T, Y X C V, P Ü', 'Einheiten bestellen, wenn ihr Gebäude gewählt ist'), li('Z U I O, H J K L, Ö', 'Gebäude bauen, wenn ein Baufahrzeug gewählt ist'), li('N, M und Punkt', 'Kommandofähigkeiten und Superwaffe'), li('Strg + 1 bis 9', 'Gruppe speichern, Zahl ruft sie auf (auch Umschalt + Zahl)'), li('Pfeile, Rand, Mausrad', 'Karte bewegen, näher heran oder weiter weg'), li('Leertaste', 'Zum letzten Alarm')];
   return h('div', { class: 'how' },
     h('p', {}, 'Lass deine Laster Salz abbauen, errichte mit Baufahrzeugen eine Basis und stelle eine Truppe auf. Im Gefecht gewinnst du, wenn alle Gebäude des Gegners zerstört sind. In der Kampagne zählen die Ziele der Mission.'),
     h('p', {}, `Jedes Gebäude errichtet ein ${UNITS.bauwagen.name}. Es fährt selbst zum Bauplatz, den du irgendwo im freien Gelände wählst. Mehrere bauen schneller. Wird es abgezogen oder zerstört, ruht der Bau, bis ein anderes weitermacht. Neue bildest du im Gebäude „${BUILDINGS.kommando.name}“ aus.`),
     h('p', {}, `Trupps bildest du im Gebäude „${BUILDINGS.kaserne.name}“ aus, Fahrzeuge kommen aus dem Gebäude „${BUILDINGS.fabrik.name}“. Schützen halten Infanterie auf, Raketen stoppen Panzer.`),
     h('p', {}, `Das Gebäude „${BUILDINGS.lage.name}“ schaltet schwere Einheiten und zwei Kommandofähigkeiten frei. Jede Fähigkeit kostet Salz und braucht danach Zeit, bis sie wieder bereit ist. ${touch ? 'Wenn sie ein Ziel braucht, ziehst du den Kreis an die richtige Stelle und bestätigst.' : 'Wenn sie ein Ziel braucht, klickst du an die richtige Stelle.'} Karten mit einem Schloss brauchen noch ein anderes Gebäude oder ein Baufahrzeug.`),
-    h('p', {}, 'Trupps können in Fahrzeuge einsteigen und eigene Gebäude besetzen: Trupp wählen, „Einsteigen“, dann das Ziel. Ein besetztes Gebäude schießt mit und lässt sich nicht erobern. Pioniere übernehmen unbesetzte gegnerische Gebäude.'),
+    h('p', {}, 'Trupps können in Fahrzeuge einsteigen und eigene Gebäude besetzen: Trupp wählen, „Einsteigen“, dann das Ziel. Ein besetztes Gebäude schießt mit und lässt sich nicht erobern. Auch leere Wohnhäuser in Städten und Dörfern bieten zwei Trupps Deckung, bis das Haus zerschossen ist. Pioniere übernehmen unbesetzte gegnerische Gebäude.'),
     h('p', {}, `Vom Gebäude „${BUILDINGS.flugplatz.name}“ starten Hubschrauber und Jagdbomber. Hubschrauber fliegen über jedes Gelände. Jagdbomber greifen ein Ziel mit zwei Raketen an und laden dann auf ihrem Stellplatz nach, bis es zerstört ist. Gegen beide helfen Raketentrupps und vor allem der ${UNITS.flak.name}. Panzer und Haubitzen treffen nichts in der Luft.`),
+    h('p', {}, 'Manche Landschaften haben umkämpfte Rohstoffe: Wasser, Kohle, Erz oder Fracht. Stelle Truppen in den Kreis, bis er deine Farbe trägt. Danach wirkt der Rohstoff für dich, auch wenn deine Truppen weiterziehen. Jedes Volk hat davon denselben Nutzen.'),
+    h('p', {}, 'Nebel, Schneesturm und Sandsturm ziehen auf und wieder ab. Solange sehen beide Seiten weniger weit.'),
     h('p', {}, 'Nach dem Lagezentrum kann jedes Volk im Gefecht ein großes Bauwerk errichten, das seine Superwaffe lädt. Beide Seiten sehen das Bauwerk und seinen Countdown. Wer es zerstört, übernimmt, stört oder vom Strom trennt, hält ihn auf. Zu jeder Superwaffe gehört ein eigenes Gegenmittel, es steht beim Volk.'),
     h('p', {}, 'Zerstörte Fahrzeuge lassen Wracks zurück. Pioniere von Varnholt bergen sie und gewinnen daraus Salz. Alle Pioniere reparieren Fahrzeuge und Gebäude.'),
     h('ul', {}, ...ctrl));
