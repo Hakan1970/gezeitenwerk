@@ -12,7 +12,7 @@ Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projek
 
 - **Kampagnen:** drei, je Volk eine, alle von Anfang an offen: „Die Wacht am Kaltjoch“ (Halmark), „Grubenluft“ (Varnholt) und „Nach Fahrplan“ (Thalvor). Jede hat eigene Lagekarte, Briefings, Funksprüche, Haupt- und Nebenziele und Auszeichnungen
 - **Baufahrzeuge:** Gebäude entstehen nur, wo ein Baufahrzeug arbeitet. Mehrere bauen schneller, weitere Aufträge werden vorgemerkt. Zieht das Fahrzeug ab, ruht der Bau
-- **Gefecht:** freie Partie auf einer gewürfelten oder selbst gewählten Karte (klein oder groß) in einer von sieben Landschaften. Du wählst Tageszeit, Jahreszeit und Wetter oder lässt alles würfeln, dazu dein Volk und den Gegner und einen von drei Schwierigkeitsgraden
+- **Gefecht:** freie Partie auf einer gewürfelten oder selbst gewählten Karte (klein oder groß) in einer von sieben Landschaften. Du wählst Tageszeit, Jahreszeit und Wetter oder lässt alles würfeln, dazu dein Volk samt Kommandant, den Gegner und einen von drei Schwierigkeitsgraden
 - **Landschaften und Rohstoffe:** Salz gibt es überall. Vier Landschaften haben zusätzlich umkämpfte Punkte, die jedem Volk denselben Nutzen bringen. Eine Truppe im Kreis nimmt sie in wenigen Sekunden ein
 
   | Landschaft | Rohstoff | Wirkung |
@@ -26,7 +26,9 @@ Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projek
 - **Häuser:** In leeren Wohnhäusern finden je zwei Trupps Deckung und schießen heraus, bis das Haus zerschossen ist
 - **Drei Völker:** Halmark setzt auf Stellungen und Reichweite, Varnholt auf schwere Fahrzeuge und das Bergen von Wracks, Thalvor auf Tempo, Konvois und Störfunk. Dazu kommen eigene Einheiten und Gebäude: Halmark hat Jagdpanzer, Felsbunker und Minenfelder, Varnholt Brandtrupps, Sprengkarren und verbundene Stollen, Thalvor Söldner, Spähdrohnen und Störmasten. Sanitäter und Rüstwagen gibt es überall. Jedes Volk hat 15 oder 16 Einheiten und zwei Kommandofähigkeiten
 - **Technikbaum:** Kaserne, Fahrzeugwerk und Lagezentrum schalten nacheinander stärkere Einheiten frei. Die Übersicht gibt es im Gefecht, in der Pause und in der Anleitung
-- **Luftwaffe:** Der Flugplatz baut Kampfhubschrauber, die über Fels und Schluchten fliegen und einen Trupp mitnehmen, und Jagdbomber, die nach zwei Raketen zum Nachladen auf ihren Stellplatz zurückkehren. Dagegen helfen Flakpanzer, Raketentrupps und Geschütztürme. In den Missionen gibt es noch keinen Flugplatz
+- **Luftwaffe:** Nur Thalvor hat einen Flugplatz: Kampfhubschrauber, Abfangjäger, Raketenflieger, Jagdbomber und Frachtflugzeuge, die von selbst Salz holen und Trupps per Fallschirm absetzen. Flugzeuge kehren zum Nachladen auf einen der vier Stellplätze zurück. Halmark hat einen Hubschrauberplatz für Transport und Aufklärung, Varnholt fliegt nicht. Dagegen helfen Flakpanzer, Flakburg, Raketentrupps und Geschütztürme. In den Missionen gibt es noch keine
+- **Eigene Werke:** Halmark baut in der Geschützwerkstatt Raketenwerfer und Belagerungsgeschütze, Varnholt in der Grubenschmiede Bohrpanzer, Flakburg und Schlackenwagen
+- **Kommandanten:** Vor dem Gefecht wählst du für dein Volk einen von drei Kommandanten, der Gegner bekommt ebenfalls einen. Jeder hat Stärken und Schwächen, manche bringen eigene Einheiten mit oder verzichten auf welche. Werte stehen in `CHEFS` in `src/shared/data.ts`
 - **Statistik:** Am Ende einer Partie stehen Zahlen beider Seiten und der Verlauf der Truppenstärke
 - **Endphase:** Ab Minute 15 nehmen Gebäude im Gefecht bei beiden Seiten immer mehr Schaden, damit lange Partien zu einem Ende kommen
 - **Superwaffen:** Nach dem Lagezentrum kann im Gefecht jedes Volk ein großes Bauwerk errichten. Es lädt 4:30 Minuten, danach jedes Mal etwas schneller, und beide Seiten sehen den Countdown. Ohne Strom oder bei Funkstörung steht er, mit dem Bauwerk geht er verloren. In den Missionen gibt es noch keine

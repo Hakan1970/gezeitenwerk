@@ -1,6 +1,6 @@
 import { missionById } from '../campaign/missions';
-import { FACTIONS, MAPS, SAVE_VERSION } from '../shared/data';
-import type { Difficulty, SaveGame } from '../shared/types';
+import { CHEFS, FACTIONS, MAPS, SAVE_VERSION } from '../shared/data';
+import type { ChefId, Difficulty, FactionId, SaveGame } from '../shared/types';
 import { h, mmss } from './dom';
 import { icon } from './icons';
 import { sicon } from './screen-icons';
@@ -36,7 +36,8 @@ const LEVEL: Record<Difficulty, string> = { leicht: 'Leicht', normal: 'Mittel', 
 export function saveTitle(r: SaveRecord): string {
   const o = r.save.opts;
   if (o.mission) return missionById(o.mission)?.title ?? 'Unbekannte Mission';
-  return r.mode === 'tutorial' ? 'Tutorial' : `Gefecht${o.map && MAPS[o.map] ? `, ${MAPS[o.map].name}` : ''}: ${FACTIONS[o.player ?? 'halmark']?.name ?? 'Unbekannt'} gegen ${FACTIONS[o.enemy ?? 'varnholt']?.name ?? 'Unbekannt'}`;
+  const who = (f: FactionId, c?: ChefId): string => `${FACTIONS[f]?.name ?? 'Unbekannt'}${c && CHEFS[c] ? ` (${CHEFS[c].name})` : ''}`;
+  return r.mode === 'tutorial' ? 'Tutorial' : `Gefecht${o.map && MAPS[o.map] ? `, ${MAPS[o.map].name}` : ''}: ${who(o.player ?? 'halmark', o.chef)} gegen ${who(o.enemy ?? 'varnholt', o.enemyChef)}`;
 }
 export const saveInfo = (r: SaveRecord): string => `${r.mode === 'kampagne' ? 'Kampagne, ' : ''}${LEVEL[r.save.opts.difficulty] ?? ''}, Spielzeit ${mmss(r.time)}`;
 export function when(at: number): string {

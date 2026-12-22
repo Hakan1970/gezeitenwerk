@@ -1,4 +1,4 @@
-import type { FactionId, NewGameOptions, Sound } from '../shared/types';
+import type { ChefId, FactionId, NewGameOptions, Sound } from '../shared/types';
 import { h } from './dom';
 import type { Mode, SaveRecord, Slot } from './saves';
 import { medalList, type Medals } from './progress';
@@ -15,7 +15,7 @@ export type Route =
   | { s: 'saves'; note?: string }
   | { s: 'settings' }
   | { s: 'guide'; faction?: FactionId }
-  | { s: 'tech'; faction: FactionId }
+  | { s: 'tech'; faction: FactionId; chef?: ChefId | null }
   | { s: 'game'; mode: Mode; opts: NewGameOptions; from?: { rec: SaveRecord; slot: Slot | null } };
 
 /** Weg durch die Bildschirme; main.ts hält ihn mit der Zurück-Taste des Browsers im Gleichschritt */

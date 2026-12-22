@@ -1,4 +1,4 @@
-import { AUSBAU, BUILDINGS, FACTIONS, POWERS, TECH_COST, UNITS, boostOf, costOf, defOf, isUnitKind, liftOf, buildsKind, isSuper, SEATS, isSonderbau } from '../shared/data';
+import { AUSBAU, BUILDINGS, FACTIONS, POWERS, TECH_COST, UNITS, boostOf, SEATS, buildsKind, costOf, defOf, isSuper, isUnitKind, liftOf, isSonderbau, madeAt, unitsOf, type Werk } from '../shared/data';
 import { heightAt, tileIndex } from '../shared/terrain';
 import type { Funk, BuildingKind, Command, Entity, FactionId, House, Kind, PowerId, ResourcePoint, SaltNode, Side, TechId, UIContext, UnitKind, Vec2, Wreck } from '../shared/types';
 import type { Cam } from './camera';
@@ -55,19 +55,30 @@ export class Controller {
   get state() { return this.ctx.game.state; }
   get faction(): FactionId { return this.state.factions[0]; }
   /** Preis für das eigene Volk */
-  cost(k: Kind): number { return isUnitKind(k) ? costOf(this.faction, k, this.state.players[0].rabatt) : BUILDINGS[k].cost; }
+  cost(k: Kind): number { return isUnitKind(k) ? costOf(this.faction, k, this.state.players[0].rabatt, this.state.chefs[0]) : BUILDINGS[k].cost; }
   /** Einheiten, die es in dieser Partie geben kann: erst die des Volks, in Missionen dahinter nur dort erlaubte */
   roster(): UnitKind[] {
-    const own = FACTIONS[this.faction].units, m = this.state.mission;
+    const own = this.ownUnits(), m = this.state.mission;
     if (m) return [...own, ...m.allowed.units.filter(k => !own.includes(k))];
     // erobert: Kasernen und Werke bilden weiter die Einheiten ihres alten Volks aus
     const more = (Object.keys(UNITS) as UnitKind[]).filter(k => !own.includes(k) && this.foreign(k));
     return more.length ? [...own, ...more] : own;
   }
 
+  /** Einheiten des eigenen Volks unter dem gewählten Kommandanten */
+  ownUnits(): UnitKind[] { return unitsOf(this.faction, this.state.chefs[0]); }
+  /** Einheiten, die ein Gebäude dieses Volks beherrscht; ein erobertes kennt weiter die seines alten Kommandanten */
+  private unitsAt(f: FactionId): UnitKind[] { return unitsOf(f, this.state.chefs[this.state.factions.indexOf(f)] ?? null); }
+  /** Das Gebäude, das diese Einheit hier baut: eines, das schon steht, sonst das erste, das man errichten darf */
+  workOf(k: UnitKind): Werk {
+    const all: Werk[] = [UNITS[k].from, ...(UNITS[k].auch ?? [])];
+    for (const s of ['fertig', 'im Bau'] as const) { const b = all.find(w => this.standing(w) === s); if (b) return b; }
+    return all.find(w => w === 'kommando' || this.mayBuild(w)) ?? all[0]!;
+  }
+
   /** Gibt es ein erobertes Gebäude, das diese fremde Einheit ausbildet? */
   private foreign(k: UnitKind): boolean {
-    for (const e of this.state.entities.values()) if (e.side === 0 && e.volk && e.volk !== this.faction && e.kind === UNITS[k].from && FACTIONS[e.volk].units.includes(k)) return true;
+    for (const e of this.state.entities.values()) if (e.side === 0 && e.volk && e.volk !== this.faction && madeAt(k, e.kind) && this.unitsAt(e.volk).includes(k)) return true;
     return false;
   }
 
@@ -470,13 +481,13 @@ export class Controller {
 
   // ---- Mission -----------------------------------------------------------
   mayBuild(k: BuildingKind): boolean { const m = this.state.mission; return m ? m.allowed.buildings.includes(k) : buildsKind(this.faction, k); }
-  mayTrain(k: UnitKind): boolean { const m = this.state.mission; return m ? m.allowed.units.includes(k) : FACTIONS[this.faction].units.includes(k) || this.foreign(k); }
+  mayTrain(k: UnitKind): boolean { const m = this.state.mission; return m ? m.allowed.units.includes(k) : this.ownUnits().includes(k) || this.foreign(k); }
 
   /** Tech-Baum: was noch fehlt; need ist das nächste Gebäude auf dem Weg dorthin */
   lock(k: Kind): { why: string; need: Kind | null } {
-    const def = isUnitKind(k) ? UNITS[k] : BUILDINGS[k], chain: BuildingKind[] = [...(isUnitKind(k) ? [UNITS[k].from] : []), ...(def.needs ?? [])];
+    const def = isUnitKind(k) ? UNITS[k] : BUILDINGS[k], work = isUnitKind(k) ? this.workOf(k) : null, chain: BuildingKind[] = [...(work ? [work] : []), ...(def.needs ?? [])];
     const need = chain.find(b => this.standing(b) !== 'fertig' && (b === 'kommando' || this.mayBuild(b))) ?? null, why = this.ctx.game.requirement(0, k);
-    if (isUnitKind(k) && need === UNITS[k].from) return { why: this.standing(need) === 'im Bau' ? `Das Gebäude „${BUILDINGS[need].name}“ ist noch im Bau.` : `Dir fehlt das Gebäude „${BUILDINGS[need].name}“.`, need };
+    if (need && need === work) return { why: this.standing(need) === 'im Bau' ? `Das Gebäude „${BUILDINGS[need].name}“ ist noch im Bau.` : `Dir fehlt das Gebäude „${BUILDINGS[need].name}“.`, need };
     if (why) return { why, need };
     if (!isUnitKind(k) && !this.builders().length) return { why: this.whyNoBuilder(), need: 'bauwagen' };
     return { why: '', need: null };
@@ -526,7 +537,7 @@ export class Controller {
   /** Fähigkeit auslösen oder, wenn sie ein Gebiet braucht, das Ziel wählen lassen */
   usePower(id: PowerId): void {
     if (this.aiming === id) { this.cancelPlacing(); return; }
-    const why = this.whyNotPower(id), r = POWERS[id].r * (isSuper(id) ? 1 : boostOf('versorgung', this.state.players[0].tech.versorgung, this.faction).area);
+    const why = this.whyNotPower(id), r = POWERS[id].r * (isSuper(id) ? 1 : boostOf('versorgung', this.state.players[0].tech.versorgung, this.faction, this.state.chefs[0]).area);
     if (why) { this.fail(why); return; }
     if (!r) { if (this.send({ type: 'power', power: id })) this.fired(id); return; }
     this.view.ghost = null; this.mode = 'normal'; this.sticky = false;
@@ -573,7 +584,7 @@ export class Controller {
   }
   /** was dieses Gebäude in dieser Partie ausbilden darf */
   trainables(b: Entity): UnitKind[] { return this.roster().filter(u => this.trains(b, u) && this.mayTrain(u)); }
-  private trains(b: Entity, k: UnitKind): boolean { return UNITS[k].from === b.kind && (!!this.state.mission || FACTIONS[this.faction].units.includes(k) || (!!b.volk && FACTIONS[b.volk].units.includes(k))); }
+  private trains(b: Entity, k: UnitKind): boolean { return madeAt(k, b.kind) && (!!this.state.mission || this.ownUnits().includes(k) || (!!b.volk && this.unitsAt(b.volk).includes(k))); }
   /** Steht ein eigenes Gebäude dieser Art? */
   standing(kind: BuildingKind): 'fertig' | 'im Bau' | 'fehlt' {
     let open = false;

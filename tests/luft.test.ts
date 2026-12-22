@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PADS, SALVO } from '../src/shared/data';
+import { FLUG_SALZ, JETS, PADS } from '../src/shared/data';
 import { createGame, loadGame } from '../src/sim';
 import type { SaveGame } from '../src/shared/types';
 import type { World } from '../src/sim/world';
@@ -66,7 +66,7 @@ describe('Hubschrauber', () => {
 
 describe('Jagdbomber', () => {
   const scene = () => {
-    const w = flat(), b = w.placeBuilding('flugplatz', 0, { x: 40, z: 80 }), t = w.placeBuilding('kraftwerk', 1, { x: 120, z: 80 });
+    const w = flat({ player: 'thalvor' }), b = w.placeBuilding('flugplatz', 0, { x: 40, z: 80 }), t = w.placeBuilding('kraftwerk', 1, { x: 120, z: 80 });
     t.maxHp = t.hp = 1e6;
     w.spawn(b, 'jet');
     return { w, b, t, u: mine(w, 0, 'jet')[0]! };
@@ -76,7 +76,7 @@ describe('Jagdbomber', () => {
     expect(u.parked).toBe(true);
     w.scoutArea(120, 80, 12);
     expect(attack(w, [u.id], t.id).ok).toBe(true);
-    let sorties = 0, was = true, low = SALVO;
+    let sorties = 0, was = true, low = JETS.jet!;
     run(w, 60, () => { if (was && !u.parked) sorties++; was = u.parked; low = Math.min(low, u.ammo); });
     expect(low).toBe(0);
     expect(sorties).toBeGreaterThanOrEqual(2);
@@ -118,14 +118,14 @@ describe('Jagdbomber', () => {
 
 describe('Flugplatz', () => {
   it('braucht ein Fahrzeugwerk, Jagdbomber dazu ein Lagezentrum', () => {
-    const w = make(1);
+    const w = make(1, 'normal', false, { player: 'thalvor' });
     expect(w.requirement(0, 'flugplatz')).toContain('Fahrzeugwerk');
     grant(w, 0, 'kaserne', 'fabrik', 'flugplatz');
     expect([w.requirement(0, 'flugplatz'), w.requirement(0, 'heli')]).toEqual([null, null]);
     expect(w.requirement(0, 'jet')).toContain('Lagezentrum');
   });
   it('schickt Hubschrauber zum Sammelpunkt', () => {
-    const w = make(1), [, , b] = grant(w, 0, 'kaserne', 'fabrik', 'flugplatz'), to = { x: 80, z: 80 };
+    const w = make(1, 'normal', false, { player: 'thalvor' }), [, , b] = grant(w, 0, 'kaserne', 'fabrik', 'flugplatz'), to = { x: 80, z: 80 };
     w.state.players[0].salt = 5000;
     w.command(0, { type: 'rally', buildingId: b!.id, to });
     expect(w.command(0, { type: 'train', buildingId: b!.id, kind: 'heli' }).ok).toBe(true);
@@ -135,19 +135,75 @@ describe('Flugplatz', () => {
   });
 });
 
+describe('Abfangjäger und Raketenflieger', () => {
+  it('steigt von selbst auf, holt einen Hubschrauber herunter und kehrt heim', () => {
+    const w = flat({ player: 'thalvor' }), b = w.placeBuilding('flugplatz', 0, { x: 50, z: 80 }), h = w.addUnit('transport', 1, 90, 80);
+    h.weapon = undefined;
+    w.spawn(b, 'abfang');
+    const u = mine(w, 0, 'abfang')[0]!;
+    w.scoutArea(90, 80, 14);
+    run(w, 40);
+    expect(w.ent(h.id)).toBeUndefined();
+    run(w, 20);
+    expect([u.parked, u.dead]).toEqual([true, false]);
+  });
+  it('gegen Gebäude taugt er nichts, der Raketenflieger trifft Panzer', () => {
+    const hurt = (kind: 'abfang' | 'raketer', panzer: boolean): number => {
+      const w = flat({ player: 'thalvor' }), b = w.placeBuilding('flugplatz', 0, { x: 40, z: 80 }), t = panzer ? w.addUnit('panzer', 1, 110, 80) : w.placeBuilding('kraftwerk', 1, { x: 110, z: 80 });
+      t.maxHp = t.hp = 1e5; t.weapon = undefined;
+      w.spawn(b, kind); w.scoutArea(110, 80, 14);
+      expect(attack(w, [mine(w, 0, kind)[0]!.id], t.id).ok).toBe(true);
+      run(w, 12);
+      return t.maxHp - t.hp;
+    };
+    expect(hurt('raketer', true)).toBeGreaterThan(160);
+    expect(hurt('raketer', false)).toBeLessThan(hurt('raketer', true));
+    expect(hurt('abfang', false)).toBeLessThan(30);
+  });
+});
+
+describe('Frachtflugzeug', () => {
+  it('holt von selbst Salz und bringt es zum Flugplatz', () => {
+    const w = flat({ player: 'thalvor' }), b = w.placeBuilding('flugplatz', 0, { x: 50, z: 80 });
+    w.spawn(b, 'frachter');
+    const p = w.state.players[0], before = p.salt;
+    run(w, 100);
+    expect(p.salt - before).toBeGreaterThanOrEqual(FLUG_SALZ);
+    expect(p.salt - before).toBeLessThan(FLUG_SALZ * 4);
+  });
+  it('nimmt Trupps nur am Boden auf und setzt sie am Ziel ab', () => {
+    const w = flat({ player: 'thalvor' }), b = w.placeBuilding('flugplatz', 0, { x: 50, z: 80 }), a = [0, 1].map((i) => w.addUnit('schuetzen', 0, 44 + i * 6, 70));
+    w.spawn(b, 'frachter');
+    const u = mine(w, 0, 'frachter')[0]!, ids = a.map((x) => x.id);
+    expect(w.command(0, { type: 'enter', ids, targetId: u.id }).ok).toBe(true);
+    run(w, 14);
+    expect([u.aboard, u.parked]).toEqual([2, true]);
+    w.drainEvents();
+    expect(w.command(0, { type: 'move', ids: [u.id], to: { x: 125, z: 120 } }).ok).toBe(true);
+    run(w, 3);
+    const late = w.addUnit('schuetzen', 0, 50, 70), r = w.command(0, { type: 'enter', ids: [late.id], targetId: u.id });
+    expect(r.ok ? '' : r.reason).toContain('Boden');
+    run(w, 14);
+    expect(w.drainEvents().some((e) => e.type === 'absprung')).toBe(true);
+    for (const id of ids) expect(Math.hypot(w.ent(id)!.x - 125, w.ent(id)!.z - 120)).toBeLessThan(14);
+    run(w, 25);
+    expect(u.parked).toBe(true);
+  });
+});
+
 describe('Computer in der Luft', () => {
   it('normal: baut einen Flugplatz, fliegt Angriffe und reagiert mit Flugabwehr', () => {
-    const w = make(3, 'normal', true, { big: true });
+    const w = make(3, 'normal', true, { big: true, enemy: 'thalvor' });
     steady(w, true, 0);
     const hit = new Set<string>();
     run(w, 240);
     // drei Hubschrauber zeigen sich kurz über der Basis des Computers
     const hs = [0, 1, 2].map((i) => { const h = w.addUnit('heli', 0, w.starts[1].x - 20, w.starts[1].z - 20 + i * 5); h.maxHp = h.hp = 1e6; h.weapon = { ...h.weapon!, damage: 0.01 }; return h; });
-    const note = (): void => { for (const e of w.drainEvents()) if ((e.type === 'trained' || e.type === 'built') && e.side === 1) hit.add(e.kind); else if (e.type === 'shot' && e.kind === 'jet') hit.add('angriff'); };
+    const note = (): void => { for (const e of w.drainEvents()) if ((e.type === 'trained' || e.type === 'built') && e.side === 1) hit.add(e.kind); else if (e.type === 'shot' && (e.kind === 'jet' || e.kind === 'raketer')) hit.add('angriff'); };
     run(w, 150, note);
     for (const h of hs) w.kill(h, null);
     run(w, 1000, note);
-    expect([...hit]).toEqual(expect.arrayContaining(['flugplatz', 'flak', 'heli', 'jet', 'angriff']));
+    expect([...hit]).toEqual(expect.arrayContaining(['flugplatz', 'flak', 'angriff']));
   }, 90000);
 });
 

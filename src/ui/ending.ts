@@ -1,5 +1,5 @@
 import { missionById, nextMission } from '../campaign/missions';
-import { FACTIONS } from '../shared/data';
+import { CHEFS, FACTIONS } from '../shared/data';
 import type { GameState, UIContext } from '../shared/types';
 import { talk } from './briefing';
 import { strengthChart, type Chronicle } from './chronicle';
@@ -13,8 +13,9 @@ import type { Session } from './session';
 
 function stats(st: GameState, used: [number, number] | null): HTMLElement {
   const [a, b] = st.players, name = (i: 0 | 1) => FACTIONS[st.factions[i]].name, n = (v: number) => Math.round(v).toLocaleString('de-DE');
+  const under = (i: 0 | 1) => { const c = st.chefs[i]; return c ? h('small', {}, CHEFS[c].name) : null; };
   const row = (t: string, k: keyof typeof a.stats) => h('tr', {}, h('th', { scope: 'row' }, t), h('td', {}, n(a.stats[k])), h('td', {}, n(b.stats[k])));
-  return h('table', {}, h('thead', {}, h('tr', {}, h('td'), h('th', { scope: 'col', class: 'own' }, name(0)), h('th', { scope: 'col', class: 'foe-c' }, name(1)))),
+  return h('table', {}, h('thead', {}, h('tr', {}, h('td'), h('th', { scope: 'col', class: 'own' }, name(0), under(0)), h('th', { scope: 'col', class: 'foe-c' }, name(1), under(1)))),
     h('tbody', {}, row('Salz gefördert', 'mined'), row('Gebaut', 'built'), row('Zerstört', 'killed'), row('Verloren', 'lost'),
       used ? h('tr', {}, h('th', { scope: 'row' }, 'Fähigkeiten eingesetzt'), h('td', {}, n(used[0])), h('td', {}, n(used[1]))) : null));
 }
