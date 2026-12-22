@@ -147,6 +147,7 @@ export class Computer {
     this.train(t - this.since);
     this.fight(t);
     this.recover();
+    this.seize();
   }
 
   private toward(a: Vec2, b: Vec2, d: number): Vec2 {
@@ -159,6 +160,7 @@ export class Computer {
   private look(): void {
     const { w, side } = this, t = w.state.time;
     for (const b of w.buildings) if (b.side !== side && w.visible(side, b)) this.known.set(b.id, { x: b.x, z: b.z, kind: b.kind });
+    for (const id of this.known.keys()) if (w.ent(id)?.side === side) this.known.delete(id);
     for (const [id, k] of this.known) if (!w.state.entities.has(id) && w.tileSeen(side, k.x, k.z) === 2) this.known.delete(id);
     for (const u of w.units) if (u.side !== side && u.weapon && w.visible(side, u)) this.foes.set(u.id, { t, kind: u.kind as UnitKind });
     for (const u of w.units) if (u.side !== side && u.kind === 'laster' && w.visible(side, u)) this.prey = { t, x: u.x, z: u.z };
@@ -520,6 +522,22 @@ export class Computer {
     return { x: this.w.size - best.x, z: this.w.size - best.z };
   }
 
+  /** Pioniere, die mit einer Welle mitlaufen, übernehmen Gebäude, sobald dort niemand mehr kämpft */
+  private seize(): void {
+    const { w, side } = this;
+    if (w.state.mission) return;
+    for (const u of w.units) {
+      if (u.side !== side || u.kind !== 'pioniere' || u.script || u.dead || u.state === 'capture') continue;
+      let best: Ent | null = null, bd = 30;
+      for (const b of w.buildings) {
+        if (b.side === side || b.dead || b.progress < 1 || b.kind === 'turm' || !w.visible(side, b)) continue;
+        const d = Math.hypot(b.x - u.x, b.z - u.z);
+        if (d < bd && !this.risky(b)) { bd = d; best = b; }
+      }
+      if (best) w.command(side, { type: 'capture', ids: [u.id], targetId: best.id });
+    }
+  }
+
   /** Freie Pioniere schlachten Wracks aus, wenn kein Gegner daneben steht */
   private recover(): void {
     const { w, side } = this;
@@ -528,7 +546,7 @@ export class Computer {
     for (const u of w.units) if (u.side === side && u.state === 'salvage' && u.wreckId !== null) taken.add(u.wreckId);
     const near = (a: Vec2, b: Vec2): number => Math.hypot(a.x - b.x, a.z - b.z);
     for (const u of w.units) {
-      if (u.side !== side || u.kind !== 'pioniere' || u.script || u.dead || u.state === 'salvage' || u.state === 'repair') continue;
+      if (u.side !== side || u.kind !== 'pioniere' || u.script || u.dead || u.state === 'salvage' || u.state === 'repair' || u.state === 'capture') continue;
       // wer in der Basis steht, fährt weiter hinaus als wer mit einer Welle marschiert
       const range = near(u, this.home) < 45 ? 60 : 16;
       let best: number | null = null, bs = Infinity;

@@ -209,9 +209,9 @@ export class Army {
       }
       const building = e.progress < 1;
       if (e.rank) this.bars.rank(x, y + TOP[e.kind], z, e.kind === 'bastion' ? 54 : e.kind in TRUPP ? 28 : 36, e.rank);
-      if (sel || hov || frac < 0.999 || building) {
+      if (sel || hov || frac < 0.999 || building || e.seized > 0) {
         const q = e.queue[0];
-        const second = building ? e.progress : e.side === 0 && q ? q.progress : e.kind === 'laster' && e.side === 0 && (sel || hov) ? e.cargo / UNITS.laster.capacity! : -1;
+        const second = building ? e.progress : e.seized > 0 ? e.seized : e.side === 0 && q ? q.progress : e.kind === 'laster' && e.side === 0 && (sel || hov) ? e.cargo / UNITS.laster.capacity! : -1;
         this.bars.put(x, y + (building ? Math.max(TOP[e.kind] * 0.6, 3) : TOP[e.kind]), z, e.isBuilding ? 58 : e.kind === 'bastion' ? 54 : e.kind in TRUPP ? 28 : 36, frac, second, e.isBuilding ? 8 : 4, e.side, e.kind === 'laster');
       }
       if (sel && e.rally && e.side === 0) this.rally(e, x, z, state, time, tint);
@@ -420,7 +420,7 @@ export class Army {
     if (v.men < 0 || n > v.men) v.men = n;
     while (v.men > n) this.drop(v, t, --v.men, e.side);
     const scharf = e.kind === 'scharf', birgt = e.state === 'salvage' && !moving;
-    const fight = e.targetId !== null && e.kind !== 'pioniere', fix = (e.state === 'repair' || birgt) && !moving;
+    const fight = e.targetId !== null && e.kind !== 'pioniere', fix = (e.state === 'repair' || e.state === 'capture' || birgt) && !moving;
     const want = moving ? heading : fight || fix ? v.aim : heading;
     v.face += wrap(want - v.face) * Math.min(dt * 8, 1);
     const near = Math.min(dt * 7, 1);

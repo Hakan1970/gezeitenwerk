@@ -374,6 +374,7 @@ export function createSound(): Sound {
             case 'underAttack': if (e.side === 0) gefecht = ac!.currentTime; if (e.side === 0 && ready('alarm', 6)) {
               if (ready('hilfe', 20)) { let heim = false; for (const b of state.entities.values()) if (b.side === 0 && b.isBuilding && Math.hypot(b.x - e.x, b.z - e.z) < 22) { heim = true; break; } ton?.sage(heim ? 'lage_basis' : 'lage_angriff', null, true); }
               const v = voice(0.2, 0, 1); if (v) for (let i = 0; i < 4; i++) tone(v, 'square', i % 2 ? 440 : 587, i % 2 ? 436 : 583, i * 0.16, 0.15, 0.4, 0.01); } break;
+            case 'captured': if (e.side === 0) bells([392, 587, 784], 0.1, 0.24); ton?.sage(e.side === 0 ? 'lage_erobert' : 'lage_weg', null, true); break;
             case 'researched': if (e.side === 0) { bells([523, 659, 784], 0.09, 0.2); ton?.sage('lage_forschung', null); } break;
             case 'gameOver':
               ton?.sage(e.winner === 0 ? 'lage_sieg' : 'lage_niederlage', null, true); gefecht = -99;

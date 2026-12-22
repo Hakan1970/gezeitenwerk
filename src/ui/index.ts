@@ -1,4 +1,4 @@
-import { BUILDINGS, BUILD_ORDER, POWERS, TECHS, defOf, techStep } from '../shared/data';
+import { BUILDINGS, FACTIONS, BUILD_ORDER, POWERS, TECHS, defOf, techStep } from '../shared/data';
 import { CHAPTERS } from '../campaign/missions';
 import { tileIndex } from '../shared/terrain';
 import type { BuildingKind, Entity, GameEvent, TechId, UIContext } from '../shared/types';
@@ -153,6 +153,11 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
           clearTimeout(haul.t); haul.t = window.setTimeout(() => { hud.toast(`${haul.n === 1 ? 'Wrack geborgen' : `${haul.n} Wracks geborgen`}: ${Math.round(haul.salt)} Salz.`); haul.n = haul.salt = 0; }, 500);
         } else if (e.type === 'built' && e.side === 0 && st.time > 1) {
           hud.toast(`Fertig gebaut: ${BUILDINGS[e.kind].name}.`);
+        } else if (e.type === 'captured') {
+          const b = st.entities.get(e.id), extra = e.side === 0 && b ? ctl.trainables(b).filter(k => !FACTIONS[st.factions[0]].units.includes(k)) : [];
+          if (e.side === 0) hud.toast(`Erobert: ${BUILDINGS[e.kind].name}.${extra.length ? ` Neu im Angebot: ${extra.map(k => defOf(k).name).join(', ')}.` : ''}`, 'info', { x: e.x, z: e.z });
+          else hud.toast(`Der Gegner hat dein Gebäude übernommen: ${BUILDINGS[e.kind].name}.`, 'alarm', { x: e.x, z: e.z });
+          dirty.v = true;
         } else if (e.type === 'researched' && e.side === 0) {
           hud.toast(`Erforscht: ${techStep(e.tech, e.tier, st.factions[0]).name} (${TECHS[e.tech].name}, Stufe ${e.tier}).`); dirty.v = true;
         } else if (e.type === 'promoted' && e.side === 0 && e.rank === 3) {

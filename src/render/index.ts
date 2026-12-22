@@ -193,6 +193,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
             fx.gewinn(e.x, y, e.z, 7); dec.timed(SHAPE.wave, e.x, e.z, 0.6, 3, 0.7, 1, 0.8, 0.45, 0.6);
             break;
           }
+          case 'captured': { const c = army.farbe[e.side]!; if (seen(e.x, e.z)) dec.timed(SHAPE.wave, e.x, e.z, 2, 11, 1.1, c[0]! * 1.3, c[1]! * 1.3, c[2]! * 1.3, 0.8); break; }
           case 'repair': {
             if (!seen(e.tx, e.tz)) break;
             const t = st.entities.get(e.to), d = Math.hypot(e.tx - e.x, e.tz - e.z) || 1, r = t ? t.radius * 0.75 : 1, mann = !!t && trupp(t.kind);

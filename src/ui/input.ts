@@ -108,7 +108,7 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
     if (ctl.mode === 'rally') { ctl.order(x, y, p); return; }
     const units = ctl.units();
     if (ctl.mode !== 'normal' && units.length) { ctl.order(x, y, p); return; }
-    if (ctl.wantsRepair(p) || ctl.wantsBuild(p)) { ctl.order(x, y, p); return; }
+    if (ctl.wantsRepair(p) || ctl.wantsBuild(p) || ctl.canCapture(p)) { ctl.order(x, y, p); return; }
     if (p.own) { last.id = p.own.id; ctl.select([p.own.id]); return; }
     if (units.length) {
       if ((p.enemy && units.some(armed)) || (p.salt && units.some(e => e.kind === 'laster'))) { ctl.order(x, y, p); return; }
@@ -247,7 +247,7 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
       ctl.view.hoverId = o?.id ?? null;
       const us = ctl.units(), fight = us.some(armed);
       hooks.wreck(o || ctl.placing || press?.box ? null : p.wreck, m.x, m.y);
-      css(canvas, 'cursor', mid ? 'grabbing' : ctl.view.aim ? 'crosshair' : ctl.view.ghost ? 'copy' : ctl.mode === 'repair' || (ctl.mode === 'normal' && us.some(mender) && ctl.canRepair(p)) || (ctl.mode === 'normal' && (ctl.canSalvage(p) || ctl.wantsBuild(p))) ? 'cell' : ctl.mode !== 'normal' || (p.enemy && fight) ? 'crosshair'
+      css(canvas, 'cursor', mid ? 'grabbing' : ctl.view.aim ? 'crosshair' : ctl.view.ghost ? 'copy' : ctl.mode === 'repair' || (ctl.mode === 'normal' && us.some(mender) && ctl.canRepair(p)) || (ctl.mode === 'normal' && (ctl.canSalvage(p) || ctl.wantsBuild(p) || ctl.canCapture(p))) ? 'cell' : ctl.mode !== 'normal' || (p.enemy && fight) ? 'crosshair'
         : o || (p.salt && us.some(e => e.kind === 'laster')) ? 'pointer' : 'default');
     },
     dispose() { stopTimer(); ac.abort(); },

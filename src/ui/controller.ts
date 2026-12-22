@@ -55,7 +55,16 @@ export class Controller {
   /** Einheiten, die es in dieser Partie geben kann: erst die des Volks, in Missionen dahinter nur dort erlaubte */
   roster(): UnitKind[] {
     const own = FACTIONS[this.faction].units, m = this.state.mission;
-    return m ? [...own, ...m.allowed.units.filter(k => !own.includes(k))] : own;
+    if (m) return [...own, ...m.allowed.units.filter(k => !own.includes(k))];
+    // erobert: Kasernen und Werke bilden weiter die Einheiten ihres alten Volks aus
+    const more = (Object.keys(UNITS) as UnitKind[]).filter(k => !own.includes(k) && this.foreign(k));
+    return more.length ? [...own, ...more] : own;
+  }
+
+  /** Gibt es ein erobertes Gebäude, das diese fremde Einheit ausbildet? */
+  private foreign(k: UnitKind): boolean {
+    for (const e of this.state.entities.values()) if (e.side === 0 && e.volk && e.volk !== this.faction && e.kind === UNITS[k].from && FACTIONS[e.volk].units.includes(k)) return true;
+    return false;
   }
 
   // ---- Lesen -------------------------------------------------------------
@@ -72,7 +81,7 @@ export class Controller {
   }
   units(): Entity[] { return this.list().filter(e => e.side === 0 && !e.isBuilding); }
   building(): Entity | null { const l = this.list(); return l.length === 1 && l[0]!.side === 0 && l[0]!.isBuilding ? l[0]! : null; }
-  producer(): Entity | null { const b = this.building(); return b && b.progress >= 1 && this.trainables(b.kind).length ? b : null; }
+  producer(): Entity | null { const b = this.building(); return b && b.progress >= 1 && this.trainables(b).length ? b : null; }
   own(f: (e: Entity) => boolean): Entity[] { const o: Entity[] = []; for (const e of this.state.entities.values()) if (e.side === 0 && f(e)) o.push(e); return o; }
   project(e: { x: number; z: number; radius?: number }): { x: number; y: number; r: number; visible: boolean } {
     const y = heightAt(this.state.map, e.x, e.z), r = e.radius ?? 1.6, R = this.ctx.renderer;
@@ -295,8 +304,14 @@ export class Controller {
     const fighters = us.filter(armed), carriers = us.filter(e => e.kind === 'laster');
     const patient = this.patient(p, sx, sy), menders = patient ? us.filter(e => mender(e) && e.id !== patient.id) : [];
     const am = this.mode === 'attack' && fighters.length > 0;
+    if (this.canCapture(p) && !am) {
+      const crew = us.filter(mender), t = p.enemy!;
+      if (this.send({ type: 'capture', ids: ids(crew), targetId: t.id })) this.ordered(t, 'repair', 'erobern');
+      if (this.mode === 'repair') { this.mode = 'normal'; this.changed(); }
+      return true;
+    }
     if (this.mode === 'repair') {
-      if (!patient) { this.fail('Hier ist nichts zu reparieren.'); return true; }
+      if (!patient) { this.fail('Hier ist nichts zu reparieren und nichts zu erobern.'); return true; }
       if (!menders.length) { this.fail('Eine Einheit kann sich nicht selbst reparieren.'); return true; }
       if (this.send({ type: 'repair', ids: ids(menders), targetId: patient.id })) this.ordered(patient, 'repair');
       this.mode = 'normal'; this.changed();
@@ -351,6 +366,8 @@ export class Controller {
     const t = p.own && damaged(p.own) ? p.own : p.ownB && damaged(p.ownB) ? p.ownB : null;
     return !!t && this.units().some(e => mender(e) && e.id !== t.id);
   }
+  /** Nur Unbewaffnete gewählt, darunter Pioniere, und unter dem Zeiger steht ein fertiges gegnerisches Gebäude */
+  canCapture(p: Pick): boolean { const us = this.units(); return !!p.enemy?.isBuilding && p.enemy.progress >= 1 && us.some(mender) && (this.mode === 'repair' || !us.some(armed)); }
   /** Nur Pioniere gewählt und das Ziel ist beschädigt: Antippen repariert, statt neu zu wählen */
   wantsRepair(p: Pick): boolean {
     const us = this.units(), t = p.own ?? p.ownB;
@@ -373,7 +390,7 @@ export class Controller {
 
   // ---- Mission -----------------------------------------------------------
   mayBuild(k: BuildingKind): boolean { const m = this.state.mission; return !m || m.allowed.buildings.includes(k); }
-  mayTrain(k: UnitKind): boolean { const m = this.state.mission; return m ? m.allowed.units.includes(k) : FACTIONS[this.faction].units.includes(k); }
+  mayTrain(k: UnitKind): boolean { const m = this.state.mission; return m ? m.allowed.units.includes(k) : FACTIONS[this.faction].units.includes(k) || this.foreign(k); }
 
   /** Tech-Baum: was noch fehlt; need ist das nächste Gebäude auf dem Weg dorthin */
   lock(k: Kind): { why: string; need: Kind | null } {
@@ -438,11 +455,11 @@ export class Controller {
 
   /** Warum diese Einheit gerade nicht ausgebildet werden kann; leer, wenn es geht */
   whyNotTrain(kind: UnitKind, buildingId?: number): string {
-    const from = UNITS[kind].from, p = this.state.players[0];
+    const p = this.state.players[0];
     let queued = 0, room = false;
     for (const e of this.state.entities.values()) if (e.side === 0 && e.isBuilding) {
       queued += e.queue.length;
-      if (e.kind !== from) continue;
+      if (!this.trains(e, kind)) continue;
       if (e.progress >= 1 && e.queue.length < 5 && (buildingId == null || e.id === buildingId)) room = true;
     }
     const lock = this.lock(kind).why;
@@ -453,7 +470,8 @@ export class Controller {
     return miss > 0 ? `Es fehlen ${Math.ceil(miss)} Salz.` : '';
   }
   /** was dieses Gebäude in dieser Partie ausbilden darf */
-  trainables(k: Kind): UnitKind[] { return this.roster().filter(u => UNITS[u].from === k && this.mayTrain(u)); }
+  trainables(b: Entity): UnitKind[] { return this.roster().filter(u => this.trains(b, u) && this.mayTrain(u)); }
+  private trains(b: Entity, k: UnitKind): boolean { return UNITS[k].from === b.kind && (!!this.state.mission || FACTIONS[this.faction].units.includes(k) || (!!b.volk && FACTIONS[b.volk].units.includes(k))); }
   /** Steht ein eigenes Gebäude dieser Art? */
   standing(kind: BuildingKind): 'fertig' | 'im Bau' | 'fehlt' {
     let open = false;
@@ -469,9 +487,8 @@ export class Controller {
 
   train(kind: UnitKind, buildingId?: number): void {
     if (!this.mayTrain(kind)) return;
-    const from = UNITS[kind].from;
     const b = buildingId != null ? this.state.entities.get(buildingId)
-      : this.own(e => e.kind === from && e.progress >= 1).sort((a, z) => a.queue.length - z.queue.length)[0];
+      : this.own(e => this.trains(e, kind) && e.progress >= 1).sort((a, z) => a.queue.length - z.queue.length)[0];
     const why = this.whyNotTrain(kind, buildingId);
     if (!b || why) { this.fail(why || 'Dieses Gebäude gibt es nicht mehr.'); return; }
     if (this.send({ type: 'train', buildingId: b.id, kind })) { this.did.trained.add(kind); this.ctx.sound.ui('click'); }
