@@ -1,6 +1,6 @@
 # Quellen der Tondateien
 
-`bauen.py` erzeugt alle Dateien in `src/render/ton`.
+`bauen.py` erzeugt Geräusche, Umgebung und Menümusik in `src/render/ton`, `schneiden.py` die Funksprüche.
 
 ## Geräusche
 
@@ -60,7 +60,11 @@ Prasselnder Sand (`koernig()`), Rotor und Triebwerk der Flugzeuge sind künstlic
 
 ## Funksprüche
 
-Eigene Texte, gesprochen von der Sprachsynthese [Piper](https://github.com/OHF-Voice/piper1-gpl) mit den Stimmen `de_DE-thorsten_emotional-medium` und `de_DE-kerstin-low`, je Truppenart in eigener Tonlage. Die Stimme beruht auf dem Datensatz [Thorsten-Voice](https://github.com/thorstenMueller/Thorsten-Voice) (CC0), Kerstin auf dem Datensatz [dataset-voice-kerstin](https://github.com/rhasspy/dataset-voice-kerstin) (CC0).
+Eigene Texte, gesprochen mit [ElevenLabs](https://elevenlabs.io) (Modell `eleven_v4`, Stimmen aus der dortigen Bibliothek). Texte, Rollen und Stimmen stehen in `funksprueche.py`: jedes Volk hat eigene Sätze und je Aufgabe eine eigene Stimme.
+
+**Lizenz:** Aufgenommen im Gratis-Tarif. Diese Aufnahmen dürfen nur nicht-kommerziell verwendet werden, auch nach einem späteren Abo, und „elevenlabs.io“ muss im Titel der Veröffentlichung stehen (siehe `index.html`). Soll das Spiel Geld verdienen, müssen alle Funksprüche mit einem bezahlten Tarif neu aufgenommen werden.
+
+Neu aufnehmen: Je Rolle liefert `aufnahme()` in `funksprueche.py` die Sätze in Sprechreihenfolge, eine Aufnahme je Rolle, die Sätze durch Leerzeilen getrennt. `schneiden.py` erkennt die Sätze, legt den Funkklang darüber und packt je Volk eine Datei. Im Spiel lädt nur das eigene Volk.
 
 ## Musik
 
