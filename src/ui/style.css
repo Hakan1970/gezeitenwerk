@@ -315,7 +315,7 @@ p { margin: 0; }
 }
 /* Genug Breite: alles in einer Reihe */
 @media (min-width: 1400px) and (min-height: 600px) {
-  .hud > .sheet { width: min(100%, 800px); } .sheet > .cards { --cols: 8 !important; } .sheet > .fams { display: flex; gap: 2px; } .fam-r { gap: 2px; flex: 1 1 0; min-width: 0; } .sheet > .fams.luft { width: 50%; margin: 0 auto; }
+  .hud > .sheet { width: min(100%, 800px); } .sheet > .cards { --cols: 9 !important; } .sheet > .fams { display: flex; gap: 2px; } .fam-r { gap: 2px; flex: 1 1 0; min-width: 0; } .sheet > .fams.luft { width: 50%; margin: 0 auto; }
   .sheet > .cards { padding-top: 16px; } .sheet > .fams { min-height: 97px; } .sheet .pw { display: none; }
 }
 @media (min-width: 1000px) and (max-width: 1199px) and (min-height: 600px) {

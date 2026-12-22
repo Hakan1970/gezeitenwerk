@@ -258,7 +258,7 @@ export class World implements Game {
     const factions: [FactionId, FactionId] = def ? [def.player, def.enemy] : [opts.player ?? 'halmark', opts.enemy ?? 'varnholt'];
     const player = (side: Side, salt: number): PlayerState => ({
       salt, powerMade: 0, powerUsed: 0, unitCount: 0, unitCap: UNIT_CAP,
-      powers: FACTIONS[factions[side]].powers.map((id) => ({ id, ready: POWERS[id].cooldown / 2, locked: true })),
+      powers: FACTIONS[factions[side]].powers.map((id) => ({ id, ready: POWERS[id].site ? POWERS[id].cooldown : POWERS[id].cooldown / 2, locked: true })),
       stats: { built: 0, killed: 0, lost: 0, mined: 0 },
       tech: { trupps: 0, fahrzeuge: 0, gebaeude: 0, versorgung: 0 }, research: null,
     });

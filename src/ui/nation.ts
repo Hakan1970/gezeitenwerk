@@ -7,7 +7,7 @@ import { flag, sicon } from './screen-icons';
 
 export const NATIONS = Object.keys(FACTIONS) as FactionId[];
 /** Taste der ersten und zweiten Kommandofähigkeit (KeyboardEvent.code und Aufschrift) */
-export const POWER_KEYS = [['KeyN', 'N'], ['KeyM', 'M'], ['Period', '.']] as const;
+export const POWER_KEYS = [['KeyN', 'N'], ['KeyM', 'M'], ['Period', 'Punkt']] as const;
 /** „Die Halmark“, „Varnholt“: Name als Satzanfang */
 export const nominative = (f: FactionId): string => { const s = FACTIONS[f].accusative; return s[0]!.toUpperCase() + s.slice(1); };
 
