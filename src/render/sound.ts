@@ -395,6 +395,11 @@ export function createSound(): Sound {
         if (!ready('ui' + kind, 0.04)) return;
         const v = voice(0.2, 0, 0.35); if (!v) return;
         if (kind === 'click') { tone(v, 'triangle', 720, 480, 0, 0.06, 0.6); hiss(v, 'highpass', 3000, 5000, 0.7, 0, 0.02, 0.3); }
+        else if (kind === 'tab') tone(v, 'triangle', 940, 880, 0, 0.035, 0.4);
+        else if (kind === 'open') { hiss(v, 'bandpass', 900, 2600, 0.8, 0, 0.09, 0.28); tone(v, 'sine', 420, 630, 0.01, 0.08, 0.38); }
+        else if (kind === 'close') { hiss(v, 'bandpass', 2400, 800, 0.8, 0, 0.08, 0.24); tone(v, 'sine', 600, 400, 0, 0.08, 0.36); }
+        else if (kind === 'start') { tone(v, 'sine', 110, 62, 0, 0.22, 0.8); tone(v, 'triangle', 392, 394, 0.02, 0.16, 0.4); tone(v, 'triangle', 587, 590, 0.1, 0.24, 0.4); }
+        else if (kind === 'queue') { hiss(v, 'highpass', 2600, 4200, 0.7, 0, 0.025, 0.4); tone(v, 'triangle', 300, 220, 0, 0.05, 0.6); tone(v, 'triangle', 520, 516, 0.05, 0.07, 0.38); }
         else if (kind === 'select') { tone(v, 'sine', 620, 760, 0, 0.09, 0.6); }
         else if (kind === 'order') { tone(v, 'triangle', 440, 445, 0, 0.07, 0.6); tone(v, 'triangle', 660, 668, 0.06, 0.1, 0.55); }
         else if (kind === 'error') { tone(v, 'square', 185, 150, 0, 0.12, 0.35); tone(v, 'square', 150, 120, 0.12, 0.16, 0.35); }

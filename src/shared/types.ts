@@ -297,7 +297,7 @@ export interface Sound {
   unlock(): void;
   setVolume(v: number): void;
   handleEvents(events: GameEvent[], state: GameState, cam: CameraState): void;
-  ui(kind: 'click' | 'select' | 'order' | 'error' | 'place'): void;
+  ui(kind: 'click' | 'select' | 'order' | 'error' | 'place' | 'tab' | 'open' | 'close' | 'start' | 'queue'): void;
   setMusic(v: number): void;
   /** Menümusik oder Musik der Partie */
   scene(s: 'menue' | 'spiel'): void;

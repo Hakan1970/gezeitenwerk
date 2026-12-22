@@ -22,6 +22,9 @@ void (navigator as { keyboard?: { getLayoutMap?(): Promise<Map<string, string>> 
 /** erlaubte Trennstellen, damit lange Namen auf schmalen Karten umbrechen */
 const soft = (s: string): string => s.replace(/([a-zäöüß]{2})(kraftwerk|zentrale|zentrum|schützen|haubitze|panzer|laster|trupp|wagen|fahrzeug|teure|werk|turm|befestigung|geschütze|geschosse|panzerung|betrieb|rechner|werkstatt|verträge|vertrag|fernrohre|westen|lader|radar|öfen|strom|wehr|drill|gebaut)/g, '$1\u00AD$2');
 const HOLD = 450, FRESH = 8000, QUEUE = 5;
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+/** kurzer Hüpfer, wenn eine Zahl steigt */
+const bump = (el: HTMLElement): void => { if (!calm.matches) el.animate([{ transform: 'scale(1.5)' }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2, .8, .3, 1)' }); };
 const noFocus = (e: Event) => e.preventDefault(); // Mausklick soll Leertaste nicht kapern
 
 /** Inhalt eines Tooltips; why = Grund, warum es gerade nicht geht */
@@ -75,7 +78,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
   function showTip(el: HTMLElement, get: () => Tip): void {
     clearTimeout(tipTimer); tipFor = { el, get }; fillTip(); show(tipEl, true);
     // einmalig messen, dann bleibt der Kasten stehen
-    const r = el.getBoundingClientRect(), w = tipEl.offsetWidth, t = tipEl.offsetHeight, over = wide.matches && r.bottom > innerHeight - cam.inset ? innerHeight - cam.inset : r.top;
+    const r = el.getBoundingClientRect(), w = tipEl.offsetWidth, t = tipEl.offsetHeight, over = wide.matches ? (el.closest('.sheet, .sel')?.getBoundingClientRect().top ?? r.top) : r.top;
     const roof = r.top < 70 ? 6 : Math.max(res.getBoundingClientRect().bottom, bPause.getBoundingClientRect().bottom) + 6; // Vorräte bleiben lesbar
     let x = clamp(r.left + r.width / 2 - w / 2, 8, innerWidth - w - 8), y = over - t - 10;
     if (y < roof) {
@@ -115,7 +118,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
     const badge = h('span', { class: 'badge', hidden: true }), bar = h('i', { class: 'fill' }), key = h('kbd');
     const needIc = h('span', { class: 'need-i' }), needT = h('span', { class: 'need-t' }), need = h('span', { class: 'need', hidden: true }, sicon('schloss'), needIc, needT);
     const price = h('span', { class: 'cost' }, icon('salz'), num(cost), power ? h('span', { class: `pw ${power > 0 ? 'plus' : ''}` }, icon('strom'), power > 0 ? `+${power}` : `−${-power}`) : null);
-    let needs: Kind | null | undefined;
+    let needs: Kind | null | undefined, had = 0;
     const el = h('button', { type: 'button', class: 'card', 'data-kind': kind, mousedown: noFocus, 'aria-label': `${d.name}, ${cost} Salz, ${d.time} Sekunden. ${d.info}` },
       bar, icon(kindIcon(kind)),
       h('span', { class: 'card-t' }, h('b', {}, kind === 'kommando' ? 'Zentrale' : soft(d.name)),
@@ -134,7 +137,9 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
       cls(el, 'poor', poor); cls(el, 'locked', !!no && !poor); cls(el, 'barred', !!lock.why); show(price, !lock.why); show(need, !!lock.why);
       if (lock.why && needs !== lock.need) { needs = lock.need; needIc.replaceChildren(needs ? icon(kindIcon(needs)) : ''); txt(needT, needs ? defOf(needs).name : 'Gesperrt'); } attr(el, 'aria-disabled', String(!!no));
       cls(el, 'busy', progress > 0); css(bar, 'transform', `scaleX(${progress.toFixed(3)})`);
-      show(badge, count > 0); if (count) txt(badge, count); txt(key, k); show(key, !!k);
+      show(badge, count > 0); if (count) txt(badge, count); txt(key, k);
+      if (count > had) bump(badge);
+      had = count; show(key, !!k);
     } };
   }
 
@@ -204,7 +209,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
     return { ...f, text, el: h('div', { class: 'fam', role: 'group', 'aria-label': BUILDINGS[f.from].name }, h('div', { class: 'fam-h' }, text), h('div', { class: 'cards' }, ...cardsU.filter(c => f.kinds.includes(c.kind as UnitKind)).map(c => c.el))) };
   }));
   const famRows = fams.map(r => h('div', { class: 'fam-r' }, ...r.map(f => f.el))), gridU = h('div', { class: 'fams' }, ...famRows.slice(0, 2)), gridL = h('div', { class: 'fams luft' }, famRows[2]!);
-  const tabBtn = (t: Tab, ic: SVGSVGElement, label: string) => h('button', { type: 'button', role: 'tab', click: () => { ctl.ctx.sound.ui('click'); tab = t; paint(); }, mousedown: noFocus }, ic, h('span', {}, label));
+  const tabBtn = (t: Tab, ic: SVGSVGElement, label: string) => h('button', { type: 'button', role: 'tab', click: () => { ctl.ctx.sound.ui('tab'); tab = t; paint(); }, mousedown: noFocus }, ic, h('span', {}, label));
   const tB = tip(tabBtn('gebaeude', sicon('kran'), 'Gebäude'), () => ({ t: 'Gebäude', key: 'B' })), tU = tip(tabBtn('einheiten', icon('trupp'), 'Einheiten'), () => ({ t: 'Einheiten', key: 'B' })), tL = tip(tabBtn('luft', icon('jet'), 'Luft'), () => ({ t: 'Luftwaffe', key: 'B' }));
   const sheetEl = h('section', { class: 'sheet panel', 'aria-label': 'Baumenü' },
     h('div', { class: 'sheet-h' }, h('div', { class: 'tabs', role: 'tablist' }, tB, tU, tL), mini('zu', 'Baumenü schließen', () => toggleSheet(false), 'shut')), gridB, gridU, gridL);
@@ -289,7 +294,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
   mapEl.prepend(bShut); show(bShut, false);
   function bigMap(on: boolean): void {
     if (big === on) return;
-    big = on; ctl.ctx.sound.ui('click'); cls(mapEl, 'big', on); show(veil, on); show(bShut, on); attr(bMap, 'aria-expanded', String(on));
+    big = on; ctl.ctx.sound.ui(on ? 'open' : 'close'); cls(mapEl, 'big', on); show(veil, on); show(bShut, on); attr(bMap, 'aria-expanded', String(on));
   }
   mapEl.addEventListener('sprung', () => bigMap(false));
   const onKey = (e: KeyboardEvent) => { if (big && e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); bigMap(false); } };
@@ -393,7 +398,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
   const all = [bar, signs, marks, top, mapEl, notes, toasts, side, sheetEl, sel, place, dock, veil, tipEl, wreckEl];
 
   function toggleSheet(on?: boolean): void {
-    ctl.ctx.sound.ui('click'); hideTip();
+    ctl.ctx.sound.ui(wide.matches ? 'tab' : on ?? !sheet ? 'open' : 'close'); hideTip();
     if (wide.matches) tab = on === true ? 'gebaeude' : on === false ? tab : tab === 'gebaeude' ? 'einheiten' : tab === 'einheiten' && ctl.roster().some(flies) ? 'luft' : 'gebaeude';
     else {
       sheet = on ?? !sheet;
