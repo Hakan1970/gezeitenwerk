@@ -1,17 +1,23 @@
 import * as THREE from 'three';
+import type { Tageszeit } from '../shared/types';
 import { rng } from './geo';
 
 /** Richtung ZUR Sonne: tief, von links hinten */
 export const SUN = new THREE.Vector3(-0.72, 0.6, -0.28).normalize();
 export const HAZE = new THREE.Color(0.04, 0.03, 0.027);
 
-/** Lichtstimmung: Sonne, Himmelslicht und wie hell die Fenster leuchten */
-export interface Stimmung { sonne: [number, number, number]; farbe: number; kraft: number; himmel: number; boden: number; umgebung: number; gegen: number; belichtung: number; fenster: number; dunst: [number, number, number]; ferne: [number, number, number] }
-export type StimmungName = 'tag' | 'abend' | 'daemmerung';
+/** Lichtstimmung: Sonne oder Mond, Himmelslicht und wie hell die Fenster leuchten */
+export interface Stimmung {
+  sonne: [number, number, number]; farbe: number; kraft: number; himmel: number; boden: number; umgebung: number; gegen: number; belichtung: number; fenster: number; dunst: [number, number, number]; ferne: [number, number, number];
+  /** Farbe von beleuchtetem Nebel, Spiegelung des Himmels auf Blech und Fenstern, Stärke der Scheinwerfer, Weichheit der Schatten */
+  schwebe: [number, number, number]; glanz: number; lampen: number; weich: number;
+}
+export type StimmungName = Tageszeit;
 export const STIMMUNG: Record<StimmungName, Stimmung> = {
-  tag: { sonne: [-0.72, 0.6, -0.28], farbe: 0xffc68c, kraft: 4.1, himmel: 0xa9c4e6, boden: 0xb06a4a, umgebung: 1.55, gegen: 0.65, belichtung: 1.05, fenster: 0, dunst: [0.04, 0.03, 0.027], ferne: [0.62, 0.4, 0.28] },
-  abend: { sonne: [-0.82, 0.4, -0.34], farbe: 0xffa452, kraft: 6.2, himmel: 0x7ea6f0, boden: 0x8a5548, umgebung: 1.15, gegen: 0.5, belichtung: 1.08, fenster: 0.9, dunst: [0.03, 0.032, 0.042], ferne: [0.7, 0.42, 0.26] },
-  daemmerung: { sonne: [-0.86, 0.3, -0.16], farbe: 0xff8a48, kraft: 1.7, himmel: 0x6a96dc, boden: 0x3c4a66, umgebung: 1.3, gegen: 0.7, belichtung: 1.12, fenster: 1.5, dunst: [0.02, 0.026, 0.045], ferne: [0.26, 0.3, 0.44] },
+  morgen: { sonne: [0.84, 0.42, -0.26], farbe: 0xffb6a0, kraft: 5.4, himmel: 0x8fb0f4, boden: 0x7c5c6c, umgebung: 1.25, gegen: 0.5, belichtung: 1.08, fenster: 0.55, dunst: [0.03, 0.033, 0.046], ferne: [0.62, 0.5, 0.54], schwebe: [0.5, 0.45, 0.5], glanz: 0.9, lampen: 0, weich: 1 },
+  mittag: { sonne: [-0.34, 0.9, -0.3], farbe: 0xfff0da, kraft: 4.3, himmel: 0xa6c6f2, boden: 0x94735a, umgebung: 1.1, gegen: 0.4, belichtung: 0.95, fenster: 0, dunst: [0.036, 0.034, 0.034], ferne: [0.58, 0.56, 0.54], schwebe: [0.4, 0.425, 0.46], glanz: 1, lampen: 0, weich: 1 },
+  abend: { sonne: [-0.82, 0.4, -0.34], farbe: 0xffa452, kraft: 6.2, himmel: 0x7ea6f0, boden: 0x8a5548, umgebung: 1.15, gegen: 0.5, belichtung: 1.08, fenster: 0.9, dunst: [0.03, 0.032, 0.042], ferne: [0.7, 0.42, 0.26], schwebe: [0.6, 0.45, 0.36], glanz: 1, lampen: 0, weich: 1 },
+  nacht: { sonne: [-0.58, 0.62, -0.42], farbe: 0xa9c1f2, kraft: 1.9, himmel: 0x6c8ccc, boden: 0x333f5c, umgebung: 1, gegen: 0.6, belichtung: 1.16, fenster: 1.9, dunst: [0.012, 0.017, 0.034], ferne: [0.09, 0.13, 0.25], schwebe: [0.13, 0.17, 0.26], glanz: 0.3, lampen: 1, weich: 2.2 },
 };
 
 /** Uniforms, die sich alle Materialien teilen */
@@ -27,6 +33,11 @@ export interface Shared {
   uFenster: { value: number };
   /** Schneedecke 0..1; der Boden und alle Dächer lesen sie */
   uSchnee: { value: number };
+  /** Wetter: Farbe und Dichte des Dunstes; Zug der Schwaden (Versatz x/y, Streckung quer zum Wind, Anteil) */
+  uDunst: { value: THREE.Vector4 };
+  uZug: { value: THREE.Vector4 };
+  /** Spiegelung des Himmels und Helligkeit von Rauch und Staub, nachts gering */
+  uGlanz: { value: number };
 }
 
 /** Kachelbares Rauschen: R/G zwei Wolkenfelder, B/A Gefälle von R */
@@ -71,13 +82,28 @@ export function noiseTexture(): THREE.DataTexture {
 
 /** Kriegsnebel + Dunst; wird in jedes Material eingesetzt */
 export const FOW_GLSL = /* glsl */ `
-uniform sampler2D uFow; uniform vec3 uFern; uniform float uFenster; uniform float uSize; uniform vec3 uHaze; uniform float uTime; uniform sampler2D uNoise;
+uniform sampler2D uFow; uniform vec3 uFern; uniform float uFenster; uniform float uSize; uniform vec3 uHaze; uniform float uTime; uniform sampler2D uNoise; uniform vec4 uDunst; uniform vec4 uZug;
+#ifndef GW_DUNST
+#define GW_DUNST 1.
+#endif
+// Nebel, Schneetreiben, Sand: die Schwaden ziehen als Schicht über dem Boden, darum trifft der Blick sie vor dem Gelände
+vec3 gwDunst(vec3 c, vec3 p){
+  if (uDunst.a < .002) return c;
+  vec3 v = cameraPosition - p; float d = 1., h = 1.;
+  if (uZug.w > .01) {
+    vec2 q = p.xz + v.xz / max(v.y, 1.) * max(4. - p.y, 0.), b = vec2(q.x * .95 + q.y * .31, (q.y * .95 - q.x * .31) * uZug.z) * .011;
+    float s = texture2D(uNoise, b - uZug.xy).r * .5 + texture2D(uNoise, b * 3. - uZug.xy * 3.6).g * .22 + texture2D(uNoise, b * .25 - uZug.xy * .3).g * .42;
+    s = smoothstep(.40, .72, s); d = mix(1., .1 + 1.35 * s, uZug.w); h = .88 + .24 * s;
+  }
+  d *= mix(1., .5, smoothstep(2., 12., p.y)) + .5 * smoothstep(60., 170., length(v));
+  return mix(c, uDunst.rgb * h, min(uDunst.a * d, .46) * GW_DUNST);
+}
 vec3 gwFow(vec3 c, vec3 p){
   float f = texture2D(uFow, p.xz / uSize).r;
   vec2 o = max(max(-p.xz, p.xz - uSize), 0.);
   f *= 1. - smoothstep(12., 58., length(o));
   float cd = distance(cameraPosition, p);
-  c = mix(c, uFern, smoothstep(55., 170., cd) * .30);
+  c = gwDunst(mix(c, uFern, smoothstep(55., 170., cd) * .30), p);
   float seen = smoothstep(.06, .46, f), lit = smoothstep(.52, .96, f);
   float l = dot(c, vec3(.3,.55,.15));
   vec3 dim = mix(vec3(l), c, .5) * vec3(.34,.42,.56) + vec3(.004,.010,.020);
@@ -147,8 +173,9 @@ export function machineMaterial(sh: Shared, soldat = false): THREE.MeshPhongMate
       .replace('#include <common>', '#include <common>\nattribute vec4 aMask; attribute vec4 iTint; varying vec4 vMask; varying vec4 vTint; varying vec3 vLP; varying float gwVolk;' + (soldat ? SOLDAT_GLSL : GELENK))
       .replace('#include <beginnormal_vertex>', soldat ? 'vec3 gwPos = position, objectNormal = normal; gwBone(gwPos, objectNormal);' : 'vec3 gwPos = position;\n#include <beginnormal_vertex>\ngwGelenk(gwPos, objectNormal, aMask.w, iTint.w);')
       .replace('#include <begin_vertex>', 'vec3 transformed = gwPos;\n' + (soldat ? '' : KAPPE) + '\nvMask = aMask; vLP = position; gwVolk = floor(iTint.r * .5 + .01); vTint = vec4(iTint.r - gwVolk * 2., iTint.gba);');
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec4 vMask; varying vec4 vTint; varying vec3 vLP; varying float gwVolk;')
+    // Einheiten und Gebäude stechen aus Nebel und Sturm heraus
+    s.fragmentShader = '#define GW_DUNST .6\n' + s.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uGlanz; varying vec4 vMask; varying vec4 vTint; varying vec3 vLP; varying float gwVolk;')
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         ${soldat ? `if (vTint.w > 1.5) { if (mod(gl_FragCoord.x + gl_FragCoord.y, 5.) < 2.2) discard; }
         else if (vTint.w < .999 && fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711, .00584)))) > vTint.w) discard;` : ''}
@@ -190,8 +217,8 @@ export function machineMaterial(sh: Shared, soldat = false): THREE.MeshPhongMate
         vec3 gV = normalize(cameraPosition - vWP);
         vec3 gR = reflect(-gV, gN);
         vec3 gSky = mix(vec3(.55,.30,.17), vec3(.62,.78,.92), smoothstep(-.25, .7, gR.y));
-        gl_FragColor.rgb += gSky * diffuseColor.rgb * vMask.z * .45;
-        gl_FragColor.rgb += vec3(.55,.62,.72) * pow(1. - max(dot(gN, gV), 0.), 3.) * ${soldat ? '.10' : '.07'};`);
+        gl_FragColor.rgb += gSky * diffuseColor.rgb * vMask.z * .45 * uGlanz;
+        gl_FragColor.rgb += vec3(.55,.62,.72) * pow(1. - max(dot(gN, gV), 0.), 3.) * ${soldat ? '.10' : '.07'} * (2.6 - 1.6 * uGlanz); // nachts hebt der helle Saum Einheiten vom Boden ab`);
   });
 }
 

@@ -20,11 +20,12 @@ import { createRadio } from './radio';
 import { SLOTS, slotList } from './saves';
 import type { GameUI, Session } from './session';
 import { settings } from './settings';
+import { punktMeldung, verlustMeldung, wetterMeldung } from './umwelt';
 
 /** Startblick: Basis, sonst die eigene Truppe, sonst die Kartenmitte */
 function lookAt(ctx: UIContext): { x: number; z: number } {
   const st = ctx.game.state, own: Entity[] = [...st.entities.values()].filter(e => e.side === 0);
-  const hq = own.find(e => e.kind === 'kommando') ?? own.find(e => e.isBuilding);
+  const hq = own.find(e => e.kind === 'kommando') ?? own.find(e => e.isBuilding && e.kind !== 'haus');
   if (hq || !own.length) return hq ?? { x: st.map.size / 2, z: st.map.size / 2 };
   const mid = { x: own.reduce((s, e) => s + e.x, 0) / own.length, z: own.reduce((s, e) => s + e.z, 0) / own.length };
   return own.reduce((a, b) => (Math.hypot(b.x - mid.x, b.z - mid.z) < Math.hypot(a.x - mid.x, a.z - mid.z) ? b : a));
@@ -118,6 +119,8 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
       input.frame(dt);
       chronicle.update();
       ctl.prune();
+      // Ein eigener Punkt wird erst herrenlos und dann gegnerisch: schon beim ersten Schritt melden
+      for (const p of ctl.scout()) { ctl.lastAlert = { x: p.x, z: p.z }; map.pulse(p); hud.toast(verlustMeldung(p.art), 'alarm', ctl.lastAlert); }
       tMap -= dt;
       if (tMap <= 0) { tMap = 0.16; map.draw(); } // vor cam.update: Projektion passt noch zur Kamera
       cam.update(dt); hud.track();
@@ -162,6 +165,11 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
           hud.toast(`Erforscht: ${techStep(e.tech, e.tier, st.factions[0]).name} (${TECHS[e.tech].name}, Stufe ${e.tier}).`); dirty.v = true;
         } else if (e.type === 'promoted' && e.side === 0 && e.rank === 3) {
           hud.toast(`Jetzt Elite: ${defOf(st.entities.get(e.id)?.kind ?? 'schuetzen').name}.`, 'info', { x: e.x, z: e.z });
+        } else if (e.type === 'wetter') {
+          const t = wetterMeldung(e.art, e.auf); if (t) hud.toast(t, e.auf ? 'warn' : 'info');
+        } else if (e.type === 'punkt') {
+          // Was der Gegner im Verborgenen einnimmt, bleibt geheim
+          if (e.side === 0 || st.fog[tileIndex(st.map, e.x, e.z)] === 2) hud.toast(punktMeldung(e.art, e.side), 'info', { x: e.x, z: e.z });
         } else if (e.type === 'radio') radio.push(e);
         else if (e.type === 'focus') cam.goTo(e);
         else if (e.type === 'unlock') hud.toast(`Ab jetzt verfügbar: ${defOf(e.kind).name}.`);

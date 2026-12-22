@@ -5,8 +5,8 @@ import { icon, type IconName } from './icons';
 import { save, settings } from './settings';
 
 /** Umschalter mit Radiogruppen-Verhalten */
-export function segment<T extends string | number>(label: string, opts: [T, string][], value: T, pick: (v: T) => void): HTMLElement {
-  const bs = opts.map(([v, name]) => h('button', {
+export function segment<T extends string | number>(label: string, opts: [T, string, (Node | null)?][], value: T, pick: (v: T) => void): HTMLElement {
+  const bs = opts.map(([v, name, pic]) => h('button', {
     type: 'button', role: 'radio', 'aria-checked': String(v === value), tabindex: v === value ? '0' : '-1',
     click: () => set(v),
     keydown: (e: KeyboardEvent) => {
@@ -15,8 +15,8 @@ export function segment<T extends string | number>(label: string, opts: [T, stri
       e.preventDefault(); e.stopPropagation();
       const i = (opts.findIndex(o => o[0] === value) + d + opts.length) % opts.length;
       set(opts[i]![0]); bs[i]!.focus();
-    },
-  }, name));
+    }, 'data-wert': pic ? String(v) : undefined,
+  }, pic, pic ? h('span', {}, name) : name));
   const set = (v: T) => { value = v; bs.forEach((b, i) => { const on = opts[i]![0] === v; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }); pick(v); };
   return h('div', { class: 'field' }, h('span', { class: 'lab' }, label), h('div', { class: 'seg', role: 'radiogroup', 'aria-label': label }, ...bs));
 }
@@ -85,8 +85,10 @@ export function howTo(touch: boolean): HTMLElement {
     h('p', {}, `Jedes Gebäude errichtet ein ${UNITS.bauwagen.name}. Es fährt selbst zum Bauplatz, den du irgendwo im freien Gelände wählst. Mehrere bauen schneller. Wird es abgezogen oder zerstört, ruht der Bau, bis ein anderes weitermacht. Neue bildest du im Gebäude „${BUILDINGS.kommando.name}“ aus.`),
     h('p', {}, `Trupps bildest du im Gebäude „${BUILDINGS.kaserne.name}“ aus, Fahrzeuge kommen aus dem Gebäude „${BUILDINGS.fabrik.name}“. Schützen halten Infanterie auf, Raketen stoppen Panzer.`),
     h('p', {}, `Das Gebäude „${BUILDINGS.lage.name}“ schaltet schwere Einheiten und zwei Kommandofähigkeiten frei. Jede Fähigkeit kostet Salz und braucht danach Zeit, bis sie wieder bereit ist. ${touch ? 'Wenn sie ein Ziel braucht, ziehst du den Kreis an die richtige Stelle und bestätigst.' : 'Wenn sie ein Ziel braucht, klickst du an die richtige Stelle.'} Karten mit einem Schloss brauchen noch ein anderes Gebäude oder ein Baufahrzeug.`),
-    h('p', {}, 'Trupps können in Fahrzeuge einsteigen und eigene Gebäude besetzen: Trupp wählen, „Einsteigen“, dann das Ziel. Ein besetztes Gebäude schießt mit und lässt sich nicht erobern. Pioniere übernehmen unbesetzte gegnerische Gebäude.'),
+    h('p', {}, 'Trupps können in Fahrzeuge einsteigen und eigene Gebäude besetzen: Trupp wählen, „Einsteigen“, dann das Ziel. Ein besetztes Gebäude schießt mit und lässt sich nicht erobern. Auch leere Wohnhäuser in Städten und Dörfern bieten zwei Trupps Deckung, bis das Haus zerschossen ist. Pioniere übernehmen unbesetzte gegnerische Gebäude.'),
     h('p', {}, `Vom Gebäude „${BUILDINGS.flugplatz.name}“ starten Hubschrauber und Jagdbomber. Hubschrauber fliegen über jedes Gelände. Jagdbomber greifen ein Ziel mit zwei Raketen an und laden dann auf ihrem Stellplatz nach, bis es zerstört ist. Gegen beide helfen Raketentrupps und vor allem der ${UNITS.flak.name}. Panzer und Haubitzen treffen nichts in der Luft.`),
+    h('p', {}, 'Manche Landschaften haben umkämpfte Rohstoffe: Wasser, Kohle, Erz oder Fracht. Stelle Truppen in den Kreis, bis er deine Farbe trägt. Danach wirkt der Rohstoff für dich, auch wenn deine Truppen weiterziehen. Jedes Volk hat davon denselben Nutzen.'),
+    h('p', {}, 'Nebel, Schneesturm und Sandsturm ziehen auf und wieder ab. Solange sehen beide Seiten weniger weit.'),
     h('p', {}, 'Zerstörte Fahrzeuge lassen Wracks zurück. Pioniere von Varnholt bergen sie und gewinnen daraus Salz. Alle Pioniere reparieren Fahrzeuge und Gebäude.'),
     h('ul', {}, ...ctrl));
 }

@@ -1,17 +1,18 @@
-import { BUILDINGS, FACTIONS, POWERS, TECH_COST, UNITS, boostOf, costOf, defOf, isUnitKind, liftOf } from '../shared/data';
+import { BUILDINGS, FACTIONS, POWERS, TECH_COST, UNITS, boostOf, SEATS, costOf, defOf, isUnitKind, liftOf } from '../shared/data';
 import { heightAt, tileIndex } from '../shared/terrain';
-import type { Funk, BuildingKind, Command, Entity, FactionId, Kind, PowerId, SaltNode, TechId, UIContext, UnitKind, Vec2, Wreck } from '../shared/types';
+import type { Funk, BuildingKind, Command, Entity, FactionId, House, Kind, PowerId, ResourcePoint, SaltNode, Side, TechId, UIContext, UnitKind, Vec2, Wreck } from '../shared/types';
 import type { Cam } from './camera';
 import { clamp, mmss, vibrate } from './dom';
+import { bekannt } from './umwelt';
 
 export type Mode = 'normal' | 'attack' | 'rally' | 'repair' | 'enter';
-export interface Pick { own: Entity | null; ownB: Entity | null; enemy: Entity | null; salt: SaltNode | null; wreck: Wreck | null }
+export interface Pick { own: Entity | null; ownB: Entity | null; enemy: Entity | null; salt: SaltNode | null; wreck: Wreck | null; /** Haus ohne Besatzung, auch zerschossen */ house: House | null }
 export type Notify = (text: string, kind?: 'info' | 'warn' | 'alarm', at?: Vec2) => void;
 
 export const armed = (e: Entity): boolean => !!UNITS[e.kind as UnitKind]?.weapon;
 export const foot = (e: Entity): boolean => !e.isBuilding && UNITS[e.kind as UnitKind].armor === 'trupp';
 export const mender = (e: Entity): boolean => !!UNITS[e.kind as UnitKind]?.repair;
-export const damaged = (e: Entity): boolean => e.side === 0 && e.progress >= 1 && e.hp < e.maxHp - 0.5;
+export const damaged = (e: Entity): boolean => e.side === 0 && e.kind !== 'haus' && e.progress >= 1 && e.hp < e.maxHp - 0.5;
 /** Baufahrzeug */
 export const builder = (e: Entity): boolean => !!UNITS[e.kind as UnitKind]?.builder;
 /** Unbewaffnete Begleiter: Pioniere und Störwagen. Sie greifen nie an, laufen aber mit. */
@@ -52,7 +53,7 @@ export class Controller {
   get state() { return this.ctx.game.state; }
   get faction(): FactionId { return this.state.factions[0]; }
   /** Preis für das eigene Volk */
-  cost(k: Kind): number { return isUnitKind(k) ? costOf(this.faction, k) : BUILDINGS[k].cost; }
+  cost(k: Kind): number { return isUnitKind(k) ? costOf(this.faction, k, this.state.players[0].rabatt) : BUILDINGS[k].cost; }
   /** Einheiten, die es in dieser Partie geben kann: erst die des Volks, in Missionen dahinter nur dort erlaubte */
   roster(): UnitKind[] {
     const own = FACTIONS[this.faction].units, m = this.state.mission;
@@ -73,8 +74,25 @@ export class Controller {
     if (e.side === 0) return true;
     if (e.hidden) return false;
     const f = this.state.fog[tileIndex(this.state.map, e.x, e.z)]!;
-    return e.isBuilding ? f >= 1 : f === 2;
+    // Ob jemand in einem Haus steckt, sieht man nur, solange es in Sicht ist
+    return e.isBuilding && e.kind !== 'haus' ? f >= 1 : f === 2;
   }
+  // ---- Rohstoffpunkte ------------------------------------------------------
+  private owners = new Map<number, Side | null>();
+  private pointAt = 0;
+  /** Besitzer eines Punkts, soweit der Spieler ihn kennt */
+  owner(p: ResourcePoint): Side | null { return this.owners.get(p.id) ?? null; }
+  /** Kenntnis über die Punkte auffrischen; liefert eigene, die gerade verloren gingen */
+  scout(): ResourcePoint[] {
+    const { map, fog, points } = this.state, lost: ResourcePoint[] = [];
+    for (const p of points) {
+      const had = this.owner(p), now = bekannt(had, p, fog[tileIndex(map, p.x, p.z)] === 2);
+      if (now === had) continue;
+      this.owners.set(p.id, now); if (had === 0) lost.push(p);
+    }
+    return lost;
+  }
+  nextPoint(): void { const l = this.state.points, p = l[this.pointAt++ % l.length]; if (p) { this.ctx.sound.ui('click'); this.cam.goTo(p); } }
   list(): Entity[] {
     const out: Entity[] = [];
     for (const id of this.selected) { const e = this.state.entities.get(id); if (e) out.push(e); }
@@ -91,8 +109,8 @@ export class Controller {
   }
 
   pick(sx: number, sy: number, minR: number): Pick {
-    const res: Pick = { own: null, ownB: null, enemy: null, salt: null, wreck: null };
-    let bo = 1, bb = 1, be = 1, bs = 1, bw = 1;
+    const res: Pick = { own: null, ownB: null, enemy: null, salt: null, wreck: null, house: null };
+    let bo = 1, bb = 1, be = 1, bs = 1, bw = 1, bh = 1;
     for (const e of this.state.entities.values()) {
       if (!this.seen(e)) continue;
       const p = this.project(e);
@@ -116,7 +134,21 @@ export class Controller {
       const p = this.project({ x: w.x, z: w.z, radius: 1.8 }), s = Math.hypot(p.x - sx, p.y - sy) / Math.max(p.r, minR);
       if (p.visible && s < bw) { bw = s; res.wreck = w; }
     }
+    if (this.units().some(foot)) for (const o of this.state.houses.values()) {
+      const e = this.state.entities.get(o.id);
+      if ((e && this.seen(e)) || !this.state.fog[tileIndex(this.state.map, o.x, o.z)]) continue;
+      const s = this.houseHit(o, sx, sy);
+      if (s < bh) { bh = s; res.house = o; }
+    }
     return res;
+  }
+  /** Abstand eines Bildpunkts zur Hausachse vom Boden bis unters Dach, 1 = Rand. So trifft auch ein Tipp aufs Dach. */
+  private houseHit(o: House, sx: number, sy: number): number {
+    const p = this.project({ x: o.x, z: o.z, radius: Math.min(o.w, o.d) / 2 });
+    if (!p.visible) return Infinity;
+    const q = this.ctx.renderer.worldToScreen(o.x, heightAt(this.state.map, o.x, o.z) + (o.ruine ? 1 : o.etagen * 2.6), o.z), dx = q.x - p.x, dy = q.y - p.y;
+    const t = clamp(((sx - p.x) * dx + (sy - p.y) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+    return Math.hypot(sx - p.x - dx * t, sy - p.y - dy * t) / Math.max(p.r, 12);
   }
 
   // ---- Baufahrzeuge und Wracks ---------------------------------------------
@@ -235,7 +267,7 @@ export class Controller {
     this.notify('Alle Laster sind bei der Arbeit.');
   }
   home(): void {
-    const b = this.own(e => e.kind === 'kommando')[0] ?? this.own(e => e.isBuilding)[0] ?? this.own(() => true)[0];
+    const b = this.own(e => e.kind === 'kommando')[0] ?? this.own(e => e.isBuilding && e.kind !== 'haus')[0] ?? this.own(() => true)[0];
     if (b) this.cam.goTo(b);
   }
   centre(l: Entity[]): void { if (l.length) this.cam.goTo({ x: l.reduce((s, e) => s + e.x, 0) / l.length, z: l.reduce((s, e) => s + e.z, 0) / l.length }); }
@@ -318,7 +350,8 @@ export class Controller {
       this.mode = 'normal'; this.changed();
       return true;
     }
-    const host = this.host(p);
+    const host = this.host(p), house = !p.enemy && !host && !am && us.some(foot) ? p.house : null;
+    if (house && this.settle(house, us)) return true;
     if (this.mode === 'enter' || (host && !am && !(patient && menders.length))) {
       if (!host) { this.fail('Hier kann niemand einsteigen oder es ist kein Platz frei.'); return true; }
       if (this.send({ type: 'enter', ids: ids(us.filter(foot)), targetId: host.id })) this.ordered(host, 'move');
@@ -358,6 +391,23 @@ export class Controller {
     return true;
   }
 
+  /** Neutrales Haus besetzen: die nächsten Trupps gehen hinein, der Rest rückt nach. Falsch bei Ruinen, dann gilt der Laufbefehl. */
+  private settle(o: House, us: Entity[]): boolean {
+    if (o.ruine) {
+      const hint = 'Dieses Haus ist zerschossen.';
+      if (this.mode === 'enter') { this.fail(hint); return true; }
+      this.notify(hint); return false;
+    }
+    const far = (e: Entity) => Math.hypot(e.x - o.x, e.z - o.z), crew = us.filter(foot).sort((a, b) => far(a) - far(b)).slice(0, SEATS.haus ?? 2);
+    if (this.send({ type: 'enter', ids: crew.map(e => e.id), targetId: o.id })) {
+      this.ordered(o, 'move');
+      const rest = us.filter(e => !crew.includes(e));
+      if (rest.length && this.mode !== 'enter') this.ctx.game.command(0, { type: 'move', ids: rest.map(e => e.id), to: { x: o.x, z: o.z } });
+    }
+    if (this.mode === 'enter') { this.mode = 'normal'; this.changed(); }
+    return true;
+  }
+
   /** beschädigtes eigenes Ziel unter dem Zeiger; Einheiten vor Gebäuden */
   private patient(p: Pick, sx: number, sy: number): Entity | null {
     if (p.own && damaged(p.own)) return p.own;
@@ -379,6 +429,8 @@ export class Controller {
     const t = [p.own, p.ownB].find(e => e && e.progress >= 1 && e.seats > e.aboard) ?? null;
     return t && !p.enemy && this.units().some(e => foot(e) && e.id !== t.id) ? t : null;
   }
+  /** Haus unter dem Zeiger, das die gewählten Trupps besetzen können */
+  canSettle(p: Pick): boolean { return !!p.house && !p.house.ruine && !p.enemy && !p.own && this.units().some(foot); }
   /** Knopf und Taste G: wer jemanden an Bord hat, lässt ihn aussteigen, sonst wird ein Ziel zum Einsteigen gewählt */
   hop(): void {
     const full = this.list().filter(e => e.side === 0 && e.aboard > 0);
@@ -386,7 +438,7 @@ export class Controller {
     else if (this.units().some(foot)) this.setMode('enter');
   }
   /** Nur Unbewaffnete gewählt, darunter Pioniere, und unter dem Zeiger steht ein fertiges gegnerisches Gebäude */
-  canCapture(p: Pick): boolean { const us = this.units(); return !!p.enemy?.isBuilding && p.enemy.progress >= 1 && us.some(mender) && (this.mode === 'repair' || !us.some(armed)); }
+  canCapture(p: Pick): boolean { const us = this.units(); return !!p.enemy?.isBuilding && p.enemy.kind !== 'haus' && p.enemy.progress >= 1 && us.some(mender) && (this.mode === 'repair' || !us.some(armed)); }
   /** Nur Pioniere gewählt und das Ziel ist beschädigt: Antippen repariert, statt neu zu wählen */
   wantsRepair(p: Pick): boolean {
     const us = this.units(), t = p.own ?? p.ownB;
@@ -530,7 +582,7 @@ export class Controller {
       this.cam.atLeast(44);
       if (near) { p = near; const q = this.project(near); if (q.y < innerHeight * 0.32 || q.y > innerHeight * 0.65 || q.x < 60 || q.x > innerWidth - 60) this.cam.goTo(near); }
       else {
-        const home = this.own(e => e.isBuilding && e.progress >= 1).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+        const home = this.own(e => e.isBuilding && e.kind !== 'haus' && e.progress >= 1).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
         const s = home && this.findSpot(kind, home, 14);
         if (s) { p = s; this.cam.goTo(s); }
       }

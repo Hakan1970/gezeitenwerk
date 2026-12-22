@@ -12,7 +12,18 @@ Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projek
 
 - **Kampagnen:** drei, je Volk eine, alle von Anfang an offen: „Die Wacht am Kaltjoch“ (Halmark), „Grubenluft“ (Varnholt) und „Nach Fahrplan“ (Thalvor). Jede hat eigene Lagekarte, Briefings, Funksprüche, Haupt- und Nebenziele und Auszeichnungen
 - **Baufahrzeuge:** Gebäude entstehen nur, wo ein Baufahrzeug arbeitet. Mehrere bauen schneller, weitere Aufträge werden vorgemerkt. Zieht das Fahrzeug ab, ruht der Bau
-- **Gefecht:** freie Partie auf einer gewürfelten oder selbst gewählten Karte (klein oder groß) in einem von drei Geländen (Gebirgspässe, Offene Salzpfanne, Enge Schlucht). Du wählst dein Volk und den Gegner, dazu einen von drei Schwierigkeitsgraden
+- **Gefecht:** freie Partie auf einer gewürfelten oder selbst gewählten Karte (klein oder groß) in einer von sieben Landschaften. Du wählst Tageszeit, Jahreszeit und Wetter oder lässt alles würfeln, dazu dein Volk und den Gegner und einen von drei Schwierigkeitsgraden
+- **Landschaften und Rohstoffe:** Salz gibt es überall. Vier Landschaften haben zusätzlich umkämpfte Punkte, die jedem Volk denselben Nutzen bringen. Eine Truppe im Kreis nimmt sie in wenigen Sekunden ein
+
+  | Landschaft | Rohstoff | Wirkung |
+  |---|---|---|
+  | Gebirgspässe, Offene Salzpfanne, Enge Schlucht | nur Salz | |
+  | Wüste mit Oase | Wasser | Eigene Einheiten erholen sich außerhalb des Kampfes |
+  | Verschneites Hochgebirge | Kohle | Mehr Strom für die Basis |
+  | Altes Bergbaurevier | Erz | Kampffahrzeuge kosten weniger |
+  | Handelsstadt | Fracht | Regelmäßige Lieferung Salz |
+- **Wetter:** Nebel, Schneesturm und Sandsturm ziehen auf und wieder ab. Solange sehen beide Seiten weniger weit. Welches Wetter vorkommt, hängt von Landschaft und Jahreszeit ab
+- **Häuser:** In leeren Wohnhäusern finden je zwei Trupps Deckung und schießen heraus, bis das Haus zerschossen ist
 - **Drei Völker:** Halmark setzt auf Stellungen und Reichweite, Varnholt auf schwere Fahrzeuge und das Bergen von Wracks, Thalvor auf Tempo, Konvois und Störfunk. Jedes Volk hat zwölf Einheiten und zwei Kommandofähigkeiten
 - **Technikbaum:** Kaserne, Fahrzeugwerk und Lagezentrum schalten nacheinander stärkere Einheiten frei. Die Übersicht gibt es im Gefecht, in der Pause und in der Anleitung
 - **Luftwaffe:** Der Flugplatz baut Kampfhubschrauber, die über Fels und Schluchten fliegen und einen Trupp mitnehmen, und Jagdbomber, die nach zwei Raketen zum Nachladen auf ihren Stellplatz zurückkehren. Dagegen helfen Flakpanzer, Raketentrupps und Geschütztürme. In den Missionen gibt es noch keinen Flugplatz
@@ -40,7 +51,8 @@ npx playwright install chromium
 npm run build && npx vite preview --port 5190
 node e2e/play.mjs      # je Format ein Volk: Basis mit Baufahrzeugen, Fähigkeit, Bergung, erste Mission, Speichern und Laden (zweites Terminal)
 node e2e/battle.mjs    # Handy: Angriff, Abriss und Sieg mit Touch
-node e2e/layout.mjs    # vermisst das HUD in sieben Formaten; einzelne Formate als Argument, z. B. "hoch quer"; TEIL=basis oder TEIL=voelker prüft nur eine Hälfte
+node e2e/karten.mjs    # startet die neuen Landschaften über das Menü, abwechselnd am PC und am Handy, mit Wetter, Rohstoffpunkt und Haus
+node e2e/layout.mjs    # vermisst das HUD in acht Formaten; einzelne Formate als Argument, z. B. "hoch quer"; TEIL=basis oder TEIL=voelker prüft nur eine Hälfte
 ```
 
 Eine andere Adresse geht mit `URL=http://localhost:5204/ node e2e/play.mjs`.
@@ -62,6 +74,9 @@ Eine andere Adresse geht mit `URL=http://localhost:5204/ node e2e/play.mjs`.
 | Zwischen Gebäuden, Einheiten und Luft wechseln | Reiter im Baumenü | B |
 | Gegnerisches Gebäude übernehmen | Pioniere wählen, dann Gebäude antippen | Pioniere wählen, dann Rechtsklick auf das Gebäude |
 | Einsteigen, Gebäude besetzen | Trupp wählen, „Einsteigen“, dann Fahrzeug oder Gebäude antippen | Trupp wählen, dann Rechtsklick auf Fahrzeug oder Gebäude, oder G |
+| Leeres Wohnhaus besetzen | Trupp wählen, dann das Haus antippen | Trupp wählen, dann Rechtsklick auf das Haus |
+| Rohstoffpunkt einnehmen | Truppe hinschicken, sie muss im Kreis stehen | genauso |
+| Zum nächsten Rohstoffpunkt springen | Rohstoffknopf oben | Rohstoffknopf oben |
 | Aussteigen | Knopf „Aussteigen“ | G |
 | Angriffsmarsch, Stopp, Reparatur | Knöpfe in der Auswahl | A, S, F |
 | Gruppe speichern, abrufen | Gruppenknopf lange drücken, antippen | Strg oder Umschalt und Zahl, Zahl |
@@ -80,6 +95,7 @@ Jede Bautaste steht für genau eine Karte und gilt immer, egal welcher Reiter of
   - `menu.ts`, `campaign.ts`, `briefing.ts`, `skirmish.ts`, `nation.ts`, `pages.ts`, `ending.ts`: Bildschirme vom Hauptmenü bis zum Abschluss
   - `hud.ts`, `minimap.ts`, `objectives.ts`, `radio.ts`, `coach.ts`: Anzeigen in der Partie
   - `controller.ts`, `input.ts`, `camera.ts`: Auswahl, Befehle, Maus, Tastatur und Touch
+  - `umwelt.ts`: Auswürfeln von Tageszeit, Jahreszeit und Wetter, dazu die Meldungen
   - `chart.ts`, `hand.ts`, `portraits.ts`: Geländekarte, handschriftliche Markierungen und Porträts als SVG
   - `chronicle.ts`: Mitschrift und Verlauf für die Statistik
   - `saves.ts`, `progress.ts`, `settings.ts`: Spielstände, Kampagnenfortschritt und Einstellungen
