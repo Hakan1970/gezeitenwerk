@@ -21,6 +21,7 @@
  * Förderlaster hinter der Truppe her, andere laufen in der Truppe mit.
  */
 import type { Condition, MissionDef } from '../src/campaign/types';
+import { wagenOrt, zugStrecke } from '../src/shared/gleise';
 import { missionById } from '../src/campaign/missions';
 import { BUILDINGS, FACTIONS, POWERS, TICK, UNITS, costOf, isUnitKind } from '../src/shared/data';
 import { tileIndex } from '../src/shared/terrain';
@@ -87,6 +88,23 @@ export class Bot {
     else this.powers(goals);
     this.army(goals);
     this.crews(goals);
+    this.hauls();
+  }
+
+  /** Frachtlaster zum Zug schicken, Schächte umschalten */
+  private hauls(): void {
+    const { g } = this, m = g.state.mission;
+    if (m?.fracht && m.fracht.rest > 0 && this.openGoals().some((o) => !o.optional && o.conds.some((c) => c.type === 'fracht' && !c.unterwegs))) {
+      const z = g.state.zuege.find((o) => o.id === this.def!.fracht!.zug)!, line = zugStrecke(g.state.map, z);
+      for (const u of this.of(0, (e) => e.kind === 'laster' && (e as { fuhre?: boolean }).fuhre === true && e.last === null && e.state === 'idle')) {
+        const w = z.wagen.map((a, i) => ({ a, at: wagenOrt(line, z.s, i) })).filter((q) => q.a === 'luefter').sort((p, q) => dist(p.at, u) - dist(q.at, u))[0];
+        if (w && dist(w.at, u) > 8) g.command(0, { type: 'move', ids: [u.id], to: w.at });
+      }
+    }
+    if (m?.grube) {
+      const s = m.grube.schaechte, an = s.filter((o) => o.an), nr = s.findIndex((o) => !o.an && !o.aus && o.rest > 0 && (o.luft < 0.5 || an.length < m.grube!.zugleich));
+      if (nr >= 0) g.command(0, { type: 'schacht', nr });
+    }
   }
 
   /** Gebäude, die ein erobert-Ziel noch meint */
@@ -103,6 +121,8 @@ export class Bot {
     const work = goals.filter((o) => !o.optional).flatMap((o) => o.conds.filter((c) => c.type === 'arbeit'));
     if (work.length) {
       const c = work[0]!, at = uv(...c.at);
+      // Gleise, Stollen und Verschüttete warten, bis dort niemand mehr schießt
+      if (foes.some((f) => dist(f, at) < 18)) { const back = men.filter((u) => dist(u, at) < 24 && u.state !== 'move'), a = this.of(0, (e) => !e.isBuilding && armed(e)); if (back.length && a.length && dist(mean(a), at) > 14) this.g.command(0, { type: 'move', ids: idsOf(back), to: mean(a) }); return; }
       const far = men.filter((u) => dist(u, at) > c.r - 1.5 && !(u.goal && dist(u.goal, at) < 3));
       if (far.length) this.g.command(0, { type: 'move', ids: idsOf(far), to: at });
       return;
@@ -354,7 +374,13 @@ export class Bot {
         }
       } else if (c.type === 'inZone' && (c.side ?? 0) === 0) {
         options.push({ at: o.marker ?? uv(...c.at), base: false, carry: this.def!.place.find((p) => p.side === 0 && c.tag !== undefined && p.tag === c.tag)?.kind });
-      } else if (c.type === 'hold') options.push({ at: o.marker ?? uv(...c.at), base: false, hold: true });
+      } else if (c.type === 'angekommen') {
+        const a = this.def!.triggers.flatMap((t) => t.actions).find((q) => q.type === 'ausgang' && q.tag === c.tag);
+        if (a?.type === 'ausgang') options.push({ at: uv(...a.at), base: false, carry: this.def!.place.find((p) => p.tag === c.tag)?.kind });
+      } else if (c.type === 'arbeit' && !this.based()) options.push({ at: uv(...c.at), base: false, hold: true });
+      else if (c.type === 'fracht' && !c.unterwegs) options.push({ at: o.marker ?? uv(0, 0), base: false, hold: true });
+      else if (c.type === 'not' && c.of.type === 'inZone' && c.of.r < 100) options.push({ at: uv(-60, 0), base: false });
+      else if (c.type === 'hold') options.push({ at: o.marker ?? uv(...c.at), base: false, hold: true });
       else if (c.type === 'erobert') { const b = this.prizes(c.tag).sort((x, y) => dist(x, from) - dist(y, from))[0]; if (b) options.push({ at: b, base: false, hold: true }); }
       else if (c.type === 'have' && c.at) options.push({ at: uv(...c.at), base: false, hold: true });
     }
@@ -363,7 +389,8 @@ export class Bot {
 
   private army(goals: ReturnType<Bot['openGoals']>): void {
     const { g } = this, st = g.state;
-    const men = this.of(0, (e) => !e.isBuilding && e.kind !== 'laster' && e.kind !== 'bauwagen'), own = this.based() ? this.of(0, (e) => e.isBuilding) : [];
+    const digs = goals.some((o) => !o.optional && o.conds.some((c) => c.type === 'arbeit'));
+    const men = this.of(0, (e) => !e.isBuilding && e.kind !== 'laster' && e.kind !== 'bauwagen' && !(digs && e.kind === 'pioniere')), own = this.based() ? this.of(0, (e) => e.isBuilding) : [];
     const fighters = men.filter(armed), haulers = this.of(0, (e) => e.kind === 'laster');
     const foes = this.of(1, (e) => !e.isBuilding && armed(e) && this.visible(e));
     if (!fighters.length) {

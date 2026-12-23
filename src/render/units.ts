@@ -155,7 +155,7 @@ function crew(g: Geo, x: number, y: number, z: number, reach = 0.4): void {
 export type UnitPart = 'schuetze' | 'raketner' | 'pionier' | 'laster' | 'rad' | 'schaufel' | 'ladung' | 'spaeher' | 'mg'
   | 'panzer' | 'panzerturm' | 'haubitze' | 'haubitzturm' | 'bastion' | 'bastionturm' | 'kette' | 'rohr' | 'panzerung' | 'verkleidung' | 'zusatz' | 'abzeichen' | 'antenne' | 'schutz'
   | 'scharf' | 'stuermer' | 'saboteur' | 'moerser' | 'geleit' | 'geleitturm' | 'bauwagen' | 'ausleger' | 'propeller' | 'stoerer' | 'stoerant' | 'flieger' | 'kiste' | 'flak' | 'flakturm' | 'heli' | 'rotor' | 'jet' | 'bombe'
-  | 'sani' | 'flammer' | 'soeldner' | 'werkstatt' | 'kran' | 'jaeger' | 'sprenger' | 'drohne';
+  | 'foerderturm' | 'gluefter' | 'plane' | 'geldkiste' | 'sani' | 'flammer' | 'soeldner' | 'werkstatt' | 'kran' | 'jaeger' | 'sprenger' | 'drohne';
 
 export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): void {
   r.schuetze = soldat('schuetze'); r.raketner = soldat('rakete'); r.pionier = soldat('pionier');
@@ -184,6 +184,45 @@ export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): 
     b.add(cyl(1.35, 1.35, 0.1, 8), DARK, 0, 0, 0.94, PI / 2);
     b.add(cyl(0.7, 0.7, 0.02, 8), LOCH, 0, 0, 0.995, PI / 2);
     r.rohr = b.build(0);
+  }
+
+  // ---- Fracht der Missionen auf der Mulde des Förderlasters, Ursprung in ihrer Mitte über dem Boden
+  {
+    const g = new Geo(), GELB: Mat = { c: '#d3a238', metal: 0.3, flat: true }, HELL: Mat = { c: '#b4baba', metal: 0.5, flat: true }, BRETT: Mat = { c: '#6d543a', metal: 0, flat: true };
+    g.add(box(1.7, 0.14, 2.1, 0.02), BRETT, 0, 1.6, 0);
+    for (const s of [-1, 1]) g.add(box(0.4, 0.42, 1.0, 0.03), BRETT, s * 0.66, 1.86, 0, 0, 0, s * 0.5);
+    const y = 2.62;
+    g.add(cyl(1.0, 1.0, 1.15, 18, true), GELB, 0, y, 0, PI / 2); g.add(cyl(0.93, 0.93, 1.14, 18, true), DARK, 0, y, 0, PI / 2, 0, 0, -1, 1, 1);
+    for (const s of [-1, 1]) { g.add(cyl(1.06, 1.06, 0.12, 18, true), HELL, 0, y, s * 0.55, PI / 2); for (let i = 0; i < 3; i++) g.add(box(1.86, 0.05, 0.04, 0), HELL, 0, y, s * 0.56, 0, 0, (i * PI) / 3); }
+    for (let i = 0; i < 8; i++) { const w = (i / 8) * 2 * PI; g.add(box(0.3, 0.66, 0.05, 0, 1.4, 1), HELL, Math.sin(w) * 0.55, y + Math.cos(w) * 0.55, 0, 0, 0.6, -w); }
+    g.add(ball(0.24, 9, 6), HELL, 0, y, 0, 0, 0, 0, 1, 1, 1.9);
+    r.gluefter = g.build(0);
+    // Förderturm über einem Schacht: vier Beine, zwei Streben nach hinten, Seilscheibe obenauf, Lampenmast nach vorn
+    const t = new Geo(), ST: Mat = { c: '#6f655a', metal: 0.35, flat: true }, ST2: Mat = { c: '#57504a', metal: 0.35, flat: true };
+    for (const s of [-1, 1]) {
+      t.beam(ST, s * 1.35, 0.3, 0.55, s * 0.55, 6.1, -0.1, 0.13, 0.1, 5); t.beam(ST, s * 1.35, 0.3, -1.4, s * 0.55, 6.1, -0.6, 0.13, 0.1, 5); t.beam(ST2, s * 1.2, 0.3, -3.0, s * 0.5, 5.7, -0.7, 0.12, 0.09, 5);
+      for (const [y0, y1] of [[1.9, 3.6], [3.6, 5.1]] as const) { const w = (y: number) => 1.35 - ((y - 0.3) / 5.8) * 0.8, a = (y: number) => 0.55 - ((y - 0.3) / 5.8) * 0.65, b = (y: number) => -1.4 + ((y - 0.3) / 5.8) * 0.8;
+        t.beam(ST2, s * w(y0), y0, a(y0), s * w(y1), y1, b(y1), 0.05, 0.05, 4); t.beam(ST2, s * w(y0), y0, b(y0), s * w(y1), y1, a(y1), 0.05, 0.05, 4); }
+      t.add(box(0.12, 0.22, 1.5, 0), ST, s * 0.5, 6.12, -0.35);
+    }
+    for (const y of [3.6, 5.1]) for (const z of [0.05, -0.75]) t.add(box(1.9 - (y - 3) * 0.28, 0.1, 0.1, 0), ST2, 0, y, z * (y > 4 ? 0.8 : 1));
+    t.beam(DARK, 0.06, 1.2, -0.05, 0.06, 6.1, -0.05, 0.022, 0.022, 3); t.beam(DARK, 0, 6.2, 0.3, 0, 7.3, 0.9, 0.05, 0.04, 5); t.add(ball(0.2, 9, 6), { c: '#b9beba', metal: 0.2 }, 0, 7.35, 0.9);
+    t.add(box(0.7, 0.32, 0.06, 0), TEAM, 0, 5.4, 0.12);
+    r.foerderturm = t.build(0);
+    // Verwundetenwagen: helle Plane über Spriegeln, hinten offen mit Tragen, weiße Lampe an einem Mast
+    const p = new Geo(), TUCH: Mat = { c: '#d6d0bd', metal: 0, flat: true }, TUCH2: Mat = { c: '#bdb6a1', metal: 0, flat: true }, WEISS: Mat = { c: '#f4f8ff', glow: 1, metal: 0.1 };
+    p.add(box(1.86, 0.95, 2.5, 0.05), TUCH, 0, 2.2, 0); p.add(cyl(0.93, 0.93, 2.5, 12, false), TUCH, 0, 2.62, 0, PI / 2, 0, 0, 1, 1, 0.55);
+    for (let i = 0; i < 4; i++) p.add(cyl(0.96, 0.96, 0.07, 12, false), TUCH2, 0, 2.62, -1.1 + i * 0.73, PI / 2, 0, 0, 1, 1, 0.56);
+    p.add(box(1.5, 0.95, 0.06, 0), DARK, 0, 2.2, -1.25); for (const s of [-1, 1]) { p.add(box(0.6, 0.07, 0.5, 0), TUCH2, s * 0.38, 2.0, -1.4); for (const q of [-1, 1]) p.beam(BRETT, s * 0.38 + q * 0.26, 2.0, -1.0, s * 0.38 + q * 0.26, 2.0, -1.72, 0.03, 0.03, 4); }
+    p.beam(DARK, 0, 3.0, 1.0, 0, 3.5, 1.0, 0.04, 0.04, 5); p.add(ball(0.24, 10, 7), WEISS, 0, 3.62, 1.0); p.add(cyl(0.1, 0.27, 0.1, 9), DARK, 0, 3.87, 1.0);
+    p.add(ball(0.13, 8, 5), WEISS, 0, 2.95, -1.36);
+    r.plane = p.build(0);
+    // Geldkisten: Stahltruhen mit Bändern und Schloss
+    const k = new Geo(), GRUEN: Mat = { c: '#4b5a44', metal: 0.35, flat: true }, BAND: Mat = { c: '#a89a6a', metal: 0.5, flat: true };
+    for (const [x, h, z, y2] of [[-0.42, 1.88, 0.62, 0.04], [0.42, 1.88, 0.6, -0.03], [-0.42, 1.88, -0.35, -0.05], [0.42, 1.88, -0.36, 0.05], [0, 2.44, 0.18, 0.12]] as const) {
+      k.add(box(0.76, 0.54, 0.88, 0.04), GRUEN, x, h, z, 0, y2); for (const q of [-0.24, 0.24]) k.add(box(0.79, 0.57, 0.07, 0), BAND, x + Math.sin(y2) * q, h, z + q, 0, y2); k.add(box(0.14, 0.14, 0.05, 0), BAND, x, h + 0.08, z + 0.46, 0, y2);
+    }
+    r.geldkiste = k.build(0);
   }
 
   // ---- Förderlaster: Kabine vorn, offene Mulde, Ladeschaufel

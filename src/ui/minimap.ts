@@ -1,5 +1,5 @@
 import { isUnitKind, UNITS, FACTIONS, ROHSTOFFE, schneeAuf } from '../shared/data';
-import { ortAuf, WAGEN, wagenOrt, zugStrecke } from '../shared/gleise';
+import { laenge, ortAuf, WAGEN, wagenOrt, zugStrecke } from '../shared/gleise';
 import { LANE, LANE_HALF, drillAt } from '../shared/superwaffen';
 import { tileIndex } from '../shared/terrain';
 import type { GameMap, GameState, MapKind, Rohstoff, Vec2 } from '../shared/types';
@@ -136,6 +136,11 @@ export function createMinimap(ctl: Controller, cam: Cam): { el: HTMLElement; dra
         g.setLineDash([]); g.lineWidth = w; g.strokeStyle = col; g.stroke();
       }
       const k = wagenOrt(line, z.s, 0); g.fillStyle = z.kaputt ? '#c9beb4' : '#fff'; g.beginPath(); g.arc(k.x * s, k.z * s, b * 0.62, 0, 7); g.fill();
+    }
+    // kaputte Gleisstücke: Kreuz auf der Bahnlinie
+    for (const b of st.mission?.gleisbruch ?? []) if (!b.heil) {
+      const line = map.rail, p = ortAuf(line, b.ab * laenge(line)), x = p.x * s, y = p.z * s, q = 2.8 * big;
+      for (const [w, col] of [[4.4, '#0a1c26'], [2.2, '#ff8a4c']] as const) { g.beginPath(); g.moveTo(x - q, y - q); g.lineTo(x + q, y + q); g.moveTo(x + q, y - q); g.lineTo(x - q, y + q); g.setLineDash([]); g.lineWidth = w * Math.max(big, 0.8); g.strokeStyle = col; g.stroke(); }
     }
     for (const p of st.points) { const o = ctl.owner(p); drawPoint(g, p.x * s, p.z * s, 4.4 * big, p.art, o === null ? null : FACTIONS[st.factions[o]].color); }
     // Missionsziele: Gebiet gestrichelt, Mitte als Raute

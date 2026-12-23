@@ -28,8 +28,8 @@ export const CHAPTERS: ChapterDef[] = [
   },
   {
     id: 'varnholt', player: 'varnholt', title: 'Grubenluft', missions: VARNHOLT,
-    intro: 'Varnholt lebt von seinen Gruben, und die Gruben leben von der Bahn. Seit der Staatenbund zerbrochen ist, kommen die Züge seltener und die Rechnungen öfter. In Tiefenrod wird unter Tage die Luft knapp. Zwölf Lüfter sind unterwegs. Als der Zug nicht ankommt, fahren Major Grat und Obersteigerin Hedda Rusk ihm entgegen.',
-    outro: 'In Tiefenrod laufen jetzt zwölf Lüfter. Man hört sie bis auf den Marktplatz, und niemand beschwert sich. Major Grat wird wegen eines nicht ausgeführten Befehls verhört. Er hat achthundertzwölf Zeugen benannt, und alle sind erschienen. Hedda Rusk hat eine weiße Lampe über das Schachttor gehängt. Sie brennt auch am Tag.',
+    intro: 'Varnholt lebt von seinen Gruben, und die Gruben leben von der Bahn. In Tiefenrod wird unter Tage die Luft knapp, und die bestellten Lüfter kommen nicht an. Der Zug steht zwischen zwei Armeen, der Lokführer ist verschwunden. Er heißt Jaro Rusk. Seine Schwester Hedda ist Obersteigerin und zählt jeden, der einfährt. Major Grat fährt mit ihr los.',
+    outro: 'Zwölf Lüfter waren bestellt, die letzten kommen mit einem Zug ohne Bremsen. In Tiefenrod brennt jetzt über dem Schachttor eine weiße Lampe, auch am Tag. Hedda Rusk hat achthundertelf Namen abgestrichen, dazu den ihres Bruders. Hinter einem Namen steht noch kein Haken. Sie hat das Funkgerät mit in den Führerstand genommen und schaltet es nicht aus.',
   },
   {
     id: 'thalvor', player: 'thalvor', title: 'Nach Fahrplan', missions: THALVOR,

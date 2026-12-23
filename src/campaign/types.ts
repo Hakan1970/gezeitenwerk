@@ -2,7 +2,7 @@
  * Beschreibung einer Mission als reine Daten. Die Simulation führt sie aus (src/sim/mission.ts),
  * die Bedienung zeigt Briefing und Karte daraus an. Kein DOM, kein three.js.
  */
-import type { BuildingKind, Difficulty, FactionId, Jahreszeit, Kind, MapKind, Side, SpeakerId, SuperId, Tageszeit, UnitKind, WagenArt, WetterArt } from '../shared/types';
+import type { BuildingKind, Difficulty, FactionId, Jahreszeit, Kind, Last, MapKind, Side, SpeakerId, SuperId, Tageszeit, UnitKind, WagenArt, WetterArt } from '../shared/types';
 
 /**
  * Ort in Kartenachsen: u läuft von der Basis des Menschen (-69) zur Basis des Gegners (+69),
@@ -45,6 +45,16 @@ export type Condition =
   | { type: 'ruinen'; count: number }
   /** Zwischensequenz ist vorbei */
   | { type: 'szene'; id: string }
+  /** so viele mit dieser Marke haben die Karte durch einen Ausgang verlassen */
+  | { type: 'angekommen'; tag: string; count: number }
+  /** so viele Frachtstücke sind zu Hause; unterwegs: so viele sind gerade verladen */
+  | { type: 'fracht'; count: number; unterwegs?: boolean }
+  /** so viele Bergleute sind oben */
+  | { type: 'gerettet'; count: number }
+  /** so viele Schächte sind ausgefallen */
+  | { type: 'schachtaus'; count: number }
+  /** kaputtes Gleisstück ist repariert */
+  | { type: 'gleisheil'; id: string }
   | { type: 'not'; of: Condition }
   | { type: 'all' | 'any'; of: Condition[] };
 
@@ -80,7 +90,7 @@ export type Action =
       /** angriff: Angriffsmarsch zu to (sonst zur Basis bzw. nächsten Einheit des Menschen); posten: Stellung halten */
       order?: 'angriff' | 'posten' | 'streife'; to?: Spot;
       /** streife: Punkte, die sie der Reihe nach abläuft */
-      route?: Spot[]; schutz?: boolean; look?: Side;
+      route?: Spot[]; schutz?: boolean; look?: Side; last?: Last;
     }
   /** alle Einheiten mit dieser Marke fahren zu einem Ort und halten dort Stellung */
   | { type: 'send'; tag: string; to: Spot }
@@ -102,6 +112,8 @@ export type Action =
   | { type: 'weiche'; gleis: string; an: boolean }
   /** Lawine von oben (von) nach unten (nach), halbe Breite r; sperrt den Streifen und begräbt, wer darin steht */
   | { type: 'lawine'; von: Spot; nach: Spot; r: number }
+  /** Alle Einheiten des Menschen halten an; wer weiter als r von at weg ist, steht danach dort. Für Szenen, die den Weg zerstören. */
+  | { type: 'sammeln'; at: Spot; r: number; ausser?: string }
   | { type: 'ruhe'; an: boolean }
   /** alle mit dieser Marke gehören ab jetzt dieser Seite; der Mensch darf Übergelaufene befehligen */
   | { type: 'seite'; tag: string; side: Side }
@@ -115,6 +127,15 @@ export type Action =
   | { type: 'wache'; modus: 'neu' | 'aus' | 'alarm' }
   /** fertiges Gebäude auf den nächsten freien Bauplatz stellen */
   | { type: 'baue'; side: Side; kind: BuildingKind; at: Spot; tag?: string; schutz?: boolean }
+  /** Wer diese Marke trägt und in den Umkreis kommt, verlässt die Karte und gilt als angekommen */
+  | { type: 'ausgang'; tag: string; at: Spot; r: number }
+  /** Frachtlaster fahren nach dem Entladen zurück zum Zug (an) oder bleiben zu Hause */
+  | { type: 'pendeln'; an: boolean }
+  /** Luft in den Schächten hält faktor mal so lange */
+  | { type: 'luft'; faktor: number }
+  /** Gleis ist an diesem Anteil der Bahnlinie unterbrochen; repariert wird es mit einer arbeit-Bedingung am selben Ort, siehe gleisheil */
+  | { type: 'gleisheil'; id: string }
+  | { type: 'gleisbruch'; id: string; ab: number }
   /** Einschläge ohne Schaden, nur zum Ansehen: n Stück in sekunden im Umkreis r */
   | { type: 'beschuss'; at: Spot; r: number; n: number; sekunden: number };
 
@@ -136,7 +157,7 @@ export interface ObjectiveDef {
   marker?: { at: Spot; r: number };
 }
 
-export interface Placement { side: Side; kind: Kind; at: Spot; count?: number; tag?: string; order?: 'posten' | 'streife'; route?: Spot[]; schutz?: boolean; look?: Side }
+export interface Placement { side: Side; kind: Kind; at: Spot; count?: number; tag?: string; order?: 'posten' | 'streife'; route?: Spot[]; schutz?: boolean; look?: Side; last?: Last }
 
 export interface MissionDef {
   id: string;
@@ -174,6 +195,12 @@ export interface MissionDef {
   ohneKarte?: boolean;
   /** Wachen bemerken jeden, der sekunden lang im Umkreis r ist; bis dahin wird nicht geschossen */
   schleichen?: { r: number; sekunden: number };
+  /** Einheiten mit der Marke holen die Lüfter einzeln vom Zug: davor halten, bis verladen ist, dann fahren sie langsam nach heim */
+  fracht?: { tag: string; zug: string; sekunden: number; heim: Spot; r: number };
+  /** Bergleute kommen durch die Gebäude dieser Marken nach oben; nur zugleich viele haben Strom. Ohne Strom reicht die Luft luft Sekunden. */
+  grube?: { schaechte: { name: string; tag: string; leute: number }[]; zugleich: number; jeSekunde: number; luft: number; umspannwerk: string };
+  /** Zug, der eigene Einheiten in der Nähe repariert und versorgt; anteil = Lebenspunkte je Sekunde */
+  zugbasis?: { zug: string; r: number; anteil: number };
   /** Marke des Störsenders, dessen Rauschen näherkommt */
   sender?: string;
 }

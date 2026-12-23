@@ -37,7 +37,7 @@ describe('Wetter', () => {
   it('unpassendes Wetter wird klar; Missionen haben ihre eigene Stimmung', () => {
     expect(make(1, 'normal', false, { wetter: 'schneesturm', jahreszeit: 'sommer' }).state.umwelt.wetter).toBe('klar');
     expect(make(1, 'normal', false, { wetter: 'schneesturm', jahreszeit: 'winter', tageszeit: 'nacht' }).state.umwelt).toMatchObject({ wetter: 'schneesturm', jahreszeit: 'winter', tageszeit: 'nacht' });
-    expect(make(1, 'normal', false, { ...NEBEL, tageszeit: 'nacht', mission: 'letzte-schicht' }).state.umwelt).toEqual({ tageszeit: 'abend', jahreszeit: 'sommer', wetter: 'klar', staerke: 0, sicht: 1 });
+    expect(make(1, 'normal', false, { ...NEBEL, tageszeit: 'mittag', mission: 'letzte-schicht' }).state.umwelt).toEqual({ tageszeit: 'nacht', jahreszeit: 'herbst', wetter: 'klar', staerke: 0, sicht: 1 });
   });
   it('verkürzt die Sicht beider Seiten gleich, für Einheiten und Gebäude', () => {
     const w = flat(NEBEL), t = w.state.umwelt;
