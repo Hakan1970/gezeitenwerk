@@ -23,10 +23,10 @@ const flight = (e: Entity): string => {
 };
 /** Tasten je Kartenreihe. Jede steht für genau eine Karte und gilt, solange diese Karte zu sehen ist. */
 const UNIT_KEYS = [['KeyQ', 'Comma'], ['KeyW', 'KeyE', 'KeyR', 'KeyT', 'Semicolon', 'BracketRight'], ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'Equal', 'Backslash'], ['KeyP', 'BracketLeft']], BUILD_KEYS = ['KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyH', 'KeyJ', 'KeyK', 'KeyL', 'Quote', 'Slash'];
-/** Ausweichtasten für Karten, die in ihrer Reihe keine mehr abbekommen; jedes Volk braucht höchstens drei */
-const MORE_KEYS = ['Digit0', 'IntlBackslash', 'Backquote'];
+/** Ausweichtasten für Karten, die in ihrer Reihe keine mehr abbekommen; zuletzt die Funktionstasten, die der Browser nicht selbst braucht */
+const MORE_KEYS = ['Digit0', 'IntlBackslash', 'Backquote', 'F2', 'F4', 'F8', 'F9'];
 /** Aufschrift der Taste; ohne Auskunft des Browsers gilt die deutsche Tastatur */
-const CAPS = new Map<string, string>([['KeyY', 'Z'], ['KeyZ', 'Y'], ['Comma', ','], ['BracketLeft', 'Ü'], ['BracketRight', '+'], ['Semicolon', 'Ö'], ['Quote', 'Ä'], ['Slash', '-'], ['Period', 'Punkt'], ['Backslash', '#'], ['Minus', 'ß'], ['Equal', '´'], ['Digit0', '0'], ['IntlBackslash', '<'], ['Backquote', '^']]);
+const CAPS = new Map<string, string>([['KeyY', 'Z'], ['KeyZ', 'Y'], ['Comma', ','], ['BracketLeft', 'Ü'], ['BracketRight', '+'], ['Semicolon', 'Ö'], ['Quote', 'Ä'], ['Slash', '-'], ['Period', 'Punkt'], ['Backslash', '#'], ['Minus', 'ß'], ['Equal', '´'], ['Digit0', '0'], ['IntlBackslash', '<'], ['Backquote', '^'], ['F2', 'F2'], ['F4', 'F4'], ['F8', 'F8'], ['F9', 'F9']]);
 void (navigator as { keyboard?: { getLayoutMap?(): Promise<Map<string, string>> } }).keyboard?.getLayoutMap?.()
   .then(m => { for (const c of [...UNIT_KEYS.flat(), ...BUILD_KEYS, ...MORE_KEYS, ...POWER_KEYS.map(p => p[0]), 'Minus']) { const v = m.get(c); if (v && v !== '.') CAPS.set(c, v.toLocaleUpperCase('de-DE')); } }).catch(() => { /* bleibt deutsch */ });
 /** erlaubte Trennstellen, damit lange Namen auf schmalen Karten umbrechen */
