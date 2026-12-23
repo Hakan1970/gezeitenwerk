@@ -129,7 +129,7 @@ export const SERRANO: MissionDef[] = [
       { speaker: 'serrano', text: 'In den Papieren der Revision steht der Kunde von neulich noch einmal. Lager Neun, zwei Stück, dieselbe Bestellung. Ich finde das Original.' },
     ],
     par: 660, seed: 9, karte: 'revier', player: 'thalvor', chef: 'serrano', enemy: 'thalvor', tageszeit: 'abend', jahreszeit: 'herbst', start: { player: 'basis', enemy: 'keine' }, salt: 2400, ai: { on: false },
-    allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'flugplatz', 'turm', 'lage'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'geleit', 'panzer', 'flak', 'heli', 'abfang', 'raketer', 'jet'] },
+    allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'flugplatz', 'turm', 'lage'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'geleit', 'panzer', 'flak', 'heli', 'abfang', 'raketer', 'jet', 'lkw'] },
     anfang: 'sperre', schluss: 'filter',
     szenen: [
       {
@@ -233,7 +233,7 @@ export const SERRANO: MissionDef[] = [
       { speaker: 'arn', text: 'Dann läutet irgendwo noch eine.' },
     ],
     par: 720, seed: 4, karte: 'stadt', player: 'thalvor', chef: 'serrano', enemy: 'thalvor', tageszeit: 'nacht', jahreszeit: 'herbst', start: { player: 'basis', enemy: 'keine' }, salt: 4200, ai: { on: false },
-    allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'lage', 'flugplatz', 'turm', 'mast'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'soeldner', 'geleit', 'panzer', 'flak', 'drohne', 'heli', 'abfang', 'raketer', 'jet', 'frachter'] },
+    allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'lage', 'flugplatz', 'turm', 'mast'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'soeldner', 'geleit', 'panzer', 'flak', 'drohne', 'heli', 'abfang', 'raketer', 'jet', 'frachter', 'lkw'] },
     anfang: 'rauch', schluss: 'durchschlag',
     szenen: [
       {

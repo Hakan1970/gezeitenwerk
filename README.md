@@ -92,7 +92,8 @@ Eine andere Adresse geht mit `URL=http://localhost:5204/ node e2e/play.mjs`.
 | Kommandofähigkeit einsetzen | runder Knopf, Kreis auf das Ziel ziehen, „Auslösen“ | N und M, Superwaffe mit Punkt, dann Linksklick auf das Ziel |
 | Gebäude ausbauen, verkaufen | Gebäude antippen, dann Karte oder Knopf | Gebäude wählen, dann Karte oder Knopf |
 | Gegnerisches Gebäude übernehmen | Pioniere wählen, dann Gebäude antippen | Pioniere wählen, dann Rechtsklick auf das Gebäude |
-| Einsteigen, Gebäude besetzen | Trupp wählen, „Einsteigen“, dann Fahrzeug oder Gebäude antippen | Trupp wählen, dann Rechtsklick auf Fahrzeug oder Gebäude, oder G |
+| Beschädigtes Fahrzeug übernehmen (höchstens 40 % Leben) | Pioniere wählen, dann Fahrzeug antippen; Elitetrupp: „Kapern“, dann Fahrzeug | Pioniere wählen, dann Rechtsklick; Elitetrupp: F, dann Fahrzeug |
+| Einsteigen, Gebäude besetzen | Trupp wählen, „Einsteigen“, dann Transport-Lkw oder Gebäude antippen | Trupp wählen, dann Rechtsklick auf Transport-Lkw oder Gebäude, oder G |
 | Leeres Wohnhaus besetzen | Trupp wählen, dann das Haus antippen | Trupp wählen, dann Rechtsklick auf das Haus |
 | Rohstoffpunkt einnehmen | Truppe hinschicken, sie muss im Kreis stehen | genauso |
 | Zum nächsten Rohstoffpunkt springen | Rohstoffknopf oben | Rohstoffknopf oben |

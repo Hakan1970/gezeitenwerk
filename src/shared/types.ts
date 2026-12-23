@@ -19,7 +19,8 @@ export type Difficulty = 'leicht' | 'normal' | 'schwer';
 
 export type UnitKind = 'bauwagen' | 'laster' | 'schuetzen' | 'raketen' | 'scharf' | 'sturm' | 'saboteure' | 'moerser' | 'geleit' | 'stoerer' | 'spaeher' | 'panzer' | 'haubitze' | 'pioniere' | 'bastion' | 'flak' | 'heli' | 'jet'
   | 'werkstatt' | 'sanitaeter' | 'jaeger' | 'brand' | 'sprenger' | 'drohne' | 'soeldner'
-  | 'abfang' | 'raketer' | 'frachter' | 'transport' | 'kundschafter' | 'belagerer' | 'werfer' | 'bohrer' | 'flakburg' | 'schlacke';
+  | 'abfang' | 'raketer' | 'frachter' | 'transport' | 'kundschafter' | 'belagerer' | 'werfer' | 'bohrer' | 'flakburg' | 'schlacke'
+  | 'lkw' | 'elite';
 /** Anlass eines Funkspruchs. Wer dafür keinen eigenen Spruch hat, sagt den zu 'los'. */
 export type Funk = 'wahl' | 'los' | 'feuer' | 'salz' | 'bau' | 'werkzeug' | 'bergen' | 'erobern';
 export type BuildingKind = 'kommando' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'lage' | 'turm' | 'flugplatz' | 'haus' | 'bunker' | 'minen' | 'stollen' | 'mast' | 'hubplatz' | 'geschuetz' | 'schmiede' | SonderbauKind;
@@ -82,7 +83,7 @@ export interface Entity {
   tier: number;
   /** nur Gebäude: Volk, das es gebaut hat. Erobert bildet es weiter dessen Einheiten aus. */
   volk: FactionId | null;
-  /** nur Gebäude: wie weit gegnerische Pioniere es übernommen haben, 0..1 */
+  /** wie weit gegnerische Pioniere dieses Gebäude oder Fahrzeug übernommen haben, bei Fahrzeugen auch Elitetrupps, 0..1 */
   seized: number;
   /** Trupps an Bord eines Fahrzeugs oder in einem Gebäude (Stollen: im ganzen Netz der Seite); sie selbst stehen so lange nicht in entities */
   aboard: number;
@@ -332,11 +333,11 @@ export type Command =
   | { type: 'harvest'; ids: number[]; saltId: number }
   /** Pioniere, Rüstwagen (nur Fahrzeuge und Gebäude) und Sanitäter (nur Trupps); Ziel ist eine eigene beschädigte Einheit oder ein eigenes Gebäude */
   | { type: 'repair'; ids: number[]; targetId: number }
-  /** Trupps steigen in ein eigenes Fahrzeug ein oder besetzen ein eigenes Gebäude */
+  /** Trupps steigen in ein eigenes Fahrzeug mit Plätzen (SEATS) ein oder besetzen ein Gebäude */
   | { type: 'enter'; ids: number[]; targetId: number }
   /** alle an Bord steigen aus */
   | { type: 'leave'; ids: number[] }
-  /** Pioniere übernehmen ein fertiges gegnerisches Gebäude */
+  /** Pioniere übernehmen ein fertiges gegnerisches Gebäude, Pioniere und Elitetrupps ein schwer beschädigtes Fahrzeug */
   | { type: 'capture'; ids: number[]; targetId: number }
   | { type: 'stop'; ids: number[] }
   /** nur Baufahrzeuge: neuen Bau beginnen; Salz wird sofort abgezogen, der Bau startet bei Ankunft */
@@ -379,6 +380,10 @@ export type GameEvent =
   | { type: 'deposit'; side: Side; amount: number; x: number; z: number }
   /** side: neuer Besitzer */
   | { type: 'captured'; id: number; kind: BuildingKind; side: Side; x: number; z: number }
+  /** Fahrzeug übernommen; side: neuer Besitzer */
+  | { type: 'gekapert'; id: number; kind: UnitKind; side: Side; x: number; z: number }
+  /** Feuer oder Steilfeuer hat die Trupps dieser Seite aus einem Gebäude getrieben */
+  | { type: 'geraeumt'; id: number; side: Side; x: number; z: number }
   | { type: 'underAttack'; side: Side; x: number; z: number }
   | { type: 'salvage'; side: Side; amount: number; x: number; z: number; /** geflicktes Fahrzeug */ kind?: UnitKind }
   | { type: 'upgraded'; id: number; kind: BuildingKind; side: Side }
