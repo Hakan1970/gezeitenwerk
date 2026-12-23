@@ -277,7 +277,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
           case 'ruine': {
             if (!seen(e.x, e.z)) break;
             const y = heightAt(map, e.x, e.z);
-            fx.explode(e.x, e.z, 1.6); fx.debris(e.x, y + 2.5, e.z, 12, 2, 1.5);
+            fx.explode(e.x, e.z, 1.6); fx.debris(e.x, y + 2.5, e.z, 18, 2, 0.6);
             for (let i = 0; i < 22; i++) { const a = i * 0.2856, r = 2.2 + (i % 3) * 0.7; fx.dust(e.x + Math.sin(a) * r, y + (i % 4) * 0.5, e.z + Math.cos(a) * r, 3.2); }
             for (let i = 1; i < 5; i++) fx.later(e.x + (Math.random() - 0.5) * 4, e.z + (Math.random() - 0.5) * 4, 0.25 + i * 0.22, 0.7 + Math.random() * 0.5, 2);
             break;
