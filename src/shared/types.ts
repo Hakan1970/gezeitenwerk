@@ -99,7 +99,7 @@ export interface Entity {
 }
 
 /** Wrack eines Fahrzeugs; Varnholt kann es bergen. Verschwindet nach WRECK_SECONDS. */
-export interface Wreck { id: number; kind: UnitKind; side: Side; x: number; z: number; heading: number; salt: number; until: number }
+export interface Wreck { id: number; kind: UnitKind; side: Side; x: number; z: number; heading: number; salt: number; until: number; /** Mission: Pioniere machen daraus ein eigenes Fahrzeug mit diesem Anteil der Lebenspunkte, statt es zu zerlegen */ flicken?: number; /** Mission: bleibt liegen und raucht nicht mehr */ alt?: boolean }
 
 /** Abstellgleis mit Weiche. Wer von Anfang (richtung 1) bzw. Ende (-1) der Bahnlinie kommt, kann abbiegen. */
 export interface Gleis { id: string; ab: number; richtung: 1 | -1; punkte: Vec2[]; /** Weiche steht auf Abzweig */ an: boolean }
@@ -380,7 +380,7 @@ export type GameEvent =
   /** side: neuer Besitzer */
   | { type: 'captured'; id: number; kind: BuildingKind; side: Side; x: number; z: number }
   | { type: 'underAttack'; side: Side; x: number; z: number }
-  | { type: 'salvage'; side: Side; amount: number; x: number; z: number }
+  | { type: 'salvage'; side: Side; amount: number; x: number; z: number; /** geflicktes Fahrzeug */ kind?: UnitKind }
   | { type: 'upgraded'; id: number; kind: BuildingKind; side: Side }
   | { type: 'researched'; side: Side; tech: TechId; tier: number }
   | { type: 'promoted'; id: number; side: Side; rank: number; x: number; z: number }
@@ -415,7 +415,7 @@ export type GameEvent =
   /** Haus zerschossen */
   | { type: 'ruine'; id: number; x: number; z: number };
 
-export type SpeakerId = 'brandt' | 'veit' | 'grat' | 'hedda' | 'arn' | 'kolb' | 'marrek' | 'weller' | 'losch' | 'jaro';
+export type SpeakerId = 'brandt' | 'veit' | 'grat' | 'hedda' | 'arn' | 'kolb' | 'marrek' | 'weller' | 'losch' | 'jaro' | 'vessin' | 'krahl' | 'serrano';
 
 export interface Game {
   readonly state: GameState;

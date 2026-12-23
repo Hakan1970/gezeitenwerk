@@ -2,7 +2,7 @@
  * Beschreibung einer Mission als reine Daten. Die Simulation führt sie aus (src/sim/mission.ts),
  * die Bedienung zeigt Briefing und Karte daraus an. Kein DOM, kein three.js.
  */
-import type { BuildingKind, Difficulty, FactionId, Jahreszeit, Kind, Last, MapKind, Side, SpeakerId, SuperId, Tageszeit, UnitKind, WagenArt, WetterArt } from '../shared/types';
+import type { BuildingKind, ChefId, Difficulty, FactionId, Jahreszeit, Kind, Last, MapKind, Side, SpeakerId, SuperId, Tageszeit, UnitKind, WagenArt, WetterArt } from '../shared/types';
 
 /**
  * Ort in Kartenachsen: u läuft von der Basis des Menschen (-69) zur Basis des Gegners (+69),
@@ -53,6 +53,8 @@ export type Condition =
   | { type: 'gerettet'; count: number }
   /** so viele Schächte sind ausgefallen */
   | { type: 'schachtaus'; count: number }
+  /** der Mensch hat so viele Wracks (mit tag nur diese) geborgen oder geflickt */
+  | { type: 'geborgen'; count: number; tag?: string }
   /** kaputtes Gleisstück ist repariert */
   | { type: 'gleisheil'; id: string }
   /** Zug hat die Karte so oft durchquert, siehe runde */
@@ -149,6 +151,7 @@ export type Action =
   /** Gleis ist an diesem Anteil der Bahnlinie unterbrochen; repariert wird es mit einer arbeit-Bedingung am selben Ort, siehe gleisheil */
   | { type: 'gleisheil'; id: string }
   | { type: 'gleisbruch'; id: string; ab: number }
+  | ({ type: 'wrack' } & WrackDef)
   /** Einschläge ohne Schaden, nur zum Ansehen: n Stück in sekunden im Umkreis r */
   | { type: 'beschuss'; at: Spot; r: number; n: number; sekunden: number };
 
@@ -172,6 +175,9 @@ export interface ObjectiveDef {
 
 export interface Placement { side: Side; kind: Kind; at: Spot; count?: number; tag?: string; order?: 'posten' | 'streife'; route?: Spot[]; schutz?: boolean; look?: Side; last?: Last; tracht?: FactionId; /** Faktor auf die Lebenspunkte */ zaeh?: number }
 
+/** Wrack, das liegen bleibt, bis es jemand birgt. Mit flicken wird daraus ein eigenes Fahrzeug mit diesem Anteil der Lebenspunkte. */
+export interface WrackDef { kind: UnitKind; at: Spot; side?: Side; flicken?: number; salz?: number; tag?: string }
+
 export interface MissionDef {
   id: string;
   title: string;
@@ -180,6 +186,8 @@ export interface MissionDef {
   mapPos: { x: number; y: number };
   /** ein Satz für die Kampagnenkarte */
   teaser: string;
+  /** ein paar Sätze des Erzählers vor dem Briefing */
+  erzaehler?: string;
   briefing: { speaker: SpeakerId; text: string }[];
   /** ein bis drei kurze Hinweise */
   tips: string[];
@@ -190,12 +198,15 @@ export interface MissionDef {
   /** Volk des Menschen; zugleich die Kampagne, zu der die Mission gehört */
   player: FactionId;
   enemy: FactionId;
+  /** Kommandant des Menschen mit seinen Stärken und Schwächen */
+  chef?: ChefId;
   /** basis: übliche Startbasis; keine: nur, was unter place steht */
   start: { player: 'basis' | 'keine'; enemy: 'basis' | 'keine' };
   salt: number;
   ai: { on: boolean; level?: Partial<Record<Difficulty, Difficulty>> };
   allowed: { buildings: BuildingKind[]; units: UnitKind[] };
   place: Placement[];
+  wracks?: WrackDef[];
   objectives: ObjectiveDef[];
   triggers: Trigger[];
   /** Landschaft und Umwelt; sonst paesse, Abend im Sommer bei klarem Himmel */

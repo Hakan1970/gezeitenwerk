@@ -1,4 +1,4 @@
-import { AUSBAU, BUILDINGS, BUILD_ORDER, CHEFS, POWERS, SIEGE_FROM, TECHS, defOf, isSuper, techStep, isSonderbau } from '../shared/data';
+import { AUSBAU, BUILDINGS, BUILD_ORDER, CHEFS, POWERS, SIEGE_FROM, TECHS, UNITS, defOf, isSuper, techStep, isSonderbau } from '../shared/data';
 import { CHAPTERS } from '../campaign/missions';
 import { tileIndex } from '../shared/terrain';
 import type { BuildingKind, ChefId, Entity, GameEvent, TechId, UIContext, ViewState } from '../shared/types';
@@ -209,6 +209,8 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
           if (fire) vibrate([60, 60, 60]);
         } else if (e.type === 'power' && e.power === 'konvoi') {
           hud.toast('Der Konvoi fährt zur Basis.', 'info', { x: e.x, z: e.z });
+        } else if (e.type === 'salvage' && e.side === ich && e.kind) {
+          hud.toast(`Fährt wieder: ${UNITS[e.kind].name}.`, 'info', { x: e.x, z: e.z });
         } else if (e.type === 'salvage' && e.side === ich) {
           haul.n++; haul.salt += e.amount;
           clearTimeout(haul.t); haul.t = window.setTimeout(() => { hud.toast(`${haul.n === 1 ? 'Wrack geborgen' : `${haul.n} Wracks geborgen`}: ${Math.round(haul.salt)} Salz.`); haul.n = haul.salt = 0; }, 500);

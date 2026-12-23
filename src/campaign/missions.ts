@@ -1,12 +1,15 @@
-import type { FactionId, SpeakerId } from '../shared/types';
+import type { ChefId, FactionId, SpeakerId } from '../shared/types';
 import { HALMARK } from './halmark';
 import { EPILOG } from './epilog';
+import { KRAHL } from './krahl';
+import { SERRANO } from './serrano';
 import { THALVOR } from './thalvor';
 import type { MissionDef } from './types';
 import { VARNHOLT } from './varnholt';
+import { VESSIN } from './vessin';
 
 /** Eine Kampagne je Volk; alle drei sind von Anfang an offen, die Missionen darin bauen aufeinander auf */
-export interface ChapterDef { id: string; player: FactionId; title: string; intro: string; outro: string; missions: MissionDef[] }
+export interface ChapterDef { id: string; player: FactionId; title: string; intro: string; outro: string; missions: MissionDef[]; /** eigene Kampagne eines Kommandanten und das Beweisstück, das er am Ende findet */ chef?: ChefId; beweis?: { titel: string; text: string } }
 
 export const SPEAKERS: Record<SpeakerId, { name: string; role: string }> = {
   brandt: { name: 'Oberst Brandt', role: 'Kommando der Grenzgarnison, Halmark' },
@@ -19,6 +22,9 @@ export const SPEAKERS: Record<SpeakerId, { name: string; role: string }> = {
   weller: { name: 'Kommissar Weller', role: 'Grubenaufsicht, Varnholt' },
   losch: { name: 'Silvan Losch', role: 'Leiter der Revision, Thalvor-Gruppe' },
   jaro: { name: 'Jaro Rusk', role: 'Lokführer von Zug 904, Varnholt' },
+  vessin: { name: 'Edda Vessin', role: 'Artillerie der Zweiten Brigade, Halmark' },
+  krahl: { name: 'Odo Krahl', role: 'Schrottmeister, Varnholt' },
+  serrano: { name: 'Livia Serrano', role: 'Luftfracht der Thalvor-Gruppe' },
 };
 
 export const CHAPTERS: ChapterDef[] = [
@@ -39,11 +45,36 @@ export const CHAPTERS: ChapterDef[] = [
   },
 ];
 
+/** Geschichten der Kommandanten. Sie spielen neben der Hauptgeschichte und sind von Anfang an offen; jede endet mit einem Beweisstück. */
+export const GENERALE: ChapterDef[] = [
+  {
+    id: 'vessin', player: 'halmark', chef: 'vessin', title: 'Fernfeuer', missions: VESSIN,
+    intro: 'Edda Vessin führt die Geschütze der Zweiten Brigade. Sie rechnet im Kopf, trifft auf zehn Kilometer einen Kochtopf und sieht selten, was danach davon übrig ist. Das hat sie nie gestört. In der neunten Nacht am Kaltjoch meldet sich über Funk eine Stimme, die sie kennt, und nennt ihr ein Planquadrat.',
+    outro: 'Vessin hat dem Ausschuss einen Streifen Papier auf den Tisch gelegt und eine Stunde lang gerechnet, laut, an der Tafel. Am Ende hat niemand widersprochen. Wagen 13 steht in der Asservatenkammer. Er kann in jener Nacht nur an einem der beiden Orte gewesen sein.',
+    beweis: { titel: 'Der Peilstreifen', text: 'Neunter Tag, zwei Uhr vierzehn: Zwei gefälschte Funksprüche in derselben Minute, aufgezeichnet an drei Stellen. Die Linien treffen sich zweimal, sechzig Kilometer voneinander entfernt. Es gab zwei Sender.' },
+  },
+  {
+    id: 'krahl', player: 'varnholt', chef: 'krahl', title: 'Alteisen', missions: KRAHL,
+    intro: 'Odo Krahl bekommt vom Krieg das, was übrig bleibt. Er fährt den Armeen hinterher, sammelt ein, was sie liegen lassen, und macht daraus etwas, das wieder fährt. Er kennt jede Schraube beider Seiten. Am Morgen nach der Lawine findet er am Kaltjoch ein Teil, das zu keiner von beiden gehört.',
+    outro: 'Die Achslagerdeckel liegen bei Krahl auf der Werkbank, nebeneinander, blank geputzt. Auf dem einen steht dreizehn. Den hat ihm Konvoiführer Kolb geschickt, vom Krähenfels. Auf dem anderen steht vierzehn. Krahl hat noch nie zwei gleiche Wagen gesehen, von denen es nur einen gab.',
+    beweis: { titel: 'Der Achslagerdeckel', text: 'Guss aus dem Ausbesserungswerk der Revision, dieselbe Form und dieselbe Woche wie bei Wagen 13. Eingeschlagen ist eine andere Nummer: 14.' },
+  },
+  {
+    id: 'serrano', player: 'thalvor', chef: 'serrano', title: 'Eilzustellung', missions: SERRANO,
+    intro: 'Livia Serrano leitet die Luftfracht der Thalvor-Gruppe. Sie fliegt, was im Auftrag steht, dorthin, wo es im Auftrag steht, und kommt nie zu spät. Was in den Kisten ist, geht sie nichts an. Am fünften Tag des Krieges nimmt ein Empfänger eine Kiste nicht an, und in der Kiste läutet es.',
+    outro: 'Serrano hat den Lieferschein zweimal gelesen und dann rahmen lassen. Alles darauf ist doppelt: zwei Bandmaschinen, zwei Mikrofone, zwei Glocken. Und zwei Lieferadressen. Die eine war Wagen 13. Die andere hat jemand mit dickem Stift geschwärzt, und Serrano hat noch nie eine Sendung verloren.',
+    beweis: { titel: 'Der Lieferschein', text: 'Bestellung der Revision, sechs Wochen vor dem Krieg: zwei Bandmaschinen, zwei Mikrofone, zwei Bahnglocken. Zugestellt an zwei Adressen. Die zweite ist geschwärzt.' },
+  },
+];
+/** So viele Beweisstücke gibt es, wenn alle Kommandanten ihre Geschichte haben */
+export const BEWEISE = 9;
+export const ALLE: ChapterDef[] = [...CHAPTERS, ...GENERALE];
+
 /** alle Missionen in Spielreihenfolge */
-export const MISSIONS: MissionDef[] = CHAPTERS.flatMap((c) => c.missions);
+export const MISSIONS: MissionDef[] = ALLE.flatMap((c) => c.missions);
 export const missionById = (id: string): MissionDef | undefined => (id === EPILOG.id ? EPILOG : MISSIONS.find((m) => m.id === id));
 /** Nachfolger in derselben Kampagne oder undefined nach deren letzter Mission */
 export const nextMission = (id: string): MissionDef | undefined => {
-  const c = CHAPTERS.find((k) => k.missions.some((m) => m.id === id));
+  const c = ALLE.find((k) => k.missions.some((m) => m.id === id));
   return c?.missions[c.missions.findIndex((m) => m.id === id) + 1];
 };
