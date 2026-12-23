@@ -17,6 +17,8 @@ export const GLAS: Mat = { c: '#2c3f47', metal: 0.77, flat: true };
 export const HOLZ: Mat = { c: '#7a5c3e', metal: 0.02, flat: true };
 export const SACK: Mat = { c: '#a48f64', metal: 0, flat: true };
 export const LAMPE: Mat = { c: '#ffc98a', glow: 0.35, metal: 0.1 };
+/** Scheinwerfer der Fahrzeuge: aus sind sie mattes Glas, an leuchten sie (scheinwerfer.ts) */
+export const SCHEIN: Mat = { c: '#c9c3b4', metal: 0.5, schein: true };
 export const SALZ: Mat = { c: '#e9def2', glow: 0.16, metal: 0.45, flat: true };
 export const SALZ2: Mat = { c: '#c9b4e0', glow: 0.14, metal: 0.45, flat: true };
 const UNI: Mat = { c: '#a19a68', team: 0.12, metal: 0.02, flat: true, lack: true };
@@ -245,7 +247,7 @@ export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): 
       g.add(box(0.06, 0.38, 0.6, 0.02), GLAS, s * 0.82, 1.6, 0.88, 0, 0, s * 0.08);
       g.add(box(0.5, 0.12, 1.0, 0.04), LACK2, s * 0.86, 1.04, 1.25);
       g.add(box(0.46, 0.12, 1.9, 0.04), LACK2, s * 0.86, 1.08, -1.2);
-      g.add(box(0.2, 0.16, 0.06, 0.02), LAMPE, s * 0.55, 1.05, 1.99);
+      g.add(box(0.2, 0.16, 0.06, 0.02), SCHEIN, s * 0.55, 1.05, 1.99);
       // Mulde: Seitenwände, nach außen geneigt, Oberkante in Fraktionsfarbe
       g.add(box(0.1, 0.72, 2.5, 0.03), LACK, s * 0.95, 1.55, -1.1, 0, 0, -s * 0.16);
       g.add(box(0.15, 0.12, 2.56, 0.03), TEAM, s * 1.02, 1.92, -1.1);
@@ -282,7 +284,7 @@ export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): 
     for (const s of [-1, 1]) {
       g.add(box(0.42, 0.1, 0.95, 0.04), LACK2, s * 0.72, 1.02, 0.98); g.add(box(0.42, 0.1, 0.95, 0.04), LACK2, s * 0.72, 1.02, -0.98);
       g.add(box(0.1, 0.34, 1.1, 0.03), LACK, s * 0.62, 0.98, 0.02);
-      g.add(box(0.14, 0.14, 0.05, 0), LAMPE, s * 0.42, 1.0, 1.52);
+      g.add(box(0.14, 0.14, 0.05, 0), SCHEIN, s * 0.42, 1.0, 1.52);
       g.beam(DARK, s * 0.56, 0.95, -0.72, s * 0.52, 1.72, -0.72, 0.045, 0.045, 4);
       g.beam(DARK, s * 0.56, 1.1, 0.52, s * 0.52, 1.52, 0.4, 0.035, 0.035, 4);
     }
@@ -312,7 +314,7 @@ export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): 
     for (const s of [-1, 1]) {
       g.add(box(0.07, 0.36, 3.0, 0.02), LACK, s * 1.33, 0.82, -0.2); g.add(box(0.05, 0.2, 0.9, 0), TEAM, s * 1.375, 0.86, 0.55);
       g.add(box(0.42, 0.2, 0.8, 0.04), LACK2, s * 1.02, 1.2, -1.2);
-      g.add(box(0.16, 0.14, 0.08, 0), LAMPE, s * 0.72, 1.02, 1.36);
+      g.add(box(0.16, 0.14, 0.08, 0), SCHEIN, s * 0.72, 1.02, 1.36);
       g.add(cyl(0.13, 0.13, 0.4, 7), DARK, s * 0.5, 0.84, -1.95, PI / 2);
     }
     g.add(box(0.5, 0.1, 0.36, 0.03), DARK, -0.4, 1.12, 0.92);
@@ -341,7 +343,7 @@ export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): 
     g.add(box(1.7, 0.1, 0.9, 0.03), LACK, 0, 0.86, 1.82, 0.55);
     g.add(box(0.95, 0.05, 0.8, 0), DARK, 0.5, 1.16, 1.1);
     g.add(box(0.5, 0.12, 0.5, 0.04), LACK2, -0.7, 1.18, 1.1);
-    for (const s of [-1, 1]) { g.add(box(0.05, 0.2, 1.1, 0), TEAM, s * 1.27, 1.0, 0.9); g.add(box(0.16, 0.14, 0.08, 0), LAMPE, s * 0.8, 1.08, 1.86); g.beam(STAHL, s * 0.7, 0.5, -1.9, s * 0.8, 0.95, -2.3, 0.08, 0.08, 4); }
+    for (const s of [-1, 1]) { g.add(box(0.05, 0.2, 1.1, 0), TEAM, s * 1.27, 1.0, 0.9); g.add(box(0.16, 0.14, 0.08, 0), SCHEIN, s * 0.8, 1.08, 1.86); g.beam(STAHL, s * 0.7, 0.5, -1.9, s * 0.8, 0.95, -2.3, 0.08, 0.08, 4); }
     g.add(box(2.1, 0.5, 0.12, 0.03), STAHL, 0, 0.78, -2.32, 0.2); // Erdsporn
     r.haubitze = g.build(0.3);
     const t = new Geo();
@@ -370,7 +372,7 @@ export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): 
       g.add(box(0.06, 0.34, 1.02, 0), TEAM, s * 2.2, 1.12, 0.36); g.add(box(0.06, 0.34, 1.02, 0), TEAM, s * 2.2, 1.12, -2.0);
       g.add(box(0.62, 0.34, 1.5, 0.05), LACK2, s * 1.6, 1.72, -1.7);
       g.add(cyl(0.18, 0.18, 0.7, 8), DARK, s * 0.75, 1.6, -2.85, PI / 2 - 0.4);
-      g.add(box(0.24, 0.2, 0.1, 0), LAMPE, s * 1.3, 1.5, 2.2);
+      g.add(box(0.24, 0.2, 0.1, 0), SCHEIN, s * 1.3, 1.5, 2.2);
       g.beam(STAHL, s * 1.0, 0.8, 2.75, s * 1.0, 0.7, 3.05, 0.1, 0.1, 5);
     }
     r.bastion = g.build(0.3);
@@ -422,7 +424,7 @@ export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): 
     g.add(box(1.8, 0.1, 2.15, 0.02), HOLZ, 0, 0.86, -1.02);
     for (const s of [-1, 1]) {
       g.add(box(0.08, 0.34, 2.15, 0.02), LACK, s * 0.88, 1.06, -1.02); g.add(box(0.12, 0.08, 2.18, 0), TEAM, s * 0.89, 1.25, -1.02);
-      g.add(box(0.36, 0.1, 0.9, 0.03), LACK2, s * 0.78, 0.92, 1.3); g.add(box(0.16, 0.13, 0.05, 0), LAMPE, s * 0.55, 1.0, 1.91);
+      g.add(box(0.36, 0.1, 0.9, 0.03), LACK2, s * 0.78, 0.92, 1.3); g.add(box(0.16, 0.13, 0.05, 0), SCHEIN, s * 0.55, 1.0, 1.91);
     }
     g.add(box(1.8, 0.34, 0.08, 0.02), LACK, 0, 1.06, 0.06);
     g.add(cyl(0.62, 0.66, 0.1, 12), STAHL, 0, 0.95, -1.05); g.add(box(0.3, 0.16, 0.3, 0.03), DARK, 0, 1.05, -1.05);
@@ -444,7 +446,7 @@ export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): 
     for (const s of [-1, 1]) {
       g.add(box(0.06, 0.2, 0.36, 0), GLAS, s * 0.48, 1.42, 0.98, 0.5); g.add(box(0.05, 0.16, 2.9, 0), TEAM, s * 0.975, 1.18, -0.45);
       g.add(box(0.44, 0.07, 3.9, 0.02), LACK2, s * 0.94, 0.98, 0); // Radkästen
-      g.add(box(0.3, 0.26, 0.7, 0.03), LACK2, s * 0.78, 1.62, -1.5); g.add(box(0.16, 0.13, 0.08, 0), LAMPE, s * 0.72, 1.0, 2.12);
+      g.add(box(0.3, 0.26, 0.7, 0.03), LACK2, s * 0.78, 1.62, -1.5); g.add(box(0.16, 0.13, 0.08, 0), SCHEIN, s * 0.72, 1.0, 2.12);
       g.add(cyl(0.09, 0.09, 1.1, 6), DARK, s * 1.02, 1.36, -1.35, PI / 2);
     }
     g.add(box(1.2, 0.05, 0.8, 0), DARK, 0, 1.6, -1.45); for (let i = 0; i < 4; i++) g.add(box(1.1, 0.05, 0.07, 0), LACK2, 0, 1.64, -1.72 + i * 0.18);
@@ -471,7 +473,7 @@ export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): 
     g.add(box(1.0, 0.62, 1.2, 0.06), WARN, -0.62, 1.38, 0.62); g.add(box(0.94, 0.62, 1.1, 0.03, 0.94, 0.92), GLAS, -0.62, 1.95, 0.6);
     for (const x of [-1.07, -0.17]) for (const z of [0.1, 1.1]) g.beam(WARN2, x, 1.66, z, -0.62 + (x + 0.62) * 0.93, 2.28, 0.6 + (z - 0.6) * 0.92, 0.05, 0.05, 4);
     g.add(box(1.12, 0.12, 1.28, 0.04), WARN, -0.62, 2.32, 0.6); g.add(box(0.8, 0.03, 0.9, 0), TEAM, -0.62, 2.39, 0.52);
-    g.add(cyl(0.11, 0.13, 0.2, 7), { c: '#ff9a1e', glow: 1, metal: 0 }, -0.95, 2.48, 1.0); g.add(box(0.2, 0.14, 0.06, 0), LAMPE, -0.3, 2.42, 1.2);
+    g.add(cyl(0.11, 0.13, 0.2, 7), { c: '#ff9a1e', glow: 1, metal: 0 }, -0.95, 2.48, 1.0); g.add(box(0.2, 0.14, 0.06, 0), SCHEIN, -0.3, 2.42, 1.2);
     // Motorhaube rechts vorn, Auspuff, Haltegriffe
     g.add(box(1.0, 0.52, 1.35, 0.08, 0.92), WARN, 0.62, 1.34, 0.72); for (let i = 0; i < 4; i++) g.add(box(0.8, 0.04, 0.09, 0), SW, 0.62, 1.61, 0.34 + i * 0.2);
     g.add(cyl(0.07, 0.07, 0.8, 6), DARK, 1.0, 1.85, 0.35); g.add(cyl(0.09, 0.07, 0.12, 6), DARK, 1.0, 2.28, 0.35);
@@ -479,7 +481,7 @@ export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): 
     g.add(cyl(0.62, 0.7, 0.2, 12), STAHL, 0.42, 1.17, -0.95); g.add(box(2.3, 0.62, 0.46, 0.06), WARN, 0, 1.36, -1.72);
     for (let i = 0; i < 6; i++) g.add(box(0.17, 0.64, 0.03, 0), SW, -0.95 + i * 0.38, 1.36, -1.96, 0, 0, 0.5);
     g.add(box(0.72, 0.42, 1.1, 0.04), TEAM, -0.78, 1.3, -0.78); g.add(box(0.5, 0.05, 0.9, 0), DARK, -0.78, 1.53, -0.78);
-    for (const s of [-1, 1]) { g.add(box(0.05, 0.2, 2.6, 0), TEAM, s * 1.27, 0.98, -0.2); for (let i = 0; i < 3; i++) g.add(box(0.06, 0.2, 0.14, 0), i % 2 ? SW : WARN, s * 1.28, 0.98, 1.2 + i * 0.14); g.add(box(0.18, 0.14, 0.06, 0), LAMPE, s * 0.8, 1.1, 1.62); g.beam(STAHL, s * 0.62, 0.6, 1.4, s * 0.62, 0.62, 1.8, 0.08, 0.08, 4); }
+    for (const s of [-1, 1]) { g.add(box(0.05, 0.2, 2.6, 0), TEAM, s * 1.27, 0.98, -0.2); for (let i = 0; i < 3; i++) g.add(box(0.06, 0.2, 0.14, 0), i % 2 ? SW : WARN, s * 1.28, 0.98, 1.2 + i * 0.14); g.add(box(0.18, 0.14, 0.06, 0), SCHEIN, s * 0.8, 1.1, 1.62); g.beam(STAHL, s * 0.62, 0.6, 1.4, s * 0.62, 0.62, 1.8, 0.08, 0.08, 4); }
     r.bauwagen = g.build(0.3);
     const a = new Geo(); // Ausleger entlang +z, Drehpunkt im Ursprung, geknickter Kasten von 2.7 m
     a.add(cyl(0.2, 0.2, 0.56, 8), STAHL, 0, 0, 0, 0, 0, PI / 2); a.add(box(0.72, 0.42, 0.62, 0.06), WARN2, 0, -0.18, -0.1);
@@ -504,7 +506,7 @@ export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): 
     g.add(box(1.3, 0.06, 0.6, 0), TEAM, 0, 1.96, 1.42); g.add(box(1.7, 0.3, 0.12, 0.03), DARK, 0, 0.86, 1.96);
     // Koffer mit Rippen, Lüftern und Türen
     g.add(box(1.95, 1.35, 2.85, 0.06), LACK, 0, 1.68, -0.8); for (const s of [-1, 1]) for (let i = 0; i < 6; i++) g.add(box(0.06, 1.2, 0.07, 0), LACK2, s * 0.98, 1.68, -2.0 + i * 0.48);
-    for (const s of [-1, 1]) { g.add(box(0.04, 0.24, 2.86, 0), TEAM, s * 1.0, 2.2, -0.8); g.add(box(0.5, 0.12, 0.9, 0.03), LACK2, s * 0.86, 1.04, 1.5); g.add(box(0.2, 0.16, 0.06, 0), LAMPE, s * 0.6, 1.05, 1.92); }
+    for (const s of [-1, 1]) { g.add(box(0.04, 0.24, 2.86, 0), TEAM, s * 1.0, 2.2, -0.8); g.add(box(0.5, 0.12, 0.9, 0.03), LACK2, s * 0.86, 1.04, 1.5); g.add(box(0.2, 0.16, 0.06, 0), SCHEIN, s * 0.6, 1.05, 1.92); }
     g.add(box(0.8, 0.12, 0.7, 0.03), LACK2, -0.4, 2.42, -0.1); g.add(cyl(0.25, 0.25, 0.05, 8), LOCH, -0.4, 2.5, -0.1);
     g.add(box(1.6, 0.03, 0.5, 0), { c: '#c79a35', metal: 0, flat: true }, 0, 2.37, -1.95);
     for (const [x, z, h] of [[-0.72, -1.6, 4.5], [0.72, 0.2, 4.0]] as const) {
@@ -530,7 +532,7 @@ export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): 
     for (const s of [-1, 1]) {
       g.add(box(0.03, 0.62, 1.3, 0), LOCH, s * 0.96, 1.56, -0.12); g.add(box(0.62, 0.05, 1.3, 0), LACK2, s * 1.24, 1.98, -0.12, 0, 0, s * 0.3); g.add(box(0.22, 0.05, 1.3, 0), HOLZ, s * 1.04, 1.26, -0.12);
       for (let i = 0; i < 4; i++) g.add(box(0.08, 0.16 + (i % 2) * 0.1, 0.1, 0), i % 2 ? STAHL : { c: '#b8442c', metal: 0.1, flat: true }, s * 1.02, 1.38, -0.58 + i * 0.32);
-      g.add(box(0.5, 0.12, 0.9, 0.03), LACK2, s * 0.86, 1.04, 1.45); g.add(box(0.2, 0.16, 0.06, 0), LAMPE, s * 0.6, 1.05, 1.92);
+      g.add(box(0.5, 0.12, 0.9, 0.03), LACK2, s * 0.86, 1.04, 1.45); g.add(box(0.2, 0.16, 0.06, 0), SCHEIN, s * 0.6, 1.05, 1.92);
     }
     // Ladefläche hinten: Ersatzrad, Kettenrolle, Gasflaschen
     g.add(box(1.8, 0.12, 1.4, 0.02), DARK, 0, 1.02, -1.68); g.add(box(1.84, 0.26, 0.08, 0), LACK, 0, 1.18, -2.34);
@@ -551,7 +553,7 @@ export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): 
     g.add(box(0.8, 0.46, 0.4, 0.12, 0.8, 0.8), LACK2, 0, 1.18, 1.16); g.add(cyl(0.2, 0.26, 0.3, 9), DARK, 0, 1.2, 1.4, PI / 2);
     g.add(box(1.5, 0.06, 0.9, 0.02), DARK, 0, 1.02, -1.5); for (let i = 0; i < 4; i++) g.add(box(1.4, 0.05, 0.08, 0), LACK2, 0, 1.06, -1.8 + i * 0.2);
     g.add(cyl(0.24, 0.26, 0.1, 8), LACK2, 0.42, 1.6, -0.1); g.add(box(0.3, 0.14, 0.1, 0), GLAS, -0.4, 1.62, 0.3);
-    for (const s of [-1, 1]) { g.add(box(0.05, 0.3, 3.2, 0.02), LACK, s * 1.32, 0.78, -0.1); g.add(box(0.04, 0.16, 0.9, 0), TEAM, s * 1.355, 0.8, 0.8); g.add(box(0.15, 0.12, 0.07, 0), LAMPE, s * 0.8, 0.98, 1.5); }
+    for (const s of [-1, 1]) { g.add(box(0.05, 0.3, 3.2, 0.02), LACK, s * 1.32, 0.78, -0.1); g.add(box(0.04, 0.16, 0.9, 0), TEAM, s * 1.355, 0.8, 0.8); g.add(box(0.15, 0.12, 0.07, 0), SCHEIN, s * 0.8, 0.98, 1.5); }
     g.add(box(0.8, 0.02, 0.4, 0), TEAM, 0, 1.585, -0.42);
     for (let i = 0; i < 18; i++) { const x = (rnd() - 0.5) * 2.2, z = -0.85 + rnd() * 1.4; g.add(box(0.34 + rnd() * 0.24, 0.05, 0.3 + rnd() * 0.2, 0), i % 2 ? NETZ : NETZ2, x, 1.62 - Math.max(Math.abs(x) - 0.78, 0) * 1.5, z, (rnd() - 0.5) * 0.16, 0, Math.abs(x) > 0.78 ? -Math.sign(x) * 0.98 : (rnd() - 0.5) * 0.16); }
     for (let i = 0; i < 8; i++) { const q = i % 2 ? 1 : -1, z = -0.8 + i * 0.2, y = 1.45 + rnd() * 0.1; for (let k = 0; k < 3; k++) g.add(cyl(0, 0.07, 0.42, 3), k % 2 ? NETZ : { ...NETZ2, c: '#59633a' }, q * (0.92 + k * 0.05), y + k * 0.05, z + (k - 1) * 0.09, (k - 1) * 0.6, i, -q * (0.5 + k * 0.2)); } // Zweige
@@ -595,13 +597,13 @@ export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): 
   {
     const g = new Geo();
     g.add(box(1.55, 0.6, 3.5, 0.12), LACK2, 0, 0.62, 0); g.add(box(2.3, 0.28, 3.0, 0.07, 0.96, 0.97), LACK, 0, 0.98, -0.2); g.add(box(1.6, 0.12, 1.2, 0.03), LACK, 0, 0.9, 1.42, 0.45);
-    for (const s of [-1, 1]) { g.add(box(0.06, 0.34, 2.8, 0.02), LACK, s * 1.2, 0.82, -0.15); g.add(box(0.05, 0.16, 1.6, 0), TEAM, s * 1.24, 0.9, -0.3); g.add(box(0.16, 0.14, 0.08, 0), LAMPE, s * 0.66, 1.0, 1.3); }
+    for (const s of [-1, 1]) { g.add(box(0.06, 0.34, 2.8, 0.02), LACK, s * 1.2, 0.82, -0.15); g.add(box(0.05, 0.16, 1.6, 0), TEAM, s * 1.24, 0.9, -0.3); g.add(box(0.16, 0.14, 0.08, 0), SCHEIN, s * 0.66, 1.0, 1.3); }
     g.add(box(1.3, 0.05, 0.7, 0), DARK, 0, 1.14, -1.4); g.add(box(0.5, 0.1, 0.36, 0.03), DARK, 0.4, 1.12, 0.95);
     r.flak = g.build(0.3);
     const t = new Geo();
     t.add(cyl(0.78, 0.84, 0.12, 12), DARK, 0, 0.04, 0); t.add(box(1.15, 0.7, 1.7, 0.1, 0.86, 0.86), LACK, 0, 0.44, -0.2); t.add(box(0.8, 0.03, 0.9, 0), TEAM, 0, 0.81, -0.1);
     for (const s of [-1, 1]) { t.add(box(0.42, 0.5, 1.15, 0.05), LACK2, s * 0.82, 0.5, 0.1); t.add(box(0.44, 0.1, 0.6, 0), DARK, s * 0.82, 0.78, 0.0); }
-    t.add(cyl(0.26, 0.26, 0.14, 10), LACK2, 0, 0.62, 0.78, PI / 2); t.add(cyl(0.2, 0.2, 0.03, 10), LAMPE, 0, 0.62, 0.86, PI / 2);
+    t.add(cyl(0.26, 0.26, 0.14, 10), LACK2, 0, 0.62, 0.78, PI / 2); t.add(cyl(0.2, 0.2, 0.03, 10), SCHEIN, 0, 0.62, 0.86, PI / 2);
     t.beam(DARK, 0, 0.8, -0.75, 0, 1.3, -0.75, 0.07, 0.06, 6);
     r.flakturm = t.build(0.1);
   }

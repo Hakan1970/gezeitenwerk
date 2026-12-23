@@ -9,6 +9,7 @@ import { Fow, Ground } from './ground';
 import { HAZE, SUN, machineMaterial, noiseTexture, type Shared, type StimmungName } from './materials';
 import { Punkte } from './punkte';
 import { Stadt } from './stadt';
+import { lichtVon } from './scheinwerfer';
 import { Wetter } from './wetter';
 import { Zonen } from './zones';
 import { Eis } from './eis';
@@ -156,16 +157,17 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   };
   const seen = (x: number, z: number) => state.fog[tileIndex(map, x, z)] === 2 || (!!state.mission?.szene && Math.hypot(x - camera.x, z - camera.z) < 70);
 
-  /** Lichtkegel vor Fahrzeugen: drei wachsende Scheine auf dem Boden, keine echten Lichter */
+  /** Licht vor Fahrzeugen: ein Kegel und ein Schein am Kühler auf dem Boden, keine echten Lichter */
   const scheinwerfer = (st: GameState, alpha: number) => {
     let n = 0;
     for (const e of st.entities.values()) {
-      if (e.isBuilding || (isUnitKind(e.kind) && UNITS[e.kind].armor === 'luft') || trupp(e.kind)) continue;
+      if (e.isBuilding || trupp(e.kind)) continue;
+      const a = lichtVon(e, st, wetter.licht.lampen); if (a <= 0) continue;
       const x = e.px + (e.x - e.px) * alpha, z = e.pz + (e.z - e.pz) * alpha;
-      if (x < vx0 - 6 || x > vx1 + 6 || z < vz0 - 6 || z > vz1 + 6 || (e.side === gegner && (e.hidden || !seen(x, z)))) continue;
-      const w = e.pheading + Math.atan2(Math.sin(e.heading - e.pheading), Math.cos(e.heading - e.pheading)) * alpha, s = Math.sin(w), c = Math.cos(w), a = st.mission?.licht ? Math.max(wetter.licht.lampen, 0.55) : wetter.licht.lampen;
-      if (st.mission?.licht && e.side === ich) { if (st.mission.licht.an) dec.onGround(SHAPE.kegel, x + s * (e.radius + 4.7), z + c * (e.radius + 4.7), 5.2, w, 1, 0.84, 0.54, 0.62 * a); else continue; }
-      for (let i = 0; i < 3; i++) { const d = e.radius + 0.4 + i * 1.5, r = 1.1 + i * 0.75; dec.onGround(SHAPE.glow, x + s * d, z + c * d, r, 0, 1, 0.8, 0.46, (0.8 - i * 0.17) * a); }
+      if (x < vx0 - 9 || x > vx1 + 9 || z < vz0 - 9 || z > vz1 + 9 || (e.side === gegner && (e.hidden || !seen(x, z)))) continue;
+      const w = e.pheading + Math.atan2(Math.sin(e.heading - e.pheading), Math.cos(e.heading - e.pheading)) * alpha, s = Math.sin(w), c = Math.cos(w), r = st.mission?.licht && e.side === ich ? 5.2 : 4.2;
+      dec.onGround(SHAPE.kegel, x + s * (e.radius + r - 0.5), z + c * (e.radius + r - 0.5), r, w, 1, 0.86, 0.58, 0.54 * a);
+      dec.onGround(SHAPE.glow, x + s * (e.radius + 0.9), z + c * (e.radius + 0.9), 1.7, 0, 1, 0.8, 0.46, 0.36 * a);
       if (++n >= 60) break;
     }
   };
@@ -201,7 +203,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       stadt.draw(st, dt, time, vx0, vx1, vz0, vz1); punkte.draw(st, sim, time, vx0, vx1, vz0, vz1);
       zuege.draw(st, alpha, sim, time, wetter.licht.lampen, vx0, vx1, vz0, vz1);
       viadukt.draw(st, sim, vx0, vx1, vz0, vz1); eis.draw(st, sim);
-      army.draw(st, view, alpha, sim, dt, time, vx0, vx1, vz0, vz1);
+      army.bedarf = wetter.licht.lampen; army.draw(st, view, alpha, sim, dt, time, vx0, vx1, vz0, vz1);
       // Bei wenig Licht fällt der Schein der Fenster auf den Boden
       if (sh.uFenster.value > 0.3) for (const b of st.entities.values()) if (b.isBuilding && b.progress >= 1 && b.kind !== 'turm' && b.kind !== 'minen' && b.kind !== 'bunker' && b.x > vx0 - 6 && b.x < vx1 + 6 && b.z > vz0 - 6 && b.z < vz1 + 6 && seen(b.x, b.z)) dec.onGround(SHAPE.glow, b.x, b.z + b.radius * 0.7, b.radius * 1.9, 0, 1, 0.5, 0.17, 0.3 * sh.uFenster.value);
       if (wetter.licht.lampen > 0.02 || st.mission?.licht) scheinwerfer(st, alpha);

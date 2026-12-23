@@ -52,6 +52,7 @@ export class Decals {
   private readonly boden = new Float32Array((KRATER + SPUREN) * 10);
   private kn = 0; private sn = 0;
   constructor(sh: Shared, private readonly map: GameMap) {
+    // Lichtkegel (15) sind lang und eben: sie liegen weiter vorn, sonst stechen Bodenwellen dunkel hindurch
     this.q = new Quads(['aP', 'aR', 'aC'], 1500, premul(
       /* glsl */ `attribute vec4 aP, aR, aC; varying vec2 vU; varying vec4 vC; varying float vS, vRad; varying vec3 vWP;
       void main(){ vec3 n = normalize(vec3(aR.x, 1., aR.y)); float c = cos(aR.z), s = sin(aR.z);
@@ -59,7 +60,7 @@ export class Decals {
         float ax = aR.w > 2.5 && aR.w < 3.5 ? .42 : 1.;
         vU = position.xy; vC = aC; vS = aR.w; vRad = aP.w;
         vec3 w = aP.xyz + (r * position.x * ax + f * position.y) * aP.w; vWP = w;
-        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); gl_Position.z -= .0025 * gl_Position.w; }`,
+        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); gl_Position.z -= (aR.w > 14.5 ? .0085 : .0025) * gl_Position.w; }`,
       /* glsl */ `varying vec2 vU; varying vec4 vC; varying float vS, vRad; varying vec3 vWP; ${FOW_GLSL}
       float band(float d, float w){ float a = fwidth(d) + .0001; return 1. - smoothstep(w - a, w + a, abs(d)); }
       void main(){ float l = length(vU), a = 0., add = 0.; vec3 c = vC.rgb; int s = int(vS + .5);
