@@ -3,6 +3,7 @@ import type { ChefId, FactionId, MapKind } from '../shared/types';
 import { BIG, generateMap, SMALL, type World0 } from '../sim/map';
 import { chefMini, chefPick } from './chefs';
 import { h } from './dom';
+import { eroeffne } from './duell';
 import { icon } from './icons';
 import { drawHouse, drawPoint, drawRail, drawRoads, groundTone, lake, wet } from './minimap';
 import { difficulty, mapSize, segment } from './overlay';
@@ -13,10 +14,12 @@ import { save, settings } from './settings';
 import { allesWuerfeln, JAHRE, jahrIcon, KARTEN, landIcon, passend, umweltName, wetterIcon, wetterWahl, wuerfeln, ZEITEN, zeitIcon, type Zufall } from './umwelt';
 
 const MAX = 9999;
+/** Startpunkt des Mitspielers, solange sein Volk offen ist */
+const NEUTRAL = '#aeb4bf';
 const roll = (): number => 1 + Math.floor(Math.random() * MAX);
 
 /** Vorschau wie auf der Minikarte: Grundtöne der Landschaft, Seen, Straßen, Häuser, Bahnlinie, Salz und Rohstoffpunkte */
-function drawMap(cv: HTMLCanvasElement, w: World0, own: FactionId, enemy: FactionId, schnee: number): void {
+function drawMap(cv: HTMLCanvasElement, w: World0, own: string, enemy: string, schnee: number): void {
   const g = cv.getContext('2d'); if (!g) return;
   const m = w.map, n = m.n, row = n + 1, k = 4, S = n * k, img = g.createImageData(S, S), px = img.data;
   cv.width = cv.height = S;
@@ -39,7 +42,7 @@ function drawMap(cv: HTMLCanvasElement, w: World0, own: FactionId, enemy: Factio
   for (const p of w.salts) { const x = p.x * s, y = p.z * s; g.beginPath(); g.moveTo(x, y - 4); g.lineTo(x + 3, y); g.lineTo(x, y + 4); g.lineTo(x - 3, y); g.closePath(); g.fill(); g.stroke(); }
   for (const p of m.points) drawPoint(g, p.x * s, p.z * s, S / 28, p.art, null);
   w.starts.forEach((p, i) => {
-    g.beginPath(); g.arc(p.x * s, p.z * s, S / 28, 0, 7); g.fillStyle = FACTIONS[i ? enemy : own].color; g.fill(); g.lineWidth = 3; g.strokeStyle = '#f4efe2'; g.stroke();
+    g.beginPath(); g.arc(p.x * s, p.z * s, S / 28, 0, 7); g.fillStyle = i ? enemy : own; g.fill(); g.lineWidth = 3; g.strokeStyle = '#f4efe2'; g.stroke();
   });
 }
 
@@ -49,8 +52,8 @@ export function buildSkirmish(nav: Nav, r: Extract<Route, { s: 'skirmish' }>): H
   const num = h('input', { type: 'text', inputmode: 'numeric', maxlength: 4, id: 'kartennummer', autocomplete: 'off', input: () => { num.value = num.value.replace(/\D/g, ''); const v = +num.value; if (v >= 1) { r.seed = v; later(); } }, change: () => { num.value = String(r.seed); } });
   let world: World0 | null = null, t = 0;
   const paint = () => {
-    if (world) drawMap(cv, world, settings.player, settings.enemy, schneeAuf(settings.map, settings.jahreszeit === 'zufall' ? 'herbst' : settings.jahreszeit));
-    [settings.player, settings.enemy].forEach((f, i) => { dots[i]!.style.background = FACTIONS[f].color; names[i]!.textContent = i ? `Gegner: ${FACTIONS[f].name}` : `Du: ${FACTIONS[f].name}`; });
+    if (world) drawMap(cv, world, FACTIONS[settings.player].color, r.duell ? NEUTRAL : FACTIONS[settings.enemy].color, schneeAuf(settings.map, settings.jahreszeit === 'zufall' ? 'herbst' : settings.jahreszeit));
+    [settings.player, settings.enemy].forEach((f, i) => { dots[i]!.style.background = i && r.duell ? NEUTRAL : FACTIONS[f].color; names[i]!.textContent = i ? (r.duell ? 'Dein Mitspieler' : `Gegner: ${FACTIONS[f].name}`) : `Du: ${FACTIONS[f].name}`; });
   };
   const later = () => { clearTimeout(t); t = window.setTimeout(make, 120); };
   const make = () => { world = generateMap(r.seed!, settings.map, settings.big ? BIG : SMALL); cv.setAttribute('aria-label', `Vorschau: ${MAPS[settings.map].name}, Karte ${r.seed}`); legend(); paint(); };
@@ -124,15 +127,16 @@ export function buildSkirmish(nav: Nav, r: Extract<Route, { s: 'skirmish' }>): H
   // „Zufall“ wird erst jetzt aufgelöst: Speichern und Neustart ergeben so dieselbe Partie
   const gegner = (): ChefId => { const c = settings.foeChefs[settings.enemy], l = chefsOf(settings.enemy); return c === 'zufall' ? l[Math.floor(Math.random() * l.length)]! : c; };
   const start = () => nav.go({ s: 'game', mode: 'gefecht', opts: { seed: r.seed!, difficulty: settings.difficulty, player: settings.player, enemy: settings.enemy, chef: settings.chefs[settings.player], enemyChef: gegner(), big: settings.big, ...wuerfeln(settings, Math.random) } });
-  return screen(nav, 'Gefecht', 'skirmish', [
+  const raum = () => nav.go({ s: 'raum', sitzung: eroeffne({ seed: r.seed!, difficulty: 'normal', duell: true, player: settings.player, chef: settings.chefs[settings.player], big: settings.big, ...wuerfeln(settings, Math.random) }) });
+  return screen(nav, r.duell ? 'Raum einrichten' : 'Gefecht', 'skirmish', [
     h('div', { class: 'skir' },
-      h('section', { class: 'block sk-o' }, own, foe),
+      h('section', { class: 'block sk-o' }, own, r.duell ? null : foe),
       h('section', { class: 'block sk-m' }, h('button', { type: 'button', class: 'btn', 'data-alles': '', click: rollAll }, sicon('wuerfel'), h('span', {}, 'Alles würfeln')), said, land, sky, mapSize(() => make())),
       h('section', { class: 'block sk-p' }, h('div', { class: 'prev' }, cv),
         key, good,
         h('div', { class: 'seed' }, h('label', { class: 'lab', for: 'kartennummer' }, 'Kartennummer'), num,
           h('button', { type: 'button', class: 'btn', click: () => { r.seed = roll(); num.value = String(r.seed); make(); } }, sicon('wuerfel'), h('span', {}, 'Würfeln'))),
-        h('p', { class: 'soft' }, 'Du gewinnst, wenn alle Gebäude des Gegners zerstört sind. Landschaft, Größe und Kartennummer ergeben zusammen immer dieselbe Karte. Wie viel Salz darauf liegt, hängt von der Schwierigkeit ab: Leicht reichlich, Mittel weniger, Schwer knapp.')),
+        h('p', { class: 'soft' }, r.duell ? 'Es gewinnt, wer alle Gebäude des anderen zerstört. Dein Mitspieler wählt sein Volk selbst, es muss ein anderes sein als deines.' : 'Du gewinnst, wenn alle Gebäude des Gegners zerstört sind. Landschaft, Größe und Kartennummer ergeben zusammen immer dieselbe Karte. Wie viel Salz darauf liegt, hängt von der Schwierigkeit ab: Leicht reichlich, Mittel weniger, Schwer knapp.')),
       h('section', { class: 'block sk-n' }, more))],
-  [difficulty(() => {}), h('button', { type: 'button', class: 'btn prime big', click: start }, icon('play'), h('span', {}, 'Gefecht starten'))]);
+  [r.duell ? null : difficulty(() => {}), h('button', { type: 'button', class: 'btn prime big', click: r.duell ? raum : start }, icon('play'), h('span', {}, r.duell ? 'Raum öffnen' : 'Gefecht starten'))]);
 }

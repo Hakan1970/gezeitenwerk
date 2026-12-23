@@ -1,3 +1,4 @@
+import { sin, cos } from './mathe';
 import type { PowerZone, Vec2 } from './types';
 
 /** Maße der Superwaffen, gemeinsam für Regeln und Darstellung */
@@ -15,7 +16,7 @@ export const SWARM_FLIGHT = 10, DRONES = 40, DIVE = 1;
 export const blockDelay = (i: number): number => ((i * 3) % BLOCKS) * 0.12;
 /** Punkt auf der Bahn von Block i, d Meter hinter dem Aufschlag */
 export function lanePoint(x: number, z: number, heading: number, i: number, d: number): Vec2 {
-  const s = Math.sin(heading), c = Math.cos(heading), q = (i - (BLOCKS - 1) / 2) * BLOCK_GAP, l = d - LANE;
+  const s = sin(heading), c = cos(heading), q = (i - (BLOCKS - 1) / 2) * BLOCK_GAP, l = d - LANE;
   return { x: x + s * l + c * q, z: z + c * l - s * q };
 }
 /** Wie weit Block i zur Zeit t gerollt ist */
@@ -27,6 +28,6 @@ export function drillAt(z: PowerZone, t: number): Vec2 {
 }
 /** Abstand quer zur Bahn und Lage entlang der Bahn, von der Zielmitte aus */
 export function laneCoords(x: number, z: number, heading: number, p: Vec2): { along: number; across: number } {
-  const s = Math.sin(heading), c = Math.cos(heading), dx = p.x - x, dz = p.z - z;
+  const s = sin(heading), c = cos(heading), dx = p.x - x, dz = p.z - z;
   return { along: dx * s + dz * c, across: dx * c - dz * s };
 }

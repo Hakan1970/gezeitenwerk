@@ -9,6 +9,7 @@ import { Batch, VOLK, WRACK, bauDepth, ghostMaterial, soldatDepth } from './mate
 import { MINEN } from './buildings';
 import { DIM, EXTRA, buildParts, type PartName } from './models';
 
+import { gegner, ich } from '../shared/seite';
 const CAP: Record<PartName, number> = {
   schuetze: 600, raketner: 280, pionier: 400, laster: 60, rad: 1040, schaufel: 60, ladung: 160, spaeher: 130, mg: 130,
   panzer: 130, panzerturm: 130, haubitze: 130, haubitzturm: 130, bastion: 60, bastionturm: 60, kette: 520, rohr: 320, panzerung: 200, verkleidung: 200, zusatz: 130, abzeichen: 900, antenne: 160, schutz: 90,
@@ -263,18 +264,18 @@ export class Army {
     const szene = !!state.mission?.szene, wache = !szene && state.mission?.wache && !state.mission.wache.alarm ? state.mission.wache : null;
     const { map } = state, stamp = ++this.stamp; this.jetzt = state.time + (alpha - 1) * TICK;
     this.dec.drawBoden(dt, vx0, vx1, vz0, vz1);
-    const lack0 = state.players[0].powerUsed > state.players[0].powerMade, lack1 = state.players[1].powerUsed > state.players[1].powerMade;
+    const lack0 = state.players[ich].powerUsed > state.players[ich].powerMade, lack1 = state.players[gegner].powerUsed > state.players[gegner].powerMade;
     for (const s of [0, 1] as const) for (const p of state.players[s].powers) if (POWERS[p.id].site) { this.ladung[s] = p.locked ? 0 : 1 - p.ready / (p.span ?? POWERS[p.id].cooldown); this.steht[s] = !!p.paused; }
     for (const e of state.entities.values()) {
       const v = this.getVis(e); v.stamp = stamp;
       const x = e.px + (e.x - e.px) * alpha, z = e.pz + (e.z - e.pz) * alpha;
       const fog = szene ? 2 : state.fog[tileIndex(map, x, z)]!; // Zwischensequenzen zeigen alles im Bild
       v.recoil = Math.max(v.recoil - dt * (e.kind === 'belagerer' ? 1.1 : e.kind === 'haubitze' ? 2 : 5), 0);
-      if (e.side === 1 && (e.hidden || (e.isBuilding ? fog < 1 : fog !== 2))) { v.men = -1; continue; }
+      if (e.side === gegner && (e.hidden || (e.isBuilding ? fog < 1 : fog !== 2))) { v.men = -1; continue; }
       const w = e.isBuilding ? 9 : 3;
       if (x < vx0 - w || x > vx1 + w || z < vz0 - w || z > vz1 + w) { v.men = -1; continue; }
-      const farb = (v.farb = this.art(e)), freund = e.look ?? e.side, tint = this.tints[farb]!, lack = e.jammed || (e.side === 0 ? lack0 : lack1);
-      const sel = !szene && view.selected.has(e.id), hov = !szene && view.hoverId === e.id, frac = Math.max(e.hp / e.maxHp, 0), live = fog === 2 || e.side === 0;
+      const farb = (v.farb = this.art(e)), freund = e.look ?? e.side, tint = this.tints[farb]!, lack = e.jammed || (e.side === ich ? lack0 : lack1);
+      const sel = !szene && view.selected.has(e.id), hov = !szene && view.hoverId === e.id, frac = Math.max(e.hp / e.maxHp, 0), live = fog === 2 || e.side === ich;
       // Ohne eigene Wahl stehen Gebäude zum Betrachter: Tore und Turbinen bleiben lesbar. Gedreht wird in Viertelschritten, passend zum Raster
       const heading = e.isBuilding ? dirAngle(e.dir) : e.pheading + wrap(e.heading - e.pheading) * alpha;
       v.aim += wrap(e.aim - v.aim) * Math.min(dt * 9, 1);
@@ -295,23 +296,23 @@ export class Army {
           if (frac < 0.25 || e.isBuilding) this.fx.fire(ox, oy - 0.2, oz, e.isBuilding ? 1.0 : 0.5);
         }
       }
-      if (wache && e.side === 1 && !e.isBuilding && UNITS[e.kind as UnitKind].weapon && e.progress >= 1) {
+      if (wache && e.side === gegner && !e.isBuilding && UNITS[e.kind as UnitKind].weapon && e.progress >= 1) {
         const k = Math.min(wache.stand * 1.15, 1), g = 0.78 * (1 - k) * (1 - k) + 0.05;
         this.circle(x, z, wache.r, time * 3, 1, g, 0.12 * (1 - k), 0.5 + 0.45 * k, 0.5);
         this.dec.onGround(SHAPE.disc, x, z, wache.r, 0, 1, g, 0.05, 0.06 + 0.07 * k);
       }
       if (sel || hov) {
-        const k = freund === 0 ? 1 : 0, a = sel ? 1 : 0.55, r = e.radius * (e.isBuilding ? 1.32 : 1.35) + 0.25 + (sel ? 0 : 0.1);
+        const k = freund === ich ? 1 : 0, a = sel ? 1 : 0.55, r = e.radius * (e.isBuilding ? 1.32 : 1.35) + 0.25 + (sel ? 0 : 0.1);
         this.dec.put(SHAPE.ring, x, gy + (e.isBuilding ? 0.35 : 0.1), z, r, time * 0.25, e.isBuilding ? 0 : v.nx, e.isBuilding ? 0 : v.nz, k ? 0.55 : 1, k ? 1 : 0.25, k ? 0.86 : 0.12, a);
       }
       const building = e.progress < 1;
       if (e.rank) this.bars.rank(x, y + TOP[e.kind], z, e.kind === 'bastion' ? 54 : e.kind in TRUPP ? 28 : 36, e.rank);
-      if (sel || hov || frac < 0.999 || building || e.seized > 0 || (e.aboard && e.side === 0)) {
+      if (sel || hov || frac < 0.999 || building || e.seized > 0 || (e.aboard && e.side === ich)) {
         const q = e.queue[0];
-        const second = building ? e.progress : e.seized > 0 ? e.seized : e.side === 0 && q ? q.progress : e.aboard && e.side === 0 ? e.aboard / e.seats : e.kind === 'laster' && !e.last && e.side === 0 && (sel || hov) ? e.cargo / UNITS.laster.capacity! : -1;
-        this.bars.put(x, y + (e.kind === 'haus' ? (state.houses.get(e.id)?.etagen ?? 2) * 2.2 + 2.5 : building ? Math.max(TOP[e.kind] * 0.6, 3) : TOP[e.kind]), z, e.isBuilding ? 58 : e.kind === 'bastion' ? 54 : e.kind in TRUPP ? 28 : 36, frac, second, e.isBuilding ? 8 : 4, freund, e.kind === 'laster');
+        const second = building ? e.progress : e.seized > 0 ? e.seized : e.side === ich && q ? q.progress : e.aboard && e.side === ich ? e.aboard / e.seats : e.kind === 'laster' && !e.last && e.side === ich && (sel || hov) ? e.cargo / UNITS.laster.capacity! : -1;
+        this.bars.put(x, y + (e.kind === 'haus' ? (state.houses.get(e.id)?.etagen ?? 2) * 2.2 + 2.5 : building ? Math.max(TOP[e.kind] * 0.6, 3) : TOP[e.kind]), z, e.isBuilding ? 58 : e.kind === 'bastion' ? 54 : e.kind in TRUPP ? 28 : 36, frac, second, e.isBuilding ? 8 : 4, freund === ich ? 0 : 1, e.kind === 'laster');
       }
-      if (sel && e.rally && e.side === 0) this.rally(e, x, z, state, time, tint);
+      if (sel && e.rally && e.side === ich) this.rally(e, x, z, state, time, tint);
       if (sel && e.kind === 'flak') this.circle(x, z, UNITS.flak.weapon!.range, time, 0.55, 0.85, 1, 0.4);
       if (sel && e.kind === 'flakburg') this.circle(x, z, UNITS.flakburg.weapon!.range, time, 0.55, 0.85, 1, 0.4);
       if (sel && (e.kind === 'drohne' || e.kind === 'kundschafter')) this.circle(x, z, UNITS[e.kind].mark! * sonder(state, e.side).mark, time, 1, 0.8, 0.4, 0.45, 0.4);
@@ -735,7 +736,7 @@ export class Army {
       if (live && aktiv) {
         if (Math.random() < dt * 9) { const a = Math.random() * 6.28; this.fx.dust(x + Math.cos(a) * w * 0.5, gy, z + Math.sin(a) * w * 0.5, 1.7); }
         if (Math.random() < dt * 5) this.fx.schweissen(x + (Math.random() - 0.5) * w * 0.8, gy + hoch * 0.9 + 0.2, z + (Math.random() - 0.2) * w * 0.5);
-      } else if (e.side === 0) this.bars.sign(x, gy + Math.max(TOP[kind] * 0.6, 3) + 1.1, z, 32, 0.95, 2); // ruht: Bauzeichen, bis wieder ein Baufahrzeug anpackt
+      } else if (e.side === ich) this.bars.sign(x, gy + Math.max(TOP[kind] * 0.6, 3) + 1.1, z, 32, 0.95, 2); // ruht: Bauzeichen, bis wieder ein Baufahrzeug anpackt
       this.put(kind, tint, glow, 0, 0, 0);
       return gy;
     }

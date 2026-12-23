@@ -5,6 +5,7 @@ import { SHAPE, type Decals, type Effects } from './fx';
 import { Geo, box, rng, type Mat } from './geo';
 import { patch, propMaterial, type Shared } from './materials';
 
+import { ich } from '../shared/seite';
 const m = (c: string): Mat => ({ c, flat: true, metal: 0 });
 
 /** Loch im Eis: dunkles Wasser, darum aufgestellte Schollen */
@@ -73,7 +74,7 @@ diffuseColor = vec4(ec, smoothstep(-1.4, -.2, vRand + (e3.g - .5) * 1.4));`)
     // Risse springen auf und schließen sich nur langsam
     const d = e.riss - this.riss.value; this.riss.value += d * Math.min(dt * (d > 0 ? 6 : 1.5), 1);
     if (dt > 0 && e.riss > 0.5 && Math.random() < dt * 5 * e.riss) for (const u of st.entities.values()) {
-      if (u.side !== 0 || u.isBuilding || Math.hypot(u.x - e.x, u.z - e.z) > e.r || Math.random() < 0.5) continue;
+      if (u.side !== ich || u.isBuilding || Math.hypot(u.x - e.x, u.z - e.z) > e.r || Math.random() < 0.5) continue;
       this.fx.part(u.x + (Math.random() - 0.5) * 3, heightAt(this.map, u.x, u.z) + 0.2, u.z + (Math.random() - 0.5) * 3, 0, 1.4, 0, 0.6, 0.12, 0.4, 0.85, 0.93, 1, 0.6, 0, -4);
     }
   }

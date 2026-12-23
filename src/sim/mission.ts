@@ -1,3 +1,4 @@
+import { atan2, hypot } from '../shared/mathe';
 import type { BuildingKind, Difficulty, FactionId, Kind, Last, MissionState, ObjectiveState, Side, UnitKind, Vec2 } from '../shared/types';
 import { TICK, isUnitKind } from '../shared/data';
 import type { Action, Bild, Blick, Condition, MissionDef, ObjectiveDef, Spot, Szene } from '../campaign/types';
@@ -119,7 +120,7 @@ export class MissionRun {
         let bd = Infinity;
         const o = p;
         for (let i = 0; i < SMALL * SMALL; i++) if (!blocked[i]) {
-          const x = (i % SMALL + 0.5) * TILE, z = (Math.floor(i / SMALL) + 0.5) * TILE, d = Math.hypot(x - o.x, z - o.z);
+          const x = (i % SMALL + 0.5) * TILE, z = (Math.floor(i / SMALL) + 0.5) * TILE, d = hypot(x - o.x, z - o.z);
           if (d < bd) { bd = d; p = { x, z }; }
         }
       }
@@ -148,7 +149,7 @@ export class MissionRun {
     if (m.fracht) this.frachten(m.fracht, this.def.fracht!);
     if (m.grube) this.heben(m.grube, this.def.grube!);
     if (this.def.zugbasis && w.state.tick % 10 === 0) this.versorgen(this.def.zugbasis);
-    for (const a of this.ausgaenge) for (const e of this.group(a.tag)) if (Math.hypot(e.x - a.at.x, e.z - a.at.z) <= a.r) { this.fort.add(e.id); w.kill(e, null); }
+    for (const a of this.ausgaenge) for (const e of this.group(a.tag)) if (hypot(e.x - a.at.x, e.z - a.at.z) <= a.r) { this.fort.add(e.id); w.kill(e, null); }
     if (m.frage) { m.frage.rest = Math.max(0, m.frage.rest - TICK); if (m.frage.rest <= 1e-6) this.antworten(this.vorgabe); }
 
     // Ziele und Auslöser hängen voneinander ab: wiederholen, bis sich in diesem Schritt nichts mehr ändert
@@ -232,8 +233,8 @@ export class MissionRun {
     for (const g of w.units) {
       if (g.side !== 1 || g.dead || !g.weapon) continue;
       // Ein Schuss auf eine Wache fällt nur auf, wenn eine zweite in der Nähe steht
-      if (w.state.time - g.lastHit < 1 && w.units.some((o) => o !== g && o.side === 1 && !o.dead && Math.hypot(o.x - g.x, o.z - g.z) < 13)) { laut = true; wer = g; }
-      for (const u of w.units) if (u.side === 0 && !u.dead && !u.hidden && Math.hypot(u.x - g.x, u.z - g.z) <= k.r && w.nav.clear(g.x, g.z, u.x, u.z, 0, false)) wer = u;
+      if (w.state.time - g.lastHit < 1 && w.units.some((o) => o !== g && o.side === 1 && !o.dead && hypot(o.x - g.x, o.z - g.z) < 13)) { laut = true; wer = g; }
+      for (const u of w.units) if (u.side === 0 && !u.dead && !u.hidden && hypot(u.x - g.x, u.z - g.z) <= k.r && w.nav.clear(g.x, g.z, u.x, u.z, 0, false)) wer = u;
     }
     k.stand = Math.min(1, Math.max(0, k.stand + (wer ? je * (laut ? 2 : 1) : -je * 0.6)));
     if (k.stand >= 1 && wer) this.alarm(wer);
@@ -243,7 +244,7 @@ export class MissionRun {
   private ruhig = 0;
   private abblasen(k: NonNullable<MissionState['wache']>, nach: number): void {
     const us = [...this.jagd].flatMap(([id, p]) => { const u = this.w.ent(id); return u && !u.dead ? [{ u, p }] : []; });
-    const sicht = us.some(({ u }) => this.w.units.some((o) => o.side === 0 && !o.dead && Math.hypot(o.x - u.x, o.z - u.z) < k.r * 2));
+    const sicht = us.some(({ u }) => this.w.units.some((o) => o.side === 0 && !o.dead && hypot(o.x - u.x, o.z - u.z) < k.r * 2));
     this.ruhig = sicht ? 0 : this.ruhig + TICK;
     if (this.ruhig < nach) return;
     for (const { u, p } of us) { u.script = p.script; u.scriptTo = null; u.ox = p.x; u.oz = p.z; this.w.moveGroup([u], p.x, p.z, false); }
@@ -255,14 +256,14 @@ export class MissionRun {
     if (!k || k.alarm) return;
     k.stand = 1; k.alarm = true;
     this.w.emit({ type: 'alarm', x: bei.x, z: bei.z });
-    const us = this.w.units.filter((u) => u.side === 1 && !u.dead && u.weapon && !u.schutz && Math.hypot(u.x - bei.x, u.z - bei.z) < (this.def.schleichen?.vergessen === undefined ? 45 : 30));
+    const us = this.w.units.filter((u) => u.side === 1 && !u.dead && u.weapon && !u.schutz && hypot(u.x - bei.x, u.z - bei.z) < (this.def.schleichen?.vergessen === undefined ? 45 : 30));
     this.ruhig = 0;
     for (const u of us) { this.jagd.set(u.id, { x: u.x, z: u.z, script: u.script }); u.script = 'angriff'; u.scriptTo = null; }
     if (us.length) this.w.moveGroup(us, bei.x, bei.z, true);
   }
   private rauschen(): void {
     let d = Infinity;
-    for (const s of this.group(this.def.sender!)) for (const u of this.w.units) if (u.side === 0) d = Math.min(d, Math.hypot(u.x - s.x, u.z - s.z));
+    for (const s of this.group(this.def.sender!)) for (const u of this.w.units) if (u.side === 0) d = Math.min(d, hypot(u.x - s.x, u.z - s.z));
     this.state.rauschen = d === Infinity ? 0 : Math.min(1, Math.max(0, 1 - (d - 12) / 90));
   }
 
@@ -285,9 +286,9 @@ export class MissionRun {
   }
 
   private brechen(e: NonNullable<MissionState['eis']>): void {
-    const us = this.w.units.filter((u) => u.side === 0 && !u.dead && !u.air && !u.trupp && Math.hypot(u.x - e.x, u.z - e.z) < e.r);
+    const us = this.w.units.filter((u) => u.side === 0 && !u.dead && !u.air && !u.trupp && hypot(u.x - e.x, u.z - e.z) < e.r);
     let nah: Ent | null = null, bd = 9;
-    for (const a of us) for (const b of us) if (a.id < b.id) { const d = Math.hypot(a.x - b.x, a.z - b.z); if (d < bd) { bd = d; nah = b; } }
+    for (const a of us) for (const b of us) if (a.id < b.id) { const d = hypot(a.x - b.x, a.z - b.z); if (d < bd) { bd = d; nah = b; } }
     e.riss = Math.max(0, e.riss + (nah ? TICK / 7 : -TICK / 12));
     if (e.riss < 1 || !nah) return;
     e.riss = 0.4;
@@ -296,7 +297,7 @@ export class MissionRun {
   }
 
   private stellen(q: MissionState['weichen'][number]): void {
-    const da = (side: Side): boolean => this.w.units.some((u) => u.side === side && !u.dead && !u.air && (side === 0 || (u.weapon !== undefined && !u.schutz)) && Math.hypot(u.x - q.x, u.z - q.z) <= q.r);
+    const da = (side: Side): boolean => this.w.units.some((u) => u.side === side && !u.dead && !u.air && (side === 0 || (u.weapon !== undefined && !u.schutz)) && hypot(u.x - q.x, u.z - q.z) <= q.r);
     q.an = da(0) && !da(1);
     for (const g of this.w.state.map.gleise ?? []) if (g.id === q.gleis) g.an = q.an;
   }
@@ -306,9 +307,9 @@ export class MissionRun {
     const A = this.group(a), B = this.group(b);
     for (const [us, them] of [[A, B], [B, A]] as const) for (const u of us) {
       if (!u.weapon || u.cool > 0) continue;
-      const t = them.filter((o) => Math.hypot(o.x - u.x, o.z - u.z) < Math.max(u.weapon!.range * 1.8, 50)), o = t[(u.id + this.w.state.tick) % Math.max(t.length, 1)];
+      const t = them.filter((o) => hypot(o.x - u.x, o.z - u.z) < Math.max(u.weapon!.range * 1.8, 50)), o = t[(u.id + this.w.state.tick) % Math.max(t.length, 1)];
       if (!o) continue;
-      u.cool = u.weapon.cooldown * 1.5; u.aim = Math.atan2(o.x - u.x, o.z - u.z);
+      u.cool = u.weapon.cooldown * 1.5; u.aim = atan2(o.x - u.x, o.z - u.z);
       if (u.trupp && !u.walking) u.heading = u.aim;
       const q = this.w.state.tick % 7 - 3;
       this.w.emit({ type: 'shot', from: u.id, to: -1, kind: u.kind, x: u.x, z: u.z, tx: o.x + q * 0.7, tz: o.z - q * 0.5 });
@@ -318,7 +319,7 @@ export class MissionRun {
   /** Eine Drohne des Schwarms ist durchgekommen */
   drohne(side: Side, x: number, z: number, r: number): void {
     const v = this.state.viadukt;
-    if (v && side === 1 && this.w.bahn.bruecke().some((o) => Math.hypot(o.x - x, o.z - z) < r)) v.hp = Math.max(0, v.hp - v.maxHp * 0.011);
+    if (v && side === 1 && this.w.bahn.bruecke().some((o) => hypot(o.x - x, o.z - z) < r)) v.hp = Math.max(0, v.hp - v.maxHp * 0.011);
   }
 
   // ------------------------------------------------------------------ Fracht, Grube, Zug als Basis
@@ -328,14 +329,14 @@ export class MissionRun {
     f.rest = z ? z.wagen.filter((a) => a === 'luefter').length : 0;
     for (const u of this.group(d.tag)) {
       if (u.last === 'luefter') {
-        if (Math.hypot(u.x - heim.x, u.z - heim.z) > d.r) { if (w.isIdle(u) && u.idle > 6) w.moveGroup([u], heim.x, heim.z, false); continue; }
+        if (hypot(u.x - heim.x, u.z - heim.z) > d.r) { if (w.isIdle(u) && u.idle > 6) w.moveGroup([u], heim.x, heim.z, false); continue; }
         u.last = null; u.speed = this.tempo.get(u.id)!; f.heim++;
         const k = this.pendeln && f.rest > 0 ? this.wagen(d.zug, u) : null;
         if (k) w.moveGroup([u], k.x, k.z, false);
         continue;
       }
       const k = f.rest > 0 && !u.walking ? this.wagen(d.zug, u) : null;
-      if (!k || Math.hypot(k.x - u.x, k.z - u.z) > 9) { this.laden.delete(u.id); continue; }
+      if (!k || hypot(k.x - u.x, k.z - u.z) > 9) { this.laden.delete(u.id); continue; }
       const t = (this.laden.get(u.id) ?? 0) + TICK;
       this.laden.set(u.id, t);
       if ((w.state.tick + u.id) % 14 === 0) w.emit({ type: 'repair', from: u.id, to: -1, x: u.x, z: u.z, tx: k.x, tz: k.z });
@@ -356,7 +357,7 @@ export class MissionRun {
     let best: { x: number; z: number; i: number } | null = null, bd = Infinity;
     z.wagen.forEach((a, i) => {
       if (a !== 'luefter') return;
-      const o = wagenOrt(line, z.s, i), d = Math.hypot(o.x - u.x, o.z - u.z);
+      const o = wagenOrt(line, z.s, i), d = hypot(o.x - u.x, o.z - u.z);
       if (d < bd) { bd = d; best = { x: o.x, z: o.z, i }; }
     });
     return best;
@@ -395,7 +396,7 @@ export class MissionRun {
     const line = w.bahn.strecke(z), orte = z.wagen.map((_, i) => wagenOrt(line, z.s, i));
     for (const u of w.units) {
       if (u.side !== 0 || u.dead || u.hp >= u.maxHp || w.state.time - u.lastHit < 2) continue;
-      const o = orte.find((q) => Math.hypot(q.x - u.x, q.z - u.z) <= d.r);
+      const o = orte.find((q) => hypot(q.x - u.x, q.z - u.z) <= d.r);
       if (!o) continue;
       u.hp = Math.min(u.maxHp, u.hp + u.maxHp * d.anteil * TICK * 10);
       if ((w.state.tick / 10 + u.id) % 3 === 0) w.emit({ type: 'repair', from: -1, to: u.id, x: o.x, z: o.z, tx: u.x, tz: u.z });
@@ -476,9 +477,9 @@ export class MissionRun {
     const p = this.spot(def.marker.at), r = def.marker.r;
     if (def.done.type === 'dead') {
       const bs = (this.tags.get(def.done.tag) ?? []).map((id) => this.w.ent(id)!).filter((e) => e.isBuilding);
-      if (bs.length && bs.some((b) => Math.hypot(b.x - p.x, b.z - p.z) > r)) {
+      if (bs.length && bs.some((b) => hypot(b.x - p.x, b.z - p.z) > r)) {
         const x = bs.reduce((s, b) => s + b.x, 0) / bs.length, z = bs.reduce((s, b) => s + b.z, 0) / bs.length;
-        return { x, z, r: Math.max(r, ...bs.map((b) => Math.hypot(b.x - x, b.z - z) + b.radius)) };
+        return { x, z, r: Math.max(r, ...bs.map((b) => hypot(b.x - x, b.z - z) + b.radius)) };
       }
     }
     return { x: p.x, z: p.z, r };
@@ -533,7 +534,7 @@ export class MissionRun {
     if (!h) { h = { t: 0, tick: -1 }; this.holds.set(c, h); }
     if (h.tick !== tick) {
       const p = this.spot(c.at);
-      const near = (e: Ent): boolean => Math.hypot(e.x - p.x, e.z - p.z) <= c.r;
+      const near = (e: Ent): boolean => hypot(e.x - p.x, e.z - p.z) <= c.r;
       const clear = w.units.some((u) => u.side === 0 && near(u))
         && !w.units.some((u) => u.side === 1 && u.weapon && near(u)) && !w.buildings.some((b) => b.side === 1 && b.weapon && near(b));
       h.t = clear ? h.t + TICK : 0;
@@ -549,7 +550,7 @@ export class MissionRun {
     if (h.tick !== tick) {
       h.tick = tick;
       let n = 0;
-      for (const u of w.units) if (u.side === 0 && u.kind === c.kind && !u.walking && Math.hypot(u.x - p.x, u.z - p.z) <= c.r) {
+      for (const u of w.units) if (u.side === 0 && u.kind === c.kind && !u.walking && hypot(u.x - p.x, u.z - p.z) <= c.r) {
         n++;
         if ((tick + u.id) % 10 === 0) w.emit({ type: 'repair', from: u.id, to: -1, x: u.x, z: u.z, tx: p.x, tz: p.z });
       }
@@ -565,7 +566,7 @@ export class MissionRun {
     const { kind, side = 0 } = c, p = c.at && this.spot(c.at), r = c.r ?? 14;
     let n = 0;
     for (const e of isUnitKind(kind) ? this.w.units : this.w.buildings) {
-      if (e.side === side && e.kind === kind && e.progress >= 1 && (!p || Math.hypot(e.x - p.x, e.z - p.z) <= r)) n++;
+      if (e.side === side && e.kind === kind && e.progress >= 1 && (!p || hypot(e.x - p.x, e.z - p.z) <= r)) n++;
     }
     return n;
   }
@@ -579,7 +580,7 @@ export class MissionRun {
   private inside(p: Vec2, r: number, side: Side, tag?: string): number {
     const ids = tag === undefined ? null : this.tags.get(tag) ?? [];
     let n = 0;
-    for (const u of this.w.units) if (u.side === side && Math.hypot(u.x - p.x, u.z - p.z) <= r && (!ids || ids.includes(u.id))) n++;
+    for (const u of this.w.units) if (u.side === side && hypot(u.x - p.x, u.z - p.z) <= r && (!ids || ids.includes(u.id))) n++;
     return n;
   }
 
@@ -669,7 +670,7 @@ export class MissionRun {
         for (const u of w.units) {
           if (u.side !== 0 || u.dead || frei.includes(u.id)) continue;
           w.finish(u);
-          if (Math.hypot(u.x - p.x, u.z - p.z) > a.r) w.setze(u, p.x, p.z);
+          if (hypot(u.x - p.x, u.z - p.z) > a.r) w.setze(u, p.x, p.z);
         }
         return;
       }
@@ -717,7 +718,7 @@ export class MissionRun {
     for (const list of [this.w.buildings, this.w.units]) {
       for (const e of list) {
         if (e.side === side) continue;
-        const d = base && e.kind === 'kommando' ? -1 : Math.hypot(e.x - from.x, e.z - from.z);
+        const d = base && e.kind === 'kommando' ? -1 : hypot(e.x - from.x, e.z - from.z);
         if (d < bd) { bd = d; best = e; }
       }
       if (best) break;

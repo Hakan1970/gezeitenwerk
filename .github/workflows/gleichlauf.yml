@@ -1,0 +1,24 @@
+name: Gleichlauf in allen Browsern
+
+# Im Mehrspieler rechnet jedes Gerät die Partie selbst. Hier rechnen Chrome, Firefox und Safaris WebKit dieselben Partien und müssen aufs Bit übereinstimmen.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npx tsc --noEmit
+      - run: node e2e/gleichlauf.mjs

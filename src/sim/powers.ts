@@ -1,3 +1,4 @@
+import { sin, cos, hypot } from '../shared/mathe';
 import type { CommandResult, PowerId, PowerZone, Side, Vec2, SuperId } from '../shared/types';
 import { BUILDINGS, POWERS, SUPER_FASTER, SUPER_LEAST, TICK, isSuper } from '../shared/data';
 import { Superwaffen } from './superwaffen';
@@ -55,7 +56,7 @@ export class Powers {
 
   /** Liegt der Punkt in einem laufenden Gebiet dieser Fähigkeit? */
   covers(side: Side, power: PowerId, x: number, z: number, margin = 0): boolean {
-    for (const o of this.w.state.zones) if (o.side === side && o.power === power && Math.hypot(o.x - x, o.z - z) - margin <= o.r) return true;
+    for (const o of this.w.state.zones) if (o.side === side && o.power === power && hypot(o.x - x, o.z - z) - margin <= o.r) return true;
     return false;
   }
 
@@ -72,7 +73,7 @@ export class Powers {
       if (!home) return no(`Dafür brauchst du eine ${BUILDINGS.kommando.name}.`);
       if (w.crew(side) + CONVOY.length > p.unitCap) return no('Einheitenlimit erreicht.');
     }
-    if (power === 'bergung' && ![...st.wrecks.values()].some((k) => Math.hypot(k.x - at!.x, k.z - at!.z) <= def.r && w.tileSeen(side, k.x, k.z))) return no('Dort liegen keine Wracks.');
+    if (power === 'bergung' && ![...st.wrecks.values()].some((k) => hypot(k.x - at!.x, k.z - at!.z) <= def.r && w.tileSeen(side, k.x, k.z))) return no('Dort liegen keine Wracks.');
     if (isSuper(power)) {
       slot.ready = slot.span = Math.max(SUPER_LEAST, (slot.span ?? def.cooldown) - SUPER_FASTER);
       this.supers.launch(side, power, at!);
@@ -96,12 +97,12 @@ export class Powers {
   /** Bergungstrupps räumen das Gebiet von innen nach außen */
   private clear(z: PowerZone): void {
     const { w } = this, r = z.r * Math.min(1, (w.state.time - z.from) / (z.until - z.from - 0.25));
-    for (const k of w.state.wrecks.values()) if (Math.hypot(k.x - z.x, k.z - z.z) <= r) w.collect(z.side, k);
+    for (const k of w.state.wrecks.values()) if (hypot(k.x - z.x, k.z - z.z) <= r) w.collect(z.side, k);
   }
 
   private supply(z: PowerZone): void {
     for (const u of this.w.units) {
-      if (u.side === z.side && !u.dead && u.hp < u.maxHp && Math.hypot(u.x - z.x, u.z - z.z) <= z.r) u.hp = Math.min(u.maxHp, u.hp + HEAL * TICK);
+      if (u.side === z.side && !u.dead && u.hp < u.maxHp && hypot(u.x - z.x, u.z - z.z) <= z.r) u.hp = Math.min(u.maxHp, u.hp + HEAL * TICK);
     }
   }
 
@@ -111,7 +112,7 @@ export class Powers {
     let next = this.nextShell.get(z.id) ?? z.from;
     while (next <= w.state.time && next < z.until) {
       const a = this.rng() * Math.PI * 2, d = Math.sqrt(this.rng()) * z.r;
-      w.blast(z.side, z.x + Math.sin(a) * d, z.z + Math.cos(a) * d, SHELL);
+      w.blast(z.side, z.x + sin(a) * d, z.z + cos(a) * d, SHELL);
       next += 1 / SHELLS;
     }
     this.nextShell.set(z.id, next);

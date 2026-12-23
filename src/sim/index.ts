@@ -1,4 +1,4 @@
-import type { Game, NewGameOptions, SaveGame } from '../shared/types';
+import type { DuellGame, Game, NewGameOptions, SaveGame } from '../shared/types';
 import { SAVE_VERSION } from '../shared/data';
 import { World } from './world';
 
@@ -10,6 +10,8 @@ const MAX_TICKS = 20 * 3600 * 12;
 export function createGame(opts: NewGameOptions): Game {
   return new World(opts);
 }
+
+export const createDuell = (opts: NewGameOptions): DuellGame => new World({ ...opts, duell: true, mission: undefined });
 
 /** Spielstand nachrechnen; null bei falscher Version oder kaputten Daten */
 export function loadGame(save: SaveGame): Game | null {
@@ -24,7 +26,7 @@ export function loadGame(save: SaveGame): Game | null {
       for (; i < save.log.length && save.log[i]!.tick === now; i++) {
         const { side, cmd } = save.log[i]!;
         // Protokolliert wird nur, was geklappt hat. Klappt es jetzt nicht, passt der Stand nicht zum Spiel.
-        if (side !== 0 || !w.command(side, cmd).ok) return null;
+        if ((side !== 0 && !save.opts.duell) || !w.command(side, cmd).ok) return null;
       }
       if (now >= save.tick) break;
       w.step();

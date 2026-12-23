@@ -12,20 +12,34 @@ import { medalRow } from './screen';
 import { sicon } from './screen-icons';
 import type { Session } from './session';
 
+import { gegner, ich } from '../shared/seite';
 function stats(st: GameState, used: [number, number] | null): HTMLElement {
-  const [a, b] = st.players, name = (i: 0 | 1) => FACTIONS[st.factions[i]].name, n = (v: number) => Math.round(v).toLocaleString('de-DE');
+  const a = st.players[ich], b = st.players[gegner], name = (i: 0 | 1) => FACTIONS[st.factions[i]].name, n = (v: number) => Math.round(v).toLocaleString('de-DE');
   const under = (i: 0 | 1) => { const c = st.chefs[i]; return c ? h('small', {}, CHEFS[c].name) : null; };
   const row = (t: string, k: keyof typeof a.stats) => h('tr', {}, h('th', { scope: 'row' }, t), h('td', {}, n(a.stats[k])), h('td', {}, n(b.stats[k])));
-  return h('table', {}, h('thead', {}, h('tr', {}, h('td'), h('th', { scope: 'col', class: 'own' }, name(0), under(0)), h('th', { scope: 'col', class: 'foe-c' }, name(1), under(1)))),
+  return h('table', {}, h('thead', {}, h('tr', {}, h('td'), h('th', { scope: 'col', class: 'own' }, name(ich), under(ich)), h('th', { scope: 'col', class: 'foe-c' }, name(gegner), under(gegner)))),
     h('tbody', {}, row('Salz gefördert', 'mined'), row('Gebaut', 'built'), row('Zerstört', 'killed'), row('Verloren', 'lost'),
       used ? h('tr', {}, h('th', { scope: 'row' }, 'Fähigkeiten eingesetzt'), h('td', {}, n(used[0])), h('td', {}, n(used[1]))) : null));
 }
 
 /** Schlussdialog für Gefecht, Tutorial und Kampagne */
 export function ending(ctx: UIContext, ses: Session, won: boolean, got: Medals | null, log: Chronicle): { el: HTMLElement; close(): void } {
-  const st = ctx.game.state, m = ctx.opts.mission ? missionById(ctx.opts.mission) : undefined, time = mmss(st.mission?.uhr ?? st.time), foe = FACTIONS[st.factions[1]].accusative;
+  const st = ctx.game.state, m = ctx.opts.mission ? missionById(ctx.opts.mission) : undefined, time = mmss(st.mission?.uhr ?? st.time), foe = FACTIONS[st.factions[gegner]].accusative;
   const table = stats(st, log.powers());
   const again = (prime: boolean) => button('Noch einmal', prime ? 'prime' : '', () => ctx.onRestart(ctx.opts), 'play');
+  if (ses.duell) {
+    const { sitzung, raus } = ses.duell, note = h('p', { class: 'slot-note', role: 'status' });
+    const noch = button('Revanche', 'prime', () => sitzung.willRevanche(), 'play');
+    const zeige = () => {
+      const weg = !!sitzung.schluss || (sitzung.seite === 0 && !sitzung.gast);
+      noch.disabled = weg || sitzung.revanche.ich;
+      note.textContent = weg ? 'Dein Mitspieler hat den Raum verlassen.' : sitzung.revanche.ich ? 'Warte auf die Zusage deines Mitspielers …' : sitzung.revanche.er ? 'Dein Mitspieler möchte eine Revanche.' : '';
+    };
+    sitzung.onAendern = zeige; zeige();
+    return dialog(ctx.root, won ? 'Du hast gewonnen' : 'Du hast verloren', won ? 'end won' : 'end lost',
+      h('p', { class: 'lead' }, won ? `Du hast ${foe} in ${time} Minuten geschlagen.` : `Gegen ${foe} hast du ${time} Minuten durchgehalten.`), table, strengthChart(st, log.samples()),
+      h('div', { class: 'row stick' }, note, button('Zum Raum', '', raus), noch));
+  }
   if (!m) {
     const camp = ses.mode === 'tutorial' && won;
     return dialog(ctx.root, won ? 'Das Hochland gehört dir' : 'Die Basis ist gefallen', won ? 'end won' : 'end lost',

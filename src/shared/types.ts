@@ -6,7 +6,7 @@
  *    Änderungen laufen nur über Game.command().
  *  - Koordinaten: x/z in Weltmetern, 0..map.size; y ist Höhe. 1 Kachel = map.tile Meter.
  */
-export type Side = 0 | 1; // 0 = Mensch, 1 = Computer. Welches Volk dahintersteht, sagt GameState.factions
+export type Side = 0 | 1; // 0 = Mensch, 1 = Computer oder im Mehrspieler der Gast. Welche Seite hier spielt, steht in seite.ts. Welches Volk dahintersteht, sagt GameState.factions
 export type FactionId = 'halmark' | 'varnholt' | 'thalvor';
 /** Kartentyp im freien Spiel, siehe MAPS in data.ts */
 export type MapKind = 'paesse' | 'pfanne' | 'schlucht' | 'oase' | 'hochgebirge' | 'revier' | 'stadt';
@@ -212,7 +212,7 @@ export interface GameState {
   salts: Map<number, SaltNode>;
   players: [PlayerState, PlayerState];
   wrecks: Map<number, Wreck>;
-  /** Nebel für Seite 0: n*n; 0 = unbekannt, 1 = erkundet, 2 = sichtbar */
+  /** Nebel der Seite, die an diesem Gerät spielt: n*n; 0 = unbekannt, 1 = erkundet, 2 = sichtbar */
   fog: Uint8Array;
   winner: Side | null;
   /** laufende Wirkungen von Fähigkeiten, für Darstellung und Regeln */
@@ -434,6 +434,16 @@ export interface Game {
   save(): SaveGame;
 }
 
+/** Partie zwischen zwei Menschen; beide Geräte rechnen sie vollständig und gleich */
+export interface DuellGame extends Game {
+  /** state.fog zeigt ab jetzt, was diese Seite sieht */
+  ansicht(side: Side): void;
+  /** Diese Seite gibt auf, die andere gewinnt */
+  aufgeben(side: Side): void;
+  /** Prüfsumme des Spielstands. Weicht sie zwischen den Geräten ab, laufen die Partien auseinander. */
+  pruefsumme(): number;
+}
+
 /**
  * Die Simulation ist deterministisch, darum genügt das Befehlsprotokoll:
  * loadGame() rechnet die Partie bis tick nach.
@@ -463,6 +473,8 @@ export interface NewGameOptions {
   tageszeit?: Tageszeit; jahreszeit?: Jahreszeit; wetter?: WetterArt;
   /** Id aus src/campaign/missions.ts; Karte und Regeln kommen dann von dort */
   mission?: string;
+  /** Mehrspieler: Auch Seite 1 führt ein Mensch, der Computer hält still */
+  duell?: boolean;
   /** Ergebnisse früherer Missionen (MissionState.merke) */
   folgen?: string[];
 }

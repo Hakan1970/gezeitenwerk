@@ -1,3 +1,4 @@
+import { sin, cos, atan2, hypot } from '../shared/mathe';
 import type {
   Blocker, BuildingKind, ChefId, Command, CommandResult, Difficulty, FactionId, Entity, Game, GameEvent, GameState, House, Kind,
   NewGameOptions, PlayerState, SaltNode, SaveGame, SuperId, Side, TechId, UnitKind, Vec2, Wreck,
@@ -241,6 +242,8 @@ export function snapBuild(kind: BuildingKind, at: Vec2): Vec2 {
   return { x: (Math.round(at.x / TILE - o) + o) * TILE, z: (Math.round(at.z / TILE - o) + o) * TILE };
 }
 
+const PRUEF = new Float64Array(1);
+
 export class World implements Game {
   readonly state: GameState;
   readonly units: Ent[] = [];
@@ -253,7 +256,7 @@ export class World implements Game {
   private readonly drohnen: Ent[] = [];
   private readonly masten: Ent[] = [];
   readonly starts: [Vec2, Vec2];
-  /** Sicht je Seite; [0] ist state.fog */
+  /** Sicht je Seite; state.fog ist eine davon */
   readonly fogs: [Uint8Array, Uint8Array];
   /** letzter Treffer je Seite, für den Computer */
   readonly alarm: [Alarm, Alarm] = [{ t: NEVER, x: 0, z: 0 }, { t: NEVER, x: 0, z: 0 }];
@@ -311,7 +314,7 @@ export class World implements Game {
     this.head = new Int32Array(this.cells * this.cells);
     this.track = new Uint8Array(this.n * this.n);
     this.difficulty = opts.difficulty;
-    this.income = [1, INCOME[level]];
+    this.income = [1, opts.duell ? 1 : INCOME[level]];
     this.starts = w.starts;
     const factions: [FactionId, FactionId] = def ? [def.player, def.enemy] : [opts.player ?? 'halmark', opts.enemy ?? 'varnholt'];
     const player = (side: Side, salt: number): PlayerState => ({
@@ -350,7 +353,7 @@ export class World implements Game {
       const c = w.starts[side], f = w.homeFields[side], sg = side === 0 ? 1 : -1;
       const lf = this.addBuilding('kommando', side, c, true);
       // Salzwerk zwischen Kommandozentrale und Feld, Kraftwerk auf der Gegenseite
-      const l = Math.hypot(f.x - c.x, f.z - c.z), ux = (f.x - c.x) / l, uz = (f.z - c.z) / l;
+      const l = hypot(f.x - c.x, f.z - c.z), ux = (f.x - c.x) / l, uz = (f.z - c.z) / l;
       const sw = this.addNear('salzwerk', side, { x: c.x + ux * 11.5, z: c.z + uz * 11.5 });
       this.addNear('kraftwerk', side, { x: c.x - ux * 12 - uz * 6 * sg, z: c.z - uz * 12 + ux * 6 * sg });
       const out = sg * Math.SQRT1_2;
@@ -365,8 +368,9 @@ export class World implements Game {
         this.addUnit(kind, side, lf.x + out * (14 + k * 2), lf.z - out * (14 - k * 2));
       });
     }
-    if (!def && level === 'schwer') this.bonus[1] = HARD_YIELD;
+    if (!def && !opts.duell && level === 'schwer') this.bonus[1] = HARD_YIELD;
     this.ai = new Computer(this, 1, level, makeRng(seed ^ 0x77e1));
+    if (opts.duell && !def) this.aiOn = false;
     if (def) {
       this.aiOn = def.ai.on;
       this.mission = new MissionRun(this, def);
@@ -423,6 +427,23 @@ export class World implements Game {
 
   save(): SaveGame {
     return structuredClone({ version: SAVE_VERSION, opts: this.opts, tick: this.state.tick, log: this.log });
+  }
+
+  // ------------------------------------------------------------ Mehrspieler
+
+  ansicht(side: Side): void { this.state.fog = this.fogs[side]; }
+
+  aufgeben(side: Side): void { if (this.state.winner === null) this.end(side === 0 ? 1 : 0); }
+
+  pruefsumme(): number {
+    const wort = new Uint32Array(PRUEF.buffer);
+    let h = 0x811c9dc5 ^ this.state.tick;
+    const nimm = (v: number): void => { PRUEF[0] = v; h = Math.imul(h ^ wort[0]!, 0x01000193); h = Math.imul(h ^ wort[1]!, 0x01000193); };
+    nimm(this.nextId); nimm(this.shots.length);
+    for (const p of this.state.players) { nimm(p.salt); nimm(p.powerMade); nimm(p.powerUsed); }
+    for (const l of [this.units, this.buildings]) for (const e of l) { nimm(e.id); nimm(e.x); nimm(e.z); nimm(e.hp); nimm(e.heading); nimm(e.progress); nimm(e.cargo); }
+    for (const s of this.saltList) nimm(s.amount);
+    return h >>> 0;
   }
 
   drainEvents(): GameEvent[] {
@@ -517,9 +538,9 @@ export class World implements Game {
     const main = this.nav.mainComp();
     for (let k = 0; k < 300; k++) {
       const a = k * 2.399963, d = Math.sqrt(k) * 1.2;
-      const px = this.clamp(x + Math.sin(a) * d), pz = this.clamp(z + Math.cos(a) * d), t = tileIndex(this.state.map, px, pz);
+      const px = this.clamp(x + sin(a) * d), pz = this.clamp(z + cos(a) * d), t = tileIndex(this.state.map, px, pz);
       if (this.nav.solid[t] || this.nav.comp[t] !== main) continue;
-      if (this.units.some((o) => !o.dead && Math.hypot(o.x - px, o.z - pz) < o.radius + r + 0.25)) continue;
+      if (this.units.some((o) => !o.dead && hypot(o.x - px, o.z - pz) < o.radius + r + 0.25)) continue;
       return { x: px, z: pz };
     }
     const t = this.nav.nearestFree(x, z, main);
@@ -531,7 +552,7 @@ export class World implements Game {
     const f = BUILDINGS[kind].footprint, o = (f % 2) * 0.5, sites: { p: Vec2; d: number }[] = [];
     for (let iz = 1; iz < this.n; iz++) for (let ix = 1; ix < this.n; ix++) {
       const p = { x: (ix + o) * TILE, z: (iz + o) * TILE };
-      sites.push({ p, d: Math.hypot(p.x - at.x, p.z - at.z) });
+      sites.push({ p, d: hypot(p.x - at.x, p.z - at.z) });
     }
     sites.sort((a, b) => a.d - b.d);
     for (const { p } of sites) {
@@ -550,7 +571,7 @@ export class World implements Game {
     let best: Vec2 | null = null, bd = Infinity;
     for (let dz = -8; dz <= 8; dz++) for (let dx = -8; dx <= 8; dx++) {
       const p = snapBuild(kind, { x: at.x + dx * TILE, z: at.z + dz * TILE });
-      const d = Math.hypot(p.x - at.x, p.z - at.z);
+      const d = hypot(p.x - at.x, p.z - at.z);
       if (d < bd && this.siteCheck(side, kind, p, false).ok) { bd = d; best = p; }
     }
     return this.addBuilding(kind, side, best ?? snapBuild(kind, at), true);
@@ -717,7 +738,7 @@ export class World implements Game {
 
   /** Brennt es dort schon, lodert das Feuer nur wieder auf */
   private ignite(x: number, z: number, r: number, side: Side): void {
-    const { burn, fire: k } = this.boosts[side].spezial, fs = this.state.fires, now = this.state.time, near = fs.find((f) => Math.hypot(f.x - x, f.z - z) < 1.8);
+    const { burn, fire: k } = this.boosts[side].spezial, fs = this.state.fires, now = this.state.time, near = fs.find((f) => hypot(f.x - x, f.z - z) < 1.8);
     if (near) { near.until = Math.max(near.until, now + FIRE_SECONDS * burn); near.k = Math.max(near.k, k); near.r = Math.min(Math.max(near.r, r) + 0.02, 3); return; }
     if (fs.length >= 60) fs.shift();
     fs.push({ id: this.nextId++, x, z, r, k, from: now, until: now + FIRE_SECONDS * burn });
@@ -732,7 +753,7 @@ export class World implements Game {
       const e = list[i]!;
       if (e.dead || e.flying || e.kind === 'brand' || e.kind === 'schlacke' || e.kind === 'minen') continue;
       let k = 0;
-      for (const f of fs) if (f.k > k && Math.hypot(e.x - f.x, e.z - f.z) - e.radius * 0.8 < f.r) k = f.k;
+      for (const f of fs) if (f.k > k && hypot(e.x - f.x, e.z - f.z) - e.radius * 0.8 < f.r) k = f.k;
       if (!k) continue;
       e.hp -= (e.isBuilding ? FIRE_GEBAEUDE : e.trupp ? FIRE_TRUPP : FIRE_FAHRZEUG) * 0.5 * k;
       e.lastHit = now;
@@ -749,7 +770,7 @@ export class World implements Game {
     const { head, next, units } = this, cx = (b.x / CELL) | 0, cz = (b.z / CELL) | 0;
     for (let gz = Math.max(cz - 1, 0); gz <= Math.min(cz + 1, this.cells - 1); gz++) for (let gx = Math.max(cx - 1, 0); gx <= Math.min(cx + 1, this.cells - 1); gx++) for (let j = head[gz * this.cells + gx]!; j >= 0; j = next[j]!) {
       const u = units[j]!;
-      if (u.side === b.side || u.dead || u.flying || Math.hypot(u.x - b.x, u.z - b.z) > MINE_REACH) continue;
+      if (u.side === b.side || u.dead || u.flying || hypot(u.x - b.x, u.z - b.z) > MINE_REACH) continue;
       b.cool = 0.8;
       this.emit({ type: 'hit', x: u.x, z: u.z, splash: MINE_SHELL.splash });
       this.spread({ t: 0, x: u.x, z: u.z, target: null, dmg: MINE_SHELL.damage * mine, vsB: 0, vsT: MINE_SHELL.vsTruppe, splash: MINE_SHELL.splash, air: 0, side: b.side, by: b, live: false }, 1, null);
@@ -886,7 +907,7 @@ export class World implements Game {
     const z0 = Math.max(((u.z - r) / CELL) | 0, 0), z1 = Math.min(((u.z + r) / CELL) | 0, this.cells - 1);
     for (let gz = z0; gz <= z1; gz++) for (let gx = x0; gx <= x1; gx++) for (let j = head[gz * this.cells + gx]!; j >= 0; j = next[j]!) {
       const o = units[j]!;
-      if (o.side !== u.side && !o.dead && Math.hypot(o.x - u.x, o.z - u.z) < r) return false;
+      if (o.side !== u.side && !o.dead && hypot(o.x - u.x, o.z - u.z) < r) return false;
     }
     for (const b of this.buildings) if (b.side !== u.side && !b.dead && b.progress >= 1 && this.edgeDist(u, b) < r) return false;
     return true;
@@ -894,12 +915,12 @@ export class World implements Game {
 
   /** eine gegnerische Drohne markiert dieses Ziel */
   private gemerkt(t: Ent): boolean {
-    for (const d of this.drohnen) if (d.side !== t.side && !d.dead && Math.hypot(d.x - t.x, d.z - t.z) - t.radius < d.mark!) return true;
+    for (const d of this.drohnen) if (d.side !== t.side && !d.dead && hypot(d.x - t.x, d.z - t.z) - t.radius < d.mark!) return true;
     return false;
   }
   /** im Umkreis eines gegnerischen Störmasts */
   private gestoert(u: Ent): boolean {
-    for (const m of this.masten) if (m.side !== u.side && !m.dead && Math.hypot(m.x - u.x, m.z - u.z) < m.stoer!) return true;
+    for (const m of this.masten) if (m.side !== u.side && !m.dead && hypot(m.x - u.x, m.z - u.z) < m.stoer!) return true;
     return false;
   }
 
@@ -971,7 +992,7 @@ export class World implements Game {
     const tick = this.state.tick + u.id;
     if (tick % 10 === 0 && !u.air && !u.wantPath && !this.nav.clear(u.x, u.z, wx, wz, 0)) this.requestPath(u);
     if (tick % 20 === 0 && !u.air) {
-      const moved = Math.hypot(u.x - u.cx, u.z - u.cz), rest = Math.hypot(u.dx - u.x, u.dz - u.z);
+      const moved = hypot(u.x - u.cx, u.z - u.cz), rest = hypot(u.dx - u.x, u.dz - u.z);
       u.cx = u.x; u.cz = u.z;
       if (moved < Math.min(u.speed, u.pace) * (u.zug ? u.takt : 1) * 0.22 && rest > 0.6) {
         u.stuck++;
@@ -980,7 +1001,7 @@ export class World implements Game {
       } else if (u.stuck) u.stuck--;
     }
     if (d < 1e-4) return false;
-    const want = Math.atan2(dx, dz), diff = Math.abs(wrap(want - u.heading));
+    const want = atan2(dx, dz), diff = Math.abs(wrap(want - u.heading));
     u.heading = turnTo(u.heading, want, u.turn * TICK);
     const max = (u.order === Order.AttackMove && !u.chasing ? Math.min(u.speed, u.pace) : u.speed) * (u.zug && !u.chasing ? u.takt : 1);
     let target = max * (diff < 0.5 ? 1 : diff > 2 ? 0.12 : 1 - ((diff - 0.5) / 1.5) * 0.88);
@@ -1022,12 +1043,12 @@ export class World implements Game {
       if (u.dead || !u.walking || (u.order !== Order.Move && u.order !== Order.AttackMove)) { u.zug = 0; u.takt = 1; continue; }
       if (u.chasing) continue;
       let z = rest.get(u.zug); if (!z) rest.set(u.zug, z = { n: 0, sum: 0 });
-      z.n++; z.sum += Math.hypot(u.dx - u.x, u.dz - u.z);
+      z.n++; z.sum += hypot(u.dx - u.x, u.dz - u.z);
     }
     for (const u of this.units) {
       const z = u.zug && !u.chasing ? rest.get(u.zug) : undefined;
       if (!z) continue;
-      const vor = z.sum / z.n - Math.hypot(u.dx - u.x, u.dz - u.z) - VORSPRUNG;
+      const vor = z.sum / z.n - hypot(u.dx - u.x, u.dz - u.z) - VORSPRUNG;
       u.takt = vor > 0 ? Math.max(1 - vor * 0.09, BREMSE) : 1;
     }
   }
@@ -1066,7 +1087,7 @@ export class World implements Game {
               continue;
             }
             let d = Math.sqrt(d2);
-            if (d < 0.01) { const w = (a.id * 2.4) % PI2; dx = Math.sin(w) * 0.01; dz = Math.cos(w) * 0.01; d = 0.01; }
+            if (d < 0.01) { const w = (a.id * 2.4) % PI2; dx = sin(w) * 0.01; dz = cos(w) * 0.01; d = 0.01; }
             const over = r - d;
             if (over < 0.06) continue;
             const ma = this.mobility(a), mb = this.mobility(b), sum = ma + mb;
@@ -1141,14 +1162,14 @@ export class World implements Game {
       return;
     }
     const t = this.nav.nearestFree(u.x, u.z);
-    const dx = this.nav.centerX(t) - u.x, dz = this.nav.centerZ(t) - u.z, d = Math.hypot(dx, dz) || 1;
+    const dx = this.nav.centerX(t) - u.x, dz = this.nav.centerZ(t) - u.z, d = hypot(dx, dz) || 1;
     const s = Math.min(14 * TICK, d);
     u.x += (dx / d) * s; u.z += (dz / d) * s;
-    u.heading = turnTo(u.heading, Math.atan2(dx, dz), u.turn * TICK);
+    u.heading = turnTo(u.heading, atan2(dx, dz), u.turn * TICK);
   }
 
   private edgeDist(u: Ent, t: Ent): number {
-    return Math.hypot(t.x - u.x, t.z - u.z) - t.radius;
+    return hypot(t.x - u.x, t.z - u.z) - t.radius;
   }
 
   private updateFighter(u: Ent, wpn: WeaponDef): void {
@@ -1184,7 +1205,7 @@ export class World implements Game {
       const n = this.acquire(u, r, wpn);
       if (n && n !== t && (!t || n.weapon || (wpn.minRange && this.edgeDist(u, t) < wpn.minRange))) { t = n; u.targetId = n.id; u.firing = false; }
     }
-    if (t && u.order === Order.None && Math.hypot(u.x - u.ox, u.z - u.oz) > (u.script === 'posten' ? POST_LEASH : LEASH)) t = undefined;
+    if (t && u.order === Order.None && hypot(u.x - u.ox, u.z - u.oz) > (u.script === 'posten' ? POST_LEASH : LEASH)) t = undefined;
     if (t) {
       u.chasing = true;
       if (this.engage(u, t, wpn)) return;
@@ -1195,7 +1216,7 @@ export class World implements Game {
       // nach dem Gefecht: weiter zum Ziel oder zurück auf den Posten
       u.chasing = false;
       this.halt(u);
-      if (u.order === Order.AttackMove || Math.hypot(u.x - u.ox, u.z - u.oz) > 4) this.walk(u, u.ox, u.oz);
+      if (u.order === Order.AttackMove || hypot(u.x - u.ox, u.z - u.oz) > 4) this.walk(u, u.ox, u.oz);
     }
     this.aimAndFire(u, undefined, wpn);
     if (u.walking) {
@@ -1207,7 +1228,7 @@ export class World implements Game {
 
   /** Wer im Stehen von Vorbeifahrenden abgedrängt wurde, rückt wieder an seinen Platz */
   private returnToPost(u: Ent): void {
-    if ((this.state.tick + u.id) % 40 === 0 && Math.hypot(u.x - u.ox, u.z - u.oz) > 4) this.walk(u, u.ox, u.oz);
+    if ((this.state.tick + u.id) % 40 === 0 && hypot(u.x - u.ox, u.z - u.oz) > 4) this.walk(u, u.ox, u.oz);
   }
 
   finish(u: Ent): void {
@@ -1251,7 +1272,7 @@ export class World implements Game {
     const free = (b: Ent): boolean => b.kind === 'flugplatz' && b.side === u.side && !b.dead && b.progress >= 1 && this.pads(b).length < PADS.length;
     if (want && !free(want)) return old;
     let best = want, bd = Infinity;
-    if (!best) for (const b of this.buildings) { const d = Math.hypot(b.x - u.x, b.z - u.z); if (d < bd && free(b)) { bd = d; best = b; } }
+    if (!best) for (const b of this.buildings) { const d = hypot(b.x - u.x, b.z - u.z); if (d < bd && free(b)) { bd = d; best = b; } }
     u.depotId = -1;
     if (!best) return undefined;
     const used = this.pads(best);
@@ -1277,7 +1298,7 @@ export class World implements Game {
       if (this.base(u, b) === b) { const s = this.padAt(b, u.slot); u.x = u.px = s.x; u.z = u.pz = s.z; u.parked = true; }
       return;
     }
-    const l = Math.hypot(this.size / 2 - b.x, this.size / 2 - b.z) || 1, to = b.rally ?? { x: b.x + ((this.size / 2 - b.x) / l) * 10, z: b.z + ((this.size / 2 - b.z) / l) * 10 };
+    const l = hypot(this.size / 2 - b.x, this.size / 2 - b.z) || 1, to = b.rally ?? { x: b.x + ((this.size / 2 - b.x) / l) * 10, z: b.z + ((this.size / 2 - b.z) / l) * 10 };
     this.moveGroup([u], to.x, to.z, false);
     if (!b.rally) u.goal = null;
   }
@@ -1315,13 +1336,13 @@ export class World implements Game {
       if (!t || t.dead || t.side === u.side || (t.flying && !wpn.air)) this.finish(u);
       else {
         if (seen) { u.tx = t.x; u.tz = t.z; }
-        const d = Math.hypot(u.tx - u.x, u.tz - u.z), want = Math.atan2(u.tx - u.x, u.tz - u.z), off = Math.abs(wrap(want - u.heading));
+        const d = hypot(u.tx - u.x, u.tz - u.z), want = atan2(u.tx - u.x, u.tz - u.z), off = Math.abs(wrap(want - u.heading));
         if (!seen && !t.isBuilding && d < 6) this.finish(u);
         else if (u.ammo) {
           u.state = 'attack';
-          const nx = u.x + Math.sin(u.heading), nz = u.z + Math.cos(u.heading), rim = nx !== this.clamp(nx) || nz !== this.clamp(nz);
+          const nx = u.x + sin(u.heading), nz = u.z + cos(u.heading), rim = nx !== this.clamp(nx) || nz !== this.clamp(nz);
           u.away = !rim && (u.away ? d < 30 : d < 14 && off > 0.6);
-          if (u.away) this.fly(u, u.x + Math.sin(u.heading) * 20, u.z + Math.cos(u.heading) * 20, false);
+          if (u.away) this.fly(u, u.x + sin(u.heading) * 20, u.z + cos(u.heading) * 20, false);
           else this.fly(u, u.tx, u.tz, false);
           if (seen && off < 0.2 && u.cool <= 0 && this.edgeDist(u, t) <= wpn.range) {
             u.aim = want;
@@ -1333,7 +1354,7 @@ export class World implements Game {
       }
     } else if (u.order !== Order.None) {
       u.state = 'move';
-      if (Math.hypot(u.ox - u.x, u.oz - u.z) >= NAH) { this.fly(u, u.ox, u.oz, false); return; }
+      if (hypot(u.ox - u.x, u.oz - u.z) >= NAH) { this.fly(u, u.ox, u.oz, false); return; }
       if (u.riders.length) { // Fallschirme auf
         const ids = u.riders.map((r) => r.id);
         this.disembark(u, false);
@@ -1342,7 +1363,7 @@ export class World implements Game {
       this.finish(u);
     } else if (u.trip) {
       u.state = 'harvest';
-      if (Math.hypot(u.trip.x - u.x, u.trip.z - u.z) >= NAH) { this.fly(u, u.trip.x, u.trip.z, false); return; }
+      if (hypot(u.trip.x - u.x, u.trip.z - u.z) >= NAH) { this.fly(u, u.trip.x, u.trip.z, false); return; }
       u.trip = null; u.cargo = FLUG_SALZ;
     }
     // heim zum Stellplatz; ohne Flugplatz kreist er über dem Startpunkt der Seite
@@ -1358,7 +1379,7 @@ export class World implements Game {
     let best: Ent | undefined, bd = ABFANG;
     for (const t of this.units) {
       if (t.side === u.side || t.dead || !t.flying) continue;
-      const d = Math.min(Math.hypot(t.x - c.x, t.z - c.z), u.parked ? Infinity : Math.hypot(t.x - u.x, t.z - u.z) * 1.5);
+      const d = Math.min(hypot(t.x - c.x, t.z - c.z), u.parked ? Infinity : hypot(t.x - u.x, t.z - u.z) * 1.5);
       if (d < bd && this.visible(u.side, t)) { bd = d; best = t; }
     }
     if (best) { u.order = Order.Attack; u.targetId = best.id; u.tx = best.x; u.tz = best.z; u.away = false; }
@@ -1382,11 +1403,11 @@ export class World implements Game {
 
   /** Vorwärtsflug mit begrenztem Wendekreis; land: zum Ziel hin sinken, bremsen und aufsetzen */
   private fly(u: Ent, x: number, z: number, land: boolean): void {
-    const d = Math.hypot(x - u.x, z - u.z), near = land && d < 24;
+    const d = hypot(x - u.x, z - u.z), near = land && d < 24;
     const v = u.speed * (near ? 0.25 + (0.75 * d) / 24 : 1);
     u.vel += Math.min(Math.max(v - u.vel, -40 * TICK), 16 * TICK);
-    u.heading = u.aim = turnTo(u.heading, Math.atan2(x - u.x, z - u.z), (near ? 5 : 2) * TICK);
-    u.mx = Math.sin(u.heading); u.mz = Math.cos(u.heading);
+    u.heading = u.aim = turnTo(u.heading, atan2(x - u.x, z - u.z), (near ? 5 : 2) * TICK);
+    u.mx = sin(u.heading); u.mz = cos(u.heading);
     const s = Math.min(u.vel * TICK, land ? d : Infinity);
     u.x = this.clamp(u.x + u.mx * s); u.z = this.clamp(u.z + u.mz * s);
     u.alt = near ? Math.min(u.alt, d / 20) : Math.min(1, u.alt + TICK / 1.3);
@@ -1427,7 +1448,7 @@ export class World implements Game {
       u.targetId = p.site.id;
     }
     if (u.walking) this.halt(u);
-    u.heading = turnTo(u.heading, Math.atan2(p.x - u.x, p.z - u.z), u.turn * TICK);
+    u.heading = turnTo(u.heading, atan2(p.x - u.x, p.z - u.z), u.turn * TICK);
     u.working = true;
     p.site.crew++;
   }
@@ -1436,7 +1457,7 @@ export class World implements Game {
   private approach(u: Ent, p: Plan): void {
     const h = p.half + TILE * 0.7;
     let x = Math.min(Math.max(u.x, p.x - h), p.x + h), z = Math.min(Math.max(u.z, p.z - h), p.z + h);
-    if (u.tries > 1) { const a = u.id + u.tries * 2.1; x = p.x + Math.sin(a) * h; z = p.z + Math.cos(a) * h; }
+    if (u.tries > 1) { const a = u.id + u.tries * 2.1; x = p.x + sin(a) * h; z = p.z + cos(a) * h; }
     else if (Math.abs(x - p.x) < h && Math.abs(z - p.z) < h) {
       // steht schon auf dem Platz: über die nächste Kante hinaus
       if (Math.abs(x - p.x) > Math.abs(z - p.z)) x = p.x + (x < p.x ? -h : h); else z = p.z + (z < p.z ? -h : h);
@@ -1470,7 +1491,7 @@ export class World implements Game {
     if (u.jobs.length) { this.halt(u); this.startJob(u); return; }
     this.finish(u);
     if (!last?.site || this.boxDist(last, u.x, u.z) > BUILD_REACH + 1) return;
-    const dx = u.x - last.x, dz = u.z - last.z, l = Math.hypot(dx, dz) || 1, s = this.freeSpot(this.clamp(u.x + (dx / l) * 4.5), this.clamp(u.z + (dz / l) * 4.5), u, []);
+    const dx = u.x - last.x, dz = u.z - last.z, l = hypot(dx, dz) || 1, s = this.freeSpot(this.clamp(u.x + (dx / l) * 4.5), this.clamp(u.z + (dz / l) * 4.5), u, []);
     u.order = Order.Move; u.state = 'move'; u.ox = s.x; u.oz = s.z;
     this.walk(u, s.x, s.z);
   }
@@ -1491,19 +1512,19 @@ export class World implements Game {
     const k = u.wreckId === null ? undefined : this.state.wrecks.get(u.wreckId);
     if (!k) {
       let best: Wreck | undefined, bd = SALVAGE_NEXT;
-      for (const o of this.state.wrecks.values()) { const d = Math.hypot(o.x - u.x, o.z - u.z); if (d < bd && this.tileSeen(u.side, o.x, o.z) === 2) { bd = d; best = o; } }
+      for (const o of this.state.wrecks.values()) { const d = hypot(o.x - u.x, o.z - u.z); if (d < bd && this.tileSeen(u.side, o.x, o.z) === 2) { bd = d; best = o; } }
       if (best) this.toWreck(u, best); else this.finish(u);
       return;
     }
     u.state = 'salvage';
-    const d = Math.hypot(k.x - u.x, k.z - u.z);
+    const d = hypot(k.x - u.x, k.z - u.z);
     if (d > SALVAGE_REACH) {
       if (!u.walking) { if (++u.tries > 3) { this.finish(u); return; } this.walk(u, k.x, k.z); }
       this.follow(u);
       return;
     }
     if (u.walking) this.halt(u);
-    u.heading = turnTo(u.heading, Math.atan2(k.x - u.x, k.z - u.z), u.turn * TICK);
+    u.heading = turnTo(u.heading, atan2(k.x - u.x, k.z - u.z), u.turn * TICK);
     u.aim = u.heading;
     const left = (this.scrap.get(k.id) ?? 2 + k.salt / SALVAGE_RATE) - TICK;
     if (left > 0) this.scrap.set(k.id, left); else this.collect(u.side, k);
@@ -1543,7 +1564,7 @@ export class World implements Game {
 
     // None und AttackMove suchen selbst Beschädigte in der Nähe
     const march = u.order === Order.AttackMove;
-    if (t && !march && Math.hypot(t.x - u.ox, t.z - u.oz) - t.radius > MEND_WALK + 5) t = undefined;
+    if (t && !march && hypot(t.x - u.ox, t.z - u.oz) - t.radius > MEND_WALK + 5) t = undefined;
     if (look && !t) t = this.patient(u, march ? u.x : u.ox, march ? u.z : u.oz, MEND_WALK);
     u.targetId = t ? t.id : null;
     if (t) { u.chasing = true; this.mend(u, t, rep); return; }
@@ -1552,7 +1573,7 @@ export class World implements Game {
     if (u.chasing) {
       u.chasing = false;
       this.halt(u);
-      if (march || Math.hypot(u.x - u.ox, u.z - u.oz) > 4) this.walk(u, u.ox, u.oz);
+      if (march || hypot(u.x - u.ox, u.z - u.oz) > 4) this.walk(u, u.ox, u.oz);
     }
     if (u.walking) {
       u.state = 'move';
@@ -1572,7 +1593,7 @@ export class World implements Game {
     let best: Ent | undefined, bd = Infinity;
     for (const list of [this.units, this.buildings]) for (let i = 0; i < list.length; i++) {
       const t = list[i]!;
-      if (!this.hurt(u, t) || Math.hypot(t.x - x, t.z - z) - t.radius > r) continue;
+      if (!this.hurt(u, t) || hypot(t.x - x, t.z - z) - t.radius > r) continue;
       const d = this.edgeDist(u, t);
       if (d < bd) { bd = d; best = t; }
     }
@@ -1601,7 +1622,7 @@ export class World implements Game {
     if (!t || t.dead || t.side !== u.side || t.aboard >= t.seats || this.closed(t)) { this.finish(u); return; }
     u.state = 'enter';
     if (this.edgeDist(u, t) <= (t.isBuilding ? 2.6 : isJet(t.kind) ? 5 : u.radius + 1)) { this.boarding.push([u, t.id]); return; }
-    if (u.repath <= 0 && (!u.walking || Math.hypot(u.dx - t.x, u.dz - t.z) > (t.isBuilding ? t.half + 5 : 3))) { u.repath = 0.5; this.walk(u, t.x, t.z); }
+    if (u.repath <= 0 && (!u.walking || hypot(u.dx - t.x, u.dz - t.z) > (t.isBuilding ? t.half + 5 : 3))) { u.repath = 0.5; this.walk(u, t.x, t.z); }
     if (u.walking) this.follow(u);
   }
 
@@ -1634,7 +1655,7 @@ export class World implements Game {
     t.riders = [];
     out.forEach((u, i) => {
       const a = t.heading + Math.PI + (i - (out.length - 1) / 2) * 0.9, d = t.radius + u.radius + 0.6;
-      const x = this.clamp(t.x + Math.sin(a) * d), z = this.clamp(t.z + Math.cos(a) * d), k = this.nav.nearestFree(x, z, t.isBuilding || t.air ? this.nav.mainComp() : -1), free = !this.nav.isSolid(x, z);
+      const x = this.clamp(t.x + sin(a) * d), z = this.clamp(t.z + cos(a) * d), k = this.nav.nearestFree(x, z, t.isBuilding || t.air ? this.nav.mainComp() : -1), free = !this.nav.isSolid(x, z);
       u.x = u.px = free ? x : this.nav.centerX(k); u.z = u.pz = free ? z : this.nav.centerZ(k);
       u.heading = u.pheading = u.aim = a;
       u.host = null;
@@ -1650,7 +1671,7 @@ export class World implements Game {
   private fireAboard(t: Ent): void {
     t.riders.forEach((u, i) => {
       const a = i * 1.7 + 0.6, r = t.isBuilding ? t.half * 0.9 : 0.6;
-      u.x = u.px = t.x + Math.sin(a) * r; u.z = u.pz = t.z + Math.cos(a) * r;
+      u.x = u.px = t.x + sin(a) * r; u.z = u.pz = t.z + cos(a) * r;
       if (u.cool > 0) u.cool -= TICK;
       const w = u.weapon;
       if (!w) return;
@@ -1692,7 +1713,7 @@ export class World implements Game {
     u.state = 'capture';
     if (this.edgeDist(u, t) <= 2.6) {
       if (u.walking) this.halt(u);
-      u.aim = u.heading = turnTo(u.heading, Math.atan2(t.x - u.x, t.z - u.z), u.turn * TICK);
+      u.aim = u.heading = turnTo(u.heading, atan2(t.x - u.x, t.z - u.z), u.turn * TICK);
       t.raiders++;
       if ((this.state.tick + u.id) % 10 === 0) this.emit({ type: 'repair', from: u.id, to: t.id, x: u.x, z: u.z, tx: t.x, tz: t.z });
       return;
@@ -1739,7 +1760,7 @@ export class World implements Game {
       return;
     }
     u.firing = false;
-    if (u.repath <= 0 && (!u.walking || Math.hypot(u.dx - t.x, u.dz - t.z) > (t.isBuilding ? t.half + 5 : 3))) {
+    if (u.repath <= 0 && (!u.walking || hypot(u.dx - t.x, u.dz - t.z) > (t.isBuilding ? t.half + 5 : 3))) {
       u.repath = 0.6;
       this.walk(u, t.x, t.z);
     }
@@ -1747,7 +1768,7 @@ export class World implements Game {
   }
 
   private weld(u: Ent, t: Ent, rep: NonNullable<UnitDef['repair']>): void {
-    u.aim = turnTo(u.aim, Math.atan2(t.x - u.x, t.z - u.z), 7 * TICK);
+    u.aim = turnTo(u.aim, atan2(t.x - u.x, t.z - u.z), 7 * TICK);
     t.hp = Math.min(t.maxHp, t.hp + rep.rate * TICK);
     if ((this.state.tick + u.id) % 10 === 0) this.emit({ type: 'repair', from: u.id, to: t.id, x: u.x, z: u.z, tx: t.x, tz: t.z });
   }
@@ -1758,9 +1779,9 @@ export class World implements Game {
     for (let i = 0; i < this.units.length; i++) {
       const o = this.units[i]!;
       if (o.side !== u.side || !o.weapon || o.dead || o.order !== Order.AttackMove || Math.abs(o.x - u.x) > 30 || Math.abs(o.z - u.z) > 30) continue;
-      front = Math.min(front, Math.hypot(o.x - u.ox, o.z - u.oz));
+      front = Math.min(front, hypot(o.x - u.ox, o.z - u.oz));
     }
-    return front < Infinity && Math.hypot(u.x - u.ox, u.z - u.oz) < front + lag;
+    return front < Infinity && hypot(u.x - u.ox, u.z - u.oz) < front + lag;
   }
 
   // ------------------------------------------------------------------ Störwagen
@@ -1775,7 +1796,7 @@ export class World implements Game {
         u.chasing = true;
         if (d <= jam * JAM_NEAR || this.unescorted(u, t, d)) { if (u.walking) this.halt(u); u.state = 'idle'; return; }
         u.state = 'move';
-        if (u.repath <= 0 && (!u.walking || Math.hypot(u.dx - t.x, u.dz - t.z) > t.half + 5)) { u.repath = 0.6; this.walk(u, t.x, t.z); }
+        if (u.repath <= 0 && (!u.walking || hypot(u.dx - t.x, u.dz - t.z) > t.half + 5)) { u.repath = 0.6; this.walk(u, t.x, t.z); }
         this.follow(u);
         return;
       }
@@ -1820,7 +1841,7 @@ export class World implements Game {
   private engage(u: Ent, t: Ent, wpn: WeaponDef): boolean {
     const seen = this.visible(u.side, t);
     if (seen) { u.tx = t.x; u.tz = t.z; }
-    const d = seen ? this.edgeDist(u, t) : Math.hypot(u.tx - u.x, u.tz - u.z);
+    const d = seen ? this.edgeDist(u, t) : hypot(u.tx - u.x, u.tz - u.z);
     u.state = 'attack';
     if (!seen && d < 5) return false;
 
@@ -1828,7 +1849,7 @@ export class World implements Game {
       // zu nah: Abstand gewinnen
       if (u.repath <= 0) {
         u.repath = 1.5;
-        const l = Math.hypot(t.x - u.x, t.z - u.z) || 1;
+        const l = hypot(t.x - u.x, t.z - u.z) || 1;
         this.walk(u, this.clamp(u.x - ((t.x - u.x) / l) * 9), this.clamp(u.z - ((t.z - u.z) / l) * 9));
       }
       u.firing = false;
@@ -1839,13 +1860,13 @@ export class World implements Game {
     if (seen && d <= (u.firing ? wpn.range : wpn.range * 0.92)) {
       u.firing = true;
       if (u.walking) this.halt(u);
-      if (u.trupp || u.air) u.heading = turnTo(u.heading, Math.atan2(t.x - u.x, t.z - u.z), u.turn * TICK);
-      else if (STARR.has(u.kind)) u.heading = turnTo(u.heading, Math.atan2(t.x - u.x, t.z - u.z), u.turn * TICK * (u.kind === 'jaeger' ? 0.5 : 0.6));
+      if (u.trupp || u.air) u.heading = turnTo(u.heading, atan2(t.x - u.x, t.z - u.z), u.turn * TICK);
+      else if (STARR.has(u.kind)) u.heading = turnTo(u.heading, atan2(t.x - u.x, t.z - u.z), u.turn * TICK * (u.kind === 'jaeger' ? 0.5 : 0.6));
       this.aimAndFire(u, t, wpn);
       return true;
     }
     u.firing = false;
-    if (u.repath <= 0 && (!u.walking || Math.hypot(u.dx - u.tx, u.dz - u.tz) > (t.isBuilding ? t.half + 5 : 3))) {
+    if (u.repath <= 0 && (!u.walking || hypot(u.dx - u.tx, u.dz - u.tz) > (t.isBuilding ? t.half + 5 : 3))) {
       u.repath = 0.6;
       this.walk(u, u.tx, u.tz);
     }
@@ -1859,7 +1880,7 @@ export class World implements Game {
   private aimAndFire(u: Ent, t: Ent | undefined, wpn: WeaponDef): void {
     const rate = (u.isBuilding ? 5 : u.kind === 'belagerer' ? 1.6 : u.kind === 'haubitze' || u.kind === 'bastion' || u.kind === 'werfer' ? 3 : 7) * TICK;
     if (!t || t.schutz || this.ruhe) { if (!u.isBuilding) u.aim = turnTo(u.aim, u.heading, rate * 0.6); return; }
-    const want = Math.atan2(t.x - u.x, t.z - u.z);
+    const want = atan2(t.x - u.x, t.z - u.z);
     u.aim = turnTo(u.aim, want, rate);
     if (u.kind === 'jaeger' || u.kind === 'bohrer') u.aim = u.heading + Math.max(-0.22, Math.min(0.22, wrap(u.aim - u.heading))); // ohne Turm: nur nach vorn
     if (u.cool > 0 || Math.abs(wrap(want - u.aim)) > 0.2) return;
@@ -1884,7 +1905,7 @@ export class World implements Game {
     s.target = arc ? null : t;
     const lead = arc && t.walking ? t.vel * flight : 0;
     s.x = t.x + t.mx * lead; s.z = t.z + t.mz * lead;
-    if (streu) { const a = streu * 2.4 + u.id, q = 0.6 + streu * 0.5; s.x += Math.sin(a) * q; s.z += Math.cos(a) * q; }
+    if (streu) { const a = streu * 2.4 + u.id, q = 0.6 + streu * 0.5; s.x += sin(a) * q; s.z += cos(a) * q; }
     this.emit({ type: 'shot', from: u.id, to: t.id, kind: u.kind, x: u.x, z: u.z, tx: s.x, tz: s.z });
   }
 
@@ -1945,7 +1966,7 @@ export class World implements Game {
     for (const list of [this.units, this.buildings]) for (let k = 0; k < list.length; k++) {
       const e = list[k]!;
       if ((e.side === s.side && !both) || e.dead || e === spare || (e.flying ? !s.air : spare?.flying)) continue;
-      const d = Math.hypot(e.x - s.x, e.z - s.z) - e.radius;
+      const d = hypot(e.x - s.x, e.z - s.z) - e.radius;
       if (d < s.splash) this.damage(e, s.dmg * share * (1 - 0.5 * Math.max(d, 0) / s.splash), s);
     }
   }
@@ -2037,7 +2058,7 @@ export class World implements Game {
         u.state = 'harvest';
         if (!node || node.amount < 1) { u.haul = Haul.Seek; u.timer = 0; return; }
         if (!this.follow(u)) return;
-        const d = Math.hypot(node.x - u.x, node.z - u.z);
+        const d = hypot(node.x - u.x, node.z - u.z);
         if (d < 4.5) u.haul = Haul.Gather;
         else { u.haul = Haul.Seek; u.timer = 0.5; u.saltId = -1; }
         return;
@@ -2049,7 +2070,7 @@ export class World implements Game {
           if (u.cargo >= cap * 0.6) this.headHome(u); else { u.haul = Haul.Seek; u.timer = 0; }
           return;
         }
-        u.heading = turnTo(u.heading, Math.atan2(node.x - u.x, node.z - u.z), u.turn * TICK);
+        u.heading = turnTo(u.heading, atan2(node.x - u.x, node.z - u.z), u.turn * TICK);
         const take = Math.min(HARVEST_RATE * TICK, node.amount, cap - u.cargo);
         node.amount -= take; u.cargo += take;
         if (u.cargo >= cap - 1e-6) { u.cargo = cap; this.headHome(u); }
@@ -2069,7 +2090,7 @@ export class World implements Game {
         u.state = 'return';
         const depot = this.ent(u.depotId);
         if (!depot || depot.dead) { this.headHome(u); return; }
-        u.heading = turnTo(u.heading, Math.atan2(depot.x - u.x, depot.z - u.z), u.turn * TICK);
+        u.heading = turnTo(u.heading, atan2(depot.x - u.x, depot.z - u.z), u.turn * TICK);
         u.timer -= TICK;
         if (u.timer > 0) return;
         const amount = Math.round(u.cargo * this.income[u.side] * this.bonus[u.side]);
@@ -2082,7 +2103,7 @@ export class World implements Game {
   }
 
   private boxDist(b: { x: number; z: number; half: number }, x: number, z: number): number {
-    return Math.hypot(Math.max(Math.abs(x - b.x) - b.half, 0), Math.max(Math.abs(z - b.z) - b.half, 0));
+    return hypot(Math.max(Math.abs(x - b.x) - b.half, 0), Math.max(Math.abs(z - b.z) - b.half, 0));
   }
 
   /** Nächste Abgabestelle; ohne Salzwerk nimmt die Kommandozentrale Salz an, damit niemand festsitzt */
@@ -2090,7 +2111,7 @@ export class World implements Game {
     let best: Ent | undefined, bd = Infinity;
     for (const b of this.buildings) {
       if (b.side !== side || b.dead || b.progress < 1 || (b.kind !== 'salzwerk' && b.kind !== 'kommando')) continue;
-      const d = Math.hypot(b.x - x, b.z - z) + (b.kind === 'kommando' ? 1000 : 0);
+      const d = hypot(b.x - x, b.z - z) + (b.kind === 'kommando' ? 1000 : 0);
       if (d < bd) { bd = d; best = b; }
     }
     return best;
@@ -2115,9 +2136,9 @@ export class World implements Game {
     let best: SaltNode | undefined, bs = Infinity;
     for (const n of this.saltList) {
       if (n.amount < 5 || !this.tileSeen(u.side, n.x, n.z)) continue;
-      const home = depot ? Math.hypot(n.x - depot.x, n.z - depot.z) : 0;
+      const home = depot ? hypot(n.x - depot.x, n.z - depot.z) : 0;
       if (home > 80 && n !== cur) continue;
-      let s = home + Math.hypot(n.x - u.x, n.z - u.z) * 0.6 - (n === cur ? 6 : 0) + (n.amount < 60 ? 5 : 0);
+      let s = home + hypot(n.x - u.x, n.z - u.z) * 0.6 - (n === cur ? 6 : 0) + (n.amount < 60 ? 5 : 0);
       for (const o of this.units) if (o !== u && o.kind === 'laster' && o.saltId === n.id && o.order === Order.Harvest) s += 7;
       if (s < bs) { bs = s; best = n; }
     }
@@ -2126,14 +2147,14 @@ export class World implements Game {
 
   private toNode(u: Ent, n: SaltNode): void {
     const depot = this.depotFor(u.side, n.x, n.z);
-    const base = depot ? Math.atan2(depot.x - n.x, depot.z - n.z) : 0;
+    const base = depot ? atan2(depot.x - n.x, depot.z - n.z) : 0;
     let bx = n.x, bz = n.z, bs = Infinity, slot = 0;
     for (let k = 0; k < SLOTS; k++) {
-      const a = base + (k / SLOTS) * PI2, x = n.x + Math.sin(a) * 2.3, z = n.z + Math.cos(a) * 2.3;
+      const a = base + (k / SLOTS) * PI2, x = n.x + sin(a) * 2.3, z = n.z + cos(a) * 2.3;
       if (this.nav.isSolid(x, z)) continue;
       let s = Math.min(k, SLOTS - k);
-      for (const o of this.units) if (o !== u && o.kind === 'laster' && o.saltId === n.id && o.order === Order.Harvest && (o.haul === Haul.ToSalt || o.haul === Haul.Gather) && Math.hypot(o.tx - x, o.tz - z) < 2.5) s += 20;
-      for (const m of this.saltList) if (m !== n && Math.hypot(m.x - x, m.z - z) < 1.6) s += 3;
+      for (const o of this.units) if (o !== u && o.kind === 'laster' && o.saltId === n.id && o.order === Order.Harvest && (o.haul === Haul.ToSalt || o.haul === Haul.Gather) && hypot(o.tx - x, o.tz - z) < 2.5) s += 20;
+      for (const m of this.saltList) if (m !== n && hypot(m.x - x, m.z - z) < 1.6) s += 3;
       if (s < bs) { bs = s; bx = x; bz = z; slot = k; }
     }
     u.slot = slot; u.tx = bx; u.tz = bz;
@@ -2201,7 +2222,7 @@ export class World implements Game {
 
   /** Kachel vor der Vorderseite, wenn man von dort wegkommt */
   private frontTile(b: Ent): number | undefined {
-    const a = dirAngle(b.dir), h = b.half + 1.4, x = b.x + Math.sin(a) * h, z = b.z + Math.cos(a) * h;
+    const a = dirAngle(b.dir), h = b.half + 1.4, x = b.x + sin(a) * h, z = b.z + cos(a) * h;
     if (x < TILE || z < TILE || x > this.size - TILE || z > this.size - TILE || this.nav.isSolid(x, z)) return undefined;
     const t = tileIndex(this.state.map, x, z);
     return this.nav.comp[t] === this.nav.mainComp() ? t : undefined;
@@ -2212,11 +2233,11 @@ export class World implements Game {
     // Ausfahrt Richtung Sammelpunkt, sonst Richtung Kartenmitte
     const node = b.rally ? this.saltNear(b.rally.x, b.rally.z, 5) : undefined;
     const to = b.rally ?? { x: this.size / 2, z: this.size / 2 };
-    const dx = to.x - b.x, dz = to.z - b.z, l = Math.hypot(dx, dz) || 1, h = b.half + 1.4;
+    const dx = to.x - b.x, dz = to.z - b.z, l = hypot(dx, dz) || 1, h = b.half + 1.4;
     const k = h / Math.max(Math.abs(dx / l), Math.abs(dz / l));
     const door = b.front ? this.frontTile(b) : undefined, t = door ?? this.nav.nearestFree(b.x + (dx / l) * k, b.z + (dz / l) * k);
     const u = this.addUnit(kind, b.side, this.nav.centerX(t), this.nav.centerZ(t));
-    u.heading = u.pheading = u.aim = door === undefined ? Math.atan2(dx, dz) : dirAngle(b.dir);
+    u.heading = u.pheading = u.aim = door === undefined ? atan2(dx, dz) : dirAngle(b.dir);
     this.state.players[b.side].stats.built++;
     this.emit({ type: 'trained', id: u.id, kind, side: b.side });
     if (kind === 'laster' && (!b.rally || node)) {
@@ -2236,11 +2257,11 @@ export class World implements Game {
   convoy(side: Side): Vec2 {
     const home = this.owns(side, 'kommando') ?? this.owns(side, 'lage')!, { rail } = this.state.map;
     const ends = rail.length ? [rail[0]!, rail[rail.length - 1]!] : [{ x: home.x, z: side === 0 ? this.size : 0 }];
-    const gate = ends.reduce((a, b) => (Math.hypot(a.x - home.x, a.z - home.z) <= Math.hypot(b.x - home.x, b.z - home.z) ? a : b));
+    const gate = ends.reduce((a, b) => (hypot(a.x - home.x, a.z - home.z) <= hypot(b.x - home.x, b.z - home.z) ? a : b));
     const comp = this.nav.comp[this.nav.nearestFree(home.x, home.z)]!, t = this.nav.nearestFree(gate.x, gate.z, comp), x = this.nav.centerX(t), z = this.nav.centerZ(t);
     const us = CONVOY.map((kind) => {
       const s = this.placeUnit(kind, side, x, z);
-      s.heading = s.pheading = s.aim = Math.atan2(home.x - x, home.z - z);
+      s.heading = s.pheading = s.aim = atan2(home.x - x, home.z - z);
       this.state.players[side].stats.built++;
       this.emit({ type: 'trained', id: s.id, kind, side });
       return s;
@@ -2250,7 +2271,7 @@ export class World implements Game {
     cargo.cargo = UNITS.laster.capacity!; cargo.order = Order.Harvest;
     this.headHome(cargo);
     const guards = us.filter((u) => u !== cargo), depot = this.ent(cargo.depotId) ?? home;
-    const l = Math.hypot(this.size / 2 - depot.x, this.size / 2 - depot.z) || 1;
+    const l = hypot(this.size / 2 - depot.x, this.size / 2 - depot.z) || 1;
     this.moveGroup(guards, depot.x + ((this.size / 2 - depot.x) / l) * 14, depot.z + ((this.size / 2 - depot.z) / l) * 14, true);
     for (const u of guards) u.pace = cargo.speed;
     return { x, z };
@@ -2258,7 +2279,7 @@ export class World implements Game {
 
   private saltNear(x: number, z: number, r: number): SaltNode | undefined {
     let best: SaltNode | undefined, bd = r;
-    for (const n of this.saltList) { const d = Math.hypot(n.x - x, n.z - z); if (d < bd && n.amount > 0) { bd = d; best = n; } }
+    for (const n of this.saltList) { const d = hypot(n.x - x, n.z - z); if (d < bd && n.amount > 0) { bd = d; best = n; } }
     return best;
   }
 
@@ -2267,16 +2288,16 @@ export class World implements Game {
     const comp = u.air ? -1 : this.nav.comp[this.nav.nearestFree(u.x, u.z)]!;
     for (let k = 0, n = u.radius > 2 ? 240 : 90; k < n; k++) {
       const a = k * 2.399963, d = Math.sqrt(k) * 1.35;
-      const px = this.clamp(x + Math.sin(a) * d), pz = this.clamp(z + Math.cos(a) * d);
+      const px = this.clamp(x + sin(a) * d), pz = this.clamp(z + cos(a) * d);
       const t = tileIndex(this.state.map, px, pz);
       if (!u.air && (this.nav.solid[t] || this.nav.comp[t] !== comp)) continue;
       let ok = true;
-      for (const o of taken) if (Math.hypot(o.x - px, o.z - pz) < o.r + u.radius + 0.25) { ok = false; break; }
+      for (const o of taken) if (hypot(o.x - px, o.z - pz) < o.r + u.radius + 0.25) { ok = false; break; }
       if (ok) for (let i = 0; i < this.units.length; i++) {
         const o = this.units[i]!;
         if (o === u || o.side !== u.side || o.air !== u.air || o.kind === 'laster' || (group && group.has(o.id))) continue;
         const ax = o.walking ? o.dx : o.x, az = o.walking ? o.dz : o.z;
-        if (Math.abs(ax - px) < 4 && Math.hypot(ax - px, az - pz) < o.radius + u.radius + 0.25) { ok = false; break; }
+        if (Math.abs(ax - px) < 4 && hypot(ax - px, az - pz) < o.radius + u.radius + 0.25) { ok = false; break; }
       }
       if (ok) return { x: px, z: pz };
     }
@@ -2359,9 +2380,9 @@ export class World implements Game {
     if (this.state.winner !== null) return no('Die Partie ist vorbei.');
     if (side === 0 && this.state.mission?.szene && cmd.type !== 'weiter') return no('Gleich geht es weiter.');
     const r = this.execute(side, cmd);
-    // Der Computer rechnet beim Laden von selbst dasselbe, nur der Mensch muss ins Protokoll
+    // Der Computer rechnet beim Laden von selbst dasselbe, nur Menschen müssen ins Protokoll
     if (cmd.type === 'move' || cmd.type === 'stop' || cmd.type === 'construct') this.releasePlans();
-    if (side === 0 && r.ok) this.log.push({ tick: this.state.tick, side, cmd: structuredClone(cmd) });
+    if ((side === 0 || this.opts.duell) && r.ok) this.log.push({ tick: this.state.tick, side, cmd: structuredClone(cmd) });
     return r;
   }
 
@@ -2435,7 +2456,7 @@ export class World implements Game {
         if (this.closed(t)) return no('Eingestiegen wird nur am Boden. Warte, bis das Flugzeug wieder auf dem Flugplatz steht.');
         const free = t.seats - t.aboard;
         if (free <= 0) return no('Hier ist kein Platz mehr frei.');
-        us.sort((a, b) => Math.hypot(a.x - t.x, a.z - t.z) - Math.hypot(b.x - t.x, b.z - t.z) || a.id - b.id);
+        us.sort((a, b) => hypot(a.x - t.x, a.z - t.z) - hypot(b.x - t.x, b.z - t.z) || a.id - b.id);
         // Ein wartender Hubschrauber holt den Trupp ab, auch wenn er gerade über Fels steht
         if (t.air && !isJet(t.kind) && t.order === Order.None) this.moveGroup([t], us[0]!.x, us[0]!.z, false);
         for (const u of us.slice(0, free)) {
@@ -2627,7 +2648,7 @@ export class World implements Game {
     for (const u of us) { ax += u.x; az += u.z; }
     ax /= us.length; az /= us.length;
     let fx = x - ax, fz = z - az;
-    const l = Math.hypot(fx, fz);
+    const l = hypot(fx, fz);
     if (l < 0.5) { fx = 0; fz = 1; } else { fx /= l; fz /= l; }
     const rank = (u: Ent): number => RANK[u.kind as UnitKind];
     us.sort((a, b) => rank(a) - rank(b) || a.id - b.id);

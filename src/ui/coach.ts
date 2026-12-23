@@ -6,6 +6,7 @@ import { icon } from './icons';
 import { button } from './overlay';
 import { save, settings } from './settings';
 
+import { ich } from '../shared/seite';
 interface Step { touch: string | ((c: Controller) => string); mouse: string | ((c: Controller) => string); /** hervorgehobenes Bedienelement */ hint?: string; needs?: BuildingKind | UnitKind; /** zählt erst, wenn der Tipp an der Reihe ist */ live?: boolean; done(c: Controller): boolean }
 const mine = (c: Controller, k: BuildingKind) => c.own(e => e.kind === k).length;
 const L = UNITS.laster.name, W = UNITS.bauwagen.name, K = BUILDINGS.kaserne.name, F = BUILDINGS.fabrik.name;
@@ -26,7 +27,7 @@ const order = (kind: UnitKind, from: string): Step => ({
 });
 /** erste Fähigkeit des eigenen Volks erklären; die Wartezeit steht dabei, damit niemand ratlos klickt */
 function power(c: Controller, touch: boolean): string {
-  const id = c.state.players[0].powers[0]?.id; if (!id) return '';
+  const id = c.state.players[ich].powers[0]?.id; if (!id) return '';
   const p = POWERS[id], why = c.whyNotPower(id), name = `„${p.name}“`;
   if (why && !c.aiming) return `Das Lagezentrum schaltet die Fähigkeit ${name} frei. ${why}`;
   return `Die Fähigkeit ${name} ist bereit. ${touch ? 'Tippe auf den runden Knopf rechts' : 'Klicke auf den Knopf rechts unten oder drücke die Taste N'}${p.r ? `, setze den Kreis auf ein dunkles Gebiet und ${touch ? 'tippe auf „Auslösen“' : 'klicke dort'}.` : '.'}`;
@@ -39,7 +40,7 @@ const STEPS: Step[] = [
   { touch: 'Tippe jetzt auf Salzkristalle. Der Laster baut sie ab und bringt sie zur Basis.', mouse: 'Klicke jetzt mit rechts auf Salzkristalle. Der Laster baut sie ab und bringt sie zur Basis.', done: c => c.did.harvest },
   build('fabrik', 'Nun fehlen noch Fahrzeuge.'),
   order('spaeher', F),
-  { ...build('kraftwerk', 'Die Basis wächst und braucht mehr Strom.'), needs: 'lage', live: true, done: c => c.state.players[0].powerMade - c.state.players[0].powerUsed >= -BUILDINGS.lage.power || mine(c, 'lage') > 0 },
+  { ...build('kraftwerk', 'Die Basis wächst und braucht mehr Strom.'), needs: 'lage', live: true, done: c => c.state.players[ich].powerMade - c.state.players[ich].powerUsed >= -BUILDINGS.lage.power || mine(c, 'lage') > 0 },
   build('lage', 'Schwere Einheiten und Kommandofähigkeiten brauchen ein Lagezentrum.'),
   { touch: c => power(c, true), mouse: c => power(c, false), hint: 'power', needs: 'lage', done: c => c.did.power },
   { touch: 'Tippe auf „Armee“, dann auf „Angriff“ und danach ins Gelände. Deine Truppe rückt vor und sucht den Gegner.', mouse: 'Klicke auf „Armee“, drücke die Taste A und klicke ins Gelände. Deine Truppe rückt vor und sucht den Gegner.', hint: 'army', done: c => c.did.attack },

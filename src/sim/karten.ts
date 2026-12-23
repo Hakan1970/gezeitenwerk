@@ -1,3 +1,4 @@
+import { sin, cos, hypot, rundeck } from '../shared/mathe';
 import type { GameMap, HouseSpot, MapKind, Rohstoff, Vec2 } from '../shared/types';
 import { heightAt, tileIndex } from '../shared/terrain';
 import { capsuleDist, flood, lineDist, makeNoise, R2, smooth, SMALL, TILE, uv, type SaltSpot, type World0 } from './kartenwerkzeug';
@@ -51,7 +52,7 @@ function streu(L: Land, form: Form, anzahl: number, uv0: { u: [number, number]; 
   for (let k = 0, da = 0; k < anzahl * 25 && da < anzahl; k++) {
     const c = L.at(wert(uv0.u), wert(uv0.v)), w = rng() * Math.PI, l = wert(lang) / 2, rr = wert(r);
     if (c.x < -4 || c.z < -4 || c.x > L.SIZE + 4 || c.z > L.SIZE + 4) continue;
-    const a = { x: c.x - Math.cos(w) * l, z: c.z - Math.sin(w) * l }, b = { x: c.x + Math.cos(w) * l, z: c.z + Math.sin(w) * l };
+    const a = { x: c.x - cos(w) * l, z: c.z - sin(w) * l }, b = { x: c.x + cos(w) * l, z: c.z + sin(w) * l };
     const neu = { ax: a.x, az: a.z, bx: b.x, bz: b.z };
     if (L.frei.some((f) => capsuleDist(neu, f.x, f.z) < f.r + rr)) continue;
     let ok = true;
@@ -69,7 +70,7 @@ function streu(L: Land, form: Form, anzahl: number, uv0: { u: [number, number]; 
 function bergHoehe(c: Berg, x: number, z: number, rauh: number): number {
   const dx = c.bx - c.ax, dz = c.bz - c.az;
   const t = Math.min(Math.max(((x - c.ax) * dx + (z - c.az) * dz) / (dx * dx + dz * dz || 1), 0), 1);
-  const d = Math.hypot(x - c.ax - dx * t, z - c.az - dz * t), h = c.h + (c.h2 - c.h) * t;
+  const d = hypot(x - c.ax - dx * t, z - c.az - dz * t), h = c.h + (c.h2 - c.h) * t;
   if (d > c.r * 1.6) return 0;
   switch (c.form) {
     case 'grat': return h * Math.max(0, 1 - d / (c.r * 1.25)) * (1 + rauh * 0.55);
@@ -89,7 +90,7 @@ function oase(L: Land): void {
   // die Mitte hat zwei Teiche, die übrigen Punkte je einen auf der neutralen Querachse
   const w = Math.PI / 4 + j(0.6), tr = 5.4 + rng() * 1.4, d = L.punkte[0]!.r + tr + 2.2;
   L.punkte.forEach((p, i) => {
-    if (i === 0) for (const k of [1, -1]) L.seen.push({ x: p.x + Math.cos(w) * d * k, z: p.z + Math.sin(w) * d * k, r: tr });
+    if (i === 0) for (const k of [1, -1]) L.seen.push({ x: p.x + cos(w) * d * k, z: p.z + sin(w) * d * k, r: tr });
     else { const q = Math.sign(p.x - L.SIZE / 2) * R2 * d; L.seen.push({ x: p.x + q, z: p.z + q, r: tr }); }
   });
   for (const t of L.seen) { L.teller.push({ ...t, r: t.r + 2.5, w: 7, h: 0.5 }); L.frei.push({ ...t, r: t.r + 11 }); }
@@ -104,10 +105,10 @@ function oase(L: Land): void {
   streu(L, 'tafel', big ? 9 : 4, { u: [-85 * K, 0], v: [-80 * K, 80 * K] }, [4.5, 7], [2, 14], [4.5, 7.5], 13);
   // Dünen: Betrag des Sinus gibt scharfe Kämme und runde Täler; die Verwerfung ist ungerade, die Welle damit punktsymmetrisch
   const wind = rng() * Math.PI, lw = 19 + rng() * 7, n = makeNoise(rng, L.SIZE, Math.round(3 * K)), a = makeNoise(rng, L.SIZE, Math.round(4 * K));
-  const kx = (Math.cos(wind) * Math.PI) / lw, kz = (Math.sin(wind) * Math.PI) / lw, c = L.SIZE / 2;
+  const kx = (cos(wind) * Math.PI) / lw, kz = (sin(wind) * Math.PI) / lw, c = L.SIZE / 2;
   L.boden = (x, z) => {
     const f = (x - c) * kx + (z - c) * kz + (n(x, z) - n(L.SIZE - x, L.SIZE - z)) * 1.1;
-    return 0.5 + (1 - Math.abs(Math.sin(f))) * (1.5 + 0.7 * a(x, z));
+    return 0.5 + (1 - Math.abs(sin(f))) * (1.5 + 0.7 * a(x, z));
   };
   L.basisH = 1.9; L.rauh = 0.22;
 }
@@ -118,7 +119,7 @@ function hochgebirge(L: Land): void {
   for (const p of L.punkte) { L.teller.push({ ...p, r: p.r + 2, w: 9, h: 2.4 }); L.frei.push({ ...p, r: p.r + 4 }); }
   const RU = big ? 46 : 31, ph1 = rng() * 6.28, ph2 = rng() * 6.28, A = big ? 8 : 4;
   // auf der Hauptachse bleibt der Kamm vor dem Bauland stehen
-  const kamm = (v: number): number => -RU + (A * Math.sin(v / (13 * K) + ph1) + A * 0.5 * Math.sin(v / (6.5 * K) + ph2)) * smooth(Math.abs(v) / 20 - 0.2) + (big ? 0 : 4 * (1 - smooth(Math.abs(v) / 26)));
+  const kamm = (v: number): number => -RU + (A * sin(v / (13 * K) + ph1) + A * 0.5 * sin(v / (6.5 * K) + ph2)) * smooth(Math.abs(v) / 20 - 0.2) + (big ? 0 : 4 * (1 - smooth(Math.abs(v) / 26)));
   // drei Pässe (klein) oder vier (groß), nie genau auf der Hauptachse
   const weite = big ? 9.5 : 8.6;
   const paesse = big
@@ -169,11 +170,11 @@ function revier(L: Land): void {
     const rampen = i === 0 ? [w0, w0 + Math.PI, w1, w1 + Math.PI] : [0, 2.1, 4.2].map((a) => a + wr + (i === 2 ? Math.PI : 0));
     gruben.push({ x: p.x, z: p.z, r: p.r + 2.4, rampen, tief, boden: 2.2 - tief });
     L.frei.push({ x: p.x, z: p.z, r: p.r + 2.4 + stufe * 1.5 });
-    for (const a of rampen) L.frei.push({ x: p.x + Math.cos(a) * (p.r + stufe * 2 + 6), z: p.z + Math.sin(a) * (p.r + stufe * 2 + 6), r: 6.5 });
+    for (const a of rampen) L.frei.push({ x: p.x + cos(a) * (p.r + stufe * 2 + 6), z: p.z + sin(a) * (p.r + stufe * 2 + 6), r: 6.5 });
   });
   const h0 = 2.2, sprung = 2.3 + rng() * 0.4;
   // Abbruchkante vor den Basen; an drei Stellen ist sie zur Rampe abgeflacht
-  const kx = big ? 52 : 30, ph = rng() * 6.28, kante = (v: number): number => kx + (big ? 7 : 3.5) * Math.sin(v / (12 * K) + ph) + 5 * K * smooth((Math.abs(v) - 30) / 30);
+  const kx = big ? 52 : 30, ph = rng() * 6.28, kante = (v: number): number => kx + (big ? 7 : 3.5) * sin(v / (12 * K) + ph) + 5 * K * smooth((Math.abs(v) - 30) / 30);
   const rampen = big ? [-84 + j(8), -28 + j(6), 26 + j(6), 80 + j(8)] : [-46 + j(6), s * (15 + j(4)), 44 + j(6)];
   for (const v of rampen) frei(L, at(-kante(v), v), 10);
   // Halde auf der Hauptachse als Sichtsperre, der Rest liegt verstreut
@@ -188,12 +189,12 @@ function revier(L: Land): void {
     const breit = 1.2 + 12 * flach;
     let h = h0 + sprung * smooth((Math.abs(u) - kante(vk)) / breit + 0.5);
     for (const g of gruben) {
-      const dx = x - g.x, dz = z - g.z, d = Math.hypot(dx, dz), aussen = g.r + stufe;
+      const dx = x - g.x, dz = z - g.z, d = hypot(dx, dz), aussen = g.r + stufe;
       if (d > aussen + 12) continue;
       const t = 0.5 * (smooth((d - g.r) / 1.2 + 0.5) + smooth((d - aussen) / 1.2 + 0.5));
       let rampe = 0;
       for (const a of g.rampen) {
-        const l = dx * Math.cos(a) + dz * Math.sin(a), q = Math.abs(dz * Math.cos(a) - dx * Math.sin(a));
+        const l = dx * cos(a) + dz * sin(a), q = Math.abs(dz * cos(a) - dx * sin(a));
         if (l > 0) rampe = Math.max(rampe, 1 - smooth((q - 5.2) / 1.8));
       }
       const schraeg = Math.min(Math.max((d - g.r + 0.5) / (stufe + 6), 0), 1);
@@ -244,7 +245,7 @@ const ENTWURF: Record<NeueArt, (L: Land) => void> = { oase, hochgebirge, revier,
 
 // --- Häuser ---
 
-const rechteckAbstand = (h: HouseSpot, x: number, z: number): number => Math.hypot(Math.max(Math.abs(x - h.x) - h.w / 2, 0), Math.max(Math.abs(z - h.z) - h.d / 2, 0));
+const rechteckAbstand = (h: HouseSpot, x: number, z: number): number => hypot(Math.max(Math.abs(x - h.x) - h.w / 2, 0), Math.max(Math.abs(z - h.z) - h.d / 2, 0));
 
 /** Sucht Bauplätze paarweise aus; false, wenn nicht genug zusammenkommen */
 function haeuser(L: Land, map: GameMap, art: NeueArt, salz: Vec2[]): boolean {
@@ -286,7 +287,7 @@ function haeuser(L: Land, map: GameMap, art: NeueArt, salz: Vec2[]): boolean {
       const von = Math.round(Math.min(a, b) / TILE) + Math.floor(rng() * 3), bis = Math.max(a, b) / TILE;
       for (let l = von; l <= bis; l++) for (const k of [-1, 1]) {
         const seite = q + k * (st.halb + 1), x = laengs ? seite : l, z = laengs ? l : seite;
-        const nah = Math.min(...L.punkte.map((p) => Math.hypot(p.x - x * TILE, p.z - z * TILE)));
+        const nah = Math.min(...L.punkte.map((p) => hypot(p.x - x * TILE, p.z - z * TILE)));
         // auf der Geraden zwischen den Basen steht bevorzugt ein Haus
         const v = ((x + z - N) * TILE) * R2;
         plaetze.push({ x, z, nah, rang: nah + rng() * 16 - (Math.abs(v) < 3 ? 24 : 0) });
@@ -305,7 +306,7 @@ function haeuser(L: Land, map: GameMap, art: NeueArt, salz: Vec2[]): boolean {
   for (let k = 0; k < 900 && map.houses.length < soll * 2; k++) {
     const p: Vec2 = kern ?? L.punkte[Math.floor(rng() * L.punkte.length)]!, w = rng() * 6.28;
     const d: number = kern ? 10 + rng() * 8 : art === 'oase' ? 13 + rng() * 16 : (art === 'revier' ? 22 : 14) + rng() * 26;
-    const hx = Math.round((p.x + Math.cos(w) * d) / TILE), hz = Math.round((p.z + Math.sin(w) * d) / TILE);
+    const hx = Math.round((p.x + cos(w) * d) / TILE), hz = Math.round((p.z + sin(w) * d) / TILE);
     if (!passt(hx, hz, 2)) continue;
     setze(hx, hz, 1 + Math.floor(rng() * hoch));
     kern ??= { x: hx * TILE, z: hz * TILE };
@@ -351,7 +352,7 @@ function piste(map: GameMap, sperre: Uint8Array, von: Vec2, nach: Vec2, r: numbe
   for (let t = ziel; t >= 0; t = vor[t]!) weg.push({ x: ((t % N) + 0.5) * TILE, z: (Math.floor(t / N) + 0.5) * TILE });
   weg.reverse();
   for (let k = 0; k < 3; k++) weg = weg.map((p, i) => (i === 0 || i === weg.length - 1 ? p : { x: (weg[i - 1]!.x + 2 * p.x + weg[i + 1]!.x) / 4, z: (weg[i - 1]!.z + 2 * p.z + weg[i + 1]!.z) / 4 }));
-  weg = weg.filter((p) => Math.hypot(p.x - nach.x, p.z - nach.z) > r && Math.hypot(p.x - von.x, p.z - von.z) > 12);
+  weg = weg.filter((p) => hypot(p.x - nach.x, p.z - nach.z) > r && hypot(p.x - von.x, p.z - von.z) > 12);
   const aus = weg.filter((_, i) => i % 3 === 0 || i === weg.length - 1);
   return aus.length > 1 ? aus : null;
 }
@@ -384,8 +385,8 @@ export function zweiZugaenge(map: GameMap, fat: Uint8Array, p: { x: number; z: n
   for (let k = 0; k < 8; k++) {
     const zu = fat.slice(), w = (k * Math.PI) / 4, R = p.r + 16;
     for (let iz = 0; iz < N; iz++) for (let ix = 0; ix < N; ix++) {
-      const dx = (ix + 0.5) * TILE - p.x, dz = (iz + 0.5) * TILE - p.z, d = Math.hypot(dx, dz);
-      if (d > p.r && d < R && (dx * Math.cos(w) + dz * Math.sin(w)) / d > R2) zu[iz * N + ix] = 1;
+      const dx = (ix + 0.5) * TILE - p.x, dz = (iz + 0.5) * TILE - p.z, d = hypot(dx, dz);
+      if (d > p.r && d < R && (dx * cos(w) + dz * sin(w)) / d > R2) zu[iz * N + ix] = 1;
     }
     if (!flood(zu, t0, N)[ziel]) return false;
   }
@@ -443,14 +444,14 @@ export function neueKarte(keim: number, kind: NeueArt & MapKind, N: number, rich
     let h = (roh(x, z) + roh(x2, z2)) / 2 + noise * L.rauh, r = 0;
     for (const b of L.berge) r = Math.max(r, bergHoehe(b, x, z, rauh));
     for (const b of [start0, start1]) {
-      const d = Math.pow(Math.pow(Math.abs(x - b.x), 4) + Math.pow(Math.abs(z - b.z), 4), 0.25);
+      const d = rundeck(x - b.x, z - b.z);
       h += (L.basisH + noise * 0.2 - h) * (1 - smooth((d - 28) / 11));
     }
     for (const t of L.teller) {
-      const k = 1 - smooth((Math.hypot(x - t.x, z - t.z) - t.r) / t.w);
+      const k = 1 - smooth((hypot(x - t.x, z - t.z) - t.r) / t.w);
       h += (t.h + noise * 0.06 - h) * k; r *= 1 - k;
     }
-    for (const t of L.seen) h -= 0.8 * smooth((t.r + 1.2 - Math.hypot(x - t.x, z - t.z)) / 4);
+    for (const t of L.seen) h -= 0.8 * smooth((t.r + 1.2 - hypot(x - t.x, z - t.z)) / 4);
     const edge = Math.min(ix, iz, N - ix, N - iz);
     r *= strasse;
     fels[i] = r;
@@ -458,7 +459,7 @@ export function neueKarte(keim: number, kind: NeueArt & MapKind, N: number, rich
   }
   const blocked = new Uint8Array(N * N);
   const map: GameMap = { kind, size: SIZE, tile: TILE, n: N, heights, blocked, rocks: [], rail: [], roads: [], water: [], points: punkte, houses: [] };
-  const imSee = (x: number, z: number, rand = 0.4): boolean => L.seen.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + rand);
+  const imSee = (x: number, z: number, rand = 0.4): boolean => L.seen.some((t) => hypot(t.x - x, t.z - z) < t.r + rand);
   const sperren = (): void => {
     for (let iz = 0; iz < N; iz++) for (let ix = 0; ix < N; ix++) {
       const i = iz * m + ix, a = heights[i]!, b = heights[i + 1]!, d = heights[i + m]!, e = heights[i + m + 1]!;
@@ -490,7 +491,7 @@ export function neueKarte(keim: number, kind: NeueArt & MapKind, N: number, rich
     let alle = 0, offen = 0, lo = Infinity, hi = -Infinity;
     for (let iz = 0; iz < N; iz++) for (let ix = 0; ix < N; ix++) {
       const x = (ix + 0.5) * TILE, z = (iz + 0.5) * TILE;
-      if (Math.hypot(x - p.x, z - p.z) > p.r) continue;
+      if (hypot(x - p.x, z - p.z) > p.r) continue;
       alle++; if (!sperre[iz * N + ix]) offen++;
       const h = heightAt(map, x, z); lo = Math.min(lo, h); hi = Math.max(hi, h);
     }
@@ -509,13 +510,13 @@ export function neueKarte(keim: number, kind: NeueArt & MapKind, N: number, rich
   const feld = (o: Vec2, count: number, amount: number, spread: number, f = rich ?? 1): boolean => {
     const placed: Vec2[] = [];
     for (let k = 0; k < 160 && placed.length < count; k++) {
-      const a = rng() * Math.PI * 2, d = Math.sqrt(rng()) * (spread + k * 0.04), x = o.x + Math.cos(a) * d, z = o.z + Math.sin(a) * d;
+      const a = rng() * Math.PI * 2, d = Math.sqrt(rng()) * (spread + k * 0.04), x = o.x + cos(a) * d, z = o.z + sin(a) * d;
       if (x < 6 || z < 6 || x > SIZE - 6 || z > SIZE - 6) continue;
       let ok = true, nah = false;
       const t = tileIndex(map, x, z);
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const i = t + dz * N + dx; if (sperre[i]) ok = false; if (breit[i]) nah = true; }
-      if (!ok || !nah || placed.some((p) => Math.hypot(p.x - x, p.z - z) < 3.6)) continue;
-      if (punkte.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 6.2) || L.strassen.some((st) => lineDist([st.a, st.b], x, z) < 4.5)) continue;
+      if (!ok || !nah || placed.some((p) => hypot(p.x - x, p.z - z) < 3.6)) continue;
+      if (punkte.some((p) => hypot(p.x - x, p.z - z) < p.r + 6.2) || L.strassen.some((st) => lineDist([st.a, st.b], x, z) < 4.5)) continue;
       placed.push({ x, z });
     }
     if (placed.length < count) return false;

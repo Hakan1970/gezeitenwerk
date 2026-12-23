@@ -1,3 +1,4 @@
+import { sin, cos, atan2, hypot } from '../shared/mathe';
 import type { BuildingKind, Difficulty, FactionId, PowerId, Side, SonderbauKind, SuperId, TechId, UnitKind, Vec2 } from '../shared/types';
 import { type Werk, AUSBAU, BUILDINGS, FACTIONS, POWERS, JETS, SPEZIAL, TECH_COST, TICK, UNITS, isJet, isSuper, isSonderbau } from '../shared/data';
 import { LANE, LANE_HALF, laneCoords } from '../shared/superwaffen';
@@ -179,7 +180,7 @@ export class Computer {
   }
 
   private toward(a: Vec2, b: Vec2, d: number): Vec2 {
-    const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    const l = hypot(b.x - a.x, b.z - a.z) || 1;
     return { x: a.x + ((b.x - a.x) / l) * d, z: a.z + ((b.z - a.z) / l) * d };
   }
 
@@ -192,7 +193,7 @@ export class Computer {
     for (const [id, k] of this.known) if (!w.state.entities.has(id) && w.tileSeen(side, k.x, k.z) === 2) this.known.delete(id);
     for (const u of w.units) if (u.side !== side && u.weapon && w.visible(side, u)) this.foes.set(u.id, { t, kind: u.kind as UnitKind });
     for (const u of w.units) if (u.side !== side && u.kind === 'laster' && w.visible(side, u)) this.prey = { t, x: u.x, z: u.z };
-    for (const [id, p] of this.works) if (!w.state.entities.has(id)) { this.works.delete(id); if (Math.hypot(p.x - this.home.x, p.z - this.home.z) > 45) this.lostAt.push({ x: p.x, z: p.z, t }); }
+    for (const [id, p] of this.works) if (!w.state.entities.has(id)) { this.works.delete(id); if (hypot(p.x - this.home.x, p.z - this.home.z) > 45) this.lostAt.push({ x: p.x, z: p.z, t }); }
     for (const b of w.buildings) if (b.side === side && b.kind === 'salzwerk') this.works.set(b.id, { x: b.x, z: b.z });
     for (const [id, f] of this.foes) if (t - f.t > MEMORY || !w.state.entities.has(id)) this.foes.delete(id);
     for (let i = 0; i < this.seen.length; i++) if (w.tileSeen(side, (i % this.k) * 16 + 8, Math.floor(i / this.k) * 16 + 8) === 2) this.seen[i] = t;
@@ -201,7 +202,7 @@ export class Computer {
   /** Kampfwert der sichtbaren Gegner; Jagdbomber sind gleich wieder weg und zählen nicht */
   private visibleFoes(at: Vec2, r: number): number {
     let n = 0;
-    for (const u of this.w.units) if (u.side !== this.side && u.weapon && !isJet(u.kind) && Math.hypot(u.x - at.x, u.z - at.z) < r && this.w.visible(this.side, u)) n += UNITS[u.kind as UnitKind].cost;
+    for (const u of this.w.units) if (u.side !== this.side && u.weapon && !isJet(u.kind) && hypot(u.x - at.x, u.z - at.z) < r && this.w.visible(this.side, u)) n += UNITS[u.kind as UnitKind].cost;
     return n;
   }
 
@@ -233,7 +234,7 @@ export class Computer {
     const foes = this.visibleFoes(at, 26);
     if (!foes) return false;
     let own = 0;
-    for (const u of this.w.units) if (u.side === this.side && u.weapon && Math.hypot(u.x - at.x, u.z - at.z) < 26) own += UNITS[u.kind as UnitKind].cost;
+    for (const u of this.w.units) if (u.side === this.side && u.weapon && hypot(u.x - at.x, u.z - at.z) < 26) own += UNITS[u.kind as UnitKind].cost;
     return foes > own * 1.2;
   }
 
@@ -241,7 +242,7 @@ export class Computer {
   private crewWork(): Ent[] {
     const { w, side, cfg } = this, all = this.builders(), free: Ent[] = [];
     for (const u of all) {
-      const far = Math.hypot(u.x - this.home.x, u.z - this.home.z) > 16;
+      const far = hypot(u.x - this.home.x, u.z - this.home.z) > 16;
       const spot = u.jobs[0] ?? u;
       if (cfg.retreat && far && (this.risky(u) || this.risky(spot))) {
         if (!u.goal || u.jobs.length) w.command(side, { type: 'move', ids: [u.id], to: this.toward(this.home, this.enemy, -9) });
@@ -250,7 +251,7 @@ export class Computer {
     const open = w.buildings.filter((b) => b.side === side && b.progress < 1 && !b.dead && !(cfg.retreat && this.risky(b)));
     const take = (b: Ent): void => {
       let k = 0;
-      free.forEach((u, i) => { if (Math.hypot(u.x - b.x, u.z - b.z) < Math.hypot(free[k]!.x - b.x, free[k]!.z - b.z)) k = i; });
+      free.forEach((u, i) => { if (hypot(u.x - b.x, u.z - b.z) < hypot(free[k]!.x - b.x, free[k]!.z - b.z)) k = i; });
       if (w.command(side, { type: 'construct', ids: [free[k]!.id], targetId: b.id }).ok) free.splice(k, 1);
     };
     for (const b of open) if (free.length && !all.some((u) => u.jobs.some((p) => p.site === b))) take(b);
@@ -304,17 +305,17 @@ export class Computer {
       if (p.salt < BUILDINGS[kind].cost + (kind === site || kind === 'kraftwerk' || kind === 'salzwerk' || kind === 'kommando' ? 0 : Math.max(this.vault, this.wing))) return;
       const at = this.site(kind, t);
       if (!at) { this.noSite.set(kind, t); continue; }
-      const u = free.reduce((a, b) => (Math.hypot(a.x - at.x, a.z - at.z) <= Math.hypot(b.x - at.x, b.z - at.z) ? a : b));
+      const u = free.reduce((a, b) => (hypot(a.x - at.x, a.z - at.z) <= hypot(b.x - at.x, b.z - at.z) ? a : b));
       if (w.command(side, { type: 'build', ids: [u.id], kind, at }).ok) {
         free.splice(free.indexOf(u), 1);
-        if (Math.hypot(at.x - this.home.x, at.z - this.home.z) > 45) this.outpost = { at, until: w.state.time + 60, sent: false };
+        if (hypot(at.x - this.home.x, at.z - this.home.z) > 45) this.outpost = { at, until: w.state.time + 60, sent: false };
       }
       this.saving = 0;
       break;
     }
     // Wer nichts Eigenes zu tun hat, hilft beim nächstgelegenen Bau
     if (cfg.retreat) for (const u of free) {
-      const b = w.buildings.filter((o) => o.side === side && o.progress < 1 && o.progress < 0.7 && Math.hypot(o.x - u.x, o.z - u.z) < 45 && !this.risky(o))[0];
+      const b = w.buildings.filter((o) => o.side === side && o.progress < 1 && o.progress < 0.7 && hypot(o.x - u.x, o.z - u.z) < 45 && !this.risky(o))[0];
       if (b) w.command(side, { type: 'construct', ids: [u.id], targetId: b.id });
     }
     // Ohne Gebäude und ohne Salz ist nichts mehr zu retten: letzter Vorstoß statt Versteckspiel
@@ -347,7 +348,7 @@ export class Computer {
     if (t < 240) return false;
     const works = this.w.buildings.filter((b) => b.side === this.side && b.kind === 'salzwerk');
     let left = 0;
-    for (const s of this.w.salts()) if (works.some((b) => Math.hypot(b.x - s.x, b.z - s.z) < 30)) left += s.amount;
+    for (const s of this.w.salts()) if (works.some((b) => hypot(b.x - s.x, b.z - s.z) < 30)) left += s.amount;
     return left < 3000;
   }
   private saving = 0;
@@ -362,26 +363,26 @@ export class Computer {
     const works = mine.filter((b) => b.kind === 'salzwerk'), towers = mine.filter((b) => b.kind === 'turm' || SPEZIAL.has(b.kind as BuildingKind));
     for (let i = 0; i < this.w.n * this.w.n; i += 1) {
       const at = { x: (i % this.w.n) * TILE, z: Math.floor(i / this.w.n) * TILE };
-      if ((i + Math.floor(i / this.w.n)) % 2 || Math.hypot(at.x - this.home.x, at.z - this.home.z) > reach) continue;
-      const dHome = Math.hypot(at.x - this.home.x, at.z - this.home.z);
+      if ((i + Math.floor(i / this.w.n)) % 2 || hypot(at.x - this.home.x, at.z - this.home.z) > reach) continue;
+      const dHome = hypot(at.x - this.home.x, at.z - this.home.z);
       let s: number;
       if (kind === 'salzwerk') {
         // möglichst nah an ein Feld, das noch kein Salzwerk hat
         s = 60;
         for (const n of salts) {
           let covered = 0;
-          for (const b of works) if (Math.hypot(b.x - n.x, b.z - n.z) < 28) covered = 40;
-          s = Math.min(s, Math.hypot(n.x - at.x, n.z - at.z) + covered + Math.hypot(n.x - this.home.x, n.z - this.home.z) * 0.15);
+          for (const b of works) if (hypot(b.x - n.x, b.z - n.z) < 28) covered = 40;
+          s = Math.min(s, hypot(n.x - at.x, n.z - at.z) + covered + hypot(n.x - this.home.x, n.z - this.home.z) * 0.15);
         }
         if (s >= bs || (dHome > 45 && this.risky(at))) continue;
-        if (this.lostAt.some((o) => w.state.time - o.t < 240 && Math.hypot(o.x - at.x, o.z - at.z) < 25)) continue;
+        if (this.lostAt.some((o) => w.state.time - o.t < 240 && hypot(o.x - at.x, o.z - at.z) < 25)) continue;
       } else if (kind === 'turm' || SPEZIAL.has(kind)) {
         // Minen liegen ein Stück vor der Stellung, der Störmast dahinter
         const v = this.toward(this.front, this.enemy, kind === 'minen' ? 9 : kind === 'mast' ? -7 : 0);
-        s = Math.hypot(at.x - v.x, at.z - v.z);
-        for (const b of towers) s += Math.max(0, 16 - Math.hypot(b.x - at.x, b.z - at.z)) * 2;
-      } else if (kind === 'fabrik' || kind === 'kaserne') s = Math.abs(dHome - 15) + Math.hypot(at.x - this.front.x, at.z - this.front.z) * 0.4;
-      else s = Math.abs(dHome - 17) + Math.max(0, 40 - Math.hypot(at.x - this.front.x, at.z - this.front.z)) * 0.5;
+        s = hypot(at.x - v.x, at.z - v.z);
+        for (const b of towers) s += Math.max(0, 16 - hypot(b.x - at.x, b.z - at.z)) * 2;
+      } else if (kind === 'fabrik' || kind === 'kaserne') s = Math.abs(dHome - 15) + hypot(at.x - this.front.x, at.z - this.front.z) * 0.4;
+      else s = Math.abs(dHome - 17) + Math.max(0, 40 - hypot(at.x - this.front.x, at.z - this.front.z)) * 0.5;
       if (s < bs && w.canPlace(side, kind, at).ok) { bs = s; best = at; }
     }
     return best;
@@ -413,8 +414,8 @@ export class Computer {
     // Geschütztürme und Flugabwehr rund um ein Ziel schrecken ab
     const abwehr = (x: number, z: number): number => {
       let n = 0;
-      for (const k of this.known.values()) if (k.kind === 'turm' && Math.hypot(k.x - x, k.z - z) < 22) n += 1;
-      for (const f of w.units) if (f.side !== side && !f.dead && (f.kind === 'flak' || f.kind === 'flakburg') && Math.hypot(f.x - x, f.z - z) < 26 && w.visible(side, f)) n += f.kind === 'flak' ? 1 : 1.6;
+      for (const k of this.known.values()) if (k.kind === 'turm' && hypot(k.x - x, k.z - z) < 22) n += 1;
+      for (const f of w.units) if (f.side !== side && !f.dead && (f.kind === 'flak' || f.kind === 'flakburg') && hypot(f.x - x, f.z - z) < 26 && w.visible(side, f)) n += f.kind === 'flak' ? 1 : 1.6;
       return n;
     };
     const hunters = ready.filter((u) => u.kind === 'raketer'), bombers = ready.filter((u) => u.kind === 'jet');
@@ -432,8 +433,8 @@ export class Computer {
     const worth: Partial<Record<string, number>> = { turm: 30, flugplatz: 28, hubplatz: 24, geschuetz: 30, schmiede: 30, fabrik: 28, lage: 26, kaserne: 20, kraftwerk: 20, salzwerk: 14, kommando: 12, blockwerk: 62, grubenkopf: 62, schwarmhof: 62 };
     let best = -1, bs = -Infinity;
     for (const [id, k] of this.known) {
-      let s = (worth[k.kind] ?? 10) + this.rng() * 14 - Math.hypot(k.x - this.home.x, k.z - this.home.z) * 0.05;
-      for (const a of this.active) { const at = a.target ?? a.stage; if (at && Math.hypot(at.x - k.x, at.z - k.z) < 34) s += k.kind === 'turm' ? 30 : 8; }
+      let s = (worth[k.kind] ?? 10) + this.rng() * 14 - hypot(k.x - this.home.x, k.z - this.home.z) * 0.05;
+      for (const a of this.active) { const at = a.target ?? a.stage; if (at && hypot(at.x - k.x, at.z - k.z) < 34) s += k.kind === 'turm' ? 30 : 8; }
       s -= abwehr(k.x, k.z) * 11;
       if (s > bs) { bs = s; best = id; }
     }
@@ -461,7 +462,7 @@ export class Computer {
       }
       // Hubschrauber setzen selbst ab; das Flugzeug wirft über dem Ziel ab
       if (c && !c.dead && c.aboard && t - lift.t < 60) {
-        if (!isJet(c.kind) && (Math.hypot(c.x - lift.at.x, c.z - lift.at.z) < 5 || c.hp < c.maxHp * 0.35) && w.command(side, { type: 'leave', ids: [c.id] }).ok) w.command(side, { type: 'move', ids: [c.id], to: this.home });
+        if (!isJet(c.kind) && (hypot(c.x - lift.at.x, c.z - lift.at.z) < 5 || c.hp < c.maxHp * 0.35) && w.command(side, { type: 'leave', ids: [c.id] }).ok) w.command(side, { type: 'move', ids: [c.id], to: this.home });
         return;
       }
       if (crew.length) w.command(side, { type: 'move', ids: crew.map((u) => u.id), to: lift.target, attackMove: true });
@@ -473,17 +474,17 @@ export class Computer {
     if (!c) return;
     const busy = new Set<number>(this.raid.ids);
     for (const a of this.active) for (const id of a.ids) busy.add(id);
-    const crew = w.units.filter((u) => u.side === side && u.trupp && !u.script && u.weapon && !busy.has(u.id) && u.id !== this.scout && w.isIdle(u) && Math.hypot(u.x - c.x, u.z - c.z) < 45).sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z) || a.id - b.id).slice(0, 2);
+    const crew = w.units.filter((u) => u.side === side && u.trupp && !u.script && u.weapon && !busy.has(u.id) && u.id !== this.scout && w.isIdle(u) && hypot(u.x - c.x, u.z - c.z) < 45).sort((a, b) => hypot(a.x - c.x, a.z - c.z) - hypot(b.x - c.x, b.z - c.z) || a.id - b.id).slice(0, 2);
     if (crew.length < 2) return;
     let target: Vec2 | null = null, bs = -Infinity;
     for (const k of this.known.values()) {
       let s = (k.kind === 'salzwerk' ? 30 : k.kind === 'kraftwerk' ? 26 : k.kind === 'turm' || k.kind === 'minen' || k.kind === 'bunker' ? -40 : 12) + this.rng() * 10;
-      for (const o of this.known.values()) if ((o.kind === 'turm' || o.kind === 'bunker') && Math.hypot(o.x - k.x, o.z - k.z) < 26) s -= 18;
+      for (const o of this.known.values()) if ((o.kind === 'turm' || o.kind === 'bunker') && hypot(o.x - k.x, o.z - k.z) < 26) s -= 18;
       if (s > bs) { bs = s; target = { x: k.x, z: k.z }; }
     }
     if (!target || bs < 0) return;
     // auf der Seite absetzen, die der Mitte der gegnerischen Basis abgewandt ist
-    const dx = target.x - this.enemy.x, dz = target.z - this.enemy.z, l = Math.hypot(dx, dz) || 1, m = w.size - 6;
+    const dx = target.x - this.enemy.x, dz = target.z - this.enemy.z, l = hypot(dx, dz) || 1, m = w.size - 6;
     const at = { x: Math.min(m, Math.max(6, target.x + (dx / l) * 11)), z: Math.min(m, Math.max(6, target.z + (dz / l) * 11)) };
     if (w.command(side, { type: 'enter', ids: crew.map((u) => u.id), targetId: c.id }).ok) this.lift = { id: c.id, crew: crew.map((u) => u.id), at, target, t, off: false };
     else this.nextLift = t + 15;
@@ -638,10 +639,10 @@ export class Computer {
     let threat: Vec2 | null = null;
     const crew = this.builders();
     const al = w.alarm[side];
-    if (t - al.t < 6 && Math.hypot(al.x - this.home.x, al.z - this.home.z) < 70) threat = al;
+    if (t - al.t < 6 && hypot(al.x - this.home.x, al.z - this.home.z) < 70) threat = al;
     if (!threat) for (const u of w.units) {
       if (u.side === side || !u.weapon || isJet(u.kind) || !w.visible(side, u)) continue;
-      if (w.buildings.some((b) => b.side === side && b.kind !== 'haus' && Math.hypot(b.x - u.x, b.z - u.z) < 32) || crew.some((b) => Math.hypot(b.x - u.x, b.z - u.z) < 22)) { threat = u; break; }
+      if (w.buildings.some((b) => b.side === side && b.kind !== 'haus' && hypot(b.x - u.x, b.z - u.z) < 32) || crew.some((b) => hypot(b.x - u.x, b.z - u.z) < 22)) { threat = u; break; }
     }
     if (threat) {
       if (cfg.retreat && this.active.length) {
@@ -672,7 +673,7 @@ export class Computer {
     if (post && t > post.until) this.outpost = null;
     else if (post && !post.sent && !threat && cfg.retreat) {
       post.sent = true;
-      const ids = home.filter((u) => u.weapon).sort((a, b) => Math.hypot(a.x - post.at.x, a.z - post.at.z) - Math.hypot(b.x - post.at.x, b.z - post.at.z) || a.id - b.id).slice(0, 4).map((u) => u.id);
+      const ids = home.filter((u) => u.weapon).sort((a, b) => hypot(a.x - post.at.x, a.z - post.at.z) - hypot(b.x - post.at.x, b.z - post.at.z) || a.id - b.id).slice(0, 4).map((u) => u.id);
       if (ids.length) w.command(side, { type: 'move', ids, to: this.toward(post.at, this.enemy, 7), attackMove: true });
     }
 
@@ -716,7 +717,7 @@ export class Computer {
     }
     const mid = { x: gang.reduce((n, u) => n + u.x, 0) / gang.length, z: gang.reduce((n, u) => n + u.z, 0) / gang.length }, ids = gang.map((u) => u.id);
     let danger = this.visibleFoes(mid, 26);
-    for (const b of w.buildings) if (b.side !== side && b.weapon && !b.jammed && Math.hypot(b.x - mid.x, b.z - mid.z) < 24 && w.visible(side, b)) danger += BUILDINGS.turm.cost;
+    for (const b of w.buildings) if (b.side !== side && b.weapon && !b.jammed && hypot(b.x - mid.x, b.z - mid.z) < 24 && w.visible(side, b)) danger += BUILDINGS.turm.cost;
     if (gang.length * 2 <= raid.size || t - raid.since > 90 || danger > gang.length * UNITS.geleit.cost * (raid.via ? 1.2 : 2)) {
       raid.ids.clear();
       this.nextRaid = t + (cfg.retreat ? 60 : 180);
@@ -724,13 +725,13 @@ export class Computer {
       return;
     }
     if (raid.via) {
-      if (Math.hypot(mid.x - raid.via.x, mid.z - raid.via.z) > 12 && !gang.every((u) => w.isIdle(u))) return;
+      if (hypot(mid.x - raid.via.x, mid.z - raid.via.z) > 12 && !gang.every((u) => w.isIdle(u))) return;
       raid.via = null;
       w.command(side, { type: 'move', ids, to: this.raidSpot(t) });
       return;
     }
     let best: Ent | null = null, bd = 40;
-    for (const u of w.units) if (u.side !== side && u.kind === 'laster' && !u.dead && w.visible(side, u)) { const d = Math.hypot(u.x - mid.x, u.z - mid.z); if (d < bd) { bd = d; best = u; } }
+    for (const u of w.units) if (u.side !== side && u.kind === 'laster' && !u.dead && w.visible(side, u)) { const d = hypot(u.x - mid.x, u.z - mid.z); if (d < bd) { bd = d; best = u; } }
     if (best) { if (gang.some((u) => u.targetId === null || w.ent(u.targetId)?.kind !== 'laster')) w.command(side, { type: 'attack', ids, targetId: best.id }); }
     else if (gang.every((u) => w.isIdle(u))) w.command(side, { type: 'move', ids, to: this.raidSpot(t) });
   }
@@ -740,7 +741,7 @@ export class Computer {
     const { w, home } = this;
     if (this.prey && t - this.prey.t < 90) return { x: this.prey.x, z: this.prey.z };
     let best: Vec2 = home, bd = Infinity;
-    for (const s of w.salts()) { const d = Math.hypot(s.x - home.x, s.z - home.z); if (d < bd) { bd = d; best = s; } }
+    for (const s of w.salts()) { const d = hypot(s.x - home.x, s.z - home.z); if (d < bd) { bd = d; best = s; } }
     return { x: this.w.size - best.x, z: this.w.size - best.z };
   }
 
@@ -753,7 +754,7 @@ export class Computer {
     const bunker = w.buildings.find((b) => b.side === side && b.kind === 'bunker' && b.progress >= 1 && !b.dead && b.aboard < 2);
     const hq = bunker ?? w.buildings.find((b) => b.side === side && b.kind === 'kommando' && b.progress >= 1 && !b.dead);
     if (!hq || (!bunker && (hq.aboard >= (cfg.tech.max > 3 ? 2 : 1) || this.count('lage') < 1))) return;
-    const u = w.units.find((o) => o.side === side && (o.kind === 'schuetzen' || o.kind === 'raketen') && !o.script && !o.dead && w.isIdle(o) && Math.hypot(o.x - hq.x, o.z - hq.z) < 40);
+    const u = w.units.find((o) => o.side === side && (o.kind === 'schuetzen' || o.kind === 'raketen') && !o.script && !o.dead && w.isIdle(o) && hypot(o.x - hq.x, o.z - hq.z) < 40);
     if (u) w.command(side, { type: 'enter', ids: [u.id], targetId: hq.id });
   }
 
@@ -766,7 +767,7 @@ export class Computer {
       let best: Ent | null = null, bd = 30;
       for (const b of w.buildings) {
         if (b.side === side || b.dead || b.progress < 1 || b.kind === 'turm' || b.kind === 'haus' || !w.visible(side, b)) continue;
-        const d = Math.hypot(b.x - u.x, b.z - u.z);
+        const d = hypot(b.x - u.x, b.z - u.z);
         if (d < bd && !this.risky(b)) { bd = d; best = b; }
       }
       if (best) w.command(side, { type: 'capture', ids: [u.id], targetId: best.id });
@@ -779,7 +780,7 @@ export class Computer {
     if (!FACTIONS[this.fac].salvage || !w.state.wrecks.size) return;
     const taken = new Set<number>();
     for (const u of w.units) if (u.side === side && u.state === 'salvage' && u.wreckId !== null) taken.add(u.wreckId);
-    const near = (a: Vec2, b: Vec2): number => Math.hypot(a.x - b.x, a.z - b.z);
+    const near = (a: Vec2, b: Vec2): number => hypot(a.x - b.x, a.z - b.z);
     for (const u of w.units) {
       if (u.side !== side || u.kind !== 'pioniere' || u.script || u.dead || u.state === 'salvage' || u.state === 'repair' || u.state === 'capture') continue;
       // wer in der Basis steht, fährt weiter hinaus als wer mit einer Welle marschiert
@@ -816,7 +817,7 @@ export class Computer {
       }
     }
     const idle = us.filter((u) => w.isIdle(u));
-    const there = a.target && Math.hypot(mid.x - a.target.x, mid.z - a.target.z) < 12;
+    const there = a.target && hypot(mid.x - a.target.x, mid.z - a.target.z) < 12;
     if (!a.target || idle.length > us.length * 0.6 || there) {
       const target = this.pickTarget(mid);
       const ids = (a.target && !there ? idle : us.filter((u) => u.targetId === null)).map((u) => u.id);
@@ -860,7 +861,7 @@ export class Computer {
       for (const s of spots) { const n = worth(s); if (n >= v) { v = n; top = { x: s.x, z: s.z }; } }
       return top;
     };
-    const near = (a: Vec2, b: Vec2, d: number): boolean => Math.hypot(a.x - b.x, a.z - b.z) <= d;
+    const near = (a: Vec2, b: Vec2, d: number): boolean => hypot(a.x - b.x, a.z - b.z) <= d;
     switch (power) {
       case 'aufklaerung': {
         // vor dem Angriff das Ziel für die Haubitzen aufdecken oder verborgene Schützen suchen
@@ -912,11 +913,11 @@ export class Computer {
     }
     let best: Vec2 | null = null, top = 900;
     for (const at of this.known.values()) {
-      const heading = Math.atan2(at.x - from.x, at.z - from.z);
+      const heading = atan2(at.x - from.x, at.z - from.z);
       let n = 0;
       for (const g of goals) {
         if (power === 'steinschlag') { const c = laneCoords(at.x, at.z, heading, g); if (Math.abs(c.along) < LANE && Math.abs(c.across) < LANE_HALF) n += g.v; }
-        else if (Math.hypot(g.x - at.x, g.z - at.z) < r) n += g.v;
+        else if (hypot(g.x - at.x, g.z - at.z) < r) n += g.v;
       }
       if (n > top) { top = n; best = { x: at.x, z: at.z }; }
     }
@@ -930,8 +931,8 @@ export class Computer {
       if (!z.strike || w.state.time > z.from + 4) continue;
       const foe = z.side !== side, lane = z.power === 'steinschlag', help: UnitKind | null = !foe ? null : z.power === 'grubenbruch' ? 'pioniere' : z.power === 'frachtschwarm' ? 'flak' : null;
       if (help) {
-        const crew = w.units.filter((u) => u.side === side && u.kind === help && !u.script && !u.dead && u.state !== 'capture' && Math.hypot(u.x - z.x, u.z - z.z) < 70);
-        const late = crew.filter((u) => Math.hypot(u.x - z.x, u.z - z.z) > z.r - 2 && !(u.goal && Math.hypot(u.goal.x - z.x, u.goal.z - z.z) < z.r));
+        const crew = w.units.filter((u) => u.side === side && u.kind === help && !u.script && !u.dead && u.state !== 'capture' && hypot(u.x - z.x, u.z - z.z) < 70);
+        const late = crew.filter((u) => hypot(u.x - z.x, u.z - z.z) > z.r - 2 && !(u.goal && hypot(u.goal.x - z.x, u.goal.z - z.z) < z.r));
         if (late.length) w.command(side, { type: 'move', ids: late.slice(0, 4).map((u) => u.id), to: { x: z.x, z: z.z } });
       }
       // Drohnen suchen sich ihre Ziele selbst, weglaufen lohnt nicht
@@ -939,7 +940,7 @@ export class Computer {
       for (const u of w.units) {
         if (u.side !== side || u.script || u.dead || u.air || u.kind === help || u.host) continue;
         const inside = (p: Vec2, pad: number): boolean => {
-          if (!lane) return Math.hypot(p.x - z.x, p.z - z.z) < z.r + pad;
+          if (!lane) return hypot(p.x - z.x, p.z - z.z) < z.r + pad;
           const c = laneCoords(z.x, z.z, z.strike!.heading, p);
           return Math.abs(c.along) < LANE + pad && Math.abs(c.across) < LANE_HALF + pad;
         };
@@ -947,9 +948,9 @@ export class Computer {
         let to: Vec2;
         if (lane) {
           const h = z.strike!.heading, c = laneCoords(z.x, z.z, h, u), k = (c.across < 0 ? -1 : 1) * (LANE_HALF + 5) - c.across;
-          to = { x: u.x + Math.cos(h) * k, z: u.z - Math.sin(h) * k };
+          to = { x: u.x + cos(h) * k, z: u.z - sin(h) * k };
         } else {
-          const d = Math.hypot(u.x - z.x, u.z - z.z), k = (z.r + 6) / (d || 1);
+          const d = hypot(u.x - z.x, u.z - z.z), k = (z.r + 6) / (d || 1);
           to = d ? { x: z.x + (u.x - z.x) * k, z: z.z + (u.z - z.z) * k } : this.home;
         }
         w.command(side, { type: 'move', ids: [u.id], to });
@@ -963,8 +964,8 @@ export class Computer {
     for (const z of w.state.zones) {
       if (z.power !== 'trommelfeuer') continue;
       for (const u of w.units) {
-        const d = Math.hypot(u.x - z.x, u.z - z.z);
-        if (u.side !== side || u.script || d > z.r + 1 || (u.goal && Math.hypot(u.goal.x - z.x, u.goal.z - z.z) > z.r + 2)) continue;
+        const d = hypot(u.x - z.x, u.z - z.z);
+        if (u.side !== side || u.script || d > z.r + 1 || (u.goal && hypot(u.goal.x - z.x, u.goal.z - z.z) > z.r + 2)) continue;
         const k = (z.r + 6) / (d || 1);
         w.command(side, { type: 'move', ids: [u.id], to: d ? { x: z.x + (u.x - z.x) * k, z: z.z + (u.z - z.z) * k } : this.home });
       }
@@ -975,7 +976,7 @@ export class Computer {
   private pickTarget(from: Vec2): Vec2 {
     let best: Vec2 | null = null, bs = Infinity;
     for (const k of this.known.values()) {
-      const s = Math.hypot(k.x - from.x, k.z - from.z) + (k.kind === 'turm' ? 12 : k.kind === 'haus' ? 40 : 0) - (isSonderbau(k.kind as BuildingKind) ? 40 : 0);
+      const s = hypot(k.x - from.x, k.z - from.z) + (k.kind === 'turm' ? 12 : k.kind === 'haus' ? 40 : 0) - (isSonderbau(k.kind as BuildingKind) ? 40 : 0);
       if (s < bs) { bs = s; best = { x: k.x, z: k.z }; }
     }
     if (best) return best;
@@ -985,7 +986,7 @@ export class Computer {
     for (let i = 0; i < this.seen.length; i++) {
       const x = (i % this.k) * 16 + 8, z = Math.floor(i / this.k) * 16 + 8;
       if (x > this.w.size - 4 || z > this.w.size - 4 || w.state.map.blocked[Math.floor(z / TILE) * this.w.n + Math.floor(x / TILE)]) continue;
-      const s = this.seen[i]! + Math.hypot(x - this.enemy.x, z - this.enemy.z) * 1.5;
+      const s = this.seen[i]! + hypot(x - this.enemy.x, z - this.enemy.z) * 1.5;
       if (s < bs) { bs = s; cell = i; }
     }
     return { x: (cell % this.k) * 16 + 8, z: Math.floor(cell / this.k) * 16 + 8 };
@@ -1011,9 +1012,9 @@ export class Computer {
     let cell = -1, bs = Infinity;
     for (let i = 0; i < this.seen.length; i++) {
       const x = (i % this.k) * 16 + 8, z = Math.floor(i / this.k) * 16 + 8;
-      const dE = Math.hypot(x - this.enemy.x, z - this.enemy.z);
+      const dE = hypot(x - this.enemy.x, z - this.enemy.z);
       if (dE < 62 || w.state.map.blocked[Math.floor(z / TILE) * this.w.n + Math.floor(x / TILE)]) continue;
-      const v = this.seen[i]! + Math.hypot(x - s.x, z - s.z) * 0.8;
+      const v = this.seen[i]! + hypot(x - s.x, z - s.z) * 0.8;
       if (v < bs) { bs = v; cell = i; }
     }
     if (cell >= 0) w.command(side, { type: 'move', ids: [s.id], to: { x: (cell % this.k) * 16 + 8, z: Math.floor(cell / this.k) * 16 + 8 } });

@@ -7,6 +7,7 @@ import type { Army } from './army';
 import { SHAPE, type Decals, type Effects } from './fx';
 import { SUN } from './materials';
 
+import { gegner } from '../shared/seite';
 type PowerEvent = Extract<GameEvent, { type: 'power' }>;
 /** Vorwarnzeit des Trommelfeuers in Sekunden; das Gebiet steht so lange schon vor seinem Beginn (from) in state.zones */
 const WARNUNG = 3;
@@ -34,7 +35,7 @@ export class Zonen {
       if (z.strike) { this.schlag(z, state, dt, time, vx0, vx1, vz0, vz1); continue; }
       // Fremde Gebiete sieht man dort, wo man hinsieht. Vor Trommelfeuer wird immer gewarnt.
       const sicht = state.fog[tileIndex(this.map, z.x, z.z)] === 2;
-      if (z.side === 1 && !sicht && z.power !== 'trommelfeuer') continue;
+      if (z.side === gegner && !sicht && z.power !== 'trommelfeuer') continue;
       if (z.x < vx0 - pad || z.x > vx1 + pad || z.z < vz0 - pad || z.z > vz1 + pad) continue;
       this.zone(z, state, dt, time);
     }
@@ -60,7 +61,7 @@ export class Zonen {
 
   private zone(z: PowerZone, state: GameState, dt: number, time: number): void {
     const [r, g, b] = FARBE[z.power], t = state.time - z.from + (z.power === 'trommelfeuer' ? WARNUNG : 0), rest = z.until - state.time, d = this.dec, a = Math.min(t * 4, 1) * Math.min(rest * 1.5, 1);
-    if (z.side === 1) this.army.circle(z.x, z.z, z.r * 0.95, -time * 2, 1, 0.2, 0.12, 0.5 * a, 0.45);
+    if (z.side === gegner) this.army.circle(z.x, z.z, z.r * 0.95, -time * 2, 1, 0.2, 0.12, 0.5 * a, 0.45);
     if (z.power === 'aufklaerung') {
       this.army.circle(z.x, z.z, z.r, time * 2, r, g, b, 0.8 * a);
       this.flugzeug(z, t, rest, time);
@@ -224,7 +225,7 @@ export class Zonen {
 
   /** Einmalige Zeichen beim Auslösen */
   power(e: PowerEvent, state: GameState, seen: boolean): void {
-    if (e.side === 1 && !seen && !isSuper(e.power)) return;
+    if (e.side === gegner && !seen && !isSuper(e.power)) return;
     const [r, g, b] = FARBE[e.power], d = this.dec, y = heightAt(this.map, e.x, e.z);
     d.timed(SHAPE.wave, e.x, e.z, 1, 5, 0.7, r, g, b, 0.8);
     if (e.power !== 'konvoi') return;

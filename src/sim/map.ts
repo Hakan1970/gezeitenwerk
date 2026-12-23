@@ -1,3 +1,4 @@
+import { sin, cos, hypot, tanh, rundeck } from '../shared/mathe';
 import type { GameMap, MapKind, Vec2 } from '../shared/types';
 import { tileIndex } from '../shared/terrain';
 import { neueKarte } from './karten';
@@ -18,7 +19,7 @@ export const RAIL_CLEAR = 2.2;
  * Der Linienzug ist punktsymmetrisch und endet genau auf dem Rand.
  */
 function layRail(SIZE: number, lean: number, bend: number): Vec2[] {
-  const L = 0.65 * SIZE, at = (v: number): Vec2 => uv(-lean * (v / L) + bend * Math.sin((v / L) * Math.PI * 2), v, SIZE);
+  const L = 0.65 * SIZE, at = (v: number): Vec2 => uv(-lean * (v / L) + bend * sin((v / L) * Math.PI * 2), v, SIZE);
   const mirror = (p: Vec2): Vec2 => ({ x: SIZE - p.x, z: SIZE - p.z });
   const inside = (p: Vec2): boolean => p.x >= 0 && p.z >= 0 && p.x <= SIZE && p.z <= SIZE;
   let end = SIZE * 0.5625;
@@ -64,7 +65,7 @@ function attempt(seed: number, kind: MapKind, N: number, rich: number | null): W
     ? [{ v: -52 + j(5), w: 9 + rng() * 2 }, { v: s * (9 + rng() * 5), w: 10 + rng() * 2 }, { v: 52 + j(5), w: 9 + rng() * 2 }]
     : [{ v: -34 + j(6), w: 11 + rng() * 2 }, { v: 34 + j(6), w: 11 + rng() * 2 }];
   const phase = rng() * 6.28, RU = RIDGE * (big ? 1.45 : 1);
-  const bendU = (v: number): number => -RU + 2.5 * (big ? 2 : 1) * Math.sin(v / (17 * K) + phase);
+  const bendU = (v: number): number => -RU + 2.5 * (big ? 2 : 1) * sin(v / (17 * K) + phase);
   let from = -100 * K;
   const wall = (a: number, b: number): void => {
     // in kurzen, versetzten Stücken, damit der Grat nicht wie eine Mauer wirkt
@@ -126,11 +127,11 @@ function attempt(seed: number, kind: MapKind, N: number, rich: number | null): W
     const noise = n1(x, z) * 0.75 + n2(x, z) * 0.4 + n3(x, z) * 0.1;
     // die Hochebene fällt von den Basen über die Pässe sanft zum Bahntal ab
     const u = Math.abs((x - z) * R2);
-    let h = 0.15 + 1.55 * smooth((u - 14) / 30) + Math.tanh(noise * 1.3) * (kind === 'pfanne' ? 0.35 : 0.7);
+    let h = 0.15 + 1.55 * smooth((u - 14) / 30) + tanh(noise * 1.3) * (kind === 'pfanne' ? 0.35 : 0.7);
     for (const c of wadis) h -= c.h * (1 - smooth(capsuleDist(c, x, z) / c.r)) * 0.6;
-    for (const p of pans) h += (p.h + noise * 0.08 - h) * (1 - smooth((Math.hypot(x - p.x, z - p.z) - p.r) / 6));
+    for (const p of pans) h += (p.h + noise * 0.08 - h) * (1 - smooth((hypot(x - p.x, z - p.z) - p.r) / 6));
     for (const [bx, bz] of [[start0.x, start0.z], [SIZE - start0.x, SIZE - start0.z]] as const) {
-      const d = Math.pow(Math.pow(Math.abs(x - bx), 4) + Math.pow(Math.abs(z - bz), 4), 0.25);
+      const d = rundeck(x - bx, z - bz);
       const k = 1 - smooth((d - 29) / 13);
       h += (baseH + noise * 0.22 - h) * k;
     }
@@ -197,11 +198,11 @@ function attempt(seed: number, kind: MapKind, N: number, rich: number | null): W
     const placed: Vec2[] = [];
     for (let k = 0; k < 160 && placed.length < count; k++) {
       const a = rng() * Math.PI * 2, d = Math.sqrt(rng()) * (spread + k * 0.04);
-      const x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d;
+      const x = c.x + cos(a) * d, z = c.z + sin(a) * d;
       if (x < 6 || z < 6 || x > SIZE - 6 || z > SIZE - 6) continue;
       let ok = true;
       for (let dz = -1; dz <= 1 && ok; dz++) for (let dx = -1; dx <= 1; dx++) if (blocked[tileIndex(map, x + dx * TILE, z + dz * TILE)]) { ok = false; break; }
-      for (const p of placed) if (Math.hypot(p.x - x, p.z - z) < 3.6) ok = false;
+      for (const p of placed) if (hypot(p.x - x, p.z - z) < 3.6) ok = false;
       if (lineDist(rail, x, z) < 5) ok = false;
       if (ok) placed.push({ x, z });
     }

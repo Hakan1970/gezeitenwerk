@@ -3,6 +3,7 @@ import { armed, mender, type Controller, type Pick } from './controller';
 import { css, reducedMotion, vibrate } from './dom';
 import { settings } from './settings';
 
+import { ich } from '../shared/seite';
 export interface InputHooks {
   /** Overlay offen: Spielfeld ignoriert alles */
   blocked(): boolean;
@@ -131,7 +132,7 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
     }
     const o = p.enemy ?? p.ownB;
     if (!o && p.wreck) hooks.wreck(p.wreck, x, y);
-    if (o) { if (o.side === 0) last.id = o.id; ctl.select([o.id]); } else ctl.clear();
+    if (o) { if (o.side === ich) last.id = o.id; ctl.select([o.id]); } else ctl.clear();
   }
 
   // ---- Maus --------------------------------------------------------------
@@ -170,11 +171,11 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
     const o = p.own ?? p.enemy ?? p.ownB;
     if (!o) { if (!s.shift) ctl.clear(); return; }
     // Doppelklick oder Strg: alle derselben Art, mit Umschalt zur Auswahl dazu
-    if (o.side === 0 && (e.ctrlKey || e.metaKey || (click.kind === o.kind && t - click.t < 350 && Math.hypot(click.x - e.clientX, click.y - e.clientY) < 8))) {
+    if (o.side === ich && (e.ctrlKey || e.metaKey || (click.kind === o.kind && t - click.t < 350 && Math.hypot(click.x - e.clientX, click.y - e.clientY) < 8))) {
       ctl.selectKind(o, s.shift); click.t = 0; return;
     }
-    click = { t, x: e.clientX, y: e.clientY, kind: o.side === 0 ? o.kind : '' };
-    if (s.shift && o.side === 0) ctl.toggle(o.id); else ctl.select([o.id]);
+    click = { t, x: e.clientX, y: e.clientY, kind: o.side === ich ? o.kind : '' };
+    if (s.shift && o.side === ich) ctl.toggle(o.id); else ctl.select([o.id]);
   }
 
   const isTouch = (e: PointerEvent) => e.pointerType !== 'mouse';

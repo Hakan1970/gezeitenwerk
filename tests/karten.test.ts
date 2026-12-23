@@ -129,11 +129,11 @@ describe('Neue Landschaften', () => {
 });
 
 describe('Alte Karten', () => {
-  // Missionen hängen an diesen Karten: Höhen, Sperren und Salz müssen bitgenau so bleiben
+  // Missionen hängen an diesen Karten: Höhen, Sperren und Salz müssen in jedem Browser bitgenau so bleiben
   it.each([
-    ['paesse', 64, null, 1, '53acb16af2acce9d'],
+    ['paesse', 64, null, 1, '21ed5b6b7fec1175'],
     ['paesse', 64, null, 42, '1a276069e536771e'],
-    ['paesse', 96, 0.9, 7, '8ed8b71d92e5520e'],
+    ['paesse', 96, 0.9, 7, '85e6284b5999540f'],
     ['pfanne', 64, 0.9, 3, '93370b04075cac51'],
     ['pfanne', 96, 1.25, 42, '5b7d27dbb0e8bb29'],
     ['schlucht', 64, 0.65, 17, '1595a7613fecf484'],
