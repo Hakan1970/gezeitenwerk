@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MAX_ZOOM, MIN_ZOOM, TICK, UNITS, isUnitKind, liftOf, schneeAuf } from '../shared/data';
 import { heightAt, tileIndex } from '../shared/terrain';
-import { START, STUFEN, Takt } from './takt';
+import { START, STUFEN, Takt, auto } from './takt';
 import type { CameraState, GameEvent, GameState, Kind, Quality, Renderer, Umwelt, Vec2 } from '../shared/types';
 import { Army } from './army';
 import { Bars, Decals, Effects, SHAPE } from './fx';
@@ -36,7 +36,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   const noise = noiseTexture(), fow = new Fow(map.n);
   const sh: Shared = {
     uFow: { value: fow.tex }, uNoise: { value: noise }, uSize: { value: map.size }, uTime: { value: 0 }, uSun: { value: SUN }, uHaze: { value: HAZE }, uFern: { value: new THREE.Color() }, uFenster: { value: 0 }, uSchnee: { value: schneeAuf(state.map.kind, state.umwelt.jahreszeit) },
-    uDunst: { value: new THREE.Vector4() }, uZug: { value: new THREE.Vector4(0, 0, 1, 0) }, uGlanz: { value: 1 },
+    uDunst: { value: new THREE.Vector4() }, uZug: { value: new THREE.Vector4(0, 0, 1, 0) }, uGlanz: { value: 1 }, uKorn: { value: 1 },
   };
   const sun = new THREE.DirectionalLight(0xffc68c, 4.1);
   sun.castShadow = true; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.camera.near = 1; sun.shadow.camera.far = 170;
@@ -61,14 +61,16 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   for (const e of state.entities.values()) if (e.side === ich && e.kind === 'kommando') { camera.x = e.x; camera.z = e.z; break; }
 
   const takt = new Takt();
-  let quality: Quality = coarse ? 'mittel' : 'hoch', stufe: number = START[quality], bild = 0, lost = false, disposed = false;
+  const geraet = navigator as Navigator & { deviceMemory?: number }, frei = auto(coarse, geraet.hardwareConcurrency, geraet.deviceMemory);
+  const beste = () => (quality === 'auto' ? frei.best : START[quality]);
+  let quality: Quality = 'auto', stufe: number = frei.start, gemessen = 60, bild = 0, lost = false, disposed = false;
   let time = 0, lastClock = -1, shadowR = 0;
   let schattenR = -1, letzter = -1;
   let cssW = 1, cssH = 1, left = 0, top = 0;
 
   const applyQuality = () => {
     const q = STUFEN[stufe]!, s = q.schatten;
-    fx.budget = q.teilchen;
+    fx.budget = q.teilchen; sh.uKorn.value = q.koernung ? 1 : 0;
     if (sun.shadow.mapSize.x !== s) { sun.shadow.map?.dispose(); sun.shadow.map = null; sun.shadow.mapSize.set(s, s); }
     for (const m of ground.small) m.castShadow = q.klein;
     shadowR = 0; schattenR = -1;
@@ -152,7 +154,8 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   canvas.addEventListener('webglcontextlost', onLost); canvas.addEventListener('webglcontextrestored', onBack);
 
   const watchSpeed = (dt: number) => {
-    const neu = Math.min(Math.max(stufe + takt.schritt(dt), START[quality]), STUFEN.length - 1);
+    gemessen += (1 / Math.max(dt, 0.001) - gemessen) * Math.min(dt, 0.2);
+    const neu = Math.min(Math.max(stufe + takt.schritt(dt), beste()), STUFEN.length - 1);
     if (neu !== stufe) { stufe = neu; applyQuality(); }
   };
   const seen = (x: number, z: number) => state.fog[tileIndex(map, x, z)] === 2 || (!!state.mission?.szene && Math.hypot(x - camera.x, z - camera.z) < 70);
@@ -173,10 +176,16 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   };
 
   applyQuality(); footprint();
+  // Alle Shader übersetzen, solange das Ladebild steht: sonst stockt die Partie beim ersten Feuergefecht und bei der ersten Bauvorschau
+  gl.compile(scene, cam3);
 
   return {
     camera, resize,
-    setQuality(q) { quality = q; stufe = START[q]; takt.neu(); applyQuality(); },
+    setQuality(q, zuletzt = null, bilder = 60) {
+      quality = q; stufe = q === 'auto' ? Math.min(Math.max(zuletzt ?? frei.start, frei.best), STUFEN.length - 1) : START[q];
+      takt.neu(bilder); applyQuality();
+    },
+    messwert: () => ({ fps: gemessen, stufe, von: STUFEN.length }),
 
     render(st, view, alpha, dt) {
       if (lost || disposed) return;
@@ -267,6 +276,21 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
             fx.gewinn(e.x, y, e.z, 7); dec.timed(SHAPE.wave, e.x, e.z, 0.6, 3, 0.7, 1, 0.8, 0.45, 0.6);
             break;
           }
+          case 'gekapert': { const c = army.farbe[e.side]!; if (seen(e.x, e.z)) { dec.timed(SHAPE.wave, e.x, e.z, 1, 6, 0.9, c[0]! * 1.4, c[1]! * 1.4, c[2]! * 1.4, 0.9); for (let i = 0; i < 6; i++) fx.dust(e.x + Math.sin(i) * 1.4, heightAt(map, e.x, e.z), e.z + Math.cos(i) * 1.4, 1.2); } break; }
+          case 'geraeumt': {
+            if (!seen(e.x, e.z)) break;
+            const y = heightAt(map, e.x, e.z);
+            for (let i = 0; i < 12; i++) { const a = i * 0.5236; fx.smoke(e.x + Math.sin(a) * 1.8, y + 1 + (i % 3) * 0.9, e.z + Math.cos(a) * 1.8, 1.5, 0.9); }
+            break;
+          }
+          case 'ruine': {
+            if (!seen(e.x, e.z)) break;
+            const y = heightAt(map, e.x, e.z);
+            fx.explode(e.x, e.z, 1.6); fx.debris(e.x, y + 2.5, e.z, 18, 2, 0.6);
+            for (let i = 0; i < 22; i++) { const a = i * 0.2856, r = 2.2 + (i % 3) * 0.7; fx.dust(e.x + Math.sin(a) * r, y + (i % 4) * 0.5, e.z + Math.cos(a) * r, 3.2); }
+            for (let i = 1; i < 5; i++) fx.later(e.x + (Math.random() - 0.5) * 4, e.z + (Math.random() - 0.5) * 4, 0.25 + i * 0.22, 0.7 + Math.random() * 0.5, 2);
+            break;
+          }
           case 'captured': { const c = army.farbe[e.side]!; if (seen(e.x, e.z)) dec.timed(SHAPE.wave, e.x, e.z, 2, 11, 1.1, c[0]! * 1.3, c[1]! * 1.3, c[2]! * 1.3, 0.8); break; }
           case 'repair': {
             if (!seen(e.tx, e.tz)) break;
@@ -317,5 +341,5 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   };
 }
 
-const DEATH: Partial<Record<string, number>> = { laster: 1.4, spaeher: 0.95, panzer: 1.6, haubitze: 1.5, bastion: 2.4, kommando: 3.4, kraftwerk: 2.3, salzwerk: 2.8, kaserne: 2.3, fabrik: 2.9, turm: 2.1, lage: 2.4, flugplatz: 3.2, moerser: 1.25, geleit: 1.3, stoerer: 1.4, bauwagen: 1.5, werkstatt: 1.4, jaeger: 1.5, sprenger: 2.4, bunker: 2.2, minen: 0.8, stollen: 2.3, mast: 2, blockwerk: 3.4, grubenkopf: 3.4, schwarmhof: 3.4,
+const DEATH: Partial<Record<string, number>> = { laster: 1.4, lkw: 1.4, spaeher: 0.95, panzer: 1.6, haubitze: 1.5, bastion: 2.4, kommando: 3.4, kraftwerk: 2.3, salzwerk: 2.8, kaserne: 2.3, fabrik: 2.9, turm: 2.1, lage: 2.4, flugplatz: 3.2, moerser: 1.25, geleit: 1.3, stoerer: 1.4, bauwagen: 1.5, werkstatt: 1.4, jaeger: 1.5, sprenger: 2.4, bunker: 2.2, minen: 0.8, stollen: 2.3, mast: 2, blockwerk: 3.4, grubenkopf: 3.4, schwarmhof: 3.4,
   hubplatz: 2.6, geschuetz: 3.1, schmiede: 3.3, belagerer: 2, werfer: 2.1, bohrer: 2.1, flakburg: 1.9, schlacke: 2 };

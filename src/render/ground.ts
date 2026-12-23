@@ -193,12 +193,13 @@ export class Ground {
         .replace('#include <common>', '#include <common>\nattribute vec4 aInfo; varying vec4 vInfo; varying vec3 vWN;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInfo = aInfo; vWN = normal;');
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec4 vInfo; varying vec3 vWN;' + land.kopf + mitSchnee(s.fragmentShader))
+        .replace('#include <common>', '#include <common>\nuniform float uKorn; varying vec4 vInfo; varying vec3 vWN;' + land.kopf + mitSchnee(s.fragmentShader))
         .replace('#include <color_fragment>', land.farbe)
         .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gwN, 0.)).xyz);');
     });
     const mesh = new THREE.Mesh(g, mat);
     mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false;
+    mesh.renderOrder = 1; // nach Gebäuden und Fahrzeugen: verdeckter Boden wird gar nicht erst berechnet
     this.trash.push(g, mat);
     return mesh;
   }

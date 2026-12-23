@@ -1,5 +1,5 @@
 import type { Cam } from './camera';
-import { armed, mender, type Controller, type Pick } from './controller';
+import { armed, kaperer, mender, type Controller, type Pick } from './controller';
 import { css, reducedMotion, vibrate } from './dom';
 import { settings } from './settings';
 
@@ -233,7 +233,7 @@ export function bindInput(ctl: Controller, cam: Cam, canvas: HTMLCanvasElement, 
     const k = e.key.toLowerCase();
     if (k === 'r' && ctl.view.ghost) ctl.turn(1);
     else if (k === 'a') { if (ctl.units().some(armed)) ctl.setMode('attack'); }
-    else if (k === 'f') { if (ctl.units().some(mender)) ctl.setMode('repair'); }
+    else if (k === 'f') { if (ctl.units().some(e => mender(e) || kaperer(e))) ctl.setMode('repair'); }
     else if (k === 'g') ctl.hop();
     else if (k === 's') ctl.stop();
     else if (k === 'd' || k === 'b') ctl.nextBuilder();

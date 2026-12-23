@@ -1,4 +1,4 @@
-import { AUSBAU, BUILDINGS, FACTIONS, POWERS, TECH_COST, UNITS, boostOf, SEATS, buildsKind, costOf, defOf, isSuper, isUnitKind, liftOf, isSonderbau, madeAt, unitsOf, type Werk } from '../shared/data';
+import { AUSBAU, BUILDINGS, KAPER_HP, KAPER_ZEIT, kaperbar, FACTIONS, POWERS, TECH_COST, UNITS, boostOf, SEATS, buildsKind, costOf, defOf, isSuper, isUnitKind, liftOf, isSonderbau, madeAt, unitsOf, type Werk } from '../shared/data';
 import { missionById } from '../campaign/missions';
 import { heightAt, tileIndex } from '../shared/terrain';
 import type { Funk, BuildingKind, Command, Entity, FactionId, House, Kind, PowerId, ResourcePoint, SaltNode, Side, TechId, UIContext, UnitKind, Vec2, Wreck } from '../shared/types';
@@ -11,10 +11,13 @@ export type Mode = 'normal' | 'attack' | 'rally' | 'repair' | 'enter';
 export interface Pick { own: Entity | null; ownB: Entity | null; enemy: Entity | null; salt: SaltNode | null; wreck: Wreck | null; /** Haus ohne Besatzung, auch zerschossen */ house: House | null }
 export type Notify = (text: string, kind?: 'info' | 'warn' | 'alarm', at?: Vec2) => void;
 
-export const armed = (e: Entity): boolean => !!UNITS[e.kind as UnitKind]?.weapon;
+/** Ein Transport-Lkw kämpft mit, sobald Trupps auf der Ladefläche sind */
+export const armed = (e: Entity): boolean => !!UNITS[e.kind as UnitKind]?.weapon || (e.kind === 'lkw' && e.aboard > 0);
 export const foot = (e: Entity): boolean => !e.isBuilding && UNITS[e.kind as UnitKind].armor === 'trupp';
 export const mender = (e: Entity): boolean => !!UNITS[e.kind as UnitKind]?.repair;
-/** nur sie erobern und bergen */
+/** übernimmt schwer beschädigte Fahrzeuge */
+export const kaperer = (e: Entity): boolean => e.kind in KAPER_ZEIT;
+/** nur sie erobern Gebäude und bergen */
 export const pionier = (e: Entity): boolean => e.kind === 'pioniere';
 export const damaged = (e: Entity): boolean => e.side === ich && e.kind !== 'haus' && e.progress >= 1 && e.hp < e.maxHp - 0.5;
 /** Baufahrzeug */
@@ -362,7 +365,7 @@ export class Controller {
     const patient = this.patient(p, sx, sy), menders = patient ? us.filter(e => mender(e) && e.id !== patient.id) : [];
     const am = this.mode === 'attack' && fighters.length > 0;
     if (this.canCapture(p) && !am) {
-      const crew = us.filter(pionier), t = p.enemy!;
+      const t = p.enemy!, crew = us.filter(t.isBuilding ? pionier : kaperer);
       if (this.send({ type: 'capture', ids: ids(crew), targetId: t.id })) this.ordered(t, 'repair', 'erobern');
       if (this.mode === 'repair') { this.mode = 'normal'; this.changed(); }
       return true;
@@ -379,7 +382,7 @@ export class Controller {
       return true;
     }
     if (this.mode === 'repair') {
-      if (!patient) { this.fail('Hier ist nichts zu reparieren und nichts zu erobern.'); return true; }
+      if (!patient) { this.fail(us.some(mender) ? 'Hier ist nichts zu reparieren und nichts zu übernehmen.' : 'Übernehmen lassen sich nur schwer beschädigte gegnerische Fahrzeuge.'); return true; }
       if (!menders.length) { this.fail('Eine Einheit kann sich nicht selbst reparieren.'); return true; }
       if (this.send({ type: 'repair', ids: ids(menders), targetId: patient.id })) this.ordered(patient, 'repair');
       this.mode = 'normal'; this.changed();
@@ -388,7 +391,7 @@ export class Controller {
     const host = this.host(p), house = !p.enemy && !host && !am && us.some(foot) ? p.house : null;
     if (house && this.settle(house, us)) return true;
     if (this.mode === 'enter' || (host && !am && !(patient && menders.length))) {
-      if (!host) { this.fail('Hier kann niemand einsteigen oder es ist kein Platz frei.'); return true; }
+      if (!host) { this.fail('Trupps können nur in Transport-Lkw und Gebäude, und nur solange Platz ist.'); return true; }
       if (this.send({ type: 'enter', ids: ids(us.filter(foot)), targetId: host.id })) this.ordered(host, 'move');
       if (this.mode === 'enter') { this.mode = 'normal'; this.changed(); }
       return true;
@@ -471,7 +474,7 @@ export class Controller {
     const t = p.own && damaged(p.own) ? p.own : p.ownB && damaged(p.ownB) ? p.ownB : null;
     return !!t && this.units().some(e => mender(e) && e.id !== t.id);
   }
-  /** Eigenes Fahrzeug oder Gebäude unter dem Zeiger, in dem noch Platz für die gewählten Trupps ist */
+  /** Eigener Transport-Lkw, eigenes Fluggerät oder Gebäude unter dem Zeiger, in dem noch Platz für die gewählten Trupps ist */
   host(p: Pick): Entity | null {
     const t = [p.own, p.ownB].find(e => e && e.progress >= 1 && e.seats > e.aboard) ?? null;
     return t && !p.enemy && this.units().some(e => foot(e) && e.id !== t.id) ? t : null;
@@ -484,8 +487,13 @@ export class Controller {
     if (full.length) { if (this.send({ type: 'leave', ids: full.map(e => e.id) })) this.ctx.sound.ui('order'); }
     else if (this.units().some(foot)) this.setMode('enter');
   }
-  /** Nur Unbewaffnete gewählt, darunter Pioniere, und unter dem Zeiger steht ein fertiges gegnerisches Gebäude */
-  canCapture(p: Pick): boolean { const us = this.units(); return !!p.enemy?.isBuilding && !p.enemy.schutz && p.enemy.kind !== 'haus' && p.enemy.progress >= 1 && us.some(pionier) && (this.mode === 'repair' || !us.some(armed)); }
+  /** Nur Unbewaffnete gewählt, darunter Pioniere, und unter dem Zeiger steht ein fertiges gegnerisches Gebäude oder ein schwer beschädigtes Fahrzeug. Bewaffnete greifen beim einfachen Rechtsklick an, sie übernehmen nur über den Knopf. */
+  canCapture(p: Pick): boolean {
+    const t = p.enemy, us = this.units(), knopf = this.mode === 'repair';
+    if (!t || t.schutz || (!knopf && us.some(armed))) return false;
+    if (t.isBuilding) return t.kind !== 'haus' && t.progress >= 1 && us.some(pionier);
+    return kaperbar(t.kind) && us.some(kaperer) && (knopf || t.hp <= t.maxHp * KAPER_HP);
+  }
   /** Nur Pioniere gewählt und das Ziel ist beschädigt: Antippen repariert, statt neu zu wählen */
   wantsRepair(p: Pick): boolean {
     const us = this.units(), t = p.own ?? p.ownB;
