@@ -4,6 +4,7 @@ import type { Action, MissionDef } from '../src/campaign/types';
 import { TICK } from '../src/shared/data';
 import { laenge, zugStrecke } from '../src/shared/gleise';
 import { createGame, loadGame } from '../src/sim';
+import { uv } from '../src/sim/map';
 import { World } from '../src/sim/world';
 import { run } from './helpers';
 
@@ -221,5 +222,100 @@ describe('Halmark', () => {
     const alle = ['weisse-pfanne', 'kaltjoch', 'stumme-nacht', 'dreital'].map((id) => missionById(id)!);
     const falsch = alle.flatMap((m) => [...m.triggers.flatMap((t) => t.actions).filter((a) => a.type === 'radio' && a.falsch), ...(m.szenen ?? []).flatMap((s) => s.zeilen.filter((z) => z.falsch))]);
     expect(falsch.length).toBe(3);
+  });
+});
+
+describe('Fracht vom Zug', () => {
+  const m: Partial<MissionDef> = {
+    fracht: { tag: 'kran', zug: 'z', sekunden: 4, heim: [-40, 0], r: 8 },
+    triggers: [{ id: 'a', when: los, actions: [{ type: 'zug', id: 'z', wagen: ['lok', 'luefter', 'luefter'], ab: 0.55 }, { type: 'spawn', side: 0, units: { laster: 1 }, at: [-9, 0], tag: 'kran' }] }],
+  };
+  it('lädt neben dem Zug, fährt langsamer heim, pendelt und zählt', () => {
+    const w = probe(m);
+    run(w, 1);
+    const u = w.units.find((o) => o.fuhre)!, tempo = u.speed;
+    run(w, 6);
+    expect(u.last).toBe('luefter');
+    expect(u.speed).toBeLessThan(tempo * 0.7);
+    expect(w.state.mission!.fracht).toEqual({ heim: 0, rest: 1 });
+    run(w, 60);
+    expect(w.state.mission!.fracht).toEqual({ heim: 2, rest: 0 });
+    expect(u.speed).toBe(tempo);
+    expect(w.state.zuege[0]!.wagen).toEqual(['lok', 'leer', 'leer']);
+  });
+  it('sucht kein Salz und lässt sich nicht dazu schicken', () => {
+    const w = probe({ ...m, triggers: [{ id: 'a', when: los, actions: [{ type: 'spawn', side: 0, units: { laster: 1 }, at: [-50, 0], tag: 'kran' }] }] });
+    run(w, 20);
+    const u = w.units.find((o) => o.fuhre)!, s = [...w.state.salts.values()][0]!;
+    expect(u.state).toBe('idle');
+    expect(w.command(0, { type: 'harvest', ids: [u.id], saltId: s.id }).ok).toBe(false);
+  });
+});
+
+describe('Grube', () => {
+  const m: Partial<MissionDef> = {
+    place: [{ side: 0, kind: 'stollen', at: [-40, 0], tag: 'a' }, { side: 0, kind: 'stollen', at: [-40, 30], tag: 'b' }, { side: 0, kind: 'stollen', at: [-40, -30], tag: 'c' }, { side: 0, kind: 'kraftwerk', at: [-50, 14], tag: 'werk' }],
+    grube: { schaechte: ['a', 'b', 'c'].map((t) => ({ name: t, tag: t, leute: 40 })), zugleich: 2, jeSekunde: 1, luft: 20, umspannwerk: 'werk' },
+    objectives: [{ id: 'leute', text: '', done: { type: 'gerettet', count: 120 }, fail: { type: 'schachtaus', count: 2 } }],
+  };
+  it('hebt durch zwei Schächte, ohne Strom geht die Luft aus und die Leute laufen zu den anderen', () => {
+    const w = probe(m), g = w.state.mission!.grube!;
+    run(w, 10);
+    expect(g.gerettet).toBeCloseTo(20, 0);
+    expect(g.schaechte[2]!.luft).toBeCloseTo(0.5, 1);
+    run(w, 12);
+    expect(g.schaechte[2]!.aus).toBe(true);
+    expect(g.schaechte[2]!.rest).toBe(0);
+    expect(g.schaechte.reduce((n, s) => n + s.rest, 0) + g.gerettet).toBeCloseTo(120, 5);
+    expect(w.command(0, { type: 'schacht', nr: 2 }).ok).toBe(false);
+    run(w, 40);
+    expect(w.state.winner).toBe(0);
+  });
+  it('Umschalten nimmt dem Schacht mit der meisten Luft den Strom, rechtzeitig fällt keiner aus', () => {
+    const w = probe(m), g = w.state.mission!.grube!;
+    for (let i = 0; i < 20 * 80 && w.state.winner === null; i++) {
+      const nr = g.schaechte.findIndex((s) => !s.an && s.rest > 0 && (s.luft < 0.6 || g.schaechte.filter((o) => o.an).length < 2));
+      if (nr >= 0) expect(w.command(0, { type: 'schacht', nr }).ok).toBe(true);
+      expect(g.schaechte.filter((s) => s.an).length).toBeLessThanOrEqual(2);
+      w.step();
+    }
+    expect(w.state.winner).toBe(0);
+    expect(g.schaechte.some((s) => s.aus)).toBe(false);
+  });
+  it('gehört das Umspannwerk dem Gegner, steht alles', () => {
+    const w = probe({ ...m, triggers: [{ id: 'a', when: { type: 'time', at: 2 }, actions: [{ type: 'seite', tag: 'werk', side: 1 }] }] }), g = w.state.mission!.grube!;
+    run(w, 3);
+    const n = g.gerettet;
+    run(w, 5);
+    expect(g.strom).toBe(false);
+    expect(g.gerettet).toBe(n);
+  });
+});
+
+describe('Zug als Basis, Gleisbruch, Ausgang', () => {
+  it('repariert in der Nähe der Wagen und nur dort', () => {
+    const w = probe({ zugbasis: { zug: 'z', r: 12, anteil: 0.05 }, triggers: [{ id: 'a', when: los, actions: [{ type: 'zug', id: 'z', wagen: ['lok'], ab: 0.5 }, { type: 'spawn', side: 0, units: { panzer: 1 }, at: [-7, 0] }, { type: 'spawn', side: 0, units: { panzer: 1 }, at: [-34, 34] }] }] });
+    run(w, 1);
+    const [a, b] = marke(w, 'panzer').sort((p, q) => Math.hypot(p.x - 80, p.z - 80) - Math.hypot(q.x - 80, q.z - 80)) as [ReturnType<typeof marke>[0], ReturnType<typeof marke>[0]];
+    a.hp = b.hp = 100;
+    run(w, 6);
+    expect(a.hp).toBeGreaterThan(180);
+    expect(b.hp).toBe(100);
+  });
+  it('zugbei zählt erst an der Stelle, nicht schon an einem Haltepunkt davor', () => {
+    const w = probe({ objectives: [{ id: 'da', text: '', done: { type: 'zugbei', id: 'z', ab: 0.8 } }], triggers: [{ id: 'a', when: los, actions: [{ type: 'gleisbruch', id: 'g', ab: 0.6 }, { type: 'zug', id: 'z', wagen: ['lok'], ab: 0.4, tempo: 8, bis: 0.5 }] }, { id: 'b', when: { type: 'time', at: 15 }, actions: [{ type: 'gleisheil', id: 'g' }, { type: 'fahr', id: 'z', tempo: 8 }] }] });
+    run(w, 14);
+    expect(w.state.winner).toBeNull();
+    expect(w.state.mission!.gleisbruch[0]!.heil).toBe(false);
+    run(w, 20);
+    expect(w.state.mission!.gleisbruch[0]!.heil).toBe(true);
+    expect(w.state.winner).toBe(0);
+  });
+  it('wer durch den Ausgang geht, ist angekommen und nicht verloren', () => {
+    const w = probe({ place: [{ side: 0, kind: 'laster', at: [-40, 0], count: 2, tag: 'w', last: 'verwundete' }], triggers: [{ id: 'a', when: los, actions: [{ type: 'ausgang', tag: 'w', at: [-20, 0], r: 6 }] }], objectives: [{ id: 'heim', text: '', done: { type: 'angekommen', tag: 'w', count: 2 }, fail: { type: 'dead', tag: 'w', count: 1 } }] });
+    w.command(0, { type: 'move', ids: marke(w, 'laster').filter((u) => u.last).map((u) => u.id), to: uv(-20, 0) });
+    run(w, 20);
+    expect(w.state.winner).toBe(0);
+    expect(w.state.players[0].stats.lost).toBe(0);
   });
 });

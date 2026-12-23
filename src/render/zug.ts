@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { TICK } from '../shared/data';
-import { LAWINE_DAUER, LAWINE_WARNUNG, wagenOrt, zugStrecke } from '../shared/gleise';
+import { LAWINE_DAUER, LAWINE_WARNUNG, laenge, ortAuf, wagenOrt, zugStrecke } from '../shared/gleise';
 import { heightAt, tileIndex } from '../shared/terrain';
 import type { GameState, Lawine, WagenArt, Zug } from '../shared/types';
 import { wagen as gueterwagen } from './bahn';
@@ -110,13 +110,44 @@ function laterne(an: boolean): Geo {
   return g;
 }
 
-type Teil = 'lok' | 'fracht0' | 'fracht1' | 'fracht3' | 'luefter' | 'leer' | 'person' | 'panzer' | 'rad' | 'ab' | 'grade';
-const BAU: Record<Teil, () => Geo> = { lok, fracht0: () => gueterwagen(0), fracht1: () => gueterwagen(1), fracht3: () => gueterwagen(3), luefter, leer, person, panzer, rad: radsatz, ab: () => laterne(true), grade: () => laterne(false) };
-const teilVon = (a: WagenArt, i: number): Teil => (a === 'fracht' ? (['fracht0', 'fracht1', 'fracht3'] as const)[i % 3]! : a);
 const NEUTRAL = [1, 1, 1];
+const glatt = (t: number): number => { const c = t < 0 ? 0 : t > 1 ? 1 : t; return c * c * (3 - 2 * c); };
+
+/** Kaputtes Gleis: aufgeworfener Trichter über dem Bett, hochgebogene Schienen, zersplitterte Schwellen. z läuft am Gleis entlang. */
+function bruch(): Geo {
+  const g = new Geo(), q = rng(29), ERDE = m('#5a4636', 0), ERDE2 = m('#46372c', 0), RUSS = m('#1f1a17', 0), n = 14, B = 5.2, L = 8.6, h: number[][] = [];
+  for (let i = 0; i <= n; i++) { h.push([]); for (let k = 0; k <= n; k++) {
+    const x = (i / n - 0.5) * B, z = (k / n - 0.5) * L, d = Math.hypot(x / 1.45, z / 2.0), kante = glatt((1 - Math.max(Math.abs(x) / (B / 2), Math.abs(z) / (L / 2))) * 2.6);
+    h[i]!.push(-0.35 + kante * (0.83 + 0.75 * Math.exp(-((d - 1.05) ** 2) / 0.16) * (0.7 + 0.5 * q())) + q() * 0.07);
+  } }
+  for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) {
+    const P = (a: number, b: number) => [(a / n - 0.5) * B, h[a]![b]!, (b / n - 0.5) * L], s = new THREE.BufferGeometry(), mx = ((i + 0.5) / n - 0.5) * B, mz = ((k + 0.5) / n - 0.5) * L;
+    s.setAttribute('position', new THREE.Float32BufferAttribute([...P(i, k), ...P(i, k + 1), ...P(i + 1, k + 1), ...P(i, k), ...P(i + 1, k + 1), ...P(i + 1, k)], 3)); s.computeVertexNormals();
+    g.add(s, Math.hypot(mx / 1.45, mz / 2) < 0.7 ? RUSS : q() < 0.5 ? ERDE : ERDE2);
+  }
+  // Schienen: laufen an und biegen sich vor dem Trichter nach oben und außen
+  for (const e of [-1, 1]) for (const s of [-1, 1]) { let a = [s * 0.72, 0.34, e * 4.6]; const f = 0.75 + q() * 0.7, w = (q() - 0.25) * s * 0.8;
+    for (let k = 1; k <= 6; k++) { const t = k / 6, b = [s * 0.72 + w * t * t, 0.34 + f * 1.5 * t * t * t, e * (4.6 - 3.3 * t)]; g.beam(k > 4 ? STAHL : ROST, a[0]!, a[1]!, a[2]!, b[0]!, b[1]!, b[2]!, 0.085, 0.085, 4); a = b; } }
+  for (let i = 0; i < 11; i++) { const a = q() * 6.28, d = 1.2 + q() * 1.5; g.add(box(0.24, 0.13, 0.7 + q() * 1.3, 0), i % 3 ? HOLZ : m('#3a2d22', 0), Math.sin(a) * d * 1.05, 0.72 + q() * 0.25, Math.cos(a) * d * 1.45, (q() - 0.5) * 1.1, q() * 3, (q() - 0.5) * 0.7); }
+  for (let i = 0; i < 12; i++) { const a = q() * 6.28, d = 1.3 + q() * 1.4, r = 0.12 + q() * 0.2; g.add(new THREE.IcosahedronGeometry(r, 0), i % 2 ? ERDE2 : m('#8a857e', 0), Math.sin(a) * d, 0.62 + q() * 0.2, Math.cos(a) * d * 1.4, q() * 3, q() * 3); }
+  return g;
+}
+/** Frisch geflicktes Gleis: neuer Schotter, helle Schwellen, blanke Schienen */
+function flick(): Geo {
+  const g = new Geo(), q = rng(31), NEU = [m('#b58d5c', 0), m('#c49a66', 0), m('#a98151', 0)];
+  g.add(box(2.7, 0.3, 8.6, 0.06), m('#a19b92', 0), 0, 0.17, 0);
+  for (let i = 0; i < 12; i++) g.add(box(2.2 + q() * 0.1, 0.12, 0.3, 0.01), NEU[i % 3]!, 0, 0.32, -4.1 + i * 0.745, 0, (q() - 0.5) * 0.05);
+  for (const s of [-1, 1]) { g.add(box(0.15, 0.06, 8.7, 0), ROST, s * 0.72, 0.4, 0); g.add(box(0.12, 0.05, 8.7, 0), m('#b9bcbd', 0.55), s * 0.72, 0.44, 0); }
+  g.add(box(0.27, 0.12, 2.1, 0), NEU[0]!, 2.0, 0.12, 1.2, 0, 0.2); g.add(box(0.27, 0.12, 2.1, 0), NEU[1]!, 2.05, 0.23, 1.15, 0, 0.32);
+  return g;
+}
+
+type Teil = 'bruch' | 'flick' | 'lok' | 'fracht0' | 'fracht1' | 'fracht3' | 'luefter' | 'leer' | 'person' | 'panzer' | 'rad' | 'ab' | 'grade';
+const BAU: Record<Teil, () => Geo> = { bruch, flick, lok, fracht0: () => gueterwagen(0), fracht1: () => gueterwagen(1), fracht3: () => gueterwagen(3), luefter, leer, person, panzer, rad: radsatz, ab: () => laterne(true), grade: () => laterne(false) };
+const teilVon = (a: WagenArt, i: number): Teil => (a === 'fracht' ? (['fracht0', 'fracht1', 'fracht3'] as const)[i % 3]! : a);
+
 
 const rand = (a: number, b: number): number => a + Math.random() * (b - a);
-const glatt = (t: number): number => { const c = t < 0 ? 0 : t > 1 ? 1 : t; return c * c * (3 - 2 * c); };
 /** Höhe der Schienenoberkante über dem Gelände, abzüglich Radspalt der Modelle */
 const GLEIS = 0.37;
 
@@ -135,7 +166,7 @@ export class Zuege {
   private readonly kegelGeo: THREE.BufferGeometry;
 
   constructor(mat: THREE.Material, private readonly sh: Shared, private readonly dec: Decals, private readonly fx: Effects, private readonly map: GameState['map']) {
-    for (const k of Object.keys(BAU) as Teil[]) { const b = (this.teile[k] = new Batch(BAU[k]().build(0.25), mat, k === 'rad' ? 240 : k === 'ab' || k === 'grade' ? 12 : 24, k !== 'rad')); b.mesh.name = `zug-${k}`; this.group.add(b.mesh); }
+    for (const k of Object.keys(BAU) as Teil[]) { const b = (this.teile[k] = new Batch(BAU[k]().build(0.25), mat, k === 'rad' ? 240 : k === 'ab' || k === 'grade' || k === 'bruch' || k === 'flick' ? 12 : 24, k !== 'rad')); b.mesh.name = `zug-${k}`; this.group.add(b.mesh); }
     this.schnee = propMaterial(sh, false);
     // Weiche Hänge im Streiflicht werfen sonst Streifen auf sich selbst
     this.schnee.shadowSide = THREE.FrontSide;
@@ -158,6 +189,15 @@ export class Zuege {
       this.teile[g.an ? 'ab' : 'grade'].push(E, NEUTRAL, 1);
       this.dec.onGround(SHAPE.glow, x, z, 2.2, 0, g.an ? 1 : 0.75, g.an ? 0.7 : 0.85, g.an ? 0.2 : 1, 0.3);
     }
+    if (st.mission) for (const b of st.mission.gleisbruch) {
+      const l = laenge(map.rail), o = ortAuf(map.rail, b.ab * l), s = Math.sin(o.heading), c = Math.cos(o.heading), y = (d: number) => Math.max(heightAt(map, o.x + s * d, o.z + c * d), 0.2);
+      if (o.x < vx0 - 6 || o.x > vx1 + 6 || o.z < vz0 - 6 || o.z > vz1 + 6) continue;
+      E.compose(P.set(o.x, (y(3) + y(-3)) / 2 + 0.04, o.z), Q.setFromEuler(EU.set(-Math.atan2(y(3) - y(-3), 6), o.heading, 0, 'YXZ')), S.set(1, 1, 1));
+      this.teile[b.heil ? 'flick' : 'bruch'].push(E, NEUTRAL, 1);
+      if (!b.heil && dt > 0 && Math.random() < dt * 3) this.fx.part(o.x + rand(-0.8, 0.8), y(0) + 0.7, o.z + rand(-0.8, 0.8), 0.2, 0.9, 0, 2.2, 0.3, 1.3, 0.2, 0.18, 0.17, 0.26, 0, 0);
+    }
+    const basis = st.mission?.szene ? null : st.mission?.zugbasis;
+    if (basis) this.basis(st, basis.zug, basis.r, alpha, time);
     let kn = 0;
     for (const z of st.zuege) {
       const line = zugStrecke(map, z), kopf = z.ps + (z.s - z.ps) * alpha, orte = z.wagen.map((_, i) => wagenOrt(line, kopf, i));
@@ -216,6 +256,20 @@ export class Zuege {
     } else if (i === z.wagen.length - 1 && an) this.dec.onGround(SHAPE.glow, x - s * 3.6, q - c * 3.6, 1.1, 0, 1, 0.12, 0.05, 0.5);
     if (art === 'person' && an) for (const k of [-1, 1]) this.dec.onGround(SHAPE.glow, x + c * k * 2.3, q - s * k * 2.3, 2.6, 0, 1, 0.7, 0.35, 0.22 * (0.4 + lampen));
     return kn;
+  }
+
+  /** Versorgungszug: gestrichelte Hülle um alle Wagen, darin ein Hauch Licht auf dem Boden */
+  private basis(st: GameState, id: string, r: number, alpha: number, time: number): void {
+    const z = st.zuege.find((o) => o.id === id); if (!z || z.kaputt) return;
+    const line = zugStrecke(st.map, z), kopf = z.ps + (z.s - z.ps) * alpha, orte = z.wagen.map((_, i) => wagenOrt(line, kopf, i)), n = Math.round(r * 5), puls = 0.5 + 0.5 * Math.sin(time * 1.4);
+    orte.forEach((o, i) => {
+      this.dec.onGround(SHAPE.glow, o.x, o.z, 4.6, 0, 0.45, 1, 0.8, 0.07 + 0.03 * puls);
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * 2 * PI + time * 0.02, x = o.x + Math.sin(a) * r, q = o.z + Math.cos(a) * r;
+        if (x < 0 || q < 0 || x > st.map.size || q > st.map.size || orte.some((p, j) => j !== i && Math.hypot(p.x - x, p.z - q) < r - 0.05)) continue;
+        this.dec.onGround(SHAPE.dash, x, q, 0.62, a + PI / 2, 0.5, 1, 0.85, 0.3 + 0.12 * puls);
+      }
+    });
   }
 
   entgleist(x: number, z: number): void {

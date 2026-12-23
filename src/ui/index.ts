@@ -13,6 +13,7 @@ import { ending } from './ending';
 import { createFrage } from './frage';
 import { createHud } from './hud';
 import { bindInput } from './input';
+import { createFracht, createGrube } from './grube';
 import { createWache, ohneKarte } from './lauern';
 import { createMinimap } from './minimap';
 import { nominative, techTree } from './nation';
@@ -60,6 +61,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
   const coach = createCoach(ctl, hud.notes, hud.hint, ses.mode === 'tutorial' ? 'tutorial' : CHAPTERS.some(c => c.missions[0]?.id === ctx.opts.mission) ? 'mission' : null, ctx.onCampaign);
   const goals = createObjectives(st, hud.notes, jump), glocke = createGlocke(), radio = createRadio(hud.notes, () => glocke.laeuten());
   const wache = createWache(st, hud.notes), peilung = ohneKarte(st, map.el);
+  const fracht = createFracht(st, hud.notes), grube = createGrube(st, hud.notes, nr => { if (!over && game.command(0, { type: 'schacht', nr }).ok) { sound.ui('order'); dirty.v = true; grube.update(); } });
   const weiter = () => { if (!over && game.command(0, { type: 'weiter' }).ok) sound.ui('click'); };
   const szene = createSzene(st, root, cam, renderer.camera, { weiter, falsch: () => glocke.laeuten() });
   const frage = createFrage(st, root, wahl => { if (!over && game.command(0, { type: 'antwort', wahl }).ok) { sound.ui('order'); dirty.v = true; } });
@@ -153,7 +155,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
       if (!over) radio.update(dt);
       tHud -= dt;
       if (tHud <= 0 || dirty.v) {
-        if (tHud <= 0) { ctl.checkGhost(); hud.update(); coach.update(); goals.update(); wache.update(); peilung.update(); frage.update(!over && !ended); tHud = 0.125; } else hud.paint();
+        if (tHud <= 0) { ctl.checkGhost(); hud.update(); coach.update(); goals.update(); wache.update(); fracht.update(); grube.update(); peilung.update(); frage.update(!over && !ended); tHud = 0.125; } else hud.paint();
         dirty.v = false;
         attr(root, 'data-input', ctl.touch ? 'touch' : 'mouse'); attr(root, 'data-mode', ctl.placing ? 'place' : ctl.mode);
               }

@@ -278,7 +278,7 @@ for (const [fmt, opts] of formats) {
       const { game, ui } = window.__gw, s = game.state, m = s.map.size, c = window.__gw.renderer.camera;
       const o = (id, text, x, z, optional = false) => ({ id, text, optional, status: 'offen', progress: { now: 1, goal: 4 }, timeLeft: id === 'a' ? 95 : null, marker: { x, z, r: 9 } });
       s.mission = {
-        id: 'weisse-pfanne', allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'turm'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'spaeher', 'panzer', 'haubitze', 'pioniere', 'bastion'] },
+        id: 'weisse-pfanne', gleisbruch: [], zugbasis: null, grube: null, fracht: null, allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'turm'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'spaeher', 'panzer', 'haubitze', 'pioniere', 'bastion'] },
         objectives: [o('a', 'Halte die alte Funkstation bis zum nächsten Zug', 12, 12), o('b', 'Zerstöre den Vorposten', m - 12, 14), o('c', 'Bringe zwei Förderlaster zum Sammelplatz', m - 14, m - 14, true), { ...o('d', 'Verliere keinen Förderlaster', 0, 0, true), marker: null }],
       };
       c.x = m / 2; c.z = m / 2;
@@ -298,6 +298,18 @@ for (const [fmt, opts] of formats) {
     const head = page.locator('.objs button').first();
     if (await head.count() && (await head.getAttribute('aria-expanded')) !== 'true') { await press('.objs button'); await check('mission-ziele', 0.2); }
     if (!wide) { await page.evaluate(() => { const h = document.querySelector('.objs button[aria-expanded=true]'); h?.click(); }); await press('.dock .crew'); await check('mission-bauen', 0.15); await press('.sel .mini'); }
+    // Rettung aus der Grube mit allen Zuständen, danach die Frachtzeile
+    await page.evaluate(() => {
+      const m = window.__gw.game.state.mission, S = (name, rest, luft, an, aus = false) => ({ name, id: -1, rest, von: 300, an, luft, aus });
+      m.grube = { schaechte: [S('Nordschacht', 212, 0.8, true), S('Mittelschacht', 280, 0.2, false), S('Südschacht', 0, 0, false, true)], zugleich: 2, strom: false, gerettet: 412, gesamt: 811 };
+    });
+    await page.waitForTimeout(300);
+    if ((await page.locator('.gr-k').count()) !== 3) { failed++; console.log(`FEHLT ${fmt} Schachtknöpfe`); }
+    await check('mission-grube', 0.15);
+    await page.evaluate(() => { const m = window.__gw.game.state.mission; m.grube = null; m.fracht = { heim: 3, rest: 5 }; });
+    await page.waitForTimeout(300);
+    await check('mission-fracht', 0.15);
+    await page.evaluate(() => { window.__gw.game.state.mission.fracht = null; });
     await page.evaluate(() => { const g = window.__gw.game, m = g.state.mission; m.allowed = { buildings: [], units: [] }; for (const e of g.state.entities.values()) if (e.side === 0 && e.isBuilding) g.command(0, { type: 'sell', buildingId: e.id }); });
     await check('mission-ohne-bau');
     const left = await page.evaluate(() => ['.sheet', '.hud .card', '.salt'].filter((q) => document.querySelector(q)?.checkVisibility()));

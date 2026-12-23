@@ -502,16 +502,26 @@ export class World implements Game {
 
   /** Mission: Einheit auf die nächste freie, vom Hauptgebiet aus erreichbare Stelle setzen, ohne andere zu überlappen */
   placeUnit(kind: UnitKind, side: Side, x: number, z: number): Ent {
-    const main = this.nav.mainComp(), r = UNITS[kind].radius;
+    const p = this.platz(x, z, UNITS[kind].radius);
+    return this.addUnit(kind, side, p.x, p.z);
+  }
+  /** Mission: Einheit ohne Fahrt an einen anderen Ort stellen */
+  setze(u: Ent, x: number, z: number): void {
+    const p = this.platz(x, z, u.radius);
+    u.x = u.px = u.ox = p.x; u.z = u.pz = u.oz = p.z;
+  }
+  /** nächste freie Stelle, die mit dem Rest der Karte verbunden ist */
+  private platz(x: number, z: number, r: number): Vec2 {
+    const main = this.nav.mainComp();
     for (let k = 0; k < 300; k++) {
       const a = k * 2.399963, d = Math.sqrt(k) * 1.2;
       const px = this.clamp(x + Math.sin(a) * d), pz = this.clamp(z + Math.cos(a) * d), t = tileIndex(this.state.map, px, pz);
       if (this.nav.solid[t] || this.nav.comp[t] !== main) continue;
       if (this.units.some((o) => !o.dead && Math.hypot(o.x - px, o.z - pz) < o.radius + r + 0.25)) continue;
-      return this.addUnit(kind, side, px, pz);
+      return { x: px, z: pz };
     }
     const t = this.nav.nearestFree(x, z, main);
-    return this.addUnit(kind, side, this.nav.centerX(t), this.nav.centerZ(t));
+    return { x: this.nav.centerX(t), z: this.nav.centerZ(t) };
   }
 
   /** Mission: fertiges Gebäude auf den nächsten gültigen Bauplatz setzen, der niemandem den Weg abschneidet */
@@ -1198,7 +1208,7 @@ export class World implements Game {
     if ((this.state.tick + u.id) % 40 === 0 && Math.hypot(u.x - u.ox, u.z - u.oz) > 4) this.walk(u, u.ox, u.oz);
   }
 
-  private finish(u: Ent): void {
+  finish(u: Ent): void {
     this.halt(u);
     u.order = Order.None;
     u.state = 'idle';

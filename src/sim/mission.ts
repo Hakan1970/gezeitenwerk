@@ -57,6 +57,7 @@ export class MissionRun {
   /** Sekunden, die ein Frachtlaster schon neben dem Zug lädt */
   private laden = new Map<number, number>();
   private pendeln = true;
+  private luft = 1;
   /** gewonnen, nur die Schlussszene läuft noch */
   private fertig = false;
 
@@ -288,7 +289,7 @@ export class MissionRun {
     for (const s of g.schaechte) {
       if (s.aus) continue;
       const b = this.w.ent(s.id), an = s.an && g.strom && !!b;
-      s.luft = Math.min(1, Math.max(0, s.luft + (an ? 2 : g.strom ? -1 : -0.5) * TICK / d.luft));
+      s.luft = Math.min(1, Math.max(0, s.luft + (an ? 2 : g.strom ? -1 : -0.5) * TICK / (d.luft * this.luft)));
       if (an) { const n = Math.min(s.rest, d.jeSekunde * TICK); s.rest -= n; g.gerettet += n; if (s.rest <= 1e-6) { g.gerettet = g.gesamt - g.schaechte.reduce((q, o) => q + (o === s ? 0 : o.rest), 0); s.rest = 0; } }
       // ein leerer Schacht braucht weder Strom noch Luft
       if (s.rest === 0) { s.an = false; s.luft = 1; continue; }
@@ -425,7 +426,7 @@ export class MissionRun {
         if (c.ist === 'kaputt') return w.bahn.schrott.has(c.id);
         return z !== undefined && (c.ist === 'neben' ? z.gleis !== null : z.v < 0.05);
       }
-      case 'zugbei': { const z = w.bahn.zug(c.id); return w.bahn.da.has(c.id) || (z !== undefined && z.s >= c.ab * w.bahn.lang); }
+      case 'zugbei': { const z = w.bahn.zug(c.id); return (!z && w.bahn.da.has(c.id)) || (z !== undefined && z.s >= c.ab * w.bahn.lang); }
       case 'zugschaden': { const z = w.bahn.zug(c.id); return z !== undefined && z.maxHp > 0 && z.hp <= c.unter * z.maxHp; }
       case 'alarm': return this.state.wache?.alarm === true;
       case 'folge': return w.folgen.includes(c.id);
@@ -568,6 +569,15 @@ export class MissionRun {
       case 'zugweg': w.bahn.weg(a.id); return;
       case 'weiche': for (const g of w.state.map.gleise ?? []) if (g.id === a.gleis) g.an = a.an; return;
       case 'lawine': w.bahn.lawine(this.spot(a.von), this.spot(a.nach), a.r); return;
+      case 'sammeln': {
+        const p = this.spot(a.at), frei = a.ausser === undefined ? [] : this.tags.get(a.ausser) ?? [];
+        for (const u of w.units) {
+          if (u.side !== 0 || u.dead || frei.includes(u.id)) continue;
+          w.finish(u);
+          if (Math.hypot(u.x - p.x, u.z - p.z) > a.r) w.setze(u, p.x, p.z);
+        }
+        return;
+      }
       case 'ruhe': this.state.ruhe = a.an; return;
       case 'seite':
         for (const e of this.group(a.tag)) { w.ueberlaufen(e, a.side); this.owner.set(e.id, a.side); if (!e.isBuilding && a.side === 1) e.script = 'angriff'; }
@@ -584,6 +594,7 @@ export class MissionRun {
       }
       case 'baue': { const b = w.placeBuilding(a.kind, a.side, this.spot(a.at)); if (a.schutz) b.schutz = true; this.mark(a.tag, b); return; }
       case 'ausgang': this.ausgaenge.push({ tag: a.tag, at: this.spot(a.at), r: a.r }); return;
+      case 'luft': this.luft = a.faktor; return;
       case 'pendeln': this.pendeln = a.an; return;
       case 'gleisbruch': this.state.gleisbruch.push({ id: a.id, ab: a.ab, heil: false }); return;
       case 'gleisheil': { const g = this.state.gleisbruch.find((o) => o.id === a.id); if (g) g.heil = true; return; }

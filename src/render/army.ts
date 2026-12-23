@@ -15,12 +15,12 @@ const CAP: Record<PartName, number> = {
   kommando: 8, radar: 8, kraftwerk: 40, turbine: 40, salzwerk: 24, kaserne: 24, fabrik: 24, turm: 48, turmkopf: 48, lage: 16, zierH: 90, zierV: 90, zierT: 90,
   scharf: 260, stuermer: 640, saboteur: 390, moerser: 130, geleit: 130, geleitturm: 130, bauwagen: 60, ausleger: 60, propeller: 160, stoerer: 130, stoerant: 130, flieger: 4, kiste: 64,
   flak: 90, flakturm: 90, heli: 70, rotor: 180, jet: 40, bombe: 320, flugplatz: 12,
-  sani: 260, flammer: 390, soeldner: 520, werkstatt: 60, kran: 60, jaeger: 130, sprenger: 90, drohne: 70, bunker: 48, minen: 80, mine: 320, stollen: 24, mast: 24, gitter: 24,
+  foerderturm: 8, gluefter: 24, plane: 24, geldkiste: 24, sani: 260, flammer: 390, soeldner: 520, werkstatt: 60, kran: 60, jaeger: 130, sprenger: 90, drohne: 70, bunker: 48, minen: 80, mine: 320, stollen: 24, mast: 24, gitter: 24,
   blockwerk: 4, grubenkopf: 4, schwarmhof: 4, hubplatz: 12, windsack: 12, geschuetz: 12, katze: 12, schmiede: 12, brocken: 40, seilrad: 8, frachtdrohne: 220,
   schirm: 60, abfang: 40, raketer: 40, frachter: 40, transport: 60, kundschafter: 60, belagerer: 60, belagerturm: 60, werfer: 90, werferkasten: 90, bohrer: 60, bohrkopf: 72, flakburg: 60, flakburgturm: 60, schlacke: 90, kuebel: 90,
   geruest: 24, salz: 80, truemmer: 120, geschoss: 300, rakete: 128, flagge: 48,
 };
-const NOSHADOW: PartName[] = ['windsack', 'katze', 'geschoss', 'rakete', 'truemmer', 'ladung', 'rad', 'schaufel', 'mg', 'radar', 'flagge', 'panzerung', 'verkleidung', 'zusatz', 'abzeichen', 'antenne', 'schutz', 'mine', 'minen', 'propeller', 'geleitturm', 'kette', 'stoerant', 'flieger', 'kiste', 'rotor', 'bombe', 'seilrad', 'frachtdrohne', 'zierH', 'zierV', 'zierT'];
+const NOSHADOW: PartName[] = ['windsack', 'katze', 'geschoss', 'rakete', 'truemmer', 'ladung', 'rad', 'schaufel', 'mg', 'radar', 'flagge', 'panzerung', 'verkleidung', 'zusatz', 'abzeichen', 'antenne', 'schutz', 'mine', 'minen', 'propeller', 'geleitturm', 'kette', 'stoerant', 'flieger', 'kiste', 'rotor', 'bombe', 'seilrad', 'frachtdrohne', 'geldkiste', 'zierH', 'zierV', 'zierT'];
 const SOLDATEN: PartName[] = ['schuetze', 'raketner', 'pionier', 'scharf', 'stuermer', 'saboteur', 'sani', 'flammer', 'soeldner'];
 /** Gebäude, die im Bau auf ihre Bauhöhe gekappt werden, auch im Schatten */
 const ROHBAU: PartName[] = ['kommando', 'kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'turm', 'lage', 'flugplatz', 'bunker', 'minen', 'stollen', 'mast', 'blockwerk', 'grubenkopf', 'schwarmhof', 'hubplatz', 'geschuetz', 'schmiede'];
@@ -71,6 +71,7 @@ const TRUPP: Partial<Record<UnitKind, Trupp>> = {
 };
 const MANN = 1.14; // Maßstab der Soldaten
 /** Zierrat je Volk rund um die Gebäudeplatten */
+const FRACHT: Record<NonNullable<Entity['last']>, PartName> = { luefter: 'gluefter', verwundete: 'plane', geld: 'geldkiste' };
 const ZIER: Record<FactionId, PartName> = { halmark: 'zierH', varnholt: 'zierV', thalvor: 'zierT' };
 /** runde oder felsige Gebäude, an die der eckige Zierrat nicht passt */
 const OHNE_ZIER: ReadonlySet<Kind> = new Set<Kind>(['turm', 'bunker', 'minen', 'stollen']);
@@ -269,7 +270,7 @@ export class Army {
       v.aim += wrap(e.aim - v.aim) * Math.min(dt * 9, 1);
       const gy = heightAt(map, x, z);
       let y = gy;
-      if (e.isBuilding) y = this.building(e, v, x, z, gy, heading, tint, lack, dt, time, live);
+      if (e.isBuilding) { y = this.building(e, v, x, z, gy, heading, tint, lack, dt, time, live); if (e.kind === 'stollen' && state.mission?.grube) this.schacht(state.mission.grube, e, v, x, gy, z, heading, tint, dt, time); }
       else y = this.unit(e, v, x, z, gy, heading, tint, dt, time, state);
       v.y = y;
       if (e.jammed && live) this.stoerung(e, x, y, z, dt, time);
@@ -297,7 +298,7 @@ export class Army {
       if (e.rank) this.bars.rank(x, y + TOP[e.kind], z, e.kind === 'bastion' ? 54 : e.kind in TRUPP ? 28 : 36, e.rank);
       if (sel || hov || frac < 0.999 || building || e.seized > 0 || (e.aboard && e.side === 0)) {
         const q = e.queue[0];
-        const second = building ? e.progress : e.seized > 0 ? e.seized : e.side === 0 && q ? q.progress : e.aboard && e.side === 0 ? e.aboard / e.seats : e.kind === 'laster' && e.side === 0 && (sel || hov) ? e.cargo / UNITS.laster.capacity! : -1;
+        const second = building ? e.progress : e.seized > 0 ? e.seized : e.side === 0 && q ? q.progress : e.aboard && e.side === 0 ? e.aboard / e.seats : e.kind === 'laster' && !e.last && e.side === 0 && (sel || hov) ? e.cargo / UNITS.laster.capacity! : -1;
         this.bars.put(x, y + (e.kind === 'haus' ? (state.houses.get(e.id)?.etagen ?? 2) * 2.2 + 2.5 : building ? Math.max(TOP[e.kind] * 0.6, 3) : TOP[e.kind]), z, e.isBuilding ? 58 : e.kind === 'bastion' ? 54 : e.kind in TRUPP ? 28 : 36, frac, second, e.isBuilding ? 8 : 4, farb, e.kind === 'laster');
       }
       if (sel && e.rally && e.side === 0) this.rally(e, x, z, state, time, tint);
@@ -395,6 +396,14 @@ export class Army {
       this.put('laster', tint, 1, 0, jig, 0, nk + (work ? 0.02 * dig : 0), 0, v.fb);
       this.put('schaufel', tint, 1, 0, 0.72 + jig, 1.95, work ? 0.1 - dig * 0.45 : e.cargo > 1 ? -0.45 : -0.2);
       for (const sx of LR) for (const sz of ACHSEN) this.put('rad', tint, 1, sx * 0.86, 0.48, sz, v.spin / 0.5);
+      if (e.last) {
+        this.put(FRACHT[e.last], tint, 1, 0, jig, -1.1, nk, 0, v.fb);
+        if (e.last === 'verwundete') { // weiße Lampe: heller Schein, damit man den Wagen nachts von weitem erkennt
+          this.dec.onGround(SHAPE.glow, x, z, 6.2, 0, 0.86, 0.93, 1, 0.6 + 0.03 * Math.sin(time * 2.1 + e.id));
+          if (dt > 0) this.fx.part(x - fx * 0.1, y + 3.62, z - fz * 0.1, 0, 0, 0, Math.max(dt * 1.6, 0.05), 1.5, 1.4, 0.9, 0.96, 1, 0.75, 1, 0);
+        }
+        return y;
+      }
       v.cargo += (e.cargo - v.cargo) * Math.min(dt * 4, 1);
       const c = Math.min(v.cargo / UNITS.laster.capacity!, 1);
       if (c > 0.02) this.put('ladung', WHITE, 1, 0, 1.28 + 0.42 * c + jig, -1.1, 0, 0, 0, 0.6 + 0.28 * c, 0.3 + 0.7 * c, 0.75 + 0.4 * c);
@@ -838,6 +847,19 @@ export class Army {
     }
   }
 
+  /** Schacht der Grube: Förderturm über dem Eingang, das Rad dreht sich mit Strom, die Lampe zeigt den Zustand von weitem */
+  private schacht(g: NonNullable<NonNullable<GameState['mission']>['grube']>, e: Entity, v: Vis, x: number, gy: number, z: number, heading: number, tint: number[], dt: number, time: number): void {
+    const s = g.schaechte.find((o) => o.id === e.id); if (!s) return;
+    const an = s.an && g.strom && !s.aus && s.rest > 0, knapp = !an && !s.aus && s.rest > 0 && s.luft < 0.35;
+    if (an) v.spin = (v.spin + dt * 2.8) % 6.2832;
+    this.put('foerderturm', tint, an ? 1 : 0.05, 0, 0, 0);
+    this.put('seilrad', tint, 1, 0, 6.1, -0.35, v.spin, 0, 0, 0.8, 0.8, 0.8);
+    if (s.aus || s.rest <= 0) return;
+    // grün: Strom an; rot: ohne Strom, blinkt, wenn die Luft knapp wird
+    const k = an ? 1 : knapp ? 0.25 + 0.75 * (Math.sin(time * 7) > 0 ? 1 : 0) : 0.75, [cr, cg, cb] = an ? [0.35, 1, 0.55] : [1, 0.22, 0.1], co = Math.cos(heading), si = Math.sin(heading), lx = x + si * 0.9, lz = z + co * 0.9;
+    this.dec.onGround(SHAPE.glow, x, z, 7, 0, cr!, cg!, cb!, 0.5 * k);
+    if (dt > 0) { const life = Math.max(dt * 1.6, 0.05); this.fx.part(lx, gy + 7.35, lz, 0, 0, 0, life, 2.4, 2.3, cr!, cg!, cb!, 0.95 * k, 1, 0); this.fx.part(lx, gy + 7.35, lz, 0, 0, 0, life, 0.62, 0.6, an ? 0.8 : 1, an ? 1 : 0.75, 0.75, k, 1, 0); }
+  }
   private rally(e: Entity, x: number, z: number, state: GameState, time: number, tint: number[]): void {
     const r = e.rally!, dx = r.x - x, dz = r.z - z, d = Math.hypot(dx, dz), a = Math.atan2(dx, dz);
     const y = heightAt(state.map, r.x, r.z);

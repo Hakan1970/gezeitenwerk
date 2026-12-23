@@ -112,6 +112,8 @@ export type Action =
   | { type: 'weiche'; gleis: string; an: boolean }
   /** Lawine von oben (von) nach unten (nach), halbe Breite r; sperrt den Streifen und begräbt, wer darin steht */
   | { type: 'lawine'; von: Spot; nach: Spot; r: number }
+  /** Alle Einheiten des Menschen halten an; wer weiter als r von at weg ist, steht danach dort. Für Szenen, die den Weg zerstören. */
+  | { type: 'sammeln'; at: Spot; r: number; ausser?: string }
   | { type: 'ruhe'; an: boolean }
   /** alle mit dieser Marke gehören ab jetzt dieser Seite; der Mensch darf Übergelaufene befehligen */
   | { type: 'seite'; tag: string; side: Side }
@@ -129,6 +131,8 @@ export type Action =
   | { type: 'ausgang'; tag: string; at: Spot; r: number }
   /** Frachtlaster fahren nach dem Entladen zurück zum Zug (an) oder bleiben zu Hause */
   | { type: 'pendeln'; an: boolean }
+  /** Luft in den Schächten hält faktor mal so lange */
+  | { type: 'luft'; faktor: number }
   /** Gleis ist an diesem Anteil der Bahnlinie unterbrochen; repariert wird es mit einer arbeit-Bedingung am selben Ort, siehe gleisheil */
   | { type: 'gleisheil'; id: string }
   | { type: 'gleisbruch'; id: string; ab: number }

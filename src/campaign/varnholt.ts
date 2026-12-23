@@ -1,310 +1,535 @@
-import { funk } from './funk';
+import { falsch, funk } from './funk';
 import type { MissionDef } from './types';
 
-/** Varnholt: Major Grat und Hedda Rusk brauchen zwölf Lüfter und bekommen einen Krieg */
+/** Varnholt: Major Grat und Hedda Rusk brauchen zwölf Lüfter und suchen einen Lokführer */
 export const VARNHOLT: MissionDef[] = [
-  // Basisaufbau, Einführung des Baufahrzeugs
+  // Kleines Lager, dann die Fracht einzeln vom Zug holen und rechtzeitig aufhören
   {
     id: 'zug-904', title: 'Zwölf Lüfter', region: 'Haltepunkt 47', mapPos: { x: 41, y: 70 },
-    teaser: 'Hole die Lüfter für die Gruben aus dem liegen gebliebenen Zug.',
+    teaser: 'Hol die Lüfter für die Grube einzeln vom Zug. Und hör auf, bevor es zu spät ist.',
     briefing: [
-      { speaker: 'hedda', text: 'In der Grube Tiefenrod wird die Luft schlecht. Zwölf Lüfter waren bestellt. Sie stehen auf Zug 904, und der steht seit heute Abend auf der Weißen Pfanne.' },
-      { speaker: 'grat', text: 'Der Zug steht auf Halmarks Gebiet, und Halmark hat eine Wache davor gestellt. Ich habe höflich angefragt. Niemand geht ans Funkgerät.' },
-      { speaker: 'hedda', text: 'Achthundert Leute sind noch unter Tage und halten die Pumpen am Laufen. Höflich haben wir hinter uns.' },
-      { speaker: 'grat', text: 'Dann also mit Gerät. Erst steht hier ein Lager, dann holen wir die Kisten.' },
+      { speaker: 'hedda', text: 'Tag 1. In der Grube Tiefenrod wird die Luft schlecht. Unsere Lüfter stehen auf Zug 904, und der steht seit gestern Abend auf der Weißen Pfanne. Achthundert Leute sind unten und halten die Pumpen am Laufen.' },
+      { speaker: 'grat', text: 'Halmark hat eine Wache davor gestellt. Ich habe höflich angefragt. Niemand geht ans Funkgerät.' },
+      { speaker: 'hedda', text: 'Höflich haben wir also hinter uns. Ich habe drei Laster mit Kran. Jeder trägt einen Lüfter, und damit kriecht er.' },
     ],
     tips: [
-      'Wähle das Baufahrzeug aus, dann ein Gebäude und dann den Bauplatz. Es fährt selbst hin und baut.',
-      'Pioniere heilen Trupps. In Varnholt bergen sie außerdem Wracks und gewinnen daraus Salz.',
-      'Bleib mit der Truppe am Zug, bis verladen ist. Wer das Gebiet verlässt, fängt von vorn an.',
+      'Halte einen Laster dicht neben dem Zug an. Er lädt von selbst, fährt heim und kommt zurück.',
+      'Ein beladener Laster ist langsam und wehrlos. Stell deine Trupps zwischen ihn und den Gegner.',
+      'Pioniere können den Führerstand der Lok durchsuchen. Sie heilen auch Trupps und bergen Wracks.',
     ],
     debriefing: [
-      { speaker: 'hedda', text: 'Vier Lüfter haben wir herausgebracht. Dann kam Halmark mit einer ganzen Kompanie.' },
-      { speaker: 'grat', text: 'Vier von zwölf. Reicht das?' },
-      { speaker: 'hedda', text: 'Es reicht zum Atmen. Zum Reden nicht.' },
+      { speaker: 'grat', text: 'Zwölf Lüfter waren bestellt, acht standen auf dem Zug. Hast du alle, die wir brauchen?' },
+      { speaker: 'hedda', text: 'Es reicht zum Atmen. Aber ich habe die Mütze von Jaro hier, und Jaro lässt keine Lok allein. Er spricht mit ihr.' },
+      { speaker: 'grat', text: 'Halmark sagt, sie hätten niemanden gefunden.' },
+      { speaker: 'hedda', text: 'Dann hat ihn jemand anders gefunden.' },
     ],
-    par: 480, seed: 3, player: 'varnholt', enemy: 'halmark', start: { player: 'basis', enemy: 'keine' }, salt: 900, ai: { on: false },
+    par: 480, seed: 3, player: 'varnholt', enemy: 'halmark', tageszeit: 'morgen', start: { player: 'basis', enemy: 'keine' }, salt: 900, ai: { on: false },
     allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne'], units: ['bauwagen', 'laster', 'schuetzen', 'pioniere'] },
+    fracht: { tag: 'kran', zug: '904', sekunden: 9, heim: [-58, 0], r: 11 },
+    anfang: 'pfanne', schluss: 'muetze',
+    szenen: [
+      {
+        id: 'pfanne',
+        aktionen: [{ type: 'zug', id: '904', wagen: ['lok', 'luefter', 'luefter', 'luefter', 'luefter', 'luefter', 'luefter', 'luefter', 'luefter'], ab: 0.6 }],
+        bilder: [
+          { dauer: 6, blick: [-66, 0], nach: [-60, 0], dist: [50, 40], neigung: [34, 30], drehung: [-20, 5] },
+          { dauer: 7.4, blick: { zug: '904', versatz: 50 }, nach: { zug: '904', versatz: 14 }, dist: [34, 28], neigung: [24, 22], drehung: [-50, -30] },
+        ],
+        zeilen: [
+          { ab: 0.5, speaker: 'hedda', text: 'Da vorn steht unsere Luft, Grat. Auf Rädern.' },
+          { ab: 6.2, speaker: 'grat', text: 'Und davor steht Halmark. Bau dir ein Lager und hol dir Leute, dann reden wir mit ihnen.' },
+        ],
+      },
+      {
+        id: 'muetze',
+        aktionen: [{ type: 'spawn', side: 0, units: { pioniere: 1 }, at: [-6, 24], tag: 'hedda' }],
+        bilder: [
+          { dauer: 6, blick: { zug: '904', versatz: 30 }, nach: { zug: '904', versatz: 4 }, dist: [26, 18], neigung: [22, 16], drehung: [-60, -40] },
+          { dauer: 10, blick: { zug: '904', versatz: 1 }, dist: [15, 11], neigung: [16, 14], drehung: [-40, -65] },
+        ],
+        zeilen: [
+          { ab: 0.5, speaker: 'hedda', text: 'Der Führerstand ist leer. Aber der Kaffee auf dem Pult dampft noch.' },
+          { ab: 6.4, speaker: 'grat', text: 'Kennst du den Lokführer?' },
+          { ab: 10, speaker: 'hedda', text: 'Das ist die Mütze von meinem Bruder.' },
+        ],
+      },
+    ],
     place: [
-      { side: 1, kind: 'schuetzen', at: [-8, -20], count: 2, tag: 'wache', order: 'posten' },
-      { side: 1, kind: 'spaeher', at: [2, -32], count: 2, tag: 'wache', order: 'posten' },
+      { side: 1, kind: 'schuetzen', at: [-7, -8], count: 2, tag: 'wache', order: 'posten' },
+      { side: 1, kind: 'schuetzen', at: [-6, 14], count: 1, tag: 'wache', order: 'posten' },
+      { side: 1, kind: 'spaeher', at: [-9, 2], count: 2, tag: 'wache', order: 'posten' },
     ],
     objectives: [
       { id: 'kaserne', text: 'Baue mit dem Baufahrzeug eine Kaserne', done: { type: 'have', kind: 'kaserne', count: 1 } },
-      { id: 'trupps', text: 'Stelle sechs Schützentrupps auf', hidden: true, done: { type: 'have', kind: 'schuetzen', count: 6 } },
-      { id: 'verladen', text: 'Halte den Haltepunkt 47, bis die Lüfter verladen sind', hidden: true, done: { type: 'hold', at: [-4, -28], r: 13, seconds: 40 }, marker: { at: [-4, -28], r: 13 } },
-      { id: 'kompanie', text: 'Decke die Abfahrt und schlage Halmarks Kompanie zurück', hidden: true, done: { type: 'dead', tag: 'kompanie' }, marker: { at: [-4, -28], r: 13 } },
-      { id: 'pioniere', text: 'Bilde einen Trupp Pioniere aus', optional: true, hidden: true, done: { type: 'have', kind: 'pioniere', count: 1 } },
-      { id: 'vorrat', text: 'Liefere 1.500 Salz ab', optional: true, done: { type: 'mined', amount: 1500 } },
+      { id: 'trupps', text: 'Stelle fünf Schützentrupps auf', hidden: true, done: { type: 'have', kind: 'schuetzen', count: 5 } },
+      { id: 'wache', text: 'Vertreibe die Wache am Zug', hidden: true, done: { type: 'dead', tag: 'wache' }, marker: { at: [-7, 2], r: 14 } },
+      { id: 'vier', text: 'Bringe vier Lüfter ins Lager', hidden: true, done: { type: 'fracht', count: 4 }, fail: { type: 'dead', tag: 'kran' }, marker: { at: [-3, 0], r: 12 } },
+      { id: 'sechs', text: 'Hol zwei weitere Lüfter', hidden: true, done: { type: 'fracht', count: 6 }, fail: { type: 'dead', tag: 'kran' }, marker: { at: [-3, 0], r: 12 } },
+      { id: 'abzug', text: 'Zieh alle Leute und Laster vom Zug ab', hidden: true, done: { type: 'all', of: [{ type: 'not', of: { type: 'inZone', at: [0, 0], r: 34, count: 1 } }, { type: 'not', of: { type: 'fracht', count: 1, unterwegs: true } }] } },
+      { id: 'lok', text: 'Durchsuche mit Pionieren den Führerstand der Lok', optional: true, hidden: true, done: { type: 'arbeit', kind: 'pioniere', at: [-3, 21], r: 8, seconds: 12 }, marker: { at: [-3, 21], r: 8 } },
     ],
     triggers: [
-      { id: 'hallo', when: { type: 'time', at: 3 }, actions: [
-        funk('hedda', 'Meine zwei Baufahrzeuge stehen neben der Kommandozentrale. Wähl eines aus und lass es eine Kaserne bauen. Es kann das, es ist nur langsam.'),
-      ] },
-      { id: 'erinnerung', when: { type: 'time', at: 60 }, actions: [
-        funk('hedda', 'Ein Bau wächst nur, solange das Fahrzeug daran arbeitet. Holst du es weg, bleibt ein Rohbau stehen.'),
+      { id: 'hallo', when: { type: 'time', at: 2 }, actions: [
+        funk('hedda', 'Meine zwei Baufahrzeuge stehen neben der Kommandozentrale. Wähl eines aus und lass es eine Kaserne bauen.'),
       ] },
       { id: 'kaserne-steht', when: { type: 'objective', id: 'kaserne', status: 'erfuellt' }, actions: [
-        { type: 'reveal', objective: 'trupps' }, { type: 'reveal', objective: 'pioniere' },
-        funk('grat', 'Gute Arbeit. Sechs Schützentrupps, dann fahren wir. Hedda, das zweite Fahrzeug kann solange ein zweites Salzwerk bauen.'),
-        funk('hedda', 'Nimm Pioniere mit. Wenn draußen ein Fahrzeug liegen bleibt, holen sie das Salz aus dem Schrott.'),
+        { type: 'reveal', objective: 'trupps' },
+        funk('grat', 'Gut. Fünf Schützentrupps, dann fahren wir. Das zweite Fahrzeug kann solange ein Salzwerk bauen.'),
       ] },
       { id: 'abmarsch', when: { type: 'objective', id: 'trupps', status: 'erfuellt' }, actions: [
-        { type: 'reveal', objective: 'verladen' }, { type: 'scout', at: [-4, -28], r: 12 },
-        funk('grat', 'Der Zug steht hinter dem Pass, mitten auf dem Gleis. Vertreibt die Wache und stellt euch davor. Geschossen wird nur, wenn es sein muss.'),
+        { type: 'reveal', objective: 'wache' }, { type: 'reveal', objective: 'lok' }, { type: 'scout', at: [-4, 2], r: 14 },
+        funk('grat', 'Der Zug steht hinter dem Pass, mitten auf der Strecke. Vertreib die Wache. Und nimm Pioniere mit, Hedda will in die Lok.'),
       ] },
-      { id: 'streife', when: { type: 'time', at: 220 }, actions: [
-        funk('grat', 'Halmark schickt eine Streife zu unserem Lager. Es wird also sein müssen.'),
-        { type: 'spawn', side: 1, units: { spaeher: 1, schuetzen: 1 }, at: [40, -13], order: 'angriff' },
+      { id: 'laden', when: { type: 'objective', id: 'wache', status: 'erfuellt' }, actions: [
+        { type: 'reveal', objective: 'vier' },
+        { type: 'spawn', side: 0, units: { laster: 3 }, at: [-50, 0], tag: 'kran' }, { type: 'send', tag: 'kran', to: [-6, -6] },
+        funk('hedda', 'Meine drei Laster rollen. Zwei Meter hoch und eine Tonne schwer ist so ein Lüfter. Haltet mir die Straße frei!'),
       ] },
-      { id: 'laden', when: { type: 'inZone', at: [-4, -28], r: 13, count: 3 }, actions: [
-        funk('hedda', 'Ich sehe die Kisten. Zwei Meter hoch, eine Tonne schwer. Haltet mir den Platz frei, ich brauche vierzig Sekunden je Fuhre.'),
+      { id: 'streife1', when: { type: 'after', trigger: 'laden', seconds: 28 }, actions: [
+        funk('grat', 'Halmark schickt Spähwagen. Sie wollen zu den Lastern, nicht zu uns.'),
+        { type: 'spawn', side: 1, units: { spaeher: 2 }, at: [44, -8], order: 'angriff', to: [-20, 12] },
       ] },
-      { id: 'weg', when: { type: 'objective', id: 'verladen', status: 'erfuellt' }, actions: [
-        { type: 'reveal', objective: 'kompanie' },
-        { type: 'spawn', side: 1, units: { schuetzen: 3, spaeher: 2 }, at: [56, -12], tag: 'kompanie', order: 'angriff', to: [-4, -28] },
-        funk('hedda', 'Vier sind verladen. Die übrigen acht stehen noch auf dem Wagen, und von Osten kommt Licht.'),
-        funk('grat', 'Das ist eine Kompanie aus Halmark. Hedda, fahr los. Wir halten sie auf.'),
+      { id: 'streife2', when: { type: 'after', trigger: 'laden', seconds: 70 }, actions: [
+        { type: 'spawn', side: 1, units: { spaeher: 1, schuetzen: 2 }, at: [40, 50], order: 'angriff', to: [-8, 6] },
+      ] },
+      { id: 'kompanie', when: { type: 'objective', id: 'vier', status: 'erfuellt' }, actions: [
+        funk('grat', 'Vier sind im Lager. Und von Osten kommt Licht, viel Licht. Das ist eine ganze Kompanie.'),
+        { type: 'frage', id: 'weiter', text: 'Vier Lüfter sind im Lager, Halmark rückt mit einer Kompanie an. Was tust du?', optionen: ['Abziehen', 'Noch zwei holen'], zeit: 20, sonst: 0 },
+        { type: 'spawn', side: 1, units: { schuetzen: 3, spaeher: 1, raketen: 1 }, at: [66, -4], order: 'angriff', to: [-6, 0] },
+      ] },
+      { id: 'genug', when: { type: 'wahl', frage: 'weiter', wahl: 0 }, actions: [
+        { type: 'pendeln', an: false }, { type: 'reveal', objective: 'abzug' },
+        funk('hedda', 'Vier. Damit bekommen wir Luft, wenn wir gut rechnen. Alle weg vom Zug!'),
+      ] },
+      { id: 'gier', when: { type: 'wahl', frage: 'weiter', wahl: 1 }, actions: [
+        { type: 'reveal', objective: 'sechs' },
+        funk('hedda', 'Noch zwei. Unten zählt jeder Lüfter. Halt mir die Kompanie vom Leib!'),
+      ] },
+      { id: 'zweite', when: { type: 'after', trigger: 'gier', seconds: 45 }, actions: [
+        { type: 'spawn', side: 1, units: { schuetzen: 2, spaeher: 2, panzer: 1 }, at: [50, 44], order: 'angriff', to: [-6, 0] },
+        funk('grat', 'Noch mehr, aus dem Süden, mit einem Panzer. Beeil dich.'),
+      ] },
+      { id: 'sechs-da', when: { type: 'objective', id: 'sechs', status: 'erfuellt' }, actions: [
+        { type: 'merke', id: 'sechs' }, { type: 'pendeln', an: false }, { type: 'reveal', objective: 'abzug' },
+        funk('hedda', 'Sechs! Das vergesse ich dir nicht, und die da unten auch nicht. Jetzt aber weg.'),
+      ] },
+      { id: 'gefunden', when: { type: 'objective', id: 'lok', status: 'erfuellt' }, actions: [
+        funk('hedda', 'Ein Vesperbrot, ein Dienstplan und kein Tropfen Blut. Der ist nicht geflohen. Der ist mitten im Kaffee aufgestanden.'),
       ] },
     ],
   },
-  // Rückzug decken
+  // Rückzug ohne Basis: Fälschung, Lawine, alter Stollen
   {
     id: 'weisse-lampen', title: 'Weiße Lampen', region: 'Senke am Kaltjoch', mapPos: { x: 50, y: 41 },
-    teaser: 'Bringe die Verwundeten vom Kaltjoch nach Hause.',
+    teaser: 'Bring fünf Wagen mit Verwundeten nach Hause, bevor der Berg den Weg verschließt.',
     briefing: [
-      { speaker: 'grat', text: 'Neunter Tag, das Kaltjoch. Ich habe den Pass angegriffen und nicht bekommen. Das war meine Entscheidung.' },
-      { speaker: 'hedda', text: 'Fünf Wagen mit Verwundeten stehen in der Senke unter dem Pass. Wir haben weiße Lampen aufgesetzt, damit jeder sieht, was sie sind.' },
-      { speaker: 'grat', text: 'Ich bitte Halmark um eine Stunde Feuerpause. Wenn niemand antwortet, gehen wir ohne. Du deckst die Wagen.' },
+      { speaker: 'grat', text: 'Neunte Nacht, das Kaltjoch. Ich habe den Pass angegriffen und nicht bekommen. Das war meine Entscheidung.' },
+      { speaker: 'hedda', text: 'Fünf Wagen mit Verwundeten stehen in der Senke. Ich habe weiße Lampen aufgesetzt, damit jeder sieht, was sie sind.' },
+      { speaker: 'grat', text: 'Zehn Mal habe ich Halmark um eine Stunde Feuerpause gebeten. Ich frage noch ein elftes Mal.' },
     ],
     tips: [
-      'Es gibt keine Basis und keinen Nachschub. Halte die Wagen in der Mitte der Truppe.',
-      'Schick die Kampftruppe voraus und hole die Wagen in Etappen nach.',
-      'Pioniere reparieren die Wagen, sobald ihr anhaltet.',
+      'Es gibt keine Basis und keinen Nachschub. Halte die Wagen hinter der Truppe.',
+      'Pioniere reparieren Wagen und versorgen Trupps, sobald ihr anhaltet.',
+      'Beim Graben zählen nur Pioniere, die stillstehen. Zwei Trupps sind doppelt so schnell.',
     ],
     debriefing: [
-      { speaker: 'hedda', text: 'Die Wagen sind zu Hause. Ich habe die Lampen abgenommen. Zwei hatten Einschüsse.' },
-      { speaker: 'grat', text: 'Elf Mal habe ich gefunkt. Brandt ist hart, aber er ist kein Schlächter. Er hätte geantwortet.' },
-      { speaker: 'hedda', text: 'Vielleicht hat er dich nicht gehört.' },
-      { speaker: 'grat', text: 'Auf der ganzen Welt gibt es genau eine Firma, der das nützt.' },
+      { speaker: 'hedda', text: 'Die Wagen sind drüben. Ich habe die Lampen abgenommen. Zwei hatten Einschüsse.' },
+      { speaker: 'grat', text: 'Unter der Lawine lagen noch einundvierzig. Halmark hat mitgegraben, mit bloßen Händen. Leute, die auf Lampen schießen lassen, graben nicht.' },
+      { speaker: 'hedda', text: 'Wer hat dann mit uns geredet?' },
     ],
-    par: 330, seed: 22, player: 'varnholt', enemy: 'halmark', start: { player: 'keine', enemy: 'keine' }, salt: 0, ai: { on: false },
+    par: 420, seed: 14, player: 'varnholt', enemy: 'halmark', tageszeit: 'nacht', jahreszeit: 'winter', start: { player: 'keine', enemy: 'keine' }, salt: 0, ai: { on: false },
     allowed: { buildings: [], units: [] },
+    anfang: 'senke', schluss: 'lampe',
+    szenen: [
+      {
+        id: 'senke',
+        bilder: [
+          { dauer: 6, blick: { tag: 'wagen' }, dist: [20, 16], neigung: [20, 18], drehung: [50, 25] },
+          { dauer: 6.4, blick: { tag: 'wagen' }, dist: [30, 48], neigung: [28, 36], drehung: [25, 0] },
+        ],
+        zeilen: [
+          { ab: 0.5, speaker: 'grat', text: 'Hier Grat an das Kaltjoch. Ich bitte um eine Stunde Feuerpause. Ich habe Verwundete.' },
+          { ab: 6, speaker: 'hedda', text: 'Elf Mal, Grat. Es rauscht nur. Wir verladen weiter, und du hältst uns den Rücken frei.' },
+        ],
+      },
+      {
+        id: 'pass',
+        aktionen: [
+          { type: 'ruhe', an: true }, { type: 'sammeln', at: [6, 26], r: 14, ausser: 'vorhut' }, { type: 'beschuss', at: [-20, 0], r: 9, n: 14, sekunden: 3.4 },
+          { type: 'lawine', von: [-22, 0], nach: [8, 0], r: 9 }, { type: 'lawine', von: [26, -4], nach: [4, -4], r: 9 },
+        ],
+        bilder: [
+          { dauer: 3.4, blick: [-18, 0], nach: [-10, 0], dist: [44, 40], neigung: [22, 22], drehung: [-150, -160] },
+          { dauer: 7, blick: [0, 0], nach: [0, 8], dist: [54, 60], neigung: [28, 34], drehung: [-165, -180] },
+          { dauer: 5.2, blick: { tag: 'wagen' }, dist: [26, 22], neigung: [24, 22], drehung: [10, 30] },
+        ],
+        zeilen: [
+          { ab: 0.3, speaker: 'hedda', text: 'Granaten! Auf dem Hang, über der Straße!' },
+          { ab: 3.6, speaker: 'grat', text: 'Halt! Alle halten! Der Berg kommt!' },
+          { ab: 10.6, speaker: 'hedda', text: 'Die Straße ist weg. Die drei vorderen Wagen auch.' },
+        ],
+      },
+      {
+        id: 'lampe',
+        aktionen: [{ type: 'spawn', side: 0, units: { laster: 1, schuetzen: 1 }, at: [14, 16], tag: 'letzter', last: 'verwundete' }, { type: 'beschuss', at: [21, 16], r: 4, n: 6, sekunden: 2 }],
+        bilder: [
+          { dauer: 5, blick: [20, 16], dist: [40, 34], neigung: [30, 26], drehung: [-20, -5] },
+          { dauer: 14.6, blick: { tag: 'letzter' }, dist: [16, 12], neigung: [18, 15], drehung: [30, 55] },
+        ],
+        zeilen: [
+          { ab: 0.4, speaker: 'hedda', text: 'Der Eingang ist zu. Hier folgt uns keiner mehr.' },
+          { ab: 5.2, speaker: 'grat', text: 'Er hat mich „Herr Major“ genannt. Wir haben zwei Jahre im selben Zelt geschlafen.' },
+          { ab: 11, speaker: 'hedda', text: 'Und?' },
+          { ab: 14, speaker: 'grat', text: 'Das war nicht Brandt.' },
+        ],
+      },
+    ],
     place: [
-      { side: 0, kind: 'laster', at: [2, -26], count: 5, tag: 'wagen' },
-      { side: 0, kind: 'panzer', at: [10, -30], count: 4 },
-      { side: 0, kind: 'schuetzen', at: [12, -22], count: 4 },
-      { side: 0, kind: 'raketen', at: [6, -34], count: 2 },
-      { side: 0, kind: 'moerser', at: [0, -34], count: 1 },
-      { side: 0, kind: 'pioniere', at: [-2, -22], count: 2 },
-      { side: 1, kind: 'schuetzen', at: [-26, -39], count: 3, order: 'posten' },
-      { side: 1, kind: 'raketen', at: [-28, -42], count: 2, order: 'posten' },
-      { side: 1, kind: 'spaeher', at: [4, 14], count: 2, order: 'posten' },
-      { side: 1, kind: 'schuetzen', at: [-8, 18], count: 1, order: 'posten' },
+      { side: 0, kind: 'laster', at: [2, 46], count: 5, tag: 'wagen', last: 'verwundete' },
+      { side: 0, kind: 'panzer', at: [-8, 36], count: 3 },
+      { side: 0, kind: 'panzer', at: [12, 38], count: 1 },
+      { side: 0, kind: 'schuetzen', at: [-6, 40], count: 4 },
+      { side: 0, kind: 'raketen', at: [4, 38], count: 2 },
+      { side: 0, kind: 'brand', at: [8, 34], count: 1 },
+      { side: 0, kind: 'pioniere', at: [4, 50], count: 2 },
     ],
     objectives: [
-      { id: 'senke', text: 'Halte die Senke, bis alle Verwundeten verladen sind', done: { type: 'time', at: 100 }, fail: { type: 'dead', tag: 'wagen', count: 3 }, clock: 100, marker: { at: [2, -26], r: 14 } },
-      { id: 'mitte', text: 'Bringe drei Wagen zum Verbandplatz an der alten Verladerampe', hidden: true, done: { type: 'inZone', at: [-6, 40], r: 13, count: 3, tag: 'wagen' }, fail: { type: 'dead', tag: 'wagen', count: 3 }, marker: { at: [-6, 40], r: 13 } },
-      { id: 'tal', text: 'Bringe drei Wagen über den Südpass nach Hause', hidden: true, done: { type: 'inZone', at: [-69, 0], r: 13, count: 3, tag: 'wagen' }, fail: { type: 'dead', tag: 'wagen', count: 3 }, marker: { at: [-69, 0], r: 13 } },
-      { id: 'alle', text: 'Verliere keinen Wagen', optional: true, done: { type: 'objective', id: 'tal', status: 'erfuellt' }, fail: { type: 'dead', tag: 'wagen', count: 1 } },
+      { id: 'senke', text: 'Halte die Senke, bis alle Verwundeten verladen sind', done: { type: 'time', at: 75 }, fail: { type: 'dead', tag: 'wagen', count: 3 }, clock: 75, marker: { at: [2, 44], r: 14 } },
+      { id: 'nordpass', text: 'Fahrt mit Licht zum Nordpass', hidden: true, done: { type: 'any', of: [{ type: 'szene', id: 'pass' }, { type: 'inZone', at: [2, -40], r: 10, count: 3, tag: 'wagen' }] }, fail: { type: 'dead', tag: 'wagen', count: 3 }, marker: { at: [2, -40], r: 10 } },
+      { id: 'graben', text: 'Räume mit Pionieren den alten Stollen frei', hidden: true, done: { type: 'arbeit', kind: 'pioniere', at: [19, 16], r: 7, seconds: 150 }, fail: { type: 'dead', tag: 'wagen', count: 3 }, marker: { at: [19, 16], r: 7 } },
+      { id: 'heim', text: 'Bring die Wagen in den Stollen', hidden: true, done: { type: 'all', of: [{ type: 'angekommen', tag: 'wagen', count: 3 }, { type: 'not', of: { type: 'inZone', at: [0, 0], r: 200, count: 1, tag: 'wagen' } }] }, fail: { type: 'dead', tag: 'wagen', count: 3 }, marker: { at: [20, 16], r: 9 } },
+      { id: 'alle', text: 'Alle fünf Wagen kommen an', optional: true, done: { type: 'angekommen', tag: 'wagen', count: 5 }, fail: { type: 'dead', tag: 'wagen', count: 1 } },
     ],
     triggers: [
-      { id: 'ruf', when: { type: 'time', at: 3 }, actions: [
-        funk('grat', 'Hier Grat an das Kaltjoch. Ich bitte um eine Stunde Feuerpause. Ich habe Verwundete in der Senke. Bitte kommen.'),
+      { id: 'verfolger1', when: { type: 'time', at: 14 }, actions: [
+        funk('grat', 'Sie kommen uns nach, durch die Lücke im Westen. Die Panzer nach vorn, die Wagen bleiben hinten.'),
+        { type: 'spawn', side: 1, units: { spaeher: 2, schuetzen: 2 }, at: [-44, 34], order: 'angriff', to: [2, 44] },
       ] },
-      { id: 'rauschen', when: { type: 'time', at: 18 }, actions: [
-        funk('hedda', 'Es rauscht nur. Auf jeder Frequenz. Selbst unser eigener Funk reicht kaum bis zu dir.'),
+      { id: 'verfolger2', when: { type: 'time', at: 46 }, actions: [
+        { type: 'spawn', side: 1, units: { panzer: 2, schuetzen: 2 }, at: [-44, 34], order: 'angriff', to: [2, 44] },
       ] },
-      { id: 'beschuss', when: { type: 'time', at: 34 }, actions: [
-        funk('grat', 'Sie schießen. Von oben, auf die Lampen. Alle Mann zwischen die Wagen und den Hang!'),
-        { type: 'spawn', side: 1, units: { schuetzen: 2, spaeher: 2 }, at: [32, -36], order: 'angriff', to: [2, -26] },
+      { id: 'antwort', when: { type: 'objective', id: 'senke', status: 'erfuellt' }, actions: [
+        falsch('brandt', 'Hier Oberst Brandt. Feuerpause gewährt, Herr Major. Fahrt mit Licht durch den Nordpass.'),
+        funk('hedda', 'Er hat geantwortet! Lampen an, wir fahren am Gleis entlang nach Norden.'),
+        { type: 'reveal', objective: 'nordpass' }, { type: 'scout', at: [2, -40], r: 8 },
+        { type: 'spawn', side: 0, units: { laster: 3 }, at: [2, 26], tag: 'vorhut', schutz: true, last: 'verwundete', order: 'posten' }, { type: 'send', tag: 'vorhut', to: [-3, 0] },
       ] },
-      { id: 'beschuss2', when: { type: 'time', at: 68 }, actions: [
-        { type: 'spawn', side: 1, units: { panzer: 2, schuetzen: 1 }, at: [32, -36], order: 'angriff', to: [2, -26] },
+      { id: 'lawine', when: { type: 'all', of: [{ type: 'after', trigger: 'antwort', seconds: 9 }, { type: 'any', of: [{ type: 'inZone', at: [0, 10], r: 16, count: 1, tag: 'wagen' }, { type: 'inZone', at: [0, 4], r: 14, count: 3 }] }] }, actions: [
+        { type: 'schutz', tag: 'vorhut', an: false }, { type: 'szene', id: 'pass' },
+        { type: 'reveal', objective: 'graben' }, { type: 'scout', at: [19, 16], r: 9 }, { type: 'focus', at: [19, 16] },
       ] },
-      { id: 'los', when: { type: 'objective', id: 'senke', status: 'erfuellt' }, actions: [
-        { type: 'reveal', objective: 'mitte' },
-        funk('hedda', 'Alle sind verladen. Den Nordpass hat Halmark gesperrt. Wir fahren am Gleis entlang nach Süden, zur alten Verladerampe. Dort wartet ein Arzt.'),
+      { id: 'stollen', when: { type: 'after', trigger: 'lawine', seconds: 1 }, actions: [
+        { type: 'ruhe', an: false },
+        funk('hedda', 'Links am Felsen ist der alte Kuxer Stollen, halb verschüttet. Meine Pioniere graben ihn frei. Er kommt auf unserer Seite wieder heraus.'),
+        funk('grat', 'Um die Vorderen kümmern sich Brandts Leute, ich sehe Schaufeln. Um uns kümmert sich gerade die Zweite Brigade.'),
       ] },
-      { id: 'verfolger', when: { type: 'after', trigger: 'los', seconds: 25 }, actions: [
-        funk('grat', 'Sie kommen uns nach. Nicht stehen bleiben, die Panzer nach hinten.'),
-        { type: 'spawn', side: 1, units: { spaeher: 2, schuetzen: 2 }, at: [32, -36], order: 'angriff' },
+      { id: 'w1', when: { type: 'after', trigger: 'stollen', seconds: 12 }, actions: [
+        { type: 'spawn', side: 1, units: { spaeher: 2, schuetzen: 2 }, at: [38, 36], order: 'angriff', to: [16, 18] },
       ] },
-      { id: 'rampe', when: { type: 'objective', id: 'mitte', status: 'erfuellt' }, actions: [
-        { type: 'reveal', objective: 'tal' },
-        { type: 'spawn', side: 0, units: { sturm: 2, pioniere: 1 }, at: [-4, 46] },
-        funk('hedda', 'Meine Pioniere von der Rampe kommen mit. Sie haben Sprengladungen und schlechte Laune.'),
-        funk('grat', 'Jetzt über den Südpass. Dahinter steht noch ein Spähtrupp von ihnen, aber dahinter ist zu Hause.'),
-        { type: 'spawn', side: 1, units: { panzer: 1, raketen: 1, schuetzen: 2 }, at: [-48, 18], order: 'posten' },
+      { id: 'w2', when: { type: 'after', trigger: 'stollen', seconds: 38 }, actions: [
+        funk('grat', 'Zweite Welle, aus dem Westen. Haltet den Eingang!'),
+        { type: 'spawn', side: 1, units: { panzer: 2, schuetzen: 2 }, at: [-44, 34], order: 'angriff', to: [16, 18] },
       ] },
-      { id: 'nachhut', when: { type: 'after', trigger: 'rampe', seconds: 25 }, actions: [
-        { type: 'spawn', side: 1, units: { panzer: 2, spaeher: 2 }, at: [32, 38], order: 'angriff' },
-        funk('grat', 'Fremde Fahrzeuge auf der Talstraße, ohne Licht, mit einem Störmast auf dem Dach. Die sind nicht aus Halmark. Merk dir das, Hedda.'),
+      { id: 'offen', when: { type: 'objective', id: 'graben', status: 'erfuellt' }, actions: [
+        { type: 'reveal', objective: 'heim' }, { type: 'ausgang', tag: 'wagen', at: [20, 16], r: 9 },
+        funk('hedda', 'Er ist offen! Einer nach dem anderen hinein, Licht an lassen. Hinter dem letzten sprenge ich.'),
+      ] },
+      { id: 'w3', when: { type: 'after', trigger: 'offen', seconds: 4 }, actions: [
+        { type: 'spawn', side: 1, units: { panzer: 2, raketen: 1, spaeher: 1 }, at: [38, 36], order: 'angriff', to: [16, 18] },
       ] },
     ],
   },
-  // Haltepunkt schützen, Lagezentrum und Fähigkeiten
+  // Strom zwischen drei Schächten einteilen, ein Umspannwerk zurückholen
   {
     id: 'grubenluft', title: 'Grubenluft', region: 'Grube Tiefenrod', mapPos: { x: 84, y: 72 },
-    teaser: 'Schütze die Schächte der Grube Tiefenrod vor der Pfändung.',
+    teaser: 'Hol 811 Bergleute durch drei Schächte nach oben. Der Strom reicht nur für zwei.',
     briefing: [
-      { speaker: 'hedda', text: 'Vier Lüfter laufen in drei Schächten. Für Thalvor sind sie nicht bezahlt. Der Werkschutz kommt, um sie abzuholen.' },
-      { speaker: 'grat', text: 'Unser Ministerium sagt, das Geld sei überwiesen. Thalvor sagt, es sei nie angekommen. Darum werden heute Menschen erschossen.' },
-      { speaker: 'hedda', text: 'Die letzte Schicht braucht zehn Minuten bis nach oben. Fallen zwei Schächte aus, erstickt sie. Also fallen sie nicht aus.' },
+      { speaker: 'hedda', text: 'Tag 17. Thalvor will die Lüfter zurück, weil sie nicht bezahlt seien. Wenn sie stehen bleiben, ersticken unten achthundertelf Leute.' },
+      { speaker: 'weller', text: 'Aber, aber, Obersteigerin. Laut meinen Akten ist die Grube seit einer Woche geräumt. Da wird sich doch niemand verzählt haben?' },
+      { speaker: 'hedda', text: 'Ich zähle jeden, der einfährt, Kommissar. Drei Schächte, und das Umspannwerk schafft zwei. Also schalten wir um, bis alle oben sind.' },
     ],
     tips: [
-      'Dein Baufahrzeug darf überall bauen. Stelle Geschütztürme direkt neben die Schächte.',
-      'Baue ein Lagezentrum. Feldversorgung repariert Fahrzeuge, Großbergung macht aus Wracks Salz.',
-      'Zwei Schächte sicher zu halten ist besser, als drei halb zu verteidigen.',
+      'Tippe in der Grubentafel auf einen Schacht, um ihm Strom zu geben. Ein anderer geht dafür aus.',
+      'Ohne Strom wird die Luft knapp. Ist sie weg, fällt der Schacht aus, und seine Leute müssen zu den anderen laufen.',
+      'Halte Pioniere in Reserve. Nur sie können ein Umspannwerk zurückholen.',
     ],
     debriefing: [
-      { speaker: 'hedda', text: 'Alle oben. Achthundertundzwölf, ich habe sie selbst gezählt. Dann habe ich mich auf eine Kiste gesetzt.' },
-      { speaker: 'grat', text: 'Und zwei Tage später kam das hier mit der Bahnpost. Ein Umschlag ohne Absender.' },
-      { speaker: 'hedda', text: 'Der Frachtbrief von Zug 904. Bezahlt, mit Stempel, um sechs Uhr zehn. Das Signal stand seit sechs Uhr auf Rot.' },
-      { speaker: 'grat', text: 'Zehn Minuten. Der ganze Krieg wegen zehn Minuten.' },
+      { speaker: 'grat', text: 'Weller ist fort. In seinem Schreibtisch lag der Kaufvertrag. Er hat die Grube an Thalvor verkauft, leer geräumt, mit Unterschrift.' },
+      { speaker: 'jaro', text: 'Ich habe sie gesehen, an dem Abend. Sie haben den letzten Wagen abgehängt, und darin hat jemand geredet. Mit fünf Stimmen. Es war aber nur einer drin.' },
+      { speaker: 'hedda', text: 'Und dann bist du in die Grube gelaufen. Statt nach Hause.' },
+      { speaker: 'jaro', text: 'Du zählst doch immer. Ich dachte, dort findest du mich zuerst.' },
     ],
-    par: 620, seed: 16, player: 'varnholt', enemy: 'thalvor', start: { player: 'basis', enemy: 'keine' }, salt: 2600, ai: { on: false },
-    allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'lage', 'turm'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'sturm', 'moerser', 'panzer'] },
+    par: 560, seed: 16, player: 'varnholt', enemy: 'thalvor', tageszeit: 'abend', jahreszeit: 'herbst', start: { player: 'basis', enemy: 'keine' }, salt: 2600, ai: { on: false },
+    allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'lage', 'turm'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'sturm', 'moerser', 'panzer', 'flak', 'brand'] },
+    grube: { schaechte: [{ name: 'Nordschacht', tag: 'nord', leute: 250 }, { name: 'Mittelschacht', tag: 'mitte', leute: 321 }, { name: 'Südschacht', tag: 'sued', leute: 240 }], zugleich: 2, jeSekunde: 1.05, luft: 85, umspannwerk: 'werk' },
+    anfang: 'korb', schluss: 'gezaehlt',
+    szenen: [
+      {
+        id: 'korb',
+        bilder: [
+          { dauer: 6, blick: { tag: 'mitte' }, dist: [24, 19], neigung: [22, 20], drehung: [40, 15] },
+          { dauer: 6.6, blick: { tag: 'werk' }, nach: { tag: 'mitte' }, dist: [34, 50], neigung: [28, 38], drehung: [10, 0] },
+        ],
+        zeilen: [
+          { ab: 0.5, speaker: 'hedda', text: 'Achthundertelf sind unten. Der Korb fasst dreißig. Es dauert, so lange es dauert.' },
+          { ab: 6, speaker: 'hedda', text: 'Das Umspannwerk trägt zwei Schächte, nie drei. Wer keinen Strom hat, hält die Luft an.' },
+        ],
+      },
+      {
+        id: 'gezaehlt',
+        aktionen: [{ type: 'ruhe', an: true }, { type: 'spawn', side: 0, units: { pioniere: 1, schuetzen: 1 }, at: [-32, 14], tag: 'liste' }],
+        bilder: [
+          { dauer: 5, blick: { tag: 'mitte' }, dist: [30, 24], neigung: [26, 22], drehung: [30, 15] },
+          { dauer: 11.5, blick: { tag: 'liste' }, dist: [15, 11], neigung: [18, 14], drehung: [20, 50] },
+        ],
+        zeilen: [
+          { ab: 0.4, speaker: 'hedda', text: 'Der letzte Korb. Haken dran.' },
+          { ab: 4.6, speaker: 'hedda', text: 'Achthundertelf sind eingefahren. Ich zähle achthundertzwölf.' },
+          { ab: 10.6, speaker: 'jaro', text: 'Sie sind nicht wegen der Lüfter hier, Hedda. Sie suchen mich.' },
+        ],
+      },
+    ],
     place: [
       { side: 0, kind: 'fabrik', at: [-52, 6] },
       { side: 0, kind: 'kaserne', at: [-54, -16] },
       { side: 0, kind: 'kraftwerk', at: [-74, 12] },
-      { side: 0, kind: 'kraftwerk', at: [-40, 12], tag: 'schacht' },
-      { side: 0, kind: 'kraftwerk', at: [-42, 48], tag: 'schacht' },
-      { side: 0, kind: 'kraftwerk', at: [-42, -50], tag: 'schacht' },
+      { side: 0, kind: 'stollen', at: [-40, 12], tag: 'mitte' },
+      { side: 0, kind: 'stollen', at: [-42, 48], tag: 'sued' },
+      { side: 0, kind: 'stollen', at: [-42, -50], tag: 'nord' },
+      { side: 0, kind: 'kraftwerk', at: [-48, 28], tag: 'werk', schutz: true },
       { side: 0, kind: 'turm', at: [-34, 50] },
       { side: 0, kind: 'turm', at: [-34, -52] },
       { side: 0, kind: 'panzer', at: [-44, 4], count: 2 },
       { side: 0, kind: 'raketen', at: [-38, 44], count: 1 },
       { side: 0, kind: 'raketen', at: [-38, -46], count: 1 },
+      { side: 0, kind: 'pioniere', at: [-56, 14], count: 1 },
     ],
     objectives: [
-      { id: 'schaechte', text: 'Halte zwei der drei Schächte, bis die letzte Schicht oben ist', done: { type: 'time', at: 600 }, fail: { type: 'dead', tag: 'schacht', count: 2 }, clock: 600 },
-      { id: 'lage', text: 'Baue ein Lagezentrum', done: { type: 'have', kind: 'lage', count: 1 } },
-      { id: 'alle', text: 'Verliere keinen Schacht', optional: true, done: { type: 'objective', id: 'schaechte', status: 'erfuellt' }, fail: { type: 'dead', tag: 'schacht', count: 1 } },
-      { id: 'bastion', text: 'Stelle eine Bastion auf', optional: true, hidden: true, done: { type: 'have', kind: 'bastion', count: 1 } },
+      { id: 'leute', text: 'Bring alle Bergleute nach oben', done: { type: 'gerettet', count: 811 }, fail: { type: 'schachtaus', count: 2 } },
+      { id: 'werk', text: 'Hol das Umspannwerk mit Pionieren zurück', hidden: true, done: { type: 'erobert', tag: 'werk' }, marker: { at: [-48, 28], r: 9 } },
+      { id: 'alle', text: 'Kein Schacht fällt aus', optional: true, done: { type: 'gerettet', count: 811 }, fail: { type: 'schachtaus', count: 1 } },
     ],
     triggers: [
-      { id: 'start', when: { type: 'time', at: 4 }, actions: [
-        funk('hedda', 'Ein Schacht liegt vor deinem Lager, zwei liegen außen an den Pässen. Und bau mir ein Lagezentrum, damit ich weiß, wer wo steht.'),
+      { id: 'sechs', when: { type: 'folge', id: 'sechs' }, actions: [{ type: 'luft', faktor: 1.35 }] },
+      { id: 'start', when: { type: 'time', at: 3 }, actions: [
+        funk('hedda', 'Nord- und Mittelschacht laufen. In einer Minute braucht der Südschacht Luft, dann schaltest du um. Behalte die Tafel im Auge.'),
       ] },
-      { id: 'mahnung', when: { type: 'time', at: 80 }, actions: [
-        funk('kolb', 'Hier Kolb, Werkschutz Thalvor. Ich habe eine Pfändungsliste mit vier Lüftern. Ich habe mir das nicht ausgesucht.'),
+      { id: 'dank', when: { type: 'all', of: [{ type: 'folge', id: 'sechs' }, { type: 'time', at: 14 }] }, actions: [
+        funk('hedda', 'Übrigens laufen sechs Lüfter statt vier. Die Luft hält länger, als sie müsste. Das warst du.'),
+      ] },
+      { id: 'mahnung', when: { type: 'time', at: 45 }, actions: [
+        funk('kolb', 'Hier Kolb, Werkschutz Thalvor. Ich habe eine Pfändungsliste mit Lüftern. Ich habe mir das nicht ausgesucht.'),
         funk('grat', 'Dann suchen Sie sich etwas anderes aus.'),
       ] },
-      { id: 'p1', when: { type: 'time', at: 100 }, actions: [
+      { id: 'p1', when: { type: 'time', at: 62 }, actions: [
         { type: 'spawn', side: 1, units: { geleit: 3, schuetzen: 2 }, at: [36, 54], order: 'angriff', to: [-40, 50] },
       ] },
-      { id: 'p2', when: { type: 'time', at: 185 }, actions: [
+      { id: 'p2', when: { type: 'time', at: 125 }, actions: [
         funk('hedda', 'Sie kommen am anderen Hang. Die fahren schneller, als ich gucken kann.'),
         { type: 'spawn', side: 1, units: { geleit: 2, panzer: 2 }, at: [36, -52], order: 'angriff', to: [-40, -50] },
       ] },
-      { id: 'zentrum', when: { type: 'objective', id: 'lage', status: 'erfuellt' }, actions: [
-        { type: 'unlock', kinds: ['bastion'] }, { type: 'reveal', objective: 'bastion' },
-        funk('grat', 'Mit dem Lagezentrum kannst du die Feldversorgung rufen. Und das Werk hat die Pläne der Bastion. Sie ist langsam, aber sie geht nicht zurück.'),
+      { id: 'weller', when: { type: 'gerettet', count: 330 }, actions: [
+        { type: 'seite', tag: 'werk', side: 1 }, { type: 'reveal', objective: 'werk' }, { type: 'focus', at: [-48, 28] },
+        { type: 'spawn', side: 1, units: { schuetzen: 2 }, at: [-44, 32], order: 'posten' },
+        funk('weller', 'Hier Kommissar Weller. Ich habe den Strom abgestellt. Eine geräumte Grube braucht keinen, nicht wahr?'),
+        funk('hedda', 'Er sitzt im Umspannwerk! Alle Schächte stehen. Pioniere hin, sofort!'),
       ] },
-      { id: 'p3', when: { type: 'time', at: 275 }, actions: [
-        funk('grat', 'Der nächste Trupp will geradewegs zum mittleren Schacht.'),
-        { type: 'spawn', side: 1, units: { panzer: 3, raketen: 1, geleit: 2 }, at: [42, -13], order: 'angriff', to: [-38, 12] },
+      { id: 'zurueck', when: { type: 'objective', id: 'werk', status: 'erfuellt' }, actions: [
+        funk('hedda', 'Der Strom ist wieder da. Weller ist durch den Kabelschacht verschwunden. Freundlich gegrüßt hat er auch noch.'),
       ] },
-      { id: 'halbzeit', when: { type: 'time', at: 320 }, actions: [
-        funk('hedda', 'Vierhundert sind oben. Der Korb fasst dreißig. Rechne es bitte nicht nach.'),
+      { id: 'p3', when: { type: 'after', trigger: 'zurueck', seconds: 14 }, actions: [
+        funk('grat', 'Eine ganze Kolonne, geradewegs zum mittleren Schacht. Kolb fährt vorneweg.'),
+        { type: 'spawn', side: 1, units: { geleit: 4, panzer: 2 }, at: [30, -13], tag: 'kolb', order: 'posten', schutz: true }, { type: 'send', tag: 'kolb', to: [-16, 0] },
       ] },
-      { id: 'p4', when: { type: 'time', at: 370 }, actions: [
-        { type: 'spawn', side: 1, units: { panzer: 2, geleit: 2, saboteure: 1 }, at: [36, 54], order: 'angriff', to: [-40, 50] },
-        { type: 'spawn', side: 1, units: { panzer: 2, schuetzen: 2 }, at: [36, -52], order: 'angriff', to: [-40, -50] },
-      ] },
-      { id: 'zoegern', when: { type: 'time', at: 455 }, actions: [
+      { id: 'zoegern', when: { type: 'after', trigger: 'p3', seconds: 8 }, actions: [
         funk('kolb', 'Ist es wahr, dass da unten noch Leute sind? Bei uns heißt es, die Grube sei geräumt.'),
-        funk('hedda', 'Zweihundertsechzig. Wollen Sie die Namen?'),
+        funk('hedda', 'Dreihundert. Wollen Sie die Namen?'),
         funk('arn', 'Kolb, brechen Sie das Gespräch ab. Die Kolonne fährt weiter.'),
       ] },
-      { id: 'p5', when: { type: 'time', at: 480 }, actions: [
+      { id: 'kolb', when: { type: 'after', trigger: 'p3', seconds: 22 }, actions: [
+        { type: 'schutz', tag: 'kolb', an: false }, { type: 'seite', tag: 'kolb', side: 0 },
+        funk('kolb', 'Hier Kolb. Meine Wagen haben gerade die Richtung verloren. Alle. Gleichzeitig. Wo sollen wir uns hinstellen, Frau Rusk?'),
+      ] },
+      { id: 'p4', when: { type: 'after', trigger: 'kolb', seconds: 20 }, actions: [
+        funk('grat', 'Jetzt kommt die Revision selbst. Schwarze Wagen, keine Kennzeichen, von beiden Seiten.'),
+        { type: 'spawn', side: 1, units: { panzer: 3, geleit: 2, saboteure: 1 }, at: [36, 54], order: 'angriff', to: [-40, 50] },
+        { type: 'spawn', side: 1, units: { panzer: 2, soeldner: 2 }, at: [36, -52], order: 'angriff', to: [-40, -50] },
+      ] },
+      { id: 'p5', when: { type: 'after', trigger: 'p4', seconds: 75 }, actions: [
         { type: 'spawn', side: 1, units: { panzer: 4, raketen: 2, geleit: 2 }, at: [42, -13], order: 'angriff', to: [-38, 12] },
       ] },
-      { id: 'kolb-geht', when: { type: 'time', at: 540 }, actions: [
-        funk('kolb', 'Hier Kolb. Meine Wagen haben einen Motorschaden. Alle. Gleichzeitig. Wir fahren nach Hause.'),
+      { id: 'bald', when: { type: 'gerettet', count: 700 }, actions: [
+        funk('hedda', 'Siebenhundert. Ich habe mir jedes Gesicht angesehen. Weiter.'),
       ] },
     ],
   },
-  // Großangriff, die Basis wird erst gegründet
+  // Vormarsch mit einem Zug, der repariert und versorgt; am Schluss versagen die Bremsen
   {
-    id: 'letzte-schicht', title: 'Letzte Schicht', region: 'Betriebshof Dreital', mapPos: { x: 80, y: 53 },
-    teaser: 'Gründe ein Lager vor Dreital und hole Lok 904 aus dem Schuppen.',
+    id: 'letzte-schicht', title: 'Letzte Schicht', region: 'Strecke nach Quarn', mapPos: { x: 80, y: 53 },
+    teaser: 'Bring Zug 904 mit den Familien aus Dreital durch. Er ist deine Basis, und er fährt nur auf heilem Gleis.',
     briefing: [
-      { speaker: 'grat', text: 'Einunddreißigster Tag, Dreital. Thalvor hat Zug 904 hierher geschleppt, und unsere acht Lüfter stehen auf einem Abstellgleis. Die Lok steht im Betriebshof, hinter Thalvors Revision.' },
-      { speaker: 'hedda', text: 'Die Revision hat den Auftrag, alles zu sprengen, was sich bewegt. Und alles, worauf es sich bewegt.' },
-      { speaker: 'grat', text: 'Unser Generalstab will die ganze Strecke, samt Halmarks Pässen. Ich will eine Lok. Du bekommst zwei Baufahrzeuge und kein Lager. Das baust du dir selbst.' },
+      { speaker: 'jaro', text: 'Tag 30, zwanzig Uhr. Dreital wird geräumt, diesmal wirklich. Hinter mir sitzen Familien in drei Wagen, dahinter die letzten Lüfter.' },
+      { speaker: 'grat', text: 'Die Strecke nach Quarn ist an zwei Stellen gesprengt, und die Revision hat sich quer darüber eingegraben. Wir gehen zu Fuß voraus.' },
+      { speaker: 'hedda', text: 'Im Gepäckwagen ist eine Werkstatt. Wer nah am Zug steht, wird versorgt. Also lauft nicht zu weit weg.' },
     ],
     tips: [
-      'Lass beide Baufahrzeuge gemeinsam eine Kommandozentrale errichten, möglichst nah am Salz.',
-      'Ohne die beiden Umspannwerke fehlt der Revision Strom für ihre Geschütztürme.',
-      'Hebe dir Truppen für den Schluss auf. Der Lokschuppen muss gehalten werden, bis der Motor läuft.',
+      'Der Zug fährt erst weiter, wenn Pioniere das Gleis repariert haben. Räumt zuerst den Platz frei.',
+      'Neben dem Zug werden Fahrzeuge repariert und Trupps versorgt. Zieh Angeschlagene dorthin zurück.',
+      'Die Festung der Revision ist zu stark für einen Frontalangriff. Unter ihr liegt ein alter Stollen.',
     ],
     debriefing: [
-      { speaker: 'hedda', text: 'Sie läuft. Acht Lüfter, ein Güterwagen und eine Obersteigerin auf dem Führerstand.' },
-      { speaker: 'grat', text: 'Der Generalstab fragt, warum ich nicht weiter vorrücke.' },
-      { speaker: 'hedda', text: 'Und was sagst du ihm?' },
-      { speaker: 'grat', text: 'Dass Feierabend ist.' },
+      { speaker: 'hedda', text: 'Alle drüben. Ich habe gezählt, zweimal. Einer fehlt.' },
+      { speaker: 'jaro', text: 'Vielleicht hat er nur kein Funkgerät mehr.' },
+      { speaker: 'hedda', text: 'Vielleicht. Halt die Lampe an, Jaro. Und fahr langsamer, wenn du kannst.' },
+      { speaker: 'jaro', text: 'Das kann ich eben nicht. Nächster Halt ist Quarn. Um elf Uhr neunundfünfzig sind wir am Viadukt.' },
     ],
-    par: 1080, seed: 29, player: 'varnholt', enemy: 'thalvor', start: { player: 'keine', enemy: 'basis' }, salt: 4200, ai: { on: false, level: { normal: 'leicht', schwer: 'normal' } },
-    allowed: { buildings: ['kommando', 'kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'lage', 'turm'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'sturm', 'moerser', 'panzer', 'bastion'] },
+    par: 480, seed: 29, player: 'varnholt', enemy: 'thalvor', tageszeit: 'nacht', jahreszeit: 'herbst', start: { player: 'keine', enemy: 'keine' }, salt: 0, ai: { on: false },
+    allowed: { buildings: [], units: [] },
+    gleise: [{ id: 'tot', ab: 0.82, seite: 1, laenge: 32 }],
+    zugbasis: { zug: '904', r: 13, anteil: 0.025 },
+    anfang: 'abfahrt', schluss: 'hebel',
+    szenen: [
+      {
+        id: 'abfahrt',
+        aktionen: [
+          { type: 'zug', id: '904', wagen: ['lok', 'fracht', 'person', 'person', 'person', 'luefter', 'luefter'], ab: 0.24, tempo: 3, bis: 0.31 },
+          { type: 'gleisbruch', id: 'g1', ab: 0.37 }, { type: 'gleisbruch', id: 'g2', ab: 0.62 }, { type: 'weiche', gleis: 'tot', an: true },
+        ],
+        bilder: [
+          { dauer: 6, blick: { zug: '904', versatz: 34 }, nach: { zug: '904', versatz: 4 }, dist: [26, 20], neigung: [20, 18], drehung: [60, 35] },
+          { dauer: 6.6, blick: [0, -27], dist: [46, 40], neigung: [36, 34], drehung: [15, 0] },
+        ],
+        zeilen: [
+          { ab: 0.5, speaker: 'jaro', text: 'Hier Zug 904, mit Lokführer. Dreihundert Leute an Bord, und keiner weint. Noch nicht.' },
+          { ab: 6.2, speaker: 'grat', text: 'Dort vorn fehlt ein Stück Gleis. Pioniere zu mir, der Rest macht den Platz frei.' },
+        ],
+      },
+      {
+        id: 'einsturz',
+        aktionen: [{ type: 'schlag', power: 'grubenbruch', side: 0, von: [-40, 8], at: [2, 32] }],
+        bilder: [
+          { dauer: 5, blick: [-22, 12], nach: [-6, 24], dist: [36, 44], neigung: [26, 30], drehung: [-40, -20] },
+          { dauer: 8, blick: [2, 32], dist: [50, 44], neigung: [32, 28], drehung: [-20, 10] },
+        ],
+        zeilen: [
+          { ab: 0.4, speaker: 'hedda', text: 'Die Ladungen sitzen. Der alte Stollen läuft genau unter ihrem Hof durch.' },
+          { ab: 5.2, speaker: 'hedda', text: 'Glück auf, meine Herren.' },
+        ],
+      },
+      {
+        id: 'bremsen',
+        aktionen: [{ type: 'fahr', id: '904', tempo: 0.25 }],
+        bilder: [
+          { dauer: 5.6, blick: { zug: '904', versatz: 0 }, dist: [18, 15], neigung: [18, 16], drehung: [40, 20] },
+          { dauer: 5.6, blick: { zug: '904', versatz: 0 }, nach: [7, 64], dist: [34, 40], neigung: [32, 36], drehung: [20, 5] },
+        ],
+        zeilen: [
+          { ab: 0.4, speaker: 'jaro', text: 'Die Bremse greift nicht! Da hat einer die Leitung durchgesägt, ganz sauber.' },
+          { ab: 5, speaker: 'grat', text: 'Weller. Und die letzte Weiche steht aufs tote Gleis. Die muss jemand von Hand umlegen und halten.' },
+        ],
+      },
+      {
+        id: 'hebel',
+        aktionen: [
+          { type: 'ruhe', an: true }, { type: 'zug', id: 'ende', wagen: ['lok', 'fracht', 'person', 'person', 'person', 'luefter', 'luefter'], ab: 0.62, tempo: 13 },
+          { type: 'spawn', side: 0, units: { sturm: 1 }, at: [3, 60], tag: 'grat' }, { type: 'spawn', side: 1, units: { geleit: 3 }, at: [34, 58], tag: 'licht', order: 'posten' }, { type: 'send', tag: 'licht', to: [14, 60] },
+        ],
+        bilder: [
+          { dauer: 6.5, blick: { tag: 'grat' }, dist: [17, 14], neigung: [16, 15], drehung: [60, 40] },
+          { dauer: 10.6, blick: { tag: 'grat' }, dist: [16, 40], neigung: [18, 32], drehung: [40, 5] },
+        ],
+        zeilen: [
+          { ab: 0.6, speaker: 'hedda', text: 'Wir sind gleich da. Grat, steig auf!' },
+          { ab: 4.6, speaker: 'grat', text: 'Wenn ich loslasse, springt sie zurück. Zähl sie, wenn ihr drüben seid.' },
+          { ab: 10.4, speaker: 'hedda', text: 'Grat? Grat, bitte kommen.' },
+        ],
+      },
+    ],
     place: [
-      { side: 0, kind: 'bauwagen', at: [-70, 0], count: 2, tag: 'bau' },
-      { side: 0, kind: 'laster', at: [-74, 4], count: 2 },
-      { side: 0, kind: 'panzer', at: [-58, 0], count: 3 },
-      { side: 0, kind: 'raketen', at: [-60, 8], count: 2 },
-      { side: 0, kind: 'schuetzen', at: [-60, -8], count: 3 },
-      { side: 0, kind: 'pioniere', at: [-64, 6], count: 1 },
-      { side: 1, kind: 'kraftwerk', at: [6, -36], tag: 'strom1' },
-      { side: 1, kind: 'schuetzen', at: [0, -32], count: 2, order: 'posten' },
-      { side: 1, kind: 'raketen', at: [2, -40], count: 1, order: 'posten' },
-      { side: 1, kind: 'kraftwerk', at: [6, 36], tag: 'strom2' },
-      { side: 1, kind: 'geleit', at: [0, 32], count: 2, order: 'posten' },
-      { side: 1, kind: 'schuetzen', at: [2, 40], count: 1, order: 'posten' },
-      { side: 1, kind: 'fabrik', at: [50, 14], tag: 'schuppen' },
-      { side: 1, kind: 'turm', at: [42, 6] },
-      { side: 1, kind: 'turm', at: [42, 20] },
-      { side: 1, kind: 'turm', at: [46, -10] },
-      { side: 1, kind: 'panzer', at: [46, 4], count: 2, order: 'posten' },
-      { side: 1, kind: 'raketen', at: [50, 2], count: 2, order: 'posten' },
-      { side: 1, kind: 'schuetzen', at: [54, -8], count: 3, order: 'posten' },
+      { side: 0, kind: 'panzer', at: [-8, -48], count: 4 },
+      { side: 0, kind: 'bastion', at: [2, -50], count: 1 },
+      { side: 0, kind: 'schuetzen', at: [-10, -44], count: 3 },
+      { side: 0, kind: 'raketen', at: [4, -46], count: 3 },
+      { side: 0, kind: 'moerser', at: [-6, -54], count: 1 },
+      { side: 0, kind: 'pioniere', at: [-4, -56], count: 2 },
+      { side: 1, kind: 'schuetzen', at: [-4, -24], count: 3, order: 'posten' },
+      { side: 1, kind: 'geleit', at: [8, -22], count: 2, order: 'posten' },
+      { side: 1, kind: 'raketen', at: [6, -16], count: 2, order: 'posten' },
+      { side: 1, kind: 'turm', at: [-8, -17] },
+      { side: 1, kind: 'turm', at: [-9, 26], tag: 'festung' },
+      { side: 1, kind: 'turm', at: [10, 26], tag: 'festung' },
+      { side: 1, kind: 'turm', at: [-9, 36], tag: 'festung' },
+      { side: 1, kind: 'turm', at: [12, 36], tag: 'festung' },
+      { side: 1, kind: 'bunker', at: [8, 32], tag: 'festung' },
+      { side: 1, kind: 'kraftwerk', at: [14, 30], tag: 'festung' },
+      { side: 1, kind: 'panzer', at: [4, 28], count: 3, tag: 'festung', order: 'posten' },
+      { side: 1, kind: 'schuetzen', at: [-6, 30], count: 3, tag: 'festung', order: 'posten' },
+      { side: 1, kind: 'soeldner', at: [-20, 8], count: 1, order: 'posten' },
+      { side: 1, kind: 'geleit', at: [-18, 14], count: 1, order: 'posten' },
+      { side: 1, kind: 'geleit', at: [6, 60], count: 3, order: 'posten' },
+      { side: 1, kind: 'schuetzen', at: [9, 66], count: 3, order: 'posten' },
+      { side: 1, kind: 'panzer', at: [2, 62], count: 2, order: 'posten' },
+      { side: 1, kind: 'turm', at: [14, 58] },
     ],
     objectives: [
-      { id: 'lager', text: 'Errichte mit den Baufahrzeugen eine Kommandozentrale', done: { type: 'have', kind: 'kommando', count: 1 }, fail: { type: 'dead', tag: 'bau' } },
-      { id: 'strom1', text: 'Zerstöre das nördliche Umspannwerk', hidden: true, done: { type: 'dead', tag: 'strom1' }, marker: { at: [6, -36], r: 10 } },
-      { id: 'strom2', text: 'Zerstöre das südliche Umspannwerk', hidden: true, done: { type: 'dead', tag: 'strom2' }, marker: { at: [6, 36], r: 10 } },
-      { id: 'zentrale', text: 'Zerstöre die Kommandozentrale der Revision im Betriebshof', hidden: true, done: { type: 'dead', tag: 'herz' }, marker: { at: [69, 0], r: 10 } },
-      { id: 'lok', text: 'Halte den Lokschuppen, bis der Motor läuft', hidden: true, done: { type: 'hold', at: [50, 12], r: 14, seconds: 45 }, marker: { at: [50, 12], r: 14 } },
-      { id: 'bastionen', text: 'Führe zwei Bastionen zugleich ins Feld', optional: true, done: { type: 'have', kind: 'bastion', count: 2 } },
+      { id: 'gleis1', text: 'Repariere mit Pionieren das Gleis vor dem Zug', done: { type: 'arbeit', kind: 'pioniere', at: [0, -27], r: 8, seconds: 90 }, fail: { type: 'zug', id: '904', ist: 'kaputt' }, marker: { at: [0, -27], r: 8 } },
+      { id: 'stollen', text: 'Leg Ladungen in den alten Stollen unter der Festung', hidden: true, done: { type: 'arbeit', kind: 'pioniere', at: [-21, 10], r: 7, seconds: 100 }, fail: { type: 'zug', id: '904', ist: 'kaputt' }, marker: { at: [-21, 10], r: 7 } },
+      { id: 'gleis2', text: 'Räume die Trümmer der Festung und repariere das Gleis', hidden: true, done: { type: 'arbeit', kind: 'pioniere', at: [0, 25], r: 8, seconds: 110 }, fail: { type: 'zug', id: '904', ist: 'kaputt' }, marker: { at: [0, 25], r: 8 } },
+      { id: 'weiche', text: 'Nimm die letzte Weiche und halte sie fünfzehn Sekunden', hidden: true, done: { type: 'hold', at: [7, 64], r: 11, seconds: 15 }, fail: { type: 'any', of: [{ type: 'zug', id: '904', ist: 'neben' }, { type: 'zug', id: '904', ist: 'kaputt' }] }, marker: { at: [7, 64], r: 11 } },
+      { id: 'durch', text: 'Zug 904 kommt durch', hidden: true, done: { type: 'zug', id: '904', ist: 'ziel' }, fail: { type: 'any', of: [{ type: 'zug', id: '904', ist: 'neben' }, { type: 'zug', id: '904', ist: 'kaputt' }] } },
+      { id: 'heil', text: 'Der Zug nimmt kaum Schaden', optional: true, done: { type: 'objective', id: 'durch', status: 'erfuellt' }, fail: { type: 'zugschaden', id: '904', unter: 0.7 } },
     ],
     triggers: [
-      { id: 'start', when: { type: 'time', at: 4 }, actions: [
-        funk('hedda', 'Hier ist fester Boden, und Salz ist auch in der Nähe. Setz die Kommandozentrale gleich hierher, mit beiden Fahrzeugen zusammen.'),
+      { id: 'start', when: { type: 'time', at: 1 }, actions: [
+        { type: 'fahr', id: '904', tempo: 3, bis: 0.31, hp: 4200 },
+        funk('grat', 'Erst die Posten am Gleis, dann die Pioniere. Und bleibt in der Nähe des Zuges, dort wird geflickt.'),
       ] },
-      { id: 'streife', when: { type: 'time', at: 130 }, actions: [
-        funk('grat', 'Eine Streife der Revision hat uns gefunden. Nur eine kleine. Die große kommt noch.'),
-        { type: 'spawn', side: 1, units: { geleit: 2, schuetzen: 1 }, at: [2, 10], order: 'angriff' },
+      { id: 'gegen1', when: { type: 'time', at: 50 }, actions: [
+        { type: 'spawn', side: 1, units: { geleit: 2, schuetzen: 2 }, at: [42, -18], order: 'angriff', to: [0, -34] },
       ] },
-      { id: 'steht', when: { type: 'objective', id: 'lager', status: 'erfuellt' }, actions: [
-        { type: 'reveal', objective: 'strom1' }, { type: 'reveal', objective: 'strom2' }, { type: 'reveal', objective: 'zentrale' }, { type: 'ai', on: true },
-        { type: 'scout', at: [6, 36], r: 8 }, { type: 'scout', at: [6, -36], r: 8 },
-        { type: 'spawn', side: 0, units: { laster: 2 }, at: [-66, 0] },
-        funk('grat', 'Das Lager steht. Der Strom für ihre Türme kommt aus zwei Umspannwerken am Gleis, eines im Norden und eines im Süden. Fang dort an.'),
+      { id: 'weiter1', when: { type: 'objective', id: 'gleis1', status: 'erfuellt' }, actions: [
+        { type: 'gleisheil', id: 'g1' }, { type: 'fahr', id: '904', tempo: 5, bis: 0.42 }, { type: 'reveal', objective: 'stollen' },
+        { type: 'scout', at: [2, 30], r: 13 }, { type: 'scout', at: [-21, 10], r: 9 },
+        { type: 'spawn', side: 0, units: { sturm: 2, panzer: 3, brand: 1, pioniere: 1 }, at: [-4, -44] },
+        funk('jaro', 'Das Gleis trägt! Ich fahre nach. Ein paar Bergleute steigen aus und wollen mit euch gehen.'),
+        funk('hedda', 'Die Festung steht genau über dem Annenstollen. Der Eingang liegt links am Felsen. Haltet euch von den Türmen fern und lasst mich sprengen.'),
       ] },
-      { id: 'dunkel', when: { type: 'all', of: [{ type: 'objective', id: 'strom1', status: 'erfuellt' }, { type: 'objective', id: 'strom2', status: 'erfuellt' }] }, actions: [
-        funk('hedda', 'Drüben ist es dunkel. Das Werk hat noch einen Notdiesel, aber für alle Türme reicht er nicht.'),
+      { id: 'gegen2', when: { type: 'after', trigger: 'weiter1', seconds: 32 }, actions: [
+        funk('losch', 'Hier Losch, Revision. Sie befördern Personen ohne gültigen Fahrschein. Ich muss Sie bitten, anzuhalten.'),
+        { type: 'spawn', side: 1, units: { panzer: 2, geleit: 2 }, at: [46, -12], order: 'angriff', to: [2, -10] },
       ] },
-      { id: 'brandt', when: { type: 'time', at: 480 }, actions: [
-        funk('brandt', 'Hier Oberst Brandt. Ich habe Ihre Funksprüche vom Kaltjoch gehört, Major. Alle elf. Drei Wochen zu spät.'),
-        funk('grat', 'Ich höre Sie auch. Was wollen Sie?'),
-        funk('brandt', 'Zwei meiner Panzerhaubitzen stehen auf Ihrer Seite der Weiche. Behalten Sie sie bis heute Abend.'),
-        { type: 'spawn', side: 0, units: { haubitze: 2, schuetzen: 2 }, at: [-40, -40] },
+      { id: 'gegen2b', when: { type: 'after', trigger: 'gegen2', seconds: 34 }, actions: [
+        funk('jaro', 'Scheinwerfer hinter uns! Sie wollen den Zug, nicht euch. Ich habe hier noch Leute, die lieber kämpfen als sitzen.'),
+        { type: 'spawn', side: 0, units: { sturm: 1, raketen: 1, panzer: 1 }, at: [-4, -26] },
+        { type: 'spawn', side: 1, units: { panzer: 2, schuetzen: 1 }, at: [-40, -14], order: 'angriff', to: [0, -22] },
       ] },
-      { id: 'schluss', when: { type: 'objective', id: 'zentrale', status: 'erfuellt' }, actions: [
-        { type: 'reveal', objective: 'lok' },
-        funk('hedda', 'Ich bin im Schuppen, die Lok ist heil. Der Motor ist kalt und hat Charakter. Gebt mir eine Dreiviertelminute.'),
-        { type: 'spawn', side: 1, units: { panzer: 2, geleit: 2, schuetzen: 2 }, at: [72, 22], order: 'angriff', to: [50, 12] },
+      { id: 'bumm', when: { type: 'objective', id: 'stollen', status: 'erfuellt' }, actions: [
+        { type: 'szene', id: 'einsturz' }, { type: 'reveal', objective: 'gleis2' },
+      ] },
+      { id: 'truemmer', when: { type: 'after', trigger: 'bumm', seconds: 2 }, actions: [
+        funk('grat', 'Der halbe Hof ist weg. Räumt auf, was noch steht, und dann das Gleis.'),
+      ] },
+      { id: 'gegen3', when: { type: 'after', trigger: 'bumm', seconds: 25 }, actions: [
+        { type: 'spawn', side: 1, units: { panzer: 3, soeldner: 1 }, at: [40, 52], order: 'angriff', to: [2, 20] },
+      ] },
+      { id: 'weiter2', when: { type: 'objective', id: 'gleis2', status: 'erfuellt' }, actions: [
+        { type: 'gleisheil', id: 'g2' }, { type: 'fahr', id: '904', tempo: 5 }, { type: 'scout', at: [7, 64], r: 12 },
+        { type: 'spawn', side: 0, units: { sturm: 2, panzer: 2, brand: 1 }, at: [-3, 6] },
+        funk('jaro', 'Frei! Ich komme. Ab hier geht es nur noch bergab.'),
+      ] },
+      { id: 'bremsen', when: { type: 'zugbei', id: '904', ab: 0.6 }, actions: [
+        { type: 'szene', id: 'bremsen' }, { type: 'reveal', objective: 'weiche' },
+      ] },
+      { id: 'schneller', when: { type: 'after', trigger: 'bremsen', seconds: 60 }, actions: [
+        { type: 'fahr', id: '904', tempo: 0.6 },
+        funk('jaro', 'Sie wird schneller! Ist die Weiche frei?'),
+      ] },
+      { id: 'gegen4', when: { type: 'after', trigger: 'bremsen', seconds: 12 }, actions: [
+        { type: 'spawn', side: 1, units: { geleit: 2, soeldner: 1 }, at: [38, 54], order: 'angriff', to: [8, 60] },
+      ] },
+      { id: 'liegt', when: { type: 'objective', id: 'weiche', status: 'erfuellt' }, actions: [
+        { type: 'weiche', gleis: 'tot', an: false }, { type: 'fahr', id: '904', tempo: 16 }, { type: 'reveal', objective: 'durch' },
+        funk('grat', 'Die Weiche liegt. Ich halte den Hebel fest. Fahr, Jaro!'),
       ] },
     ],
   },
