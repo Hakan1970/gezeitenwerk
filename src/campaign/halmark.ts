@@ -336,7 +336,7 @@ export const HALMARK: MissionDef[] = [
       { side: 1, kind: 'schuetzen', at: [42, 16], tag: 'wache', order: 'posten' },
     ],
     objectives: [
-      { id: 'relais', text: 'Bring Veit zum Störsender auf dem Krähenfels', done: { type: 'inZone', at: [48, -6], r: 7, count: 1, tag: 'veit' }, fail: { type: 'dead', tag: 'veit' }, marker: { at: [48, -6], r: 7 } },
+      { id: 'relais', text: 'Bring Veit in den markierten Kreis am Störsender', done: { type: 'inZone', at: [48, -6], r: 7, count: 1, tag: 'veit' }, fail: { type: 'dead', tag: 'veit' }, marker: { at: [48, -6], r: 7 } },
       { id: 'heim', text: 'Bring Veit zurück, ohne dass die eigenen Leute ihn entdecken', hidden: true, done: { type: 'inZone', at: [-62, -34], r: 9, count: 1, tag: 'veit' }, fail: { type: 'any', of: [{ type: 'dead', tag: 'veit' }, { type: 'alarm' }] }, marker: { at: [-62, -34], r: 9 } },
       { id: 'leise', text: 'Kein Alarm bis zum Sender', optional: true, done: { type: 'objective', id: 'relais', status: 'erfuellt' }, fail: { type: 'alarm' } },
     ],

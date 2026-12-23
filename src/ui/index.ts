@@ -62,7 +62,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
   /** Bauwerk der gegnerischen oder eigenen Superwaffe */
   const site = (side: 0 | 1) => { for (const e of st.entities.values()) if (e.side === side && e.isBuilding && isSonderbau(e.kind)) return { x: e.x, z: e.z }; return undefined; };
   const coach = createCoach(ctl, hud.notes, hud.hint, ses.mode === 'tutorial' ? 'tutorial' : CHAPTERS.some(c => c.missions[0]?.id === ctx.opts.mission) ? 'mission' : null, ctx.onCampaign);
-  const goals = createObjectives(st, hud.notes, jump), glocke = createGlocke(), radio = createRadio(hud.notes, sound, glocke);
+  const goals = createObjectives(st, hud.notes, jump, { gefragt: id => ctl.fuerPioniere(id), los: id => { if (!over && !ended) ctl.schickePioniere(id); } }), glocke = createGlocke(), radio = createRadio(hud.notes, sound, glocke);
   const wache = createWache(st, hud.notes), peilung = ohneKarte(st, map.el);
   const fracht = createFracht(st, hud.notes), grube = createGrube(st, hud.notes, nr => { if (!over && game.command(ich, { type: 'schacht', nr }).ok) { sound.ui('order'); dirty.v = true; grube.update(); } });
   const leuchten = (an: boolean): void => { if (!over && !ended && game.command(ich, { type: 'licht', an }).ok) { sound.ui('click'); dirty.v = true; licht.update(); } };

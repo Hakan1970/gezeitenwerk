@@ -173,6 +173,7 @@ h1:focus-visible, h2:focus-visible { outline: none; }
 .obj-c { font: 700 18px/1 var(--head); font-variant-numeric: tabular-nums; } .obj-c.late { color: var(--rust); }
 .obj-u { list-style: none; margin: 0; padding: 0 0 5px; border-top: 1px solid var(--line); max-height: min(46vh, 300px); overflow-y: auto; touch-action: pan-y; }
 .obj-u li > * { width: 100%; display: flex; align-items: flex-start; gap: 9px; padding: 8px 10px; text-align: left; font-size: 14px; line-height: 1.3; } .obj-u button { min-height: 44px; align-items: center; } .obj-u .ic { width: 17px; height: 17px; color: var(--brass); } .obj-u .opt .ic { color: var(--teal); }
+.obj-u .obj-p { width: calc(100% - 20px); margin: 0 10px 8px; justify-content: center; font: 600 14px/1.2 var(--head); border-radius: 8px; background: var(--panel2); color: var(--brass); }
 .obj-t { flex: 1; min-width: 0; } .obj-n { color: var(--brass); font: 700 14px/1.3 var(--head); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .obj-u .erfuellt { color: var(--dim); } .obj-u .erfuellt .ic { color: var(--teal); } .obj-u .gescheitert .obj-t { color: var(--dim); text-decoration: line-through; } .obj-u .gescheitert .ic { color: var(--rust); }
 @media (hover: hover) { .obj-h:hover, .obj-u button:hover { background: rgba(255, 255, 255, .08); } }

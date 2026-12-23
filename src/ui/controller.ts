@@ -349,7 +349,15 @@ export class Controller {
   /** Kontextbefehl an einem Bildschirmpunkt. Wahr, wenn etwas befohlen wurde. */
   order(sx: number, sy: number, p: Pick): boolean {
     // Auf Geschützte schießt niemand: Der Befehl gilt dann dem Boden darunter
-    if (p.enemy?.schutz) p = { ...p, enemy: null };
+    if (p.enemy?.schutz && (this.mode === 'attack' || !this.canCapture(p))) {
+      // Sonst sieht es aus, als reagierten die Pioniere nicht
+      if (p.enemy.isBuilding && this.mode !== 'attack' && this.units().some(pionier)) {
+        const ziel = this.state.mission?.objectives.find(o => !o.optional && o.status === 'offen');
+        this.notify(`Dieses Gebäude musst du nicht übernehmen.${ziel ? ` Dein Ziel: ${ziel.text}.` : ''}`);
+        if (this.mode === 'repair') { this.mode = 'normal'; this.changed(); return true; }
+      }
+      p = { ...p, enemy: null };
+    }
     const g = this.ctx.renderer.screenToGround(sx, sy);
     const prod = this.producer();
     if (prod) {
@@ -367,6 +375,8 @@ export class Controller {
     if (this.canCapture(p) && !am) {
       const t = p.enemy!, crew = us.filter(t.isBuilding ? pionier : kaperer);
       if (this.send({ type: 'capture', ids: ids(crew), targetId: t.id })) this.ordered(t, 'repair', 'erobern');
+      const rest = t.schutz ? us.filter(e => !crew.includes(e)) : [];
+      if (rest.length && this.mode === 'normal') this.send({ type: 'move', ids: ids(rest), to: { x: t.x, z: t.z } });
       if (this.mode === 'repair') { this.mode = 'normal'; this.changed(); }
       return true;
     }
@@ -423,16 +433,40 @@ export class Controller {
       if (rest.length) this.send({ type: 'move', ids: ids(rest), to: { x: p.salt.x, z: p.salt.z } });
     } else if (g) {
       ok = this.send({ type: 'move', ids: ids(us), to: g, attackMove: am || undefined });
+      if (ok && !am && this.werkplatz(g, false)) this.notify('Hier können nur Pioniere arbeiten. Drücke beim Ziel auf „Pioniere schicken“.');
       if (ok) { this.ordered(g, am ? 'attack' : 'move'); if (am) this.did.attack = true; }
     }
     if (am && !this.sticky) { this.mode = 'normal'; this.changed(); }
     return true;
   }
 
+  /** Verlangt dieses offene Ziel Pioniere: Arbeit an einem Ort oder ein Gebäude zum Übernehmen? */
+  private auftrag(id: string): { art: 'arbeit' } | { art: 'erobert'; beute: Entity[] } | null {
+    const ms = this.state.mission, o = ms?.objectives.find(q => q.id === id), d = ms && missionById(ms.id)?.objectives.find(q => q.id === id)?.done;
+    if (!o?.marker || o.status !== 'offen' || !d) return null;
+    if (d.type === 'arbeit') return d.kind === 'pioniere' ? { art: 'arbeit' } : null;
+    if (d.type !== 'erobert') return null;
+    const beute = [...this.state.entities.values()].filter(e => e.beute && e.side === gegner), m = o.marker;
+    return { art: 'erobert', beute: beute.sort((a, b) => Math.hypot(a.x - m.x, a.z - m.z) - Math.hypot(b.x - m.x, b.z - m.z)) };
+  }
+  fuerPioniere(id: string): boolean { return this.auftrag(id) !== null; }
+  /** Knopf am Ziel: alle Pioniere wählen und an die Arbeit schicken */
+  schickePioniere(id: string): void {
+    const a = this.auftrag(id), m = this.state.mission?.objectives.find(o => o.id === id)?.marker; if (!a || !m) return;
+    const crew = this.own(pionier);
+    if (!crew.length) { this.fail(this.mayTrain('pioniere') ? 'Du hast keine Pioniere. Bilde in der Kaserne welche aus.' : 'Du hast gerade keine Pioniere.'); return; }
+    this.select(crew.map(e => e.id));
+    const ids = crew.map(e => e.id), t = a.art === 'erobert' ? a.beute.find(e => this.seen(e)) : undefined;
+    const ok = t ? this.send({ type: 'capture', ids, targetId: t.id }) : this.send({ type: 'move', ids, to: { x: m.x, z: m.z } });
+    if (!ok) return;
+    this.ordered(t ?? m, 'repair', t ? 'erobern' : undefined);
+    this.notify(t ? 'Pioniere übernehmen das Gebäude. Halte ihnen den Rücken frei.' : a.art === 'arbeit' ? 'Pioniere arbeiten hier, solange sie im Kreis stehen.' : 'Pioniere gehen zum Ziel.');
+  }
+
   /** Offenes Missionsziel an dieser Stelle, an dem gewählte Pioniere arbeiten sollen */
-  werkplatz(g: Vec2): { x: number; z: number; r: number } | null {
+  werkplatz(g: Vec2, mitPionieren = true): { x: number; z: number; r: number } | null {
     const ms = this.state.mission;
-    if (!ms || !this.units().some(pionier)) return null;
+    if (!ms || (mitPionieren && !this.units().some(pionier))) return null;
     const def = missionById(ms.id);
     for (const o of ms.objectives) {
       const m = o.marker, d = def?.objectives.find(q => q.id === o.id)?.done;
@@ -487,10 +521,12 @@ export class Controller {
     if (full.length) { if (this.send({ type: 'leave', ids: full.map(e => e.id) })) this.ctx.sound.ui('order'); }
     else if (this.units().some(foot)) this.setMode('enter');
   }
-  /** Nur Unbewaffnete gewählt, darunter Pioniere, und unter dem Zeiger steht ein fertiges gegnerisches Gebäude oder ein schwer beschädigtes Fahrzeug. Bewaffnete greifen beim einfachen Rechtsklick an, sie übernehmen nur über den Knopf. */
+  /** Nur Unbewaffnete gewählt, darunter Pioniere, und unter dem Zeiger steht ein fertiges gegnerisches Gebäude oder ein schwer beschädigtes Fahrzeug. Bewaffnete greifen beim einfachen Rechtsklick an, sie übernehmen nur über den Knopf. Auf Missionsziele unter Schutz schießt niemand: Dort übernehmen Pioniere auch aus einer gemischten Auswahl. */
   canCapture(p: Pick): boolean {
     const t = p.enemy, us = this.units(), knopf = this.mode === 'repair';
-    if (!t || t.schutz || (!knopf && us.some(armed))) return false;
+    if (!t) return false;
+    if (t.schutz) return t.beute && t.progress >= 1 && us.some(pionier);
+    if (!knopf && us.some(armed)) return false;
     if (t.isBuilding) return t.kind !== 'haus' && t.progress >= 1 && us.some(pionier);
     return kaperbar(t.kind) && us.some(kaperer) && (knopf || t.hp <= t.maxHp * KAPER_HP);
   }

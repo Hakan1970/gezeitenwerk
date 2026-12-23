@@ -27,6 +27,17 @@ function countedTags(def: MissionDef): Set<string> {
   return out;
 }
 
+/** Marken der Gebäude, die ein Ziel zu übernehmen verlangt */
+function beuteTags(def: MissionDef): Set<string> {
+  const out = new Set<string>();
+  const visit = (c: Condition): void => {
+    if (c.type === 'all' || c.type === 'any') c.of.forEach(visit);
+    else if (c.type === 'erobert') out.add(c.tag);
+  };
+  for (const o of def.objectives) visit(o.done);
+  return out;
+}
+
 interface Goal { def: ObjectiveDef; state: ObjectiveState; known: boolean; /** nicht gewählter Weg, zählt nicht mehr */ fort: boolean; /** Missionsuhr beim Bekanntwerden */ seit: number }
 
 /**
@@ -46,6 +57,7 @@ export class MissionRun {
   private holds = new Map<Condition, { t: number; tick: number }>();
   private spots = new Map<string, Vec2>();
   private counted: Set<string>;
+  private beute: Set<string>;
   /** Arbeitssekunden je arbeit-Bedingung und der Schritt, in dem zuletzt gezählt wurde */
   private werk = new Map<Condition, { t: number; tick: number }>();
   private antwort = new Map<string, number>();
@@ -67,9 +79,10 @@ export class MissionRun {
 
   constructor(private w: World, readonly def: MissionDef) {
     this.counted = countedTags(def);
+    this.beute = beuteTags(def);
     this.goals = def.objectives.map((o) => ({
       def: o, known: !o.hidden, fort: false, seit: 0,
-      state: { id: o.id, text: o.text, optional: o.optional === true, status: 'offen', progress: null, timeLeft: null, marker: null },
+      state: { id: o.id, text: o.text, optional: o.optional === true, status: 'offen', progress: null, timeLeft: null, marker: null, eingang: null },
     }));
     this.state = { id: def.id, objectives: [], allowed: { buildings: [...def.allowed.buildings], units: [...def.allowed.units] },
       uhr: 0, szene: null, frage: null, wache: def.schleichen ? { r: def.schleichen.r, stand: 0, alarm: false } : null,
@@ -102,7 +115,10 @@ export class MissionRun {
       const schaechte = def.grube.schaechte.map((s, i) => ({ name: s.name, id: this.tags.get(s.tag)![0]!, rest: s.leute, von: s.leute, an: i < def.grube!.zugleich, luft: 1, aus: false }));
       this.state.grube = { schaechte, zugleich: def.grube.zugleich, strom: true, gerettet: 0, gesamt: schaechte.reduce((n, s) => n + s.von, 0) };
     }
-    for (const g of this.goals) g.state.marker = this.marker(g.def);
+    for (const g of this.goals) {
+      const m = g.state.marker = this.marker(g.def), e = g.def.eingang;
+      if (m && e) g.state.eingang = { x: m.x + e.dx, z: m.z + e.dz, winkel: (e.grad * Math.PI) / 180 };
+    }
     if (def.licht) this.leuchten(false);
     this.list();
     this.refresh();
@@ -454,6 +470,7 @@ export class MissionRun {
         if (s.progress && s.status === 'erfuellt') s.progress.now = s.progress.goal;
         continue;
       }
+      if (g.def.done.type === 'erobert') s.marker = this.marker(g.def);
       if (g.def.clock !== undefined) s.timeLeft = Math.max(0, g.def.clock - this.state.uhr);
       else if (g.def.frist !== undefined) s.timeLeft = Math.max(0, g.seit + g.def.frist - this.state.uhr);
       const p = this.count(g.def.done);
@@ -497,6 +514,11 @@ export class MissionRun {
         const x = bs.reduce((s, b) => s + b.x, 0) / bs.length, z = bs.reduce((s, b) => s + b.z, 0) / bs.length;
         return { x, z, r: Math.max(r, ...bs.map((b) => hypot(b.x - x, b.z - z) + b.radius)) };
       }
+    }
+    // Bei mehreren Gebäuden zeigt die Markierung auf eines, das noch dem Gegner gehört
+    if (def.done.type === 'erobert') {
+      const b = this.group(def.done.tag).find((e) => e.isBuilding && e.side === 1);
+      if (b && hypot(b.x - p.x, b.z - p.z) > r) return { x: b.x, z: b.z, r };
     }
     return { x: p.x, z: p.z, r };
   }
@@ -625,6 +647,7 @@ export class MissionRun {
     if (tag === undefined) return;
     this.owner.set(e.id, e.side);
     if (tag === this.def.fracht?.tag) e.fuhre = true;
+    if (e.isBuilding && this.beute.has(tag)) e.beute = true;
     const l = this.tags.get(tag);
     if (l) l.push(e.id); else this.tags.set(tag, [e.id]);
   }

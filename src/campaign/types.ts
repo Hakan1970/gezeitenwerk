@@ -171,6 +171,8 @@ export interface ObjectiveDef {
   /** so viele Sekunden nach dem Bekanntwerden scheitert das Ziel; läuft als Uhr mit */
   frist?: number;
   marker?: { at: Spot; r: number };
+  /** Stolleneingang als Kulisse: Abstand vom Zielgebiet in Weltmetern und Blickrichtung in Grad. Kein Gebäude, niemand kann ihn wählen oder beschießen. */
+  eingang?: { dx: number; dz: number; grad: number };
 }
 
 export interface Placement { side: Side; kind: Kind; at: Spot; count?: number; tag?: string; order?: 'posten' | 'streife'; route?: Spot[]; schutz?: boolean; look?: Side; last?: Last; tracht?: FactionId; /** Faktor auf die Lebenspunkte */ zaeh?: number }

@@ -196,7 +196,7 @@ export const VARNHOLT: MissionDef[] = [
     objectives: [
       { id: 'senke', text: 'Halte die Senke, bis alle Verwundeten verladen sind', done: { type: 'time', at: 75 }, fail: { type: 'dead', tag: 'wagen', count: 3 }, clock: 75, marker: { at: [2, 44], r: 14 } },
       { id: 'nordpass', text: 'Fahrt mit Licht zum Nordpass', hidden: true, done: { type: 'any', of: [{ type: 'szene', id: 'pass' }, { type: 'inZone', at: [2, -40], r: 10, count: 3, tag: 'wagen' }] }, fail: { type: 'dead', tag: 'wagen', count: 3 }, marker: { at: [2, -40], r: 10 } },
-      { id: 'graben', text: 'Räume mit Pionieren den alten Stollen frei', hidden: true, done: { type: 'arbeit', kind: 'pioniere', at: [19, 16], r: 7, seconds: 150 }, fail: { type: 'any', of: [{ type: 'dead', tag: 'wagen', count: 3 }, { type: 'dead', tag: 'ersatz' }] }, marker: { at: [19, 16], r: 7 } },
+      { id: 'graben', text: 'Stell Pioniere in den markierten Kreis und räume den alten Stollen frei', hidden: true, done: { type: 'arbeit', kind: 'pioniere', at: [19, 16], r: 7, seconds: 150 }, fail: { type: 'any', of: [{ type: 'dead', tag: 'wagen', count: 3 }, { type: 'dead', tag: 'ersatz' }] }, marker: { at: [19, 16], r: 7 }, eingang: { dx: -3.5, dz: -3.5, grad: 20 } },
       { id: 'heim', text: 'Bring die Wagen in den Stollen', hidden: true, done: { type: 'all', of: [{ type: 'angekommen', tag: 'wagen', count: 3 }, { type: 'not', of: { type: 'inZone', at: [0, 0], r: 200, count: 1, tag: 'wagen' } }] }, fail: { type: 'dead', tag: 'wagen', count: 3 }, marker: { at: [20, 16], r: 9 } },
       { id: 'alle', text: 'Alle fünf Wagen kommen an', optional: true, done: { type: 'angekommen', tag: 'wagen', count: 5 }, fail: { type: 'dead', tag: 'wagen', count: 1 } },
     ],
