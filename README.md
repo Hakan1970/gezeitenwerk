@@ -4,7 +4,7 @@ Ein eigenes Echtzeit-Strategiespiel für Browser und Handy. Moderner Krieg um 20
 
 Das Spiel hieß früher Gezeitenwerk, Repository und Adresse tragen noch den alten Namen.
 
-Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projekts. Waffen, Explosionen, Motoren und Umgebungsklänge sind mit [elevenlabs.io](https://elevenlabs.io) erzeugt, Musik eigene Stücke, die Funksprüche eigene Texte mit Stimmen von [elevenlabs.io](https://elevenlabs.io) (nur nicht-kommerziell nutzbar), siehe [Quellen](tools/ton/quellen.md). Es werden keine Dateien oder Inhalte anderer Spiele verwendet. Das Titelbild ist eine Aufnahme aus dem Spiel selbst. Schrift: Barlow von Jeremy Tribby, [SIL Open Font License](src/ui/schrift/LICENSE). Länder, Abzeichen und Personen sind frei erfunden.
+Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projekts. Waffen, Explosionen, Motoren, Umgebungsklänge und die Musik der Partien sind mit [elevenlabs.io](https://elevenlabs.io) erzeugt, die Menümusik ist ein eigenes Stück, die Funksprüche eigene Texte mit Stimmen von [elevenlabs.io](https://elevenlabs.io) (nur nicht-kommerziell nutzbar), siehe [Quellen](tools/ton/quellen.md). Es werden keine Dateien oder Inhalte anderer Spiele verwendet. Das Titelbild ist eine Aufnahme aus dem Spiel selbst. Schrift: Barlow von Jeremy Tribby, [SIL Open Font License](src/ui/schrift/LICENSE). Länder, Abzeichen und Personen sind frei erfunden.
 
 **[Jetzt im Browser spielen](https://hakan1970.github.io/gezeitenwerk/)**, am PC oder am Handy.
 
@@ -42,7 +42,7 @@ Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projek
 - **Überrollen:** Panzer, Panzerhaubitze und Bastion überfahren in voller Fahrt gegnerische Trupps
 - **Ausbau:** Kraftwerke liefern nach dem Ausbau mehr Strom, Geschütztürme schießen weiter und härter
 - **Drehen:** Gebäude lassen sich vor dem Bau in Vierteln drehen, Einheiten verlassen sie nach vorn
-- **Musik:** Jedes Volk hat eigene Stücke, rund acht Minuten. Sie folgen der Lage: ruhig beim Bauen, gespannt bei Gegnern in der Nähe, treibend im Gefecht, dazu eigene Teile für Angriffe auf die Basis und kurz vor dem Sieg. Gewechselt wird auf dem Takt, geladen wird nur das eigene Volk
+- **Musik:** Jedes Volk hat eigene Stücke, rund acht Minuten: Halmark einen Orchestermarsch, Varnholt schweres Metall mit Ambossen, Thalvor Elektronik mit Marschtrommeln. Sie folgen der Lage: ruhig beim Bauen, gespannt bei Gegnern in der Nähe, treibend im Gefecht, dazu eigene Teile für Angriffe auf die Basis und kurz vor dem Sieg. Gewechselt wird auf dem Takt, geladen wird nur das eigene Volk
 - **Umgebung:** Landschaft, Tageszeit und Wetter sind zu hören: Jedes Gelände hat eigenen Wind, dazu kommen Grillen in der Nacht, Vögel am Morgen, Wasser an der Oase, das eigene Feldlager und Stürme, die an- und abschwellen. Hinter dem Horizont grollt die Front. Nebel dämpft die Geräusche
 - **Tutorial:** führt Schritt für Schritt vom ersten Förderlaster und Baufahrzeug über das Lagezentrum und die erste Fähigkeit bis zum Angriff
 - **Grafik:** „Auto“ passt die Darstellung laufend an das Gerät an und merkt sich, womit es flüssig lief; „Niedrig“, „Mittel“ und „Hoch“ setzen eine Obergrenze. Am Handy gibt es dazu die Bildrate „Flüssig“ (rund 60) oder „Akku sparen“ (30). Die Pause zeigt, wie viele Bilder pro Sekunde zuletzt liefen

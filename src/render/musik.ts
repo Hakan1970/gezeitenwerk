@@ -7,7 +7,7 @@ const VERZEICHNIS = import.meta.glob<Verzeichnis>('./ton/musik/*.json', { eager:
 const DATEIEN = import.meta.glob<string>('./ton/musik/*.mp3', { eager: true, query: '?url', import: 'default' });
 const teile = (v: FactionId): Verzeichnis => VERZEICHNIS[`./ton/musik/${v}.json`] ?? {};
 
-/** Die Dateien beginnen mit einem Knack; so viele Sekunden dahinter liegt der erste Schlag (VORLAUF in tools/ton/musik/klang.py) */
+/** Die Dateien beginnen mit einem Knack; so viele Sekunden dahinter liegt der erste Schlag (VORLAUF in tools/ton/musik/schneiden.py) */
 const VORLAUF = 0.15;
 /** Abtastrate der Dateien; so entpackt brauchen 40 Sekunden rund 10 MB */
 const RATE = 32000;
@@ -132,9 +132,9 @@ export function createMusik(c: AudioContext, ziel: AudioNode): Musik {
             if (a) { const v = Math.max(c.currentTime + 0.05, t - an.takt), x = spiele('auftakt', lage, a, v, v - (t - an.takt)); x.g.gain.setValueAtTime(0, v); x.g.gain.linearRampToValueAtTime(1, v + 0.08); }
           }
           t = Math.max(t, c.currentTime + 0.03);
-          if (t < ende - 0.01) blendeAus(alt, t, hoch ? 0.35 : 2);
+          if (t < ende - 0.01) blendeAus(alt, t, hoch ? 0.12 : 0.9); // kurz, sonst spielen zwei Orchester gegeneinander
           lauf = spiele(name, lage, e, t);
-          if (!hoch) { lauf.g.gain.setValueAtTime(0.35, t); lauf.g.gain.linearRampToValueAtTime(1, t + 2); }
+          if (!hoch) { lauf.g.gain.setValueAtTime(0.35, t); lauf.g.gain.linearRampToValueAtTime(1, t + 0.9); }
         }
       }
       wartet = ''; dran[lage] = zieh[lage](); void vorladen(r);
