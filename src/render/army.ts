@@ -446,11 +446,12 @@ export class Army {
       for (const sx of LR) for (const sz of LACHSE) this.put('rad', tint, 1, sx * 0.86, 0.48, sz, v.spin / 0.5);
       // je Trupp zwei Mann: sie knien Rücken an Rücken an den Bordwänden, im Gefecht drehen sie sich zum Ziel
       const n = Math.min(e.aboard * 2, 8), feuert = e.targetId !== null || v.recoil > 0; v.up += ((feuert ? 1 : 0) - v.up) * Math.min(dt * 6, 1);
+      const leute = tint[2]! < 1 ? tint : [tint[0]!, tint[1]!, tint[2]! % 2]; // ohne das Licht des Wagens, siehe mitLicht
       for (let i = 0; i < n; i++) {
         const s = i % 2 ? 1 : -1, own = Math.sin(e.id * 7.3 + i * 2.1), ruhe = s * 1.45 + own * 0.25, yaw = ruhe + wrap(aim - ruhe) * v.up;
         L.compose(P.set(s * 0.44, 1.24 + jig, -0.12 - (i >> 1) * 0.62), Q.setFromAxisAngle(UP, yaw), S.setScalar(0.98));
         const part = this.parts.schuetze;
-        if (part.push(W.multiplyMatrices(E, L), tint, 1)) part.setPose(0, 0, 0.75 - 0.35 * v.up, -0.55 * (1 - v.up) + Math.sin(time * 1.6 + own * 5) * 0.03, 0, feuert && i % 3 === this.reihe ? rec : 0, 0);
+        if (part.push(W.multiplyMatrices(E, L), leute, 1)) part.setPose(0, 0, 0.75 - 0.35 * v.up, -0.55 * (1 - v.up) + Math.sin(time * 1.6 + own * 5) * 0.03, 0, feuert && i % 3 === this.reihe ? rec : 0, 0);
       }
       return y;
     }

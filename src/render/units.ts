@@ -400,7 +400,7 @@ export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): 
     for (const s of [-1, 1]) {
       g.add(box(0.05, 0.36, 0.54, 0), GLAS, s * 0.83, 1.64, 0.88, 0, 0, s * 0.08);
       g.add(box(0.46, 0.12, 1.05, 0.04), LACK2, s * 0.86, 1.05, 1.42); g.add(box(0.46, 0.1, 1.9, 0.04), LACK2, s * 0.86, 1.04, -1.4);
-      g.add(box(0.2, 0.16, 0.06, 0), LAMPE, s * 0.56, 1.1, 2.24);
+      g.add(box(0.2, 0.16, 0.06, 0), SCHEIN, s * 0.56, 1.1, 2.24);
       // Bordwand mit Leisten und farbiger Oberkante, innen die Bank
       g.add(box(0.08, 0.46, 2.75, 0.02), LACK, s * 1.0, 1.46, -1.05); g.add(box(0.13, 0.1, 2.8, 0), TEAM, s * 1.01, 1.72, -1.05);
       for (let i = 0; i < 4; i++) g.add(box(0.07, 0.44, 0.09, 0), LACK2, s * 1.06, 1.45, -2.25 + i * 0.8);
