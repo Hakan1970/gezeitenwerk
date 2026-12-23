@@ -20,17 +20,20 @@ const ort = async (karte, umwelt, extra = {}) => {
   await page.waitForTimeout(4000);
   return hoerbar(page);
 };
-const pruefe = async (name, soll, karte, umwelt, extra) => { const da = await ort(karte, umwelt, extra); check(name, soll.every((n) => da[n]) && Object.keys(da).every((n) => soll.includes(n)), JSON.stringify(da)); return da; };
+// die Kamera steht über der eigenen Basis: Front und Hauptquartier klingen immer mit
+const pruefe = async (name, dazu, karte, umwelt, extra) => { const soll = [...dazu, 'front', 'lager'], da = await ort(karte, umwelt, extra); check(name, soll.every((n) => da[n]) && Object.keys(da).every((n) => soll.includes(n)), JSON.stringify(da)); return da; };
 const basis = await page.evaluate(() => { const b = [...window.__gw.game.state.entities.values()].find((e) => e.side === 0 && e.isBuilding); return { x: b.x, z: b.z }; });
-await pruefe('Oase am Mittag mit Wasser', ['zikaden', 'bach'], 'oase', {}, { water: [{ ...basis, r: 9, y: 0 }] });
-const halb = await pruefe('Sandsturm zieht auf', ['sandwind', 'sand', 'zikaden'], 'oase', { wetter: 'sandsturm', staerke: 0.4 });
+await pruefe('Oase am Mittag mit Wasser', ['wueste', 'palmen', 'zikaden', 'bach'], 'oase', {}, { water: [{ ...basis, r: 9, y: 0 }] });
+const halb = await pruefe('Sandsturm zieht auf', ['sandwind', 'sand', 'wueste', 'palmen', 'zikaden'], 'oase', { wetter: 'sandsturm', staerke: 0.4 });
 const voll = await pruefe('Sandsturm voll', ['sandwind', 'sand'], 'oase', { wetter: 'sandsturm', staerke: 1 });
 check('Sturm schwillt an', voll.sandwind > halb.sandwind * 1.8);
-await pruefe('Hochgebirge im Schneesturm', ['schneewind', 'pfeifen'], 'hochgebirge', { tageszeit: 'nacht', jahreszeit: 'winter', wetter: 'schneesturm', staerke: 1 });
+await pruefe('Hochgebirge im Schneesturm', ['schneesturm', 'pfeifen'], 'hochgebirge', { tageszeit: 'nacht', jahreszeit: 'winter', wetter: 'schneesturm', staerke: 1 });
 await pruefe('Hochgebirge klar', ['schneewind'], 'hochgebirge', { tageszeit: 'nacht', jahreszeit: 'winter' });
-await pruefe('Revier mit betriebener Grube', ['werk', 'foerder'], 'revier', { jahreszeit: 'herbst' }, { points: [{ id: 1, art: 'erz', ...basis, r: 9, side: 0 }] });
+await pruefe('Revier mit betriebener Grube', ['werk', 'hochebene', 'foerder'], 'revier', { jahreszeit: 'herbst' }, { points: [{ id: 1, art: 'erz', ...basis, r: 9, side: 0 }] });
 await pruefe('Stadt in der Nacht', ['stadt', 'grillen'], 'stadt', { tageszeit: 'nacht' });
-await pruefe('Pässe am Morgen', ['voegel'], 'paesse', { tageszeit: 'morgen' });
+await pruefe('Schlucht am Mittag', ['schlucht'], 'schlucht', {});
+await pruefe('Nebel in den Pässen', ['nebel', 'hochebene'], 'paesse', { wetter: 'nebel', staerke: 1 });
+await pruefe('Pässe am Morgen', ['hochebene', 'voegel'], 'paesse', { tageszeit: 'morgen' });
 await page.evaluate(() => {
   const g = window.__gw.game, holen = g.drainEvents.bind(g), b = [...g.state.entities.values()].find((e) => e.side === 0 && e.isBuilding); let einmal = true;
   window.__vor = window.__umg.rufe; g.drainEvents = () => { const ev = holen(); if (einmal) { einmal = false; ev.push({ type: 'wetter', art: 'schneesturm', auf: true }, { type: 'punkt', id: 1, art: 'kohle', side: 0, vorher: null, x: b.x, z: b.z }, { type: 'ruine', id: 1, x: b.x, z: b.z }); } return ev; };
@@ -48,7 +51,7 @@ const naht = await page.evaluate((l) => Object.entries(window.__umg.puffer).filt
 }), laenge);
 check('Schleifen ohne Sprung an der Naht', naht.length === Object.keys(laenge).length && naht.every((x) => x.versatz === 0 && x.deckung > 0.75 && x.rang < 0.98), JSON.stringify(naht));
 await page.waitForTimeout(12000);
-check('Unbenutzte Klänge werden freigegeben', await page.evaluate(() => Object.keys(window.__umg.laeuft).length <= 2), await page.evaluate(() => Object.keys(window.__umg.laeuft).join()));
+check('Unbenutzte Klänge werden freigegeben', await page.evaluate(() => Object.keys(window.__umg.laeuft).length <= 4), await page.evaluate(() => Object.keys(window.__umg.laeuft).join()));
 console.log('geladen insgesamt', await page.evaluate(() => Math.round(window.__umg.bytes / 1000)), 'kB; Einzelrufe', await page.evaluate(() => window.__umg.rufe));
 await browser.close();
 if (errors.length) { console.error('FEHLER', errors); process.exit(1); }

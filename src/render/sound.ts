@@ -90,7 +90,7 @@ export function createSound(): Sound {
     layer('bandpass', 1350, 7, 0.0055, 0.045, 0.005, 420);
   };
 
-  /** Fernes Grollen: Geschützfeuer hinter den Bergen, ein bis drei dumpfe Schläge */
+  /** Fernes Grollen: Geschützfeuer hinter den Bergen, ein bis drei dumpfe Schläge. Springt ein, bis das ferne Gefecht aus umgebung.ts geladen ist */
   let grollt = 9;
   const grollen = () => {
     if (!ac || ac.currentTime < grollt) return;
@@ -409,7 +409,7 @@ export function createSound(): Sound {
   const horchen = () => {
     if (!ac || ac.state !== 'running' || motor.length < 2) return;
     dirigiere(ac.currentTime); umgebung?.takt(szene === 'spiel' ? world : null, view, ac.currentTime - schuss);
-    if (szene === 'spiel') grollen();
+    if (szene === 'spiel' && !umgebung?.bereit()) grollen();
     const viel: Record<Lauf, number> = { raeder: 0, ketten: 0, rotor: 0, duese: 0, propeller: 0, drohne: 0, feuer: 0 };
     // Steht die Spielzeit (Pause, Menü), gehen die Motoren aus
     if (world && view && world.tick !== seenTick) {
@@ -489,7 +489,7 @@ export function createSound(): Sound {
   const KLANG: Record<string, number[]> = { wasser: [659, 880, 988], kohle: [294, 392, 494], erz: [330, 440, 659], fracht: [440, 554, 740] };
   const landschaft = (e: Ereignis, nah: (x: number, z: number) => [number, number] | null): boolean => {
     if (e.type === 'wetter') {
-      if (e.auf && ready('wetter', 5)) { if (e.art !== 'nebel') umgebung?.ruf('boe', 0.32); horn(e.art === 'nebel' ? 82 : 65, 3, 0.13); }
+      if (e.auf && ready('wetter', 5)) { if (e.art !== 'nebel') umgebung?.ruf('boe', 0.45); horn(e.art === 'nebel' ? 82 : 65, 3, 0.13); }
       return true;
     }
     if (e.type === 'punkt') {

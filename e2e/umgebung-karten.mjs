@@ -5,10 +5,10 @@ import { hoerbar, lauschen } from './lauscher.mjs';
 
 // klar/punkt/sturm: Dauerklänge, die in der Basis, am eigenen Rohstoffpunkt und auf dem Höhepunkt des Wetters laufen müssen; nie: dürfen es im Sturm nicht
 const PLAN = {
-  oase: { zeit: 'mittag', jahr: 'sommer', wetter: 'sandsturm', klar: ['zikaden'], punkt: ['zikaden', 'bach'], sturm: ['sandwind', 'sand'], nie: ['zikaden'] },
-  hochgebirge: { zeit: 'nacht', jahr: 'winter', wetter: 'schneesturm', klar: ['schneewind'], punkt: ['schneewind', 'foerder'], sturm: ['schneewind', 'pfeifen'], nie: ['grillen', 'voegel'] },
-  revier: { zeit: 'abend', jahr: 'herbst', wetter: 'nebel', klar: ['werk'], punkt: ['werk', 'foerder'], sturm: ['werk'], nie: ['voegel'] },
-  stadt: { zeit: 'nacht', jahr: 'sommer', wetter: 'nebel', klar: ['stadt', 'grillen'], punkt: ['stadt', 'grillen'], sturm: ['stadt'], nie: ['grillen'] },
+  oase: { zeit: 'mittag', jahr: 'sommer', wetter: 'sandsturm', klar: ['wueste', 'palmen', 'zikaden', 'front'], punkt: ['zikaden', 'bach'], sturm: ['sandwind', 'sand'], nie: ['wueste', 'palmen', 'zikaden'] },
+  hochgebirge: { zeit: 'nacht', jahr: 'winter', wetter: 'schneesturm', klar: ['schneewind', 'front'], punkt: ['schneewind', 'foerder'], sturm: ['schneesturm', 'pfeifen'], nie: ['schneewind', 'grillen', 'voegel'] },
+  revier: { zeit: 'abend', jahr: 'herbst', wetter: 'nebel', klar: ['werk', 'hochebene', 'front'], punkt: ['werk', 'foerder'], sturm: ['werk', 'nebel'], nie: ['voegel'] },
+  stadt: { zeit: 'nacht', jahr: 'sommer', wetter: 'nebel', klar: ['stadt', 'grillen', 'front'], punkt: ['stadt', 'grillen'], sturm: ['stadt', 'nebel'], nie: ['grillen'] },
 };
 const want = process.argv.slice(2), browser = await launch();
 let fehler = 0;
@@ -45,7 +45,7 @@ for (const [land, p] of Object.entries(PLAN).filter(([n]) => !want.length || wan
   if (p.wetter !== 'nebel') say(await page.evaluate((n) => window.__umg.rufe > n, vor.rufe), 'Bö beim Aufziehen', `nach ${Math.round(vor.t)} s Spielzeit`);
   await page.evaluate(() => { const g = window.__gw.game, u = g.state.umwelt; for (let i = 0; i < 20 * 60 && u.staerke < 0.99; i++) g.step(); });
   const sturm = await hoere(p.sturm, 'Wetter auf dem Höhepunkt', p.nie);
-  if (land === 'hochgebirge') say(sturm.schneewind > klar.schneewind * 4, 'Bergwind wird zum Sturm');
+  if (land === 'hochgebirge') say(sturm.schneesturm > klar.schneewind * 2, 'Bergwind wird zum Sturm');
   const hz = await page.evaluate(() => { const f = window.__umg.filter.filter((x) => x.type === 'lowpass' && Math.abs(x.Q.value - 0.3) < 1e-3); return f.length === 1 ? Math.round(f[0].frequency.value) : -1; });
   say(p.wetter === 'nebel' ? hz > 2000 && hz < 4000 : hz > 7000 && hz < 12000, 'Ferne gedämpft', `${hz} Hz`);
   const rest = await page.evaluate(() => { const g = window.__gw.game, u = g.state.umwelt; for (let i = 0; i < 20 * 120 && u.staerke > 0; i++) g.step(); return u.staerke; });

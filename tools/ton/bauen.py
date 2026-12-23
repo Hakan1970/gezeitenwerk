@@ -4,10 +4,10 @@ Die Funksprüche baut tools/ton/schneiden.py, die Musik der Partien tools/ton/mu
   python3 -m venv v && v/bin/pip install mido numpy    (dazu ffmpeg, fluidsynth und fluid-soundfont-gm)
   v/bin/python tools/ton/bauen.py <Arbeitsordner> [effekte] [umgebung] [musik]
 
-Der Arbeitsordner enthält clips/<Nummer>.wav (Freesound-Nummern) für die Umgebung und roh/<Name>_<Versuch>.flac
-(ElevenLabs) für die Geräusche, siehe quellen.md.
+Der Arbeitsordner enthält roh/<Name>_<Versuch>.flac (Geräusche) oder .mp3 (Umgebung), alles von ElevenLabs, siehe quellen.md.
+Geräusche und Umgebung liegen in getrennten Ordnern, also einzeln bauen.
 """
-import json, os, random, subprocess, sys
+import json, os, random, re, subprocess, sys
 import mido
 import numpy as np
 
@@ -17,34 +17,10 @@ SR = 32000
 rng = random.Random(904)
 
 
-def lade(path, filt=''):
-    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, *(['-af', filt] if filt else []), '-ac', '1', '-ar', str(SR), '-f', 'f32le', '-'], check=True, capture_output=True).stdout
-    return np.frombuffer(raw, '<f4').copy()
-
-
-def norm(x, peak=0.9):
-    return x * (peak / max(np.abs(x).max(), 1e-6))
-
-
-def clip(nr, start, dur, filt='', out=0.35, vor=0.012):
-    """Ausschnitt ab dem ersten lauten Punkt nach start; blendet am Ende aus"""
-    x = lade(f'{WORK}/clips/{nr}.wav', filt)[int(start * SR):]
-    on = int(np.argmax(np.abs(x) > np.abs(x[:int(max(dur, 0.6) * SR)]).max() * 0.25))
-    x = x[max(on - int(vor * SR), 0):][:int(dur * SR)]
-    n, k = int(vor * SR), int(min(out, dur * 0.7) * SR)
-    x[:n] *= np.linspace(0, 1, n)
-    x[-k:] *= np.linspace(1, 0, k) ** 2
-    return norm(x)
-
-
-def schleife(nr, start, dur, filt=''):
-    """nahtlose Schleife: das Ende wird in den Anfang geblendet"""
-    x, n, k = lade(f'{WORK}/clips/{nr}.wav', filt)[int(start * SR):], int(dur * SR), int(0.4 * SR)
-    x = x[:n + k]
-    t = np.linspace(0, 1, k)
-    y = x[:n].copy()
-    y[:k] = x[:k] * np.sqrt(t) + x[n:n + k] * np.sqrt(1 - t)
-    return norm(y, 0.8)
+def lade(path, filt='', kanaele=1):
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, *(['-af', filt] if filt else []), '-ac', str(kanaele), '-ar', str(SR), '-f', 'f32le', '-'], check=True, capture_output=True).stdout
+    x = np.frombuffer(raw, '<f4').copy()
+    return x if kanaele == 1 else x.reshape(-1, kanaele)
 
 
 def laut(x, ziel=0.3):
@@ -151,29 +127,57 @@ def sprite(datei, teile, rate):
     print(datei, f'{pos / SR:.1f} s', os.path.getsize(f'{OUT}/{datei}.mp3') // 1000, 'kB')
 
 
-# ---- Umgebung: Dauerklänge je Landschaft, Tageszeit und Wetter, dazu einzelne Rufe und Geräusche ----
-def koernig(dur=11.0):
-    """Sand prasselt gegen Blech, künstlich: tausende winzige Körner in Böen; im Kreis gerechnet, darum nahtlos"""
-    g, m = np.random.default_rng(11), int(dur * SR)
-    t = np.arange(m) / m
-    boe = 0.45 + 0.3 * np.sin(2 * np.pi * 2 * t) + 0.25 * np.sin(2 * np.pi * 5 * t + 1)
-    x = g.normal(0, 1, m) * (g.random(m) < 0.06 * boe) + 0.12 * g.normal(0, 1, m) * boe
-    f = np.fft.rfftfreq(m, 1 / SR)
-    return norm(np.fft.irfft(np.fft.rfft(x) * (f > 1800) / (1 + (f / 7000) ** 2), m).astype('f4'), 0.8)
+# ---- Umgebung: Dauerklänge je Landschaft, Tageszeit und Wetter, dazu einzelne Rufe und fernes Gefecht ----
+def lautheit(x, ziel=-20.0):
+    """gleicht die empfundene Lautheit (LUFS) an, damit die Pegel in umgebung.ts vergleichbar sind; Spitzen fängt eine weiche Kante ab"""
+    k = x.shape[1] if x.ndim > 1 else 1
+    aus = subprocess.run(['ffmpeg', '-hide_banner', '-f', 'f32le', '-ar', str(SR), '-ac', str(k), '-i', '-', '-af', 'ebur128', '-f', 'null', '-'], input=x.astype('<f4').tobytes(), check=True, capture_output=True).stderr.decode()
+    x = x * 10 ** ((ziel - float(re.findall(r'I:\s+(-?[\d.]+) LUFS', aus)[-1])) / 20)
+    y = np.abs(x)
+    return np.where(y < 0.6, x, np.sign(x) * (0.6 + 0.35 * np.tanh((y - 0.6) / 0.35))).astype('f4')
 
 
+def bett(name, versuch, filt='highpass=f=45', kanaele=2):
+    """nahtlose Schleife: das Ende wird in den Anfang geblendet"""
+    x, k = lade(f'{WORK}/roh/{name}_{versuch}.mp3', filt, kanaele), int(0.4 * SR)
+    n, t = len(x) - k, np.linspace(0, 1, k)
+    if kanaele > 1: t = t[:, None]
+    y = x[:n].copy()
+    y[:k] = x[:k] * np.sqrt(t) + x[n:] * np.sqrt(1 - t)
+    # die Naht dorthin drehen, wo sich der Klang gerade kaum bewegt
+    schritt = np.abs(y[1:SR] - y[:SR - 1]).reshape(SR - 1, -1).max(1)
+    return lautheit(np.roll(y, -(int(np.argmin(schritt)) + 1), 0))
+
+
+def ruf(name, versuch, dauer=9.0, filt='highpass=f=45', vor=0.03):
+    """Einzelklang: Stille davor und danach fällt weg, das Ende klingt aus"""
+    x, w = lade(f'{WORK}/roh/{name}_{versuch}.mp3', filt), int(0.02 * SR)
+    e = np.sqrt((x[:len(x) // w * w].reshape(-1, w) ** 2).mean(1))
+    da = np.nonzero(e > e.max() * 0.015)[0]
+    an = int(np.argmax(e > e.max() * 0.05))
+    x = x[max(an * w - int(vor * SR), 0):(da[-1] + 8) * w][:int(dauer * SR)].copy()
+    n, k = int(vor * SR), int(min(1.5, len(x) / SR * 0.4) * SR)
+    x[:n] *= np.linspace(0, 1, n)
+    x[-k:] *= np.linspace(1, 0, k) ** 2
+    return lautheit(x)
+
+
+# Zahl = gewählter Versuch. Was einen festen Platz auf der Karte hat, ist einkanalig.
 BETTEN = {
-    'grillen': lambda: schleife(246259, 0.2, 7.6, 'highpass=f=1500'), 'zikaden': lambda: schleife(20062, 1.0, 12.0, 'highpass=f=1200'),
-    'voegel': lambda: schleife(427085, 1.0, 20.0, 'highpass=f=900'), 'bach': lambda: schleife(403048, 0.2, 8.6, 'highpass=f=150'),
-    'sandwind': lambda: schleife(344887, 0.3, 17.0, 'highpass=f=70'), 'sand': koernig, 'schneewind': lambda: schleife(407013, 0.3, 10.6, 'highpass=f=80'),
-    'pfeifen': lambda: schleife(422865, 0.6, 2.4), 'stadt': lambda: schleife(344573, 0.5, 20.0, 'highpass=f=90,lowpass=f=2200'),
-    'werk': lambda: schleife(232882, 0.3, 14.0, 'highpass=f=60,lowpass=f=1500'), 'foerder': lambda: schleife(340708, 0.2, 5.8, 'highpass=f=70,lowpass=f=5000'),
+    'hochebene': lambda: bett('hochebene', 2), 'wueste': lambda: bett('wueste', 1), 'schlucht': lambda: bett('schlucht', 1), 'schneewind': lambda: bett('schneewind', 2),
+    'stadt': lambda: bett('stadt', 2), 'werk': lambda: bett('werk', 2), 'palmen': lambda: bett('palmen', 1, 'highpass=f=120'), 'nebel': lambda: bett('nebel', 3, 'highpass=f=90'), 'front': lambda: bett('front', 1),
+    'schneesturm': lambda: bett('schneesturm', 2), 'pfeifen': lambda: bett('pfeifen', 3), 'sandwind': lambda: bett('sandwind', 1), 'sand': lambda: bett('sand', 1, 'highpass=f=1000'),
+    'grillen': lambda: bett('grillen', 1, 'highpass=f=1500'), 'zikaden': lambda: bett('zikaden', 2, 'highpass=f=1200'), 'voegel': lambda: bett('voegel', 1, 'highpass=f=900'),
+    'bach': lambda: bett('bach', 2, 'highpass=f=150', 1), 'foerder': lambda: bett('foerder', 3, 'highpass=f=70', 1), 'lager': lambda: bett('lager', 2, 'highpass=f=60', 1),
 }
+RAUSCHT = ('sand', 'zikaden')  # fast nur Höhen, klingt bei kleiner Datenrate verwaschen
 RUFE = {
-    'kraehe1': lambda: clip(54973, 0, 0.5, out=0.15), 'kraehe2': lambda: clip(387543, 0, 2.0, 'highpass=f=400', out=0.4), 'rabe': lambda: clip(346318, 0, 2.7, 'highpass=f=350', out=0.4),
-    'eule': lambda: clip(157870, 2.5, 3.6, 'highpass=f=250,lowpass=f=1100', out=0.8, vor=0.05), 'hund': lambda: clip(54545, 2.5, 3.2, 'highpass=f=450,lowpass=f=3000', out=0.6),
-    'wolf': lambda: clip(380156, 2.0, 5.6, out=1.2, vor=0.05), 'meise': lambda: clip(429156, 0, 1.6, 'highpass=f=1500', out=0.2), 'glocke': lambda: clip(219047, 0, 3.8, 'lowpass=f=2600', out=2.0),
-    'kran1': lambda: clip(340632, 0, 1.7, out=0.6), 'kran2': lambda: clip(340634, 0, 5.2, out=1.2), 'boe': lambda: clip(400992, 0.2, 6.5, 'highpass=f=200', out=2.5, vor=0.3),
+    'kraehe1': lambda: ruf('kraehe', 1), 'kraehe2': lambda: ruf('kraehe', 3), 'rabe': lambda: ruf('rabe', 1, 2.5), 'eule': lambda: ruf('eule', 1, 3.5, 'highpass=f=200'), 'hund': lambda: ruf('hund', 2, 3.0),
+    'wolf': lambda: ruf('wolf', 2, 5.5), 'meise': lambda: ruf('meise', 2, filt='highpass=f=1500'), 'adler': lambda: ruf('adler', 1), 'schakal': lambda: ruf('schakal', 1, 4.0),
+    'glocke': lambda: ruf('glocke', 1, 5.5), 'zug': lambda: ruf('zug', 1, 5.5), 'stahl': lambda: ruf('stahl', 1), 'kran': lambda: ruf('kran', 2, 5.0), 'blechdach': lambda: ruf('blechdach', 1),
+    'geroell': lambda: ruf('geroell', 3), 'eis': lambda: ruf('eis', 3), 'boe': lambda: ruf('boe', 2, vor=0.3),
+    'artillerie1': lambda: ruf('artillerie', 1, 6.0), 'artillerie2': lambda: ruf('artillerie', 2, 6.0), 'artillerie3': lambda: ruf('artillerie', 4, 6.0), 'salve': lambda: ruf('salve', 1, 5.0),
+    'mgfern': lambda: ruf('mgfern', 3, 3.0), 'jetfern': lambda: ruf('jetfern', 1, 8.0, vor=0.3), 'helifern': lambda: ruf('helifern', 2, 8.0, vor=0.5),
 }
 
 
@@ -183,10 +187,11 @@ def umgebung():
     os.makedirs(f'{OUT}/umgebung', exist_ok=True); laenge = {}
     for name, f in BETTEN.items():
         x = f(); laenge[name] = round(len(x) / SR, 4)
+        k = 1 if x.ndim == 1 else 2
         y = np.concatenate([x, x[:int(0.4 * SR)]])
-        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-c:a', 'libmp3lame', '-b:a', '56k', f'{OUT}/umgebung/{name}.mp3'], input=y.astype('<f4').tobytes(), check=True)
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', str(k), '-i', '-', '-c:a', 'libmp3lame', '-b:a', '56k' if k == 1 else '128k' if name in RAUSCHT else '80k', f'{OUT}/umgebung/{name}.mp3'], input=y.astype('<f4').tobytes(), check=True)
     json.dump(laenge, open(f'{OUT}/umgebung/laenge.json', 'w'), separators=(',', ':'))
-    sprite('umgebung/rufe', ((n, f()) for n, f in RUFE.items()), '64k')
+    sprite('umgebung/rufe', ((n, f()) for n, f in RUFE.items()), '56k')
 
 
 # ---- Menümusik (die Musik der Partien baut musik/bauen.py): eigenes Stück, gespielt vom Orchester des General-MIDI-Klangsatzes ----
