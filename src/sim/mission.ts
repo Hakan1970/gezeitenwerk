@@ -89,6 +89,7 @@ export class MissionRun {
       for (let i = 0; i < n; i++) {
         const u = w.placeUnit(p.kind, p.side, at.x, at.z);
         this.dress(u, p);
+        if (p.zaeh !== undefined) u.hp = u.maxHp = Math.round(u.maxHp * p.zaeh);
         this.mark(p.tag, u);
       }
     }
@@ -137,6 +138,7 @@ export class MissionRun {
     if (this.laufend) { this.kamera(); return; }
     m.uhr += TICK;
     if (m.wache && !m.wache.alarm) this.spaehen(m.wache);
+    else if (m.wache && this.def.schleichen?.vergessen !== undefined) this.abblasen(m.wache, this.def.schleichen.vergessen);
     if (m.rauschen !== null) this.rauschen();
     if (m.eis) this.brechen(m.eis);
     for (const q of m.weichen) this.stellen(q);
@@ -236,13 +238,26 @@ export class MissionRun {
     k.stand = Math.min(1, Math.max(0, k.stand + (wer ? je * (laut ? 2 : 1) : -je * 0.6)));
     if (k.stand >= 1 && wer) this.alarm(wer);
   }
+  /** Wer gerade auf der Jagd ist, mit seinem Posten davor */
+  private jagd = new Map<number, { x: number; z: number; script: Ent['script'] }>();
+  private ruhig = 0;
+  private abblasen(k: NonNullable<MissionState['wache']>, nach: number): void {
+    const us = [...this.jagd].flatMap(([id, p]) => { const u = this.w.ent(id); return u && !u.dead ? [{ u, p }] : []; });
+    const sicht = us.some(({ u }) => this.w.units.some((o) => o.side === 0 && !o.dead && Math.hypot(o.x - u.x, o.z - u.z) < k.r * 2));
+    this.ruhig = sicht ? 0 : this.ruhig + TICK;
+    if (this.ruhig < nach) return;
+    for (const { u, p } of us) { u.script = p.script; u.scriptTo = null; u.ox = p.x; u.oz = p.z; this.w.moveGroup([u], p.x, p.z, false); }
+    this.jagd.clear();
+    k.alarm = false; k.stand = 0.5;
+  }
   private alarm(bei: Vec2): void {
     const k = this.state.wache;
     if (!k || k.alarm) return;
     k.stand = 1; k.alarm = true;
     this.w.emit({ type: 'alarm', x: bei.x, z: bei.z });
-    const us = this.w.units.filter((u) => u.side === 1 && !u.dead && u.weapon && !u.schutz && Math.hypot(u.x - bei.x, u.z - bei.z) < 45);
-    for (const u of us) { u.script = 'angriff'; u.scriptTo = null; }
+    const us = this.w.units.filter((u) => u.side === 1 && !u.dead && u.weapon && !u.schutz && Math.hypot(u.x - bei.x, u.z - bei.z) < (this.def.schleichen?.vergessen === undefined ? 45 : 30));
+    this.ruhig = 0;
+    for (const u of us) { this.jagd.set(u.id, { x: u.x, z: u.z, script: u.script }); u.script = 'angriff'; u.scriptTo = null; }
     if (us.length) this.w.moveGroup(us, bei.x, bei.z, true);
   }
   private rauschen(): void {
@@ -263,7 +278,7 @@ export class MissionRun {
     licht.an = an;
     for (const u of this.w.units) if (u.side === 0) {
       if (!this.tempo.has(u.id)) this.tempo.set(u.id, u.speed);
-      u.speed = this.tempo.get(u.id)! * (an ? d.schnell : 1);
+      u.speed = this.tempo.get(u.id)! * (an ? d.schnell : d.langsam);
     }
     if (wache && this.def.schleichen) wache.r = this.def.schleichen.r * (an ? 1.6 : 1);
     return true;
@@ -291,7 +306,7 @@ export class MissionRun {
     const A = this.group(a), B = this.group(b);
     for (const [us, them] of [[A, B], [B, A]] as const) for (const u of us) {
       if (!u.weapon || u.cool > 0) continue;
-      const t = them.filter((o) => Math.hypot(o.x - u.x, o.z - u.z) < u.weapon!.range * 1.8), o = t[(u.id + this.w.state.tick) % Math.max(t.length, 1)];
+      const t = them.filter((o) => Math.hypot(o.x - u.x, o.z - u.z) < Math.max(u.weapon!.range * 1.8, 50)), o = t[(u.id + this.w.state.tick) % Math.max(t.length, 1)];
       if (!o) continue;
       u.cool = u.weapon.cooldown * 1.5; u.aim = Math.atan2(o.x - u.x, o.z - u.z);
       if (u.trupp && !u.walking) u.heading = u.aim;
@@ -448,7 +463,9 @@ export class MissionRun {
       case 'angekommen': return many(this.angekommen(c.tag), c.count);
       case 'fracht': return c.unterwegs ? null : [this.state.fracht?.heim ?? 0, c.count];
       case 'gerettet': return [this.state.grube?.gerettet ?? 0, c.count];
-      case 'all': return c.of.length === 1 ? this.count(c.of[0]!) : many(c.of.filter((o) => this.test(o)).length, c.of.length);
+      // „drei kommen an und keiner bleibt zurück“: gezählt wird die Ankunft
+      case 'all': { const an = c.of.find((o) => o.type === 'angekommen'); if (an) return this.count(an); }
+      return c.of.length === 1 ? this.count(c.of[0]!) : many(c.of.filter((o) => this.test(o)).length, c.of.length);
       default: return null;
     }
   }
@@ -630,6 +647,7 @@ export class MissionRun {
       case 'frage': this.vorgabe = a.sonst; this.state.frage = { id: a.id, text: a.text, optionen: [...a.optionen], rest: a.zeit, von: a.zeit }; return;
       case 'zug': {
         const z = w.bahn.stelle(a.id, a.wagen, a.ab, a.richtung ?? 1, a.hp ?? 0, a.licht !== false);
+        if (a.gleis !== undefined) z.gleis = a.gleis;
         if (a.runde !== undefined) w.bahn.kreisen(a.id, a.runde);
         if (a.tempo) { z.v = a.tempo; w.bahn.fahre(a.id, a.tempo, a.bis ?? null); }
         return;
@@ -665,7 +683,7 @@ export class MissionRun {
       case 'schlag': w.schlag(a.side, a.power, this.spot(a.von), this.spot(a.at)); return;
       case 'wache': {
         if (a.modus === 'aus') this.state.wache = null;
-        else if (a.modus === 'neu') this.state.wache = this.def.schleichen ? { r: this.def.schleichen.r, stand: 0, alarm: false } : null;
+        else if (a.modus === 'neu') { this.state.wache = this.def.schleichen ? { r: this.def.schleichen.r, stand: 0, alarm: false } : null; if (this.state.licht) this.leuchten(this.state.licht.an); }
         else { const u = w.units.find((o) => o.side === 0); if (u) this.alarm(u); }
         return;
       }

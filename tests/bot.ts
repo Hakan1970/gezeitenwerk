@@ -21,7 +21,7 @@
  * Förderlaster hinter der Truppe her, andere laufen in der Truppe mit.
  */
 import type { Condition, MissionDef } from '../src/campaign/types';
-import { wagenOrt, zugStrecke } from '../src/shared/gleise';
+import { ortAuf, wagenOrt, zugStrecke } from '../src/shared/gleise';
 import { missionById } from '../src/campaign/missions';
 import { BUILDINGS, FACTIONS, POWERS, TICK, UNITS, costOf, isUnitKind } from '../src/shared/data';
 import { tileIndex } from '../src/shared/terrain';
@@ -79,7 +79,8 @@ export class Bot {
     if (st.winner !== null) return;
     if (st.mission?.szene) { g.command(0, { type: 'weiter' }); return; }
     if (st.mission?.frage) g.command(0, { type: 'antwort', wahl: this.wahl });
-    if (st.mission?.wache && !st.mission.wache.alarm) { if (st.tick % 6 === 0) this.sneak(); return; }
+    if (st.mission?.licht && st.mission.wache && st.mission.licht.an !== st.mission.wache.alarm) g.command(0, { type: 'licht', an: st.mission.wache.alarm });
+    if (st.mission?.wache && (!st.mission.wache.alarm || st.mission.licht)) { if (st.tick % 6 === 0) this.sneak(); return; }
     if (st.tick % THINK !== 1) return;
     for (const b of this.of(1, (e) => e.isBuilding && !e.schutz && this.visible(e))) this.seen.set(b.id, { x: b.x, z: b.z, kind: b.kind });
     for (const [id, p] of this.seen) if (!st.entities.has(id) && this.visible(p)) this.seen.delete(id);
@@ -136,41 +137,54 @@ export class Bot {
     }
   }
 
-  /** Schleichen: Der gesuchte Trupp geht allein und macht um die Kreise der Wachen einen Bogen */
+  /** Schleichen: Die gesuchten Einheiten gehen allein, mit Abstand hintereinander, und machen um die Kreise der Wachen einen Bogen */
   private sneak(): void {
-    const { g } = this, st = g.state, map = st.map, n = map.n, r = st.mission!.wache!.r;
-    const goal = this.openGoals().find((o) => !o.optional && o.conds.some((c) => c.type === 'inZone'));
-    const zone = goal?.conds.find((c) => c.type === 'inZone');
-    if (!zone) return;
-    const to = uv(...zone.at), p = this.def!.place.find((q) => q.tag === zone.tag), u = this.of(0, (e) => e.kind === p?.kind)[0];
-    if (!u) return;
+    const { g } = this, st = g.state, map = st.map, n = map.n, r = st.mission!.wache!.r, eis = st.mission!.eis;
+    const goal = this.openGoals().filter((o) => !o.optional).flatMap((o) => o.conds).find((c) => c.type === 'inZone' || c.type === 'angekommen');
+    if (!goal) return;
+    const exit = goal.type === 'angekommen' ? this.def!.triggers.flatMap((t) => t.actions).find((a) => a.type === 'ausgang' && a.tag === goal.tag) : undefined;
+    const to = uv(...(goal.type === 'inZone' ? goal.at : exit?.type === 'ausgang' ? exit.at : [0, 0] as [number, number])), p = this.def!.place.find((q) => q.tag === goal.tag);
+    const us = this.of(0, (e) => e.kind === p?.kind).slice(0, p?.count ?? 1);
+    if (!us.length || (us.length > 1 && st.tick % 18)) return;
     const guards = this.of(1, (e) => !e.isBuilding && armed(e)), dread = (x: number, z: number): number => guards.reduce((s, f) => {
       const d = Math.min(dist(f, { x, z }), f.goal ? dist(this.toward(f, f.goal, Math.min(6, dist(f, f.goal))), { x, z }) : Infinity);
       return s + (d < r + 1 ? 400 : d < r + 6 ? 12 * (r + 6 - d) : 0);
     }, 0);
     const D = new Float64Array(n * n).fill(Infinity), next = new Int32Array(n * n).fill(-1), done = new Uint8Array(n * n);
-    const start = tileIndex(map, to.x, to.z), own = tileIndex(map, u.x, u.z), open = new Set([start]);
+    const start = tileIndex(map, to.x, to.z), own = new Set(us.map((u) => tileIndex(map, u.x, u.z))), offen = new Set(own), open = new Set([start]);
     const mid = (t: number): Vec2 => ({ x: (t % n + 0.5) * map.tile, z: (Math.floor(t / n) + 0.5) * map.tile });
     D[start] = 0;
-    while (open.size) {
+    while (open.size && offen.size) {
       let t = -1, b = Infinity;
       for (const o of open) if (D[o]! < b) { b = D[o]!; t = o; }
-      open.delete(t); done[t] = 1;
-      if (t === own) break;
+      open.delete(t); offen.delete(t); done[t] = 1;
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
         const x = t % n + dx, v = t + dx + dz * n;
-        if (x < 0 || x >= n || v < 0 || v >= n * n || done[v] || (map.blocked[v] && v !== own)) continue;
+        if (x < 0 || x >= n || v < 0 || v >= n * n || done[v] || (map.blocked[v] && !own.has(v))) continue;
         // bei einer Seite der Karte bleiben, statt zwischen zwei Lücken zu pendeln
-        const m = mid(v), c = b + 1 + dread(m.x, m.z) + (m.x + m.z > map.size + 14 ? 40 : 0);
+        const m = mid(v), c = b + 1 + dread(m.x, m.z) + (!eis && m.x + m.z > map.size + 14 ? 40 : 0);
         if (c < D[v]!) { D[v] = c; next[v] = t; open.add(v); }
       }
     }
-    let t = own, risk = 0;
-    for (let i = 0; i < 3 && next[t]! >= 0; i++) t = next[t]!;
-    risk = dread(mid(t).x, mid(t).z);
-    // lieber stehen bleiben als in einen Kreis laufen
-    const nah = Math.min(...guards.map((f) => dist(f, u)));
-    if ((risk >= 400 && dread(u.x, u.z) < risk) || (nah < r + 2 && nah > 8)) { if (u.state === 'move') g.command(0, { type: 'stop', ids: [u.id] }); } else g.command(0, { type: 'move', ids: [u.id], to: mid(t) });
+    const weg = (u: Entity): number => D[tileIndex(map, u.x, u.z)]!, halt = (u: Entity): void => { if (u.state === 'move') g.command(0, { type: 'stop', ids: [u.id] }); };
+    us.sort((a, b) => weg(a) - weg(b)).forEach((u, i) => {
+      // nur ein Fahrzeug zugleich auf dem Eis
+      if (eis && Math.hypot(u.x - eis.x, u.z - eis.z) < eis.r + 9 && Math.hypot(u.x - eis.x, u.z - eis.z) > eis.r - 3 && us.slice(0, i).some((v) => Math.hypot(v.x - eis.x, v.z - eis.z) < eis.r + 2)) { halt(u); return; }
+      let t = tileIndex(map, u.x, u.z), risk = 0;
+      for (let k = 0; k < (us.length > 1 ? 5 : 3) && next[t]! >= 0; k++) t = next[t]!;
+      risk = dread(mid(t).x, mid(t).z);
+      // lieber stehen bleiben als in einen Kreis laufen
+      const nah = Math.min(...guards.map((f) => dist(f, u)));
+      if ((risk >= 400 && dread(u.x, u.z) < risk) || (nah < r + 2 && nah > 8 && us.length === 1)) {
+        // kommt eine Wache näher, dorthin ausweichen, wo sie am wenigsten sieht
+        let best = dread(u.x, u.z), aus: Vec2 | null = null;
+        if (us.length > 1 && best > 0) for (let i = 0; i < 16; i++) {
+          const a = (i * Math.PI) / 8, q = { x: u.x + Math.sin(a) * 9, z: u.z + Math.cos(a) * 9 }, d = dread(q.x, q.z);
+          if (d < best && !map.blocked[tileIndex(map, q.x, q.z)]) { best = d; aus = q; }
+        }
+        if (aus) g.command(0, { type: 'move', ids: [u.id], to: aus }); else halt(u);
+      } else g.command(0, { type: 'move', ids: [u.id], to: mid(t) });
+    });
   }
 
   /** Hat er eine Basis, die etwas ausbilden kann, oder nur abgestellte Gebäude? */
@@ -379,15 +393,29 @@ export class Bot {
       } else if (c.type === 'angekommen') {
         const a = this.def!.triggers.flatMap((t) => t.actions).find((q) => q.type === 'ausgang' && q.tag === c.tag);
         if (a?.type === 'ausgang') options.push({ at: uv(...a.at), base: false, carry: this.def!.place.find((p) => p.tag === c.tag)?.kind });
-      } else if (c.type === 'arbeit' && !this.based()) options.push({ at: uv(...c.at), base: false, hold: true });
+      } else if (c.type === 'arbeit') options.push({ at: uv(...c.at), base: false, hold: true });
       else if (c.type === 'fracht' && !c.unterwegs) options.push({ at: o.marker ?? uv(0, 0), base: false, hold: true });
       else if (c.type === 'not' && c.of.type === 'inZone' && c.of.r < 100) options.push({ at: uv(-60, 0), base: false });
+      else if (c.type === 'zugbei' && o.marker) options.push({ at: o.marker, base: false, hold: true });
+      else if (c.type === 'zug' && c.ist === 'ziel' && this.based()) {
+        // dem Zug vorausfahren
+        const z = this.g.state.zuege.find((q) => q.id === c.id);
+        if (z) options.push({ at: ortAuf(zugStrecke(this.g.state.map, z), z.s + 14), base: false, hold: true });
+      } else if (c.type === 'zug' && c.ist === 'neben' && this.g.state.mission!.weichen.length) options.push({ at: this.switchFor(c.id), base: false, hold: true });
       else if (c.type === 'hold') options.push({ at: o.marker ?? uv(...c.at), base: false, hold: true });
       else if (c.type === 'erobert') { const b = this.prizes(c.tag).sort((x, y) => dist(x, from) - dist(y, from))[0]; if (b) options.push({ at: b, base: false, hold: true }); }
       else if (c.type === 'have' && c.at) options.push({ at: uv(...c.at), base: false, hold: true });
     }
     return options.sort((a, b) => dist(a.at, from) - dist(b.at, from))[0] ?? null;
   }
+
+  /** Weiche, die der Zug als Nächstes überfährt; ist er schon vorbei oder weg, kommt er von der anderen Seite zurück */
+  private switchFor(id: string): Vec2 {
+    const { map, zuege, mission } = this.g.state, z = zuege.find((q) => q.id === id), at = (richtung: number): Vec2 => mission!.weichen.find((q) => map.gleise!.find((g) => g.id === q.gleis)!.richtung === richtung)!;
+    if (z) this.kurs = z.s < map.gleise!.find((g) => g.richtung === z.richtung)!.ab ? z.richtung : -z.richtung;
+    return at(this.kurs);
+  }
+  private kurs = -1;
 
   private army(goals: ReturnType<Bot['openGoals']>): void {
     const { g } = this, st = g.state;

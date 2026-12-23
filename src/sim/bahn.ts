@@ -68,7 +68,7 @@ export class Bahn {
 
   stelle(id: string, wagen: WagenArt[], ab: number, richtung: 1 | -1, hp: number, licht: boolean): Zug {
     this.w.state.zuege = this.w.state.zuege.filter((z) => z.id !== id);
-    this.da.delete(id); this.schrott.delete(id);
+    this.da.delete(id); this.schrott.delete(id); this.ziele.delete(id);
     const s = ab * this.lang, z: Zug = { id, wagen: [...wagen], s, ps: s, v: 0, richtung, gleis: null, hp, maxHp: hp, licht, kaputt: false };
     this.w.state.zuege.push(z);
     return z;
