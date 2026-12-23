@@ -39,10 +39,16 @@ it('eigene Kampagnen der Kommandanten: drei Missionen, ihr Können und ein Bewei
       if (!['achtzehn-uhr', 'luftfracht', 'zweite-ausfertigung'].includes(m.id)) expect(m.enemy).not.toBe(m.player);
       const w = start(m);
       expect(w.state.chefs).toEqual([c.chef, null]);
-      // sonst blieben die Geschütztürme des Gegners stumm
-      expect(w.lowPower(1)).toBe(false);
     }
   }
+});
+it('gegnerische Geschütztürme haben Strom, sonst blieben sie stumm', () => {
+  for (const m of MISSIONS) { const w = start(m); if (w.buildings.some((b) => b.side === 1 && (b.kind === 'turm' || b.kind === 'mast'))) expect(w.lowPower(1), m.id).toBe(false); }
+});
+it('Dreital: die Blockwerke des Gegners laden trotz Strom nie', () => {
+  const w = new World({ seed: 1, difficulty: 'leicht', mission: 'dreital' }), p = w.state.players[1].powers.find((q) => q.id === 'steinschlag')!, vorher = p.ready;
+  run(w, 5);
+  expect([p.paused, p.ready]).toEqual([true, vorher]);
 });
 it('Technik wächst: Lagezentrum ab der dritten Mission, Baufahrzeug überall, wo gebaut werden darf', () => {
   for (const c of ALLE) c.missions.forEach((m, i) => {

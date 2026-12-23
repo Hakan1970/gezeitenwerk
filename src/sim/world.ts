@@ -829,6 +829,8 @@ export class World implements Game {
       p.powerMade = this.punkte.strom(s);
     }
     for (const b of this.buildings) if (b.progress >= 1) {
+      // In Missionen lädt das Bauwerk einer Superwaffe beim Gegner nie, also braucht es auch keinen Strom
+      if (this.mission && b.side === 1 && isSonderbau(b.kind)) continue;
       const pw = BUILDINGS[b.kind as BuildingKind].power + (b.ausbau === 1 ? AUSBAU[b.kind as BuildingKind]?.power ?? 0 : 0), p = this.state.players[b.side];
       if (pw > 0) p.powerMade += b.kind === 'kraftwerk' ? pw * this.boosts[b.side].versorgung.power : pw; else p.powerUsed -= pw;
     }
