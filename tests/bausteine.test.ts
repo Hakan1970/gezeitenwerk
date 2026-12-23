@@ -180,6 +180,18 @@ describe('Arbeit, Eroberung, Seitenwechsel, Frist', () => {
     expect(w.state.mission!.objectives[0]!.progress!.now).toBeGreaterThanOrEqual(now);
     expect(w.state.winner).toBeNull();
   });
+  it('Pioniere am Arbeitsort laufen nicht zum Reparieren weg, helfen aber neben sich', () => {
+    const w = probe({ place: [{ side: 0, kind: 'pioniere', at: [-40, 0] }, { side: 0, kind: 'panzer', at: [-40, 14] }], objectives: [{ id: 'grab', text: '', done: { type: 'arbeit', kind: 'pioniere', at: [-40, 0], r: 8, seconds: 30 } }, { id: 'nie', text: '', done: { type: 'time', at: 9999 } }] });
+    const p = marke(w, 'pioniere')[0]!, t = marke(w, 'panzer')[0]!, von = { x: p.x, z: p.z };
+    t.hp = 50;
+    run(w, 25);
+    expect(Math.hypot(p.x - von.x, p.z - von.z)).toBeLessThan(1);
+    expect(t.hp).toBe(50);
+    expect(w.state.mission!.objectives[0]!.progress!.now).toBeGreaterThan(24);
+    // Ziel erfüllt: Jetzt darf er wieder von selbst helfen
+    run(w, 25);
+    expect(t.hp).toBeGreaterThan(50);
+  });
   it('erobert zählt übernommene Gebäude, zerstören lassen sich geschützte nicht', () => {
     const w = probe({ place: [{ side: 1, kind: 'kraftwerk', at: [-30, 0], tag: 'werk', schutz: true }, { side: 0, kind: 'pioniere', at: [-40, 0], count: 3 }, { side: 0, kind: 'panzer', at: [-40, 6], count: 3 }], objectives: [{ id: 'nimm', text: '', done: { type: 'erobert', tag: 'werk' } }] });
     const b = w.buildings.find((o) => o.side === 1)!;

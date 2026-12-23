@@ -130,7 +130,7 @@ export const VARNHOLT: MissionDef[] = [
     tips: [
       'Es gibt keine Basis und keinen Nachschub. Halte die Wagen hinter der Truppe.',
       'Pioniere reparieren Wagen und versorgen Trupps, sobald ihr anhaltet.',
-      'Beim Graben zählen nur Pioniere, die stillstehen. Zwei Trupps sind doppelt so schnell.',
+      'Zum Graben schickst du Pioniere in den markierten Kreis und lässt sie dort stehen. Zwei Trupps sind doppelt so schnell.',
     ],
     debriefing: [
       { speaker: 'hedda', text: 'Die Wagen sind drüben. Ich habe die Lampen abgenommen. Zwei hatten Einschüsse.' },
@@ -196,7 +196,7 @@ export const VARNHOLT: MissionDef[] = [
     objectives: [
       { id: 'senke', text: 'Halte die Senke, bis alle Verwundeten verladen sind', done: { type: 'time', at: 75 }, fail: { type: 'dead', tag: 'wagen', count: 3 }, clock: 75, marker: { at: [2, 44], r: 14 } },
       { id: 'nordpass', text: 'Fahrt mit Licht zum Nordpass', hidden: true, done: { type: 'any', of: [{ type: 'szene', id: 'pass' }, { type: 'inZone', at: [2, -40], r: 10, count: 3, tag: 'wagen' }] }, fail: { type: 'dead', tag: 'wagen', count: 3 }, marker: { at: [2, -40], r: 10 } },
-      { id: 'graben', text: 'Räume mit Pionieren den alten Stollen frei', hidden: true, done: { type: 'arbeit', kind: 'pioniere', at: [19, 16], r: 7, seconds: 150 }, fail: { type: 'dead', tag: 'wagen', count: 3 }, marker: { at: [19, 16], r: 7 } },
+      { id: 'graben', text: 'Räume mit Pionieren den alten Stollen frei', hidden: true, done: { type: 'arbeit', kind: 'pioniere', at: [19, 16], r: 7, seconds: 150 }, fail: { type: 'any', of: [{ type: 'dead', tag: 'wagen', count: 3 }, { type: 'dead', tag: 'ersatz' }] }, marker: { at: [19, 16], r: 7 } },
       { id: 'heim', text: 'Bring die Wagen in den Stollen', hidden: true, done: { type: 'all', of: [{ type: 'angekommen', tag: 'wagen', count: 3 }, { type: 'not', of: { type: 'inZone', at: [0, 0], r: 200, count: 1, tag: 'wagen' } }] }, fail: { type: 'dead', tag: 'wagen', count: 3 }, marker: { at: [20, 16], r: 9 } },
       { id: 'alle', text: 'Alle fünf Wagen kommen an', optional: true, done: { type: 'angekommen', tag: 'wagen', count: 5 }, fail: { type: 'dead', tag: 'wagen', count: 1 } },
     ],
@@ -229,6 +229,11 @@ export const VARNHOLT: MissionDef[] = [
       { id: 'w2', when: { type: 'after', trigger: 'stollen', seconds: 38 }, actions: [
         funk('grat', 'Zweite Welle, aus dem Westen. Haltet den Eingang!'),
         { type: 'spawn', side: 1, units: { panzer: 2, schuetzen: 2 }, at: [-44, 34], order: 'angriff', to: [16, 18] },
+      ] },
+      // Ohne Pioniere ließe sich der Stollen nie öffnen, und Nachschub gibt es hier nicht
+      { id: 'ersatz', when: { type: 'all', of: [{ type: 'after', trigger: 'stollen', seconds: 2 }, { type: 'not', of: { type: 'have', kind: 'pioniere', count: 1 } }, { type: 'not', of: { type: 'objective', id: 'graben', status: 'erfuellt' } }] }, actions: [
+        { type: 'spawn', side: 0, units: { pioniere: 2 }, at: [6, 26], tag: 'ersatz' },
+        funk('hedda', 'Niemand gräbt mehr! Ich nehme zwei Trupps von den Wagen. Passt auf sie auf, das sind die letzten.'),
       ] },
       { id: 'offen', when: { type: 'objective', id: 'graben', status: 'erfuellt' }, actions: [
         { type: 'reveal', objective: 'heim' }, { type: 'ausgang', tag: 'wagen', at: [20, 16], r: 9 },

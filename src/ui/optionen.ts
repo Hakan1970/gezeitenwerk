@@ -40,7 +40,7 @@ export const BEFEHLE: Befehl[] = [
     when: (_c, _us, b) => !!superOf(b), run: (c, b) => { const id = superOf(b); if (id) c.usePower(id); }, on: c => !!c.aiming && c.aiming === superOf(c.building()), why: c => { const id = superOf(c.building()); return id ? c.whyNotPower(id) : ''; } },
   { id: 'angriff', icon: 'angriff', label: 'Angriff', title: 'Angriffsmarsch', key: 'A', info: 'Rückt vor und bekämpft alles auf dem Weg.',
     when: (_, us) => us.some(armed), run: c => c.setMode('attack', c.touch), on: c => c.mode === 'attack' },
-  { id: 'reparatur', icon: 'reparieren', label: 'Reparatur', title: 'Reparieren und übernehmen', key: 'F', info: `Danach ein beschädigtes eigenes Ziel wählen. Pioniere übernehmen damit auch gegnerische Gebäude und Fahrzeuge, die höchstens noch ${KAPER_HP * 100} % haben. Rechtsklick darauf geht auch direkt.`,
+  { id: 'reparatur', icon: 'reparieren', label: 'Reparatur', title: 'Reparieren und übernehmen', key: 'F', info: `Danach ein beschädigtes eigenes Ziel wählen. Pioniere übernehmen damit auch gegnerische Gebäude und Fahrzeuge, die höchstens noch ${KAPER_HP * 100} % haben, und arbeiten an markierten Orten der Mission. Rechtsklick darauf geht auch direkt.`,
     when: (_, us) => us.some(mender), run: c => c.setMode('repair'), on: c => c.mode === 'repair' },
   { id: 'uebernehmen', icon: kindIcon('panzer'), label: 'Kapern', title: 'Fahrzeug übernehmen', key: 'F', info: `Danach ein gegnerisches Bodenfahrzeug wählen, das höchstens noch ${KAPER_HP * 100} % hat. Der Trupp wird seine Besatzung und ist danach weg.`,
     when: (_, us) => us.some(kaperer) && !us.some(mender), run: c => c.setMode('repair'), on: c => c.mode === 'repair' },
