@@ -15,7 +15,8 @@ import { clearSlot, markBad, readSlot, writeSlot, type Mode, type Slot } from '.
 import { playing } from './ui/progress';
 import type { Nav, Route } from './ui/screen';
 import type { GameUI, Session } from './ui/session';
-import { settings } from './ui/settings';
+import { coarse, save, settings } from './ui/settings';
+import { Bremse } from './render/takt';
 import { betrete, buildDuell, buildRaum } from './ui/duell';
 import { codeAusHash } from './netz/nachricht';
 import { Gleichtakt } from './netz/gleichtakt';
@@ -197,6 +198,8 @@ function begin(r: GameRoute, game: Game, veil: HTMLElement): void {
   addEventListener('resize', onResize);
 
   let last = performance.now(), acc = 0, raf = 0, frames = 0, since = 0, warned = false, over = false;
+  const beginn = performance.now();
+  const bremse = new Bremse(0);
   let saved = false; // true: beim Verlassen nicht mehr sichern
   const marken = mode === 'kampagne' ? new Wegmarken(game.state) : null;
   const sichern = (events: GameEvent[]) => {
@@ -205,13 +208,17 @@ function begin(r: GameRoute, game: Game, veil: HTMLElement): void {
     try { if (writeCheckpoint(game.save(), game.state.mission!.uhr, text)) ui.notify('Checkpoint gesichert.', 'info'); } catch (err) { console.warn('Checkpoint gescheitert', err); }
   };
   const auto = () => { since = 0; if (!saveTo('auto') && !warned) { warned = true; ui.notify('Automatisches Speichern klappt gerade nicht. Der Speicher des Browsers ist voll oder gesperrt.'); } };
-  const onHide = () => { if (document.hidden) auto(); };
-  const onLeave = () => auto();
+  /** Die nächste Partie beginnt mit der Darstellung, die auf diesem Gerät flüssig lief */
+  const merkeStufe = () => { const { stufe } = renderer.messwert(); if (settings.quality === 'auto' && performance.now() - beginn > 20000 && stufe !== settings.stufe) save({ stufe }); };
+  const onHide = () => { if (document.hidden) { auto(); merkeStufe(); } };
+  const onLeave = () => { auto(); merkeStufe(); };
   document.addEventListener('visibilitychange', onHide);
   addEventListener('pagehide', onLeave);
 
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
+    bremse.grenze = coarse ? settings.fps : 0;
+    if (!bremse.dran(now)) return;
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
     const live = !ui.paused && !document.hidden;
@@ -254,6 +261,7 @@ function begin(r: GameRoute, game: Game, veil: HTMLElement): void {
     ui,
     stop() {
       if (!saved) saveTo('auto');
+      merkeStufe();
       clearInterval(hinten);
       if (takt) { if (r.sitzung?.partie?.nr === takt.nr) r.sitzung.verlasseSpiel(); setzeSeite(0); }
       cancelAnimationFrame(raf);

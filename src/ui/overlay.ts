@@ -1,8 +1,8 @@
-import type { Difficulty, Quality, Sound } from '../shared/types';
+import type { Difficulty, Quality, Renderer, Sound } from '../shared/types';
 import { BUILDINGS, UNITS } from '../shared/data';
 import { h } from './dom';
 import { icon, type IconName } from './icons';
-import { save, settings } from './settings';
+import { coarse, save, settings } from './settings';
 
 /** Umschalter mit Radiogruppen-Verhalten */
 export function segment<T extends string | number>(label: string, opts: [T, string, (Node | null)?][], value: T, pick: (v: T) => void): HTMLElement {
@@ -38,8 +38,16 @@ export const difficulty = (pick: (d: Difficulty) => void): HTMLElement =>
   segment<Difficulty>('Schwierigkeit', [['leicht', 'Leicht'], ['normal', 'Mittel'], ['schwer', 'Schwer']], settings.difficulty, d => { save({ difficulty: d }); pick(d); });
 export const mapSize = (pick: (big: boolean) => void): HTMLElement =>
   segment<'klein' | 'gross'>('Kartengröße', [['klein', 'Klein'], ['gross', 'Groß']], settings.big ? 'gross' : 'klein', v => { save({ big: v === 'gross' }); pick(v === 'gross'); });
-export const quality = (pick: (q: Quality) => void): HTMLElement =>
-  segment<Quality>('Grafik', [['niedrig', 'Niedrig'], ['mittel', 'Mittel'], ['hoch', 'Hoch']], settings.quality, q => { save({ quality: q }); pick(q); });
+/** Einstellungen des Bilds an die Darstellung geben */
+export const applyGraphics = (r: Renderer): void => r.setQuality(settings.quality, settings.stufe, coarse ? settings.fps : 60);
+/** Grafikstufe, am Handy dazu die Bildrate; in der Partie mit Messwert darunter */
+export function graphics(r: Renderer | null, picked: () => void): HTMLElement {
+  const done = () => { if (r) applyGraphics(r); picked(); }, m = r?.messwert();
+  return h('div', { class: 'grafik' },
+    segment<Quality>('Grafik', [['auto', 'Auto'], ['niedrig', 'Niedrig'], ['mittel', 'Mittel'], ['hoch', 'Hoch']], settings.quality, q => { save({ quality: q, stufe: null }); done(); }),
+    coarse ? segment<30 | 60>('Bildrate', [[60, 'Flüssig'], [30, 'Akku sparen']], settings.fps, v => { save({ fps: v }); done(); }) : null,
+    m ? h('p', { class: 'soft messwert' }, `Zuletzt ${Math.round(m.fps)} Bilder pro Sekunde, Darstellung ${m.von - m.stufe} von ${m.von}.`) : null);
+}
 
 export const speed = (pick: (v: number) => void): HTMLElement =>
   segment<number>('Tempo', [[1, '1x'], [1.5, '1,5x'], [2, '2x']], settings.speed, v => { save({ speed: v }); pick(v); });

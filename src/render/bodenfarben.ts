@@ -149,7 +149,7 @@ float schotter = smoothstep(.50, .66, nA.b * .35 + nB.g * .65 + (.5 - vInfo.x) *
 erde = mix(erde, mix(vec3(.30,.245,.20), vec3(.55,.46,.37), smoothstep(.35, .65, nC.g)), schotter * .72);
 float halm = smoothstep(.52, .72, nA.g * .4 + nB.b * .2 + nC.b * .45) * (1. - schotter);
 erde = mix(erde, vec3(.46,.40,.20), halm * .55);
-vec4 nD = texture2D(uNoise, mat2(.31,.95,-.95,.31) * gp * .83);
+vec4 nD = nC.grab; if (uKorn > .5) nD = texture2D(uNoise, mat2(.31,.95,-.95,.31) * gp * .83);
 erde *= .80 + .40 * mix(nC.r, nD.r, .5);
 erde *= mix(1., .62 + .76 * nD.g, .2 + schotter * .55);
 /*LAND*/
@@ -159,11 +159,11 @@ gwN = normalize(gwN + vec3(nC.b - .5, 0., nC.a - .5) * (.30 + rock * .6 + schott
 float pfanne = smoothstep(.34, .60, vInfo.z + (nB.r - .5) * .55 + (nC.r - .5) * .16) * (1. - rock);
 if (pfanne > .01) {
   vec2 q = gp * .62 + (nB.ba - .5) * .7, qi = floor(q), qf = q - qi; float d1 = 9., d2 = 9.;
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+  if (uKorn > .5) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     vec2 o = vec2(float(x), float(y)), k = qi + o, h = fract(sin(vec2(dot(k, vec2(127.1, 311.7)), dot(k, vec2(269.5, 183.3)))) * 43758.5453);
     float d = length(o + .15 + h * .7 - qf); if (d < d1) { d2 = d1; d1 = d; } else d2 = min(d2, d);
   }
-  float e = d2 - d1, fw = fwidth(q.x) + fwidth(q.y), riss = 1. - smoothstep(.02, .07 + fw, e), wulst = smoothstep(.04, .10, e) * (1. - smoothstep(.10, .26, e));
+  float e = uKorn > .5 ? d2 - d1 : 1., fw = fwidth(q.x) + fwidth(q.y), riss = 1. - smoothstep(.02, .07 + fw, e), wulst = smoothstep(.04, .10, e) * (1. - smoothstep(.10, .26, e));
   vec3 sa = mix(vec3(.74,.67,.58), vec3(.93,.90,.86), smoothstep(.25, .7, nB.g + (nC.r - .5) * .4));
   sa = mix(sa * (1. + wulst * .12), vec3(.42,.32,.23), riss * .75 * (1. - smoothstep(.25, .8, fw)));
   sa = mix(sa, vec3(.78,.60,.55), smoothstep(.55, .8, nA.r) * .35);

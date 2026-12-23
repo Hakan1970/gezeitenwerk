@@ -1,4 +1,4 @@
-import { Color, Vector3 } from 'three';
+import { Color, ShaderChunk, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { STIMMUNG } from '../src/render/materials';
 import { WETTER, lichtFuer } from '../src/render/wetter';
@@ -40,4 +40,9 @@ describe('Licht', () => {
     for (const w of Object.values(WETTER)) expect(w.dichte).toBeLessThanOrEqual(0.45);
   });
   it('kennt jede Tageszeit', () => expect(Object.keys(STIMMUNG).sort()).toEqual([...TAGE].sort()));
+});
+
+describe('Schatten', () => {
+  // Nach einem Update von three.js könnte die Ersetzung ins Leere laufen, das Spiel wäre dann nur unbemerkt langsamer
+  it('spart in Licht und Schatten die meisten Abfragen', () => expect(ShaderChunk.shadowmap_pars_fragment).toContain('if (shadow < 0.5 || shadow > 4.5)'));
 });

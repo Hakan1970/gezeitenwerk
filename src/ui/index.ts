@@ -20,7 +20,7 @@ import { createEis, createLicht, createViadukt, createWache, ohneKarte } from '.
 import { createMinimap } from './minimap';
 import { nominative, techTree } from './nation';
 import { createObjectives } from './objectives';
-import { button, dialog, edgeScroll, howTo, quality, speed as tempo, sure, music, volume } from './overlay';
+import { applyGraphics, button, dialog, edgeScroll, graphics, howTo, speed as tempo, sure, music, volume } from './overlay';
 import { recordWin } from './progress';
 import { createRadio, glockeZeichen } from './radio';
 import { SLOTS, slotList } from './saves';
@@ -81,7 +81,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
   const duell = ses.duell, warte = duell ? createWarte(root, duell.sitzung, duell.raus) : null;
   if (duell) { speed = 1; duell.takt.onFehler = grund => ctl.fail(grund); }
   const chronicle = createChronicle(st);
-  sound.setVolume(settings.volume); renderer.setQuality(settings.quality); hud.speed(speed);
+  sound.setVolume(settings.volume); applyGraphics(renderer); hud.speed(speed);
 
   if (st.time < 1 && !st.mission && st.chefs[ich]) {
     const own = st.chefs[ich], foe = st.chefs[gegner], say = (c: ChefId): string => `${CHEFS[c].name}, „${CHEFS[c].beiname}“`;
@@ -94,7 +94,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
     if (duell) {
       over = dialog(root, 'Menü', 'pause',
         h('p', { class: 'soft' }, 'Die Partie läuft weiter, solange dieses Menü offen ist.'),
-        h('div', { class: 'fields' }, volume(sound), music(sound), quality(q => { renderer.setQuality(q); sound.ui('click'); }), ctl.touch ? null : edgeScroll()),
+        h('div', { class: 'fields' }, volume(sound), music(sound), graphics(renderer, () => sound.ui('click')), ctl.touch ? null : edgeScroll()),
         h('div', {}, chefLine(st), h('details', { class: 'tech-d' }, h('summary', {}, 'Technikbaum'), techTree(st.factions[ich], tech())), h('details', {}, h('summary', {}, 'Steuerung'), howTo(ctl.touch))),
         h('div', { class: 'row stick' }, sure('Aufgeben', 'Wirklich aufgeben?', () => { resume(); duell.takt.aufgeben(); }), button('Weiter', 'prime', resume, 'play')));
       return;
@@ -108,7 +108,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
     });
     const cp = ses.checkpoints();
     over = dialog(root, 'Pause', 'pause',
-      h('div', { class: 'fields' }, volume(sound), music(sound), quality(q => { renderer.setQuality(q); sound.ui('click'); }),
+      h('div', { class: 'fields' }, volume(sound), music(sound), graphics(renderer, () => sound.ui('click')),
         tempo(v => { speed = v; hud.speed(v); sound.ui('click'); }), ctl.touch ? null : edgeScroll()),
       h('div', {}, st.chefs[ich] || st.chefs[gegner] ? chefLine(st) : null,
         cp ? h('details', {}, h('summary', {}, 'Checkpoints'), checkpointListe(cp.punkte, p => ses.ab(cp, p), true)) : null,

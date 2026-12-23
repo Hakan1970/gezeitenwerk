@@ -39,6 +39,8 @@ export interface Shared {
   uZug: { value: THREE.Vector4 };
   /** Spiegelung des Himmels und Helligkeit von Rauch und Staub, nachts gering */
   uGlanz: { value: number };
+  /** 1 = feinste Körnung und Risse im Boden, 0 = ohne */
+  uKorn: { value: number };
 }
 
 /** Kachelbares Rauschen: R/G zwei Wolkenfelder, B/A Gefälle von R */
@@ -120,6 +122,18 @@ gwP = instanceMatrix * gwP;
 vWP = (modelMatrix * gwP).xyz;`;
 
 type Hook = (s: THREE.WebGLProgramParametersWithUniforms) => void;
+/**
+ * three.js liest für jeden Pixel 17 Schattenwerte, auch mitten im Licht oder mitten im Schatten. Das war am Handy der größte Posten des Bodens.
+ * Sind Mitte und Ecken gleich hell, liegt keine Kante dazwischen: dann genügen diese fünf.
+ */
+export function schattenSparen(chunk: string): string {
+  const t = (x: string, y: string) => `texture2DCompare( shadowMap, shadowCoord.xy + vec2( ${x}, ${y} ), shadowCoord.z )`;
+  return chunk
+    .replace(/shadow = \(\s*(?=texture2DCompare\( shadowMap, shadowCoord\.xy \+ vec2\( dx0, dy0 \))/, `shadow = ${t('0.0', '0.0')} + ${t('dx0', 'dy0')} + ${t('dx1', 'dy0')} + ${t('dx0', 'dy1')} + ${t('dx1', 'dy1')};
+      if (shadow < 0.5 || shadow > 4.5) shadow = step(2.5, shadow); else shadow = (`);
+}
+THREE.ShaderChunk.shadowmap_pars_fragment = schattenSparen(THREE.ShaderChunk.shadowmap_pars_fragment);
+
 /** Hängt Weltposition und Kriegsnebel an ein eingebautes Material. */
 export function patch<T extends THREE.Material>(mat: T, sh: Shared, key: string, extra?: Hook): T {
   mat.onBeforeCompile = (s) => {

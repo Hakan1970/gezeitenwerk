@@ -45,6 +45,7 @@ Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projek
 - **Musik:** Jedes Volk hat eigene Stücke, rund acht Minuten. Sie folgen der Lage: ruhig beim Bauen, gespannt bei Gegnern in der Nähe, treibend im Gefecht, dazu eigene Teile für Angriffe auf die Basis und kurz vor dem Sieg. Gewechselt wird auf dem Takt, geladen wird nur das eigene Volk
 - **Umgebung:** Landschaft, Tageszeit und Wetter sind zu hören, etwa Grillen in der Nacht, Vögel am Morgen, Wasser an der Oase und Stürme, die an- und abschwellen. Nebel dämpft die Geräusche
 - **Tutorial:** führt Schritt für Schritt vom ersten Förderlaster und Baufahrzeug über das Lagezentrum und die erste Fähigkeit bis zum Angriff
+- **Grafik:** „Auto“ passt die Darstellung laufend an das Gerät an und merkt sich, womit es flüssig lief; „Niedrig“, „Mittel“ und „Hoch“ setzen eine Obergrenze. Am Handy gibt es dazu die Bildrate „Flüssig“ (rund 60) oder „Akku sparen“ (30). Die Pause zeigt, wie viele Bilder pro Sekunde zuletzt liefen
 - **Spielstände:** drei feste Plätze und ein automatischer Stand, gespeichert im Browser
 - **Checkpoints:** Jede Kampagnenmission sichert von selbst nach erfüllten und neuen Zielen, nach Entscheidungen und sonst spätestens in einer ruhigen Phase nach vier Minuten. Nach einer Niederlage geht es dort weiter, die letzten sechs Punkte stehen auch in der Pause, der jüngste auf der Lagekarte und im Briefing. Ein Sieg räumt sie weg
 
@@ -66,7 +67,7 @@ npm run build && npx vite preview --port 5190
 node e2e/play.mjs      # je Format ein Volk: Basis mit Baufahrzeugen, Fähigkeit, Bergung, erste Mission, Speichern und Laden (zweites Terminal)
 node e2e/battle.mjs    # Handy: Angriff, Abriss und Sieg mit Touch
 node e2e/karten.mjs    # startet die neuen Landschaften über das Menü, abwechselnd am PC und am Handy, mit Wetter, Rohstoffpunkt und Haus
-node e2e/layout.mjs    # vermisst das HUD in acht Formaten; einzelne Formate als Argument, z. B. "hoch quer"; TEIL=basis oder TEIL=voelker prüft nur eine Hälfte
+node e2e/layout.mjs    # vermisst das HUD in zwölf Formaten ab 320 Pixel Breite; einzelne Formate als Argument, z. B. "hoch quer"; TEIL=basis oder TEIL=voelker prüft nur eine Hälfte
 ```
 
 `node e2e/gleichlauf.mjs` rechnet dieselben Partien in Node, Chrome, Firefox und WebKit und vergleicht sie; auf GitHub läuft das bei jedem Pull Request. `node e2e/duell.mjs` lässt PC und Handy gegeneinander antreten, samt Abbruch und Revanche. Es braucht eine eigene Vermittlung, die Befehle stehen oben in der Datei.
@@ -113,7 +114,7 @@ Die Leiste zeigt nur, was die Auswahl kann. Jede Taste steht für genau eine Kar
 - `src/shared`: Schnittstellen, Spielwerte (`data.ts`) und Geländefunktionen
 - `src/sim`: Spiellogik, Wegfindung, Karte, Missionsablauf und Computergegner, ohne Browser lauffähig
 - `src/campaign`: Kapitel, Missionen, Briefings, Zwischensequenzen und Sprecher als reine Daten; alle Bedingungen und Aktionen stehen in `types.ts`
-- `src/render`: 3D-Darstellung mit three.js, Effekte und Ton
+- `src/render`: 3D-Darstellung mit three.js, Effekte und Ton; `takt.ts` enthält die Stufen der Darstellung und regelt die Bildrate
 - `src/ui`: alles, was über der Karte liegt
   - `menu.ts`, `campaign.ts`, `briefing.ts`, `skirmish.ts`, `nation.ts`, `pages.ts`, `ending.ts`: Bildschirme vom Hauptmenü bis zum Abschluss
   - `hud.ts`, `minimap.ts`, `objectives.ts`, `radio.ts`, `coach.ts`: Anzeigen in der Partie
