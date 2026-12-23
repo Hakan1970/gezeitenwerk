@@ -316,8 +316,8 @@ describe('Computer spielt jedes Volk', () => {
     }
     for (const [s, f] of [a, b].entries()) {
       for (const k of built[s]!) expect(FACTIONS[f].units).toContain(k);
-      // Rüstwagen, Söldner und Sonderfahrzeuge kommen nur, wenn die Lage passt; Flugzeuge kommen spät und Flugabwehr nur als Antwort darauf, das prüft luft.test.ts
-      const boden = FACTIONS[f].units.filter((k) => UNITS[k].armor !== 'luft' && k !== 'flak');
+      // Rüstwagen, Söldner und Sonderfahrzeuge kommen nur, wenn die Lage passt; Flugzeuge kommen spät und Flugabwehr nur als Antwort darauf, das prüft luft.test.ts; Lkw und Elitetrupps sind selten, das prüft kapern.test.ts
+      const boden = FACTIONS[f].units.filter((k) => UNITS[k].armor !== 'luft' && k !== 'flak' && k !== 'lkw' && k !== 'elite');
       expect(boden.filter((k) => built[s]!.has(k)).length).toBeGreaterThanOrEqual(boden.length - 7);
       expect(FACTIONS[f].powers.some((p) => powers.has(p))).toBe(true);
     }

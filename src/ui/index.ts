@@ -226,6 +226,14 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
           if (e.side === ich) hud.toast(`Erobert: ${BUILDINGS[e.kind].name}.${extra.length ? ` Neu im Angebot: ${extra.map(k => defOf(k).name).join(', ')}.` : ''}`, 'info', { x: e.x, z: e.z });
           else hud.toast(`Der Gegner hat dein Gebäude übernommen: ${BUILDINGS[e.kind].name}.`, 'alarm', { x: e.x, z: e.z });
           dirty.v = true;
+        } else if (e.type === 'gekapert') {
+          const was = UNITS[e.kind].name, at = { x: e.x, z: e.z };
+          if (e.side === ich) hud.toast(`Fahrzeug übernommen: ${was}.`, 'info', at);
+          else { ctl.lastAlert = at; hud.toast(`Der Gegner hat dein Fahrzeug übernommen: ${was}.`, 'alarm', at); }
+          dirty.v = true;
+        } else if (e.type === 'geraeumt') {
+          if (e.side === ich) hud.toast('Deine Trupps wurden aus dem Gebäude getrieben.', 'warn', { x: e.x, z: e.z });
+          else if (st.fog[tileIndex(st.map, e.x, e.z)] === 2) hud.toast('Der Gegner räumt das Gebäude.', 'info', { x: e.x, z: e.z });
         } else if (e.type === 'researched' && e.side === ich) {
           hud.toast(`Erforscht: ${techStep(e.tech, e.tier, st.factions[ich]).name} (${TECHS[e.tech].name}, Stufe ${e.tier}).`); dirty.v = true;
         } else if (e.type === 'promoted' && e.side === ich && e.rank === 3) {

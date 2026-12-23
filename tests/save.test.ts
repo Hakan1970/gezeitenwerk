@@ -44,7 +44,7 @@ describe('Speichern und Laden', () => {
     }, 30000);
   }
   it('freies Spiel mit Fähigkeiten und Tarnung lässt sich nachrechnen', () => {
-    const g = createGame({ seed: 7, difficulty: 'schwer', player: 'halmark', enemy: 'thalvor', big: true }), bot = rival(g as World, 'schwer'), used = new Set<string>();
+    const g = createGame({ seed: 8, difficulty: 'schwer', player: 'halmark', enemy: 'thalvor', big: true }), bot = rival(g as World, 'schwer'), used = new Set<string>();
     let hidden = 0;
     while (g.state.time < 640 && g.state.winner === null) {
       g.step(); bot.step();

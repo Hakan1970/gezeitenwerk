@@ -44,12 +44,14 @@ const NETZ2: Mat = { c: '#625f38', team: 0.08, metal: 0, flat: true };
 const SOLD: Mat = { c: '#57564a', team: 0.06, metal: 0.02, flat: true }, SOLD2: Mat = { c: '#26282a', metal: 0.05, flat: true };
 const KITTEL: Mat = { c: '#6b4a33', metal: 0.02, flat: true }, KITTEL2: Mat = { c: '#4a3428', metal: 0.03, flat: true }, FLASCHE: Mat = { c: '#a83a22', metal: 0.25 };
 const BINDE: Mat = { c: '#efe9d8', metal: 0, flat: true };
+/** Elitetrupp: Schiefergrau mit schwarzer Weste */
+const ELITE: Mat = { c: '#4c555a', team: 0.08, metal: 0.03, flat: true }, ELITE2: Mat = { c: '#1d2124', metal: 0.12, flat: true };
 const PLATTE: Mat = { c: '#33352c', metal: 0.12, flat: true };
 
 /** Hüfte, Knie und Schulter: muss zu SOLDAT_GLSL in materials.ts passen */
-function soldat(art: 'schuetze' | 'rakete' | 'pionier' | 'scharf' | 'sturm' | 'saboteur' | 'sani' | 'brand' | 'soeldner'): THREE.BufferGeometry {
-  const g = new Geo(), nacht = art === 'saboteur', schwer = art === 'sturm', profi = art === 'soeldner', brand = art === 'brand', weste = profi ? SOLD2 : brand ? KITTEL2 : art === 'sani' ? { ...WESTE, c: '#7a7c62' } : art === 'pionier' ? { ...WESTE, c: '#b9772c' } : nacht ? NACHT2 : schwer ? PLATTE : WESTE;
-  const hose = nacht ? NACHT : profi ? SOLD : brand ? KITTEL : UNI2, aermel = nacht ? NACHT : profi ? SOLD : brand ? KITTEL : UNI;
+function soldat(art: 'schuetze' | 'rakete' | 'pionier' | 'scharf' | 'sturm' | 'saboteur' | 'sani' | 'brand' | 'soeldner' | 'elite'): THREE.BufferGeometry {
+  const g = new Geo(), nacht = art === 'saboteur', schwer = art === 'sturm', profi = art === 'soeldner', brand = art === 'brand', elite = art === 'elite', weste = elite ? ELITE2 : profi ? SOLD2 : brand ? KITTEL2 : art === 'sani' ? { ...WESTE, c: '#7a7c62' } : art === 'pionier' ? { ...WESTE, c: '#b9772c' } : nacht ? NACHT2 : schwer ? PLATTE : WESTE;
+  const hose = elite ? ELITE : nacht ? NACHT : profi ? SOLD : brand ? KITTEL : UNI2, aermel = elite ? ELITE : nacht ? NACHT : profi ? SOLD : brand ? KITTEL : UNI;
   for (const s of [-1, 1]) {
     g.bone = s < 0 ? 1 : 3;
     g.add(box(schwer ? 0.27 : 0.22, 0.44, schwer ? 0.3 : 0.25, 0, 0.95), hose, s * 0.14, 0.65, 0);
@@ -92,6 +94,12 @@ function soldat(art: 'schuetze' | 'rakete' | 'pionier' | 'scharf' | 'sturm' | 's
     for (let i = -1; i <= 1; i++) g.add(box(0.14, 0.2, 0.1, 0), { c: '#5d5140', metal: 0, flat: true }, i * 0.17, 1.07, 0.21);
     g.add(box(0.44, 0.44, 0.2, 0, 0.88), { c: '#4a4438', metal: 0, flat: true }, 0, 1.22, -0.25); g.add(box(0.46, 0.09, 0.22, 0), TEAM, 0, 1.36, -0.25);
     g.beam({ c: '#59603c', metal: 0.1, flat: true }, -0.3, 0.86, -0.4, 0.26, 1.72, -0.4, 0.07, 0.07, 6); g.add(cyl(0.02, 0.12, 0.26, 6), { c: '#8a7a38', metal: 0.1 }, 0.34, 1.84, -0.4, 0, 0, -0.58); // Panzerfaust schräg auf dem Rücken
+  } else if (elite) { // Helm mit hochgeklapptem Nachtsichtgerät, breite Schulterstücke, flacher Rucksack mit Funkantenne
+    g.add(ball(0.245, 7, 4, PI * 0.6), ELITE2, 0, 1.6, -0.01, 0, 0, 0, 1, 1, 1.1); g.add(box(0.1, 0.1, 0.16, 0), WAFFE, 0, 1.83, 0.2, -0.5);
+    for (const s of [-1, 1]) { g.add(cyl(0.05, 0.05, 0.14, 6), { c: '#7dffb0', glow: 0.7, metal: 0 }, s * 0.06, 1.87, 0.3, PI / 2 - 0.5); g.add(box(0.24, 0.12, 0.36, 0, 0.85), { ...AERMEL, team: 1 }, s * 0.38, 1.46, 0, 0, 0, -s * 0.24); }
+    g.add(box(0.16, 0.05, 0.4, 0), TEAM, 0, 1.86, -0.12); g.add(box(0.24, 0.1, 0.05, 0), ELITE2, 0, 1.49, 0.16);
+    for (let i = -1; i <= 1; i++) g.add(box(0.13, 0.2, 0.09, 0), ELITE, i * 0.16, 1.07, 0.21);
+    g.add(box(0.42, 0.46, 0.18, 0, 0.9), ELITE2, 0, 1.22, -0.25); g.add(box(0.44, 0.1, 0.2, 0), TEAM, 0, 1.3, -0.25); g.beam(WAFFE, 0.17, 1.4, -0.3, 0.22, 2.2, -0.42, 0.018, 0.01, 3);
   } else if (brand) { // Hitzeschutzhaube mit Visier, zwei rote Flaschen mit Ventil
     g.add(ball(0.245, 7, 5), KITTEL2, 0, 1.6, -0.01, 0, 0, 0, 1, 1.1, 1.05); g.add(box(0.3, 0.15, 0.06, 0), { ...GLAS, c: '#c98a2e' }, 0, 1.61, 0.22, -0.1); g.add(box(0.16, 0.05, 0.36, 0), TEAM, 0, 1.87, -0.02);
     for (const s of [-1, 1]) { g.add(cyl(0.13, 0.13, 0.62, 7), FLASCHE, s * 0.15, 1.2, -0.32); g.add(ball(0.13, 7, 3, PI / 2), FLASCHE, s * 0.15, 1.51, -0.32); }
@@ -142,6 +150,7 @@ function soldat(art: 'schuetze' | 'rakete' | 'pionier' | 'scharf' | 'sturm' | 's
     g.add(box(0.09, 0.15, 0.62, 0, 1, 0.85), WAFFE, 0.1, 1.32, 0.32);
     g.add(box(0.05, 0.06, 0.42, 0), WAFFE, 0.1, 1.34, 0.8);
     g.add(box(0.06, 0.18, 0.1, 0), WAFFE, 0.1, 1.2, 0.42);
+    if (elite) { g.add(cyl(0.05, 0.05, 0.3, 6), WAFFE, 0.1, 1.34, 1.12, PI / 2); g.add(box(0.06, 0.09, 0.2, 0), WAFFE, 0.1, 1.45, 0.34); } // Schalldämpfer und Visier
   }
   return g.build(0.25);
 }
@@ -157,12 +166,12 @@ function crew(g: Geo, x: number, y: number, z: number, reach = 0.4): void {
 export type UnitPart = 'schuetze' | 'raketner' | 'pionier' | 'laster' | 'rad' | 'schaufel' | 'ladung' | 'spaeher' | 'mg'
   | 'panzer' | 'panzerturm' | 'haubitze' | 'haubitzturm' | 'bastion' | 'bastionturm' | 'kette' | 'rohr' | 'panzerung' | 'verkleidung' | 'zusatz' | 'abzeichen' | 'antenne' | 'schutz'
   | 'scharf' | 'stuermer' | 'saboteur' | 'moerser' | 'geleit' | 'geleitturm' | 'bauwagen' | 'ausleger' | 'propeller' | 'stoerer' | 'stoerant' | 'flieger' | 'kiste' | 'flak' | 'flakturm' | 'heli' | 'rotor' | 'jet' | 'bombe'
-  | 'foerderturm' | 'gluefter' | 'plane' | 'geldkiste' | 'sani' | 'flammer' | 'soeldner' | 'werkstatt' | 'kran' | 'jaeger' | 'sprenger' | 'drohne';
+  | 'foerderturm' | 'gluefter' | 'plane' | 'geldkiste' | 'sani' | 'flammer' | 'soeldner' | 'werkstatt' | 'kran' | 'jaeger' | 'sprenger' | 'drohne' | 'lkw' | 'elite';
 
 export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): void {
   r.schuetze = soldat('schuetze'); r.raketner = soldat('rakete'); r.pionier = soldat('pionier');
   r.scharf = soldat('scharf'); r.stuermer = soldat('sturm'); r.saboteur = soldat('saboteur');
-  r.sani = soldat('sani'); r.flammer = soldat('brand'); r.soeldner = soldat('soeldner');
+  r.sani = soldat('sani'); r.flammer = soldat('brand'); r.soeldner = soldat('soeldner'); r.elite = soldat('elite');
 
   // ---- Fahrwerk: Rad (Achse x, Radius 0.5) und Gleiskette (Länge 4, Breite 0.5, Höhe 0.8)
   {
@@ -379,6 +388,29 @@ export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): 
     for (const s of [-1, 1]) { t.add(box(0.12, 0.46, 1.0, 0.03), LACK2, s * 1.32, 0.5, 0.2, 0, 0, s * 0.24); for (let i = 0; i < 4; i++) t.beam(DARK, s * 1.12, 0.72, 0.6 + i * 0.16, s * 1.38, 0.86, 0.7 + i * 0.16, 0.065, 0.065, 5); }
     t.beam(DARK, -1.0, 0.8, -1.5, -1.1, 3.1, -1.8, 0.03, 0.012, 3); t.beam(DARK, 1.0, 0.8, -1.5, 1.06, 2.6, -1.7, 0.03, 0.012, 3);
     r.bastionturm = t.build(0.1);
+  }
+
+  // ---- Transport-Lkw: Haubenwagen, offene Ladefläche mit Bänken und Bordwänden, darüber leere Planenbügel (Trupps extra)
+  {
+    const g = new Geo();
+    g.add(box(0.95, 0.28, 4.5, 0.05), DARK, 0, 0.74, -0.15);
+    g.add(box(1.4, 0.56, 0.95, 0.12, 0.92, 0.86), LACK, 0, 1.1, 1.75); g.add(box(1.72, 1.1, 0.95, 0.12, 0.9, 0.84), LACK, 0, 1.42, 0.9);
+    g.add(box(1.4, 0.42, 0.05, 0), GLAS, 0, 1.66, 1.34, -0.2); g.add(box(1.0, 0.36, 0.06, 0), DARK, 0, 1.06, 2.21);
+    g.add(box(1.2, 0.06, 0.62, 0), TEAM, 0, 1.99, 0.86); g.add(box(1.6, 0.16, 0.12, 0.02), DARK, 0, 0.78, 2.28);
+    for (const s of [-1, 1]) {
+      g.add(box(0.05, 0.36, 0.54, 0), GLAS, s * 0.83, 1.64, 0.88, 0, 0, s * 0.08);
+      g.add(box(0.46, 0.12, 1.05, 0.04), LACK2, s * 0.86, 1.05, 1.42); g.add(box(0.46, 0.1, 1.9, 0.04), LACK2, s * 0.86, 1.04, -1.4);
+      g.add(box(0.2, 0.16, 0.06, 0), SCHEIN, s * 0.56, 1.1, 2.24);
+      // Bordwand mit Leisten und farbiger Oberkante, innen die Bank
+      g.add(box(0.08, 0.46, 2.75, 0.02), LACK, s * 1.0, 1.46, -1.05); g.add(box(0.13, 0.1, 2.8, 0), TEAM, s * 1.01, 1.72, -1.05);
+      for (let i = 0; i < 4; i++) g.add(box(0.07, 0.44, 0.09, 0), LACK2, s * 1.06, 1.45, -2.25 + i * 0.8);
+      g.add(box(0.32, 0.07, 2.5, 0), HOLZ, s * 0.76, 1.42, -1.05);
+    }
+    g.add(box(2.04, 0.1, 2.75, 0), HOLZ, 0, 1.2, -1.05); g.add(box(2.04, 0.6, 0.08, 0.02), LACK, 0, 1.52, 0.33); g.add(box(2.04, 0.34, 0.08, 0.02), LACK, 0, 1.38, -2.42);
+    // zusammengerollte Plane hinter der Kabine, davor ein Bügel als Schutz
+    g.add(cyl(0.17, 0.17, 2.0, 7), PLANE, 0, 1.98, 0.28, 0, 0, PI / 2);
+    g.add(cyl(0.06, 0.06, 0.9, 6), DARK, 0.92, 1.75, 0.5); g.add(box(0.28, 0.36, 0.7, 0.04), DARK, -0.8, 0.74, 0.15);
+    r.lkw = g.build(0.3);
   }
 
   // ---- Mörserwagen: Pritschenwagen, hinten Drehkranz mit Bodenplatte und Zweibein (Rohr extra)

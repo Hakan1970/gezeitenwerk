@@ -133,7 +133,7 @@ export const KRAHL: MissionDef[] = [
       { speaker: 'krahl', text: 'Ersatzteile, sagt der Zettel. Aber wer Ersatz bestellt, bestellt einen Radsatz. Nicht vier. Vier braucht man für einen ganzen Wagen.' },
     ],
     par: 480, seed: 5, karte: 'schlucht', player: 'varnholt', chef: 'krahl', enemy: 'thalvor', tageszeit: 'abend', jahreszeit: 'herbst', start: { player: 'basis', enemy: 'keine' }, salt: 900, ai: { on: false },
-    allowed: { buildings: ['kraftwerk', 'kaserne', 'fabrik', 'schmiede', 'turm', 'stollen'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'panzer', 'moerser', 'heli', 'flakburg'] },
+    allowed: { buildings: ['kraftwerk', 'kaserne', 'fabrik', 'schmiede', 'turm', 'stollen'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'panzer', 'moerser', 'heli', 'flakburg', 'lkw'] },
     gleise: [{ id: 'schrott', ab: 0.24, seite: 1, laenge: 34 }],
     anfang: 'platz', schluss: 'radsatz',
     szenen: [
@@ -246,7 +246,7 @@ export const KRAHL: MissionDef[] = [
       { speaker: 'krahl', text: 'Vierzehn.' },
     ],
     par: 720, seed: 4, karte: 'revier', player: 'varnholt', chef: 'krahl', enemy: 'thalvor', tageszeit: 'mittag', jahreszeit: 'herbst', start: { player: 'basis', enemy: 'keine' }, salt: 2800, ai: { on: false },
-    allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'lage', 'schmiede', 'turm', 'stollen'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'sturm', 'panzer', 'moerser', 'werkstatt', 'bohrer', 'flakburg', 'schlacke', 'heli', 'sprenger'] },
+    allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'lage', 'schmiede', 'turm', 'stollen'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'sturm', 'panzer', 'moerser', 'werkstatt', 'bohrer', 'flakburg', 'schlacke', 'heli', 'sprenger', 'lkw'] },
     anfang: 'halde', schluss: 'nummer',
     szenen: [
       {

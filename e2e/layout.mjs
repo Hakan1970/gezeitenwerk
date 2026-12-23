@@ -378,7 +378,7 @@ for (const [fmt, opts] of formats) {
     await erect(page, [werk[0]]); await poke(werk[0]); await check(`${nation}-${werk[0]}`, 0.15);
     { const n = await page.evaluate(() => [...document.querySelectorAll('.hud .card')].filter((e) => e.checkVisibility()).length); if (n !== werk[1]) { failed++; console.log(`FEHLT ${fmt} ${nation} ${werk[0]}: ${n} Karten`); } }
     await press('.sel .mini');
-    if (cards !== 12 || shut < 1 || (!finger && new Set(keys).size !== 12)) { failed++; console.log(`FEHLT ${fmt} ${nation} Karten: ${JSON.stringify({ cards, shut, keys })}`); }
+    if (cards !== 14 || shut < 1 || (!finger && new Set(keys).size !== 14)) { failed++; console.log(`FEHLT ${fmt} ${nation} Karten: ${JSON.stringify({ cards, shut, keys })}`); }
     await press('.sys button[aria-label=Pause]');
     if ((await page.locator('.chef-line .face').count()) !== 2) { failed++; console.log(`FEHLT ${fmt} Kommandanten in der Pause`); }
     await page.screenshot({ path: `${dir}/${fmt}-${nation}-pause.png`, timeout: 120000 });

@@ -12,7 +12,7 @@ import { DIM, EXTRA, buildParts, type PartName } from './models';
 
 import { gegner, ich } from '../shared/seite';
 const CAP: Record<PartName, number> = {
-  schuetze: 600, raketner: 280, pionier: 400, laster: 60, rad: 1040, schaufel: 60, ladung: 160, spaeher: 130, mg: 130,
+  schuetze: 900, raketner: 280, pionier: 400, laster: 60, rad: 1040, schaufel: 60, ladung: 160, spaeher: 130, mg: 130,
   panzer: 130, panzerturm: 130, haubitze: 130, haubitzturm: 130, bastion: 60, bastionturm: 60, kette: 520, rohr: 320, panzerung: 200, verkleidung: 200, zusatz: 130, abzeichen: 900, antenne: 160, schutz: 90,
   kommando: 8, radar: 8, kraftwerk: 40, turbine: 40, salzwerk: 24, kaserne: 24, fabrik: 24, turm: 48, turmkopf: 48, lage: 16, zierH: 90, zierV: 90, zierT: 90,
   scharf: 260, stuermer: 640, saboteur: 390, moerser: 130, geleit: 130, geleitturm: 130, bauwagen: 60, ausleger: 60, propeller: 160, stoerer: 130, stoerant: 130, flieger: 4, kiste: 64,
@@ -20,15 +20,16 @@ const CAP: Record<PartName, number> = {
   foerderturm: 8, gluefter: 24, plane: 24, geldkiste: 24, sani: 260, flammer: 390, soeldner: 520, werkstatt: 60, kran: 60, jaeger: 130, sprenger: 90, drohne: 70, bunker: 48, minen: 80, mine: 320, stollen: 24, mast: 24, gitter: 24,
   blockwerk: 4, grubenkopf: 4, schwarmhof: 4, hubplatz: 12, windsack: 12, geschuetz: 12, katze: 12, schmiede: 12, brocken: 40, seilrad: 8, frachtdrohne: 220,
   schirm: 60, abfang: 40, raketer: 40, frachter: 40, transport: 60, kundschafter: 60, belagerer: 60, belagerturm: 60, werfer: 90, werferkasten: 90, bohrer: 60, bohrkopf: 72, flakburg: 60, flakburgturm: 60, schlacke: 90, kuebel: 90,
+  lkw: 70, elite: 240,
   geruest: 24, salz: 80, truemmer: 120, geschoss: 300, rakete: 128, flagge: 48,
 };
 const NOSHADOW: PartName[] = ['windsack', 'katze', 'geschoss', 'rakete', 'truemmer', 'ladung', 'rad', 'schaufel', 'mg', 'radar', 'flagge', 'panzerung', 'verkleidung', 'zusatz', 'abzeichen', 'antenne', 'schutz', 'mine', 'minen', 'propeller', 'geleitturm', 'kette', 'stoerant', 'flieger', 'kiste', 'rotor', 'bombe', 'seilrad', 'frachtdrohne', 'geldkiste', 'zierH', 'zierV', 'zierT'];
-const SOLDATEN: PartName[] = ['schuetze', 'raketner', 'pionier', 'scharf', 'stuermer', 'saboteur', 'sani', 'flammer', 'soeldner'];
+const SOLDATEN: PartName[] = ['schuetze', 'raketner', 'pionier', 'scharf', 'stuermer', 'saboteur', 'sani', 'flammer', 'soeldner', 'elite'];
 /** Gebäude, die im Bau auf ihre Bauhöhe gekappt werden, auch im Schatten */
 const ROHBAU: PartName[] = ['kommando', 'kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'turm', 'lage', 'flugplatz', 'bunker', 'minen', 'stollen', 'mast', 'blockwerk', 'grubenkopf', 'schwarmhof', 'hubplatz', 'geschuetz', 'schmiede'];
 const TOP: Record<Kind, number> = { blockwerk: 7.4, grubenkopf: 10.4, schwarmhof: 8, flak: 3.2, heli: 3.0, jet: 2.4, flugplatz: 5.2, haus: 6, laster: 2.8, schuetzen: 2.5, raketen: 2.5, spaeher: 2.7, panzer: 2.7, haubitze: 3.0, pioniere: 2.5, bastion: 3.9, kommando: 8.4, kraftwerk: 5, salzwerk: 5.2, kaserne: 3.4, fabrik: 5.4, turm: 4.0, scharf: 2.4, sturm: 2.5, saboteure: 2.4, moerser: 2.8, geleit: 2.7, bauwagen: 4.2, stoerer: 4.6, lage: 5.6,
   abfang: 2.8, raketer: 2.6, frachter: 3.6, transport: 4, kundschafter: 3.4, belagerer: 3.9, werfer: 3.4, bohrer: 4, flakburg: 4.6, schlacke: 3.6, hubplatz: 4.6, geschuetz: 5.6, schmiede: 8.4,
-  werkstatt: 3.6, sanitaeter: 2.5, jaeger: 2.4, brand: 2.5, sprenger: 2.4, drohne: 2, soeldner: 2.5, bunker: 3, minen: 1.1, stollen: 3.6, mast: 8 };
+  werkstatt: 3.6, sanitaeter: 2.5, jaeger: 2.4, brand: 2.5, sprenger: 2.4, drohne: 2, soeldner: 2.5, bunker: 3, minen: 1.1, stollen: 3.6, mast: 8, lkw: 3.2, elite: 2.5 };
 
 const VOELKER: readonly FactionId[] = ['halmark', 'varnholt', 'thalvor'];
 /** erforschte Stufen an den eigenen Waffen, für die Kreise um Drohne und Störmast */
@@ -57,7 +58,7 @@ const FLUG: Partial<Record<UnitKind, Flug>> = {
   frachter: { prop: [[-1.5, 1.85, 1.52, 1.25], [1.5, 1.85, 1.52, 1.25]], tier: [2.1, -0.4, 1], ampl: 0.5 },
 };
 /** Anbauteile je Volk: Breite, Länge, Höhe über Grund */
-const ANBAU: Partial<Record<UnitKind, [number, number, number]>> = { laster: [2.1, 4.1, 0.98], spaeher: [1.75, 3.05, 0.82], panzer: [2.75, 3.9, 0.78], haubitze: [2.6, 4.0, 0.8], bastion: [4.4, 5.5, 1.05], moerser: [1.8, 3.5, 0.78], stoerer: [2.0, 4.2, 0.98], flak: [2.45, 3.6, 0.78], bauwagen: [2.55, 3.7, 0.86], belagerer: [2.7, 5.0, 1.0], werfer: [2.05, 4.6, 0.95], bohrer: [3.6, 4.0, 0.95], flakburg: [2.95, 4.2, 1.5], schlacke: [2.5, 4.0, 0.95], geleit: [2.1, 3.9, 0.98], jaeger: [2.72, 3.9, 0.76], werkstatt: [2.0, 4.2, 0.98] };
+const ANBAU: Partial<Record<UnitKind, [number, number, number]>> = { laster: [2.1, 4.1, 0.98], lkw: [2.1, 4.5, 0.98], spaeher: [1.75, 3.05, 0.82], panzer: [2.75, 3.9, 0.78], haubitze: [2.6, 4.0, 0.8], bastion: [4.4, 5.5, 1.05], moerser: [1.8, 3.5, 0.78], stoerer: [2.0, 4.2, 0.98], flak: [2.45, 3.6, 0.78], bauwagen: [2.55, 3.7, 0.86], belagerer: [2.7, 5.0, 1.0], werfer: [2.05, 4.6, 0.95], bohrer: [3.6, 4.0, 0.95], flakburg: [2.95, 4.2, 1.5], schlacke: [2.5, 4.0, 0.95], geleit: [2.1, 3.9, 0.98], jaeger: [2.72, 3.9, 0.76], werkstatt: [2.0, 4.2, 0.98] };
 
 /** Trupps: Stärke, Teil je Mann, Aufstellung (seitlich, vor). Verluste trifft es von hinten nach vorn. */
 interface Trupp { wer: PartName[]; platz: [number, number][]; arms: number; mz: [number, number, number] }
@@ -70,6 +71,7 @@ const TRUPP: Partial<Record<UnitKind, Trupp>> = {
   sanitaeter: { wer: ['sani', 'sani'], platz: [[-0.5, 0.35], [0.52, -0.3]], arms: -0.2, mz: [0, 0, 0] },
   brand: { wer: ['flammer', 'flammer', 'flammer'], platz: [[0, 0.8], [-0.9, -0.3], [0.9, -0.4]], arms: -0.35, mz: [0.1, 1.3, 1.24] },
   soeldner: { wer: ['soeldner', 'soeldner', 'soeldner', 'soeldner'], platz: [[-0.55, 0.85], [0.95, 0.5], [-1.0, -0.5], [0.45, -0.95]], arms: -0.55, mz: [0.1, 1.05, 1.34] },
+  elite: { wer: ['elite', 'elite', 'elite', 'elite'], platz: [[0, 0.95], [-0.95, 0.2], [0.95, 0.15], [0, -0.9]], arms: -0.5, mz: [0.1, 1.28, 1.34] },
   pioniere: { wer: ['pionier', 'pionier', 'pionier'], platz: [[-0.72, 0.38], [0.74, 0.46], [0.02, -0.8]], arms: -0.35, mz: [0, 0, 0] },
 };
 const MANN = 1.14; // Maßstab der Soldaten
@@ -95,7 +97,7 @@ interface Vis {
 /** Ausschlag der Wanne beim eigenen Schuss */
 const FEDER: Partial<Record<Kind, number>> = { panzer: 0.075, bastion: 0.07, haubitze: 0.11, moerser: 0.08, flak: 0.014, geleit: 0.018, spaeher: 0.02, jaeger: 0.1, belagerer: 0.13, werfer: 0.03, flakburg: 0.008, schlacke: 0.06 };
 /** Waffen, die Hülsen auswerfen, mit deren Größe */
-const HUELSE: Partial<Record<Kind, number>> = { schuetzen: 0.055, spaeher: 0.075, sturm: 0.055, scharf: 0.07, geleit: 0.1, flak: 0.1, haubitze: 0.2, soeldner: 0.055, flakburg: 0.13 };
+const HUELSE: Partial<Record<Kind, number>> = { schuetzen: 0.055, spaeher: 0.075, sturm: 0.055, scharf: 0.07, geleit: 0.1, flak: 0.1, haubitze: 0.2, soeldner: 0.055, elite: 0.055, flakburg: 0.13 };
 /** Umfallende Soldaten: x y z Blick Seite Teil Alter Richtung */
 /** Sekunden am Fallschirm */
 const SPRUNG = 2.4;
@@ -203,6 +205,7 @@ export class Army {
     if (v) v.recoil = 1;
     const fe = FEDER[kind];
     if (v && fe) { const a = Math.atan2(dx, dz) - v.lh; v.fav -= Math.cos(a) * fe * 20; v.fbv += Math.sin(a) * fe * 20; }
+    if (t && !v && this.laedt(id, x, z, state)) { fwd = 1.0; up = 2.75; side = (this.reihe = (this.reihe + 1) % 3) * 0.5 - 0.5; } // von der Ladefläche eines Lkw
     if (t && v) {
       // reihum schießt ein anderer Mann, bei den Raketentrupps nur, wer ein Rohr trägt
       const n = Math.min(Math.max(v.men, 1), kind === 'raketen' ? 2 : 5); v.gun = (v.gun + 1) % n;
@@ -224,6 +227,13 @@ export class Army {
     else if (kind === 'moerser') { fwd = -0.15; up = 2.75; } else if (kind === 'geleit') { fwd = 2.0; up = 2.05; }
     this.fx.shot(kind, x + dx * fwd + dz * side, base + up, z + dz * fwd - dx * side, tx, heightAt(state.map, tx, tz) + 0.9 + ziel, tz, seen, hart);
     const hu = HUELSE[kind]; if (seen && hu) this.fx.huelse(x + dx * fwd * 0.35 + dz * side, base + up - 0.1, z + dz * fwd * 0.35 - dx * side, dx, dz, hu);
+  }
+  private reihe = 0;
+  /** Steht der Schütze nicht selbst auf der Karte, sondern auf der Ladefläche eines Lkw an dieser Stelle? */
+  private laedt(id: number, x: number, z: number, state: GameState): boolean {
+    if (state.entities.has(id)) return false;
+    for (const e of state.entities.values()) if (e.kind === 'lkw' && e.aboard && Math.abs(e.x - x) < 1.6 && Math.abs(e.z - z) < 1.6) { const v = this.vis.get(e.id); if (v) v.recoil = 1; return true; }
+    return false;
   }
   /** Druckwelle: Fahrzeuge in der Nähe wanken vom Einschlag weg */
   stoss(x: number, z: number, s: number): void {
@@ -429,6 +439,20 @@ export class Army {
       const c = Math.min(v.cargo / UNITS.laster.capacity!, 1);
       if (c > 0.02) this.put('ladung', WHITE, 1, 0, 1.28 + 0.42 * c + jig, -1.1, 0, 0, 0, 0.6 + 0.28 * c, 0.3 + 0.7 * c, 0.75 + 0.4 * c);
       if (work && Math.random() < dt * 12) this.fx.part(x + fx * 2.7, y + 0.5, z + fz * 2.7, (Math.random() - 0.5) * 2.4, 2.2, (Math.random() - 0.5) * 2.4, 0.5, 0.13, 0.05, 0.95, 0.9, 1, 1, 0.3, -9);
+      return y;
+    }
+    if (kind === 'lkw') {
+      this.put('lkw', tint, 1, 0, jig, 0, nk, 0, v.fb);
+      for (const sx of LR) for (const sz of LACHSE) this.put('rad', tint, 1, sx * 0.86, 0.48, sz, v.spin / 0.5);
+      // je Trupp zwei Mann: sie knien Rücken an Rücken an den Bordwänden, im Gefecht drehen sie sich zum Ziel
+      const n = Math.min(e.aboard * 2, 8), feuert = e.targetId !== null || v.recoil > 0; v.up += ((feuert ? 1 : 0) - v.up) * Math.min(dt * 6, 1);
+      const leute = tint[2]! < 1 ? tint : [tint[0]!, tint[1]!, tint[2]! % 2]; // ohne das Licht des Wagens, siehe mitLicht
+      for (let i = 0; i < n; i++) {
+        const s = i % 2 ? 1 : -1, own = Math.sin(e.id * 7.3 + i * 2.1), ruhe = s * 1.45 + own * 0.25, yaw = ruhe + wrap(aim - ruhe) * v.up;
+        L.compose(P.set(s * 0.44, 1.24 + jig, -0.12 - (i >> 1) * 0.62), Q.setFromAxisAngle(UP, yaw), S.setScalar(0.98));
+        const part = this.parts.schuetze;
+        if (part.push(W.multiplyMatrices(E, L), leute, 1)) part.setPose(0, 0, 0.75 - 0.35 * v.up, -0.55 * (1 - v.up) + Math.sin(time * 1.6 + own * 5) * 0.03, 0, feuert && i % 3 === this.reihe ? rec : 0, 0);
+      }
       return y;
     }
     if (kind === 'geleit') {
@@ -637,6 +661,7 @@ export class Army {
       return;
     }
     const x: [PartName, number, number, number, number, number, number, number][] = kind === 'laster' ? [['laster', 0, -0.12, 0, 0.03, 0, 0.05 * s, 1], ['schaufel', 0.4 * s, 0.35, 2.3, 0.4, 0.5 * s, 0, 1]]
+      : kind === 'lkw' ? [['lkw', 0, -0.12, 0, 0.03, 0, 0.07 * s, 1]]
       : kind === 'bauwagen' ? [['bauwagen', 0, -0.05, 0, 0, 0, 0.05 * s, 1], ['ausleger', ARM.x, ARM.y, ARM.z, -0.22, 0.7 * s, 0, 1]]
       : kind === 'geleit' ? [['geleit', 0, -0.2, 0, 0.02, 0, 0.06 * s, 1], ['geleitturm', 0.1, 1.42, 0.05, 0.12, 0.9 * s, 0.1, 1]]
       : kind === 'moerser' ? [['moerser', 0, -0.12, 0, 0.03, 0, 0.05 * s, 1], ['rohr', 0.3 * s, 0.95, -1.0, -0.25, 1.3 * s, 0, 0.17]]
@@ -923,10 +948,10 @@ export class Army {
   }
 }
 /** Fahrspur: halbe Breite, Ketten */
-const SPUR: Partial<Record<UnitKind, [number, boolean]>> = { panzer: [1.4, true], haubitze: [1.35, true], bastion: [2.2, true], flak: [1.3, true], bauwagen: [1.4, true], laster: [1.05, false], geleit: [1.15, false], moerser: [0.95, false], stoerer: [1.05, false], spaeher: [0.9, false], werkstatt: [1.05, false], jaeger: [1.4, true], sprenger: [1.05, true], belagerer: [1.45, true], werfer: [1.1, false], bohrer: [1.9, true], flakburg: [1.5, false], schlacke: [1.4, true] };
+const SPUR: Partial<Record<UnitKind, [number, boolean]>> = { panzer: [1.4, true], haubitze: [1.35, true], bastion: [2.2, true], flak: [1.3, true], bauwagen: [1.4, true], laster: [1.05, false], lkw: [1.05, false], geleit: [1.15, false], moerser: [0.95, false], stoerer: [1.05, false], spaeher: [0.9, false], werkstatt: [1.05, false], jaeger: [1.4, true], sprenger: [1.05, true], belagerer: [1.45, true], werfer: [1.1, false], bohrer: [1.9, true], flakburg: [1.5, false], schlacke: [1.4, true] };
 /** seitliche Lage der vier Rohre der Flakburg */
 const BURG = [-0.98, -0.6, 0.6, 0.98];
-const MACHSE = [1.35, -1.2], SACHSE = [1.4, -0.9, -1.9], WACHSE = [1.75, -0.85, -1.95], KACHSE = [1.45, -1.35], GACHSE = [1.5, 0.52, -0.5, -1.48];
+const MACHSE = [1.35, -1.2], SACHSE = [1.4, -0.9, -1.9], LACHSE = [1.45, -0.95, -1.95], WACHSE = [1.75, -0.85, -1.95], KACHSE = [1.45, -1.35], GACHSE = [1.5, 0.52, -0.5, -1.48];
 /** Drehpunkt des Auslegers am Baufahrzeug und Länge bis zum Stielgelenk */
 const ARM = { x: 0.42, y: 1.45, z: -0.95, l: 2.7 };
 /** Schornstein des Kraftwerks */
@@ -934,7 +959,7 @@ const SCHLOT = [1.45, 4.75, -1.3] as const;
 /** Farbe der Wracks: Kennung statt Volk, Grünkanal = wie weit schon versandet */
 const WT = [WRACK, 0, 0];
 /** Räder der Wracks: seitlicher Abstand, Höhe, Achsen */
-const RAD: Partial<Record<UnitKind, [number, number, number[], number?]>> = { werfer: [0.9, 0.52, WACHSE, 1.2], flakburg: [1.22, 0.92, KACHSE, 2.1], spaeher: [0.72, 0.42, [0.98, -0.98]], laster: [0.86, 0.48, [1.2, -0.6, -1.7]], geleit: [0.94, 0.44, GACHSE], moerser: [0.76, 0.44, MACHSE], stoerer: [0.86, 0.48, SACHSE], werkstatt: [0.86, 0.48, SACHSE] };
+const RAD: Partial<Record<UnitKind, [number, number, number[], number?]>> = { werfer: [0.9, 0.52, WACHSE, 1.2], flakburg: [1.22, 0.92, KACHSE, 2.1], spaeher: [0.72, 0.42, [0.98, -0.98]], laster: [0.86, 0.48, [1.2, -0.6, -1.7]], lkw: [0.86, 0.48, LACHSE], geleit: [0.94, 0.44, GACHSE], moerser: [0.76, 0.44, MACHSE], stoerer: [0.86, 0.48, SACHSE], werkstatt: [0.86, 0.48, SACHSE] };
 /** niedrigere Bodenplatten */
 const FLACH: Partial<Record<Kind, number>> = { mast: -0.2, kaserne: -0.15, lage: -0.15, kraftwerk: -0.1, flugplatz: -0.15, hubplatz: -0.15 };
 const LR = [-1, 1], ACHSEN = [1.2, -0.6, -1.7], UP = new THREE.Vector3(0, 1, 0);
