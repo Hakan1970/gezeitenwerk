@@ -8,6 +8,8 @@ Waffen, Einschläge, Motoren, Baustelle, Fähigkeiten und Meldungen (`effekte.mp
 
 **Lizenz:** Aufgenommen in einem bezahlten Monat (Creator), anders als die ersten Funksprüche also auch für ein verkauftes Spiel verwendbar.
 
+Ausnahme: Die Flak behält den alten Klang, [„50 Cal MG“ von qubodup](https://freesound.org/s/239138/) (CC0 1.0). `roh/flak_alt.flac` ist aus der alten `effekte.mp3` geschnitten.
+
 Solange die Datei lädt, springen künstliche Klänge aus `src/render/sound.ts` ein. Menüklicks und das Aufnehmen der Waffe beim Auswählen bleiben künstlich.
 
 ## Umgebung

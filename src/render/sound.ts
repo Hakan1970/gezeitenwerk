@@ -18,7 +18,7 @@ export const WAFFE: Partial<Record<Kind, { n: Effekt[]; g: number; r?: number; m
   spaeher: { n: ['mg'], g: 0.43, r: 1.08 }, sturm: { n: ['gewehr2', 'gewehr3'], g: 0.35, r: 0.86, mal: 3, takt: 0.075 },
   saboteure: { n: ['gedaempft'], g: 0.2, mal: 3, takt: 0.09 }, scharf: { n: ['scharf'], g: 0.52 },
   soeldner: { n: ['gewehr3', 'gewehr1'], g: 0.41, r: 0.93, mal: 3, takt: 0.09 }, elite: { n: ['gewehr2', 'gewehr1'], g: 0.41, r: 1.08, mal: 3, takt: 0.08 },
-  brand: { n: ['flamme'], g: 0.57 }, geleit: { n: ['kanone'], g: 0.44 }, flak: { n: ['flak'], g: 0.38 }, flakburg: { n: ['flakburg'], g: 0.47 },
+  brand: { n: ['flamme'], g: 0.57 }, geleit: { n: ['kanone'], g: 0.44 }, flak: { n: ['flak'], g: 0.3, r: 1.3 }, flakburg: { n: ['flakburg'], g: 0.47 },
   raketen: { n: ['rakete'], g: 0.84 }, moerser: { n: ['moerser'], g: 0.58 }, werfer: { n: ['werfer'], g: 0.78 },
   panzer: { n: ['panzer1', 'panzer2'], g: 1.12 }, turm: { n: ['turm'], g: 0.67 }, jaeger: { n: ['jaeger'], g: 0.83 },
   haubitze: { n: ['haubitze'], g: 1.41 }, bastion: { n: ['bastion'], g: 0.93 }, belagerer: { n: ['belagerer'], g: 0.89 },
