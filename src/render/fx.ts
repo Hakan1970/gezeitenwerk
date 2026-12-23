@@ -250,7 +250,7 @@ const AMMO: Partial<Record<Kind, Ammo>> = {
   bastion: { v: 45, w: 0.22, l: 1.7, flash: 1.9, boom: 1.3 }, haubitze: { v: 30, w: 0.24, l: 0.8, flash: 1.6, boom: 1.4 },
   scharf: { v: 140, w: 0.06, l: 2.6, flash: 0.4, boom: 0 }, sturm: { v: 45, w: 0.07, l: 1.1, flash: 0.42, boom: 0 }, saboteure: { v: 45, w: 0.05, l: 1.1, flash: 0.26, boom: 0 },
   moerser: { v: 24, w: 0.18, l: 0.6, flash: 1.05, boom: 1.1 }, geleit: { v: 90, w: 0.1, l: 1.7, flash: 0.62, boom: 0 },
-  flak: { v: 120, w: 0.08, l: 2.1, flash: 0.5, boom: 0 }, heli: { v: 45, w: 0.8, l: 0.8, flash: 0.6, boom: 0.6 }, jaeger: { v: 75, w: 0.17, l: 2, flash: 1.5, boom: 1 }, soeldner: { v: 90, w: 0.07, l: 1.5, flash: 0.45, boom: 0 }, jet: { v: 50, w: 1.7, l: 1.7, flash: 1, boom: 2 },
+  flak: { v: 120, w: 0.08, l: 2.1, flash: 0.5, boom: 0 }, heli: { v: 45, w: 0.8, l: 0.8, flash: 0.6, boom: 0.6 }, jaeger: { v: 75, w: 0.17, l: 2, flash: 1.5, boom: 1 }, soeldner: { v: 90, w: 0.07, l: 1.5, flash: 0.45, boom: 0 }, elite: { v: 90, w: 0.07, l: 1.8, flash: 0.4, boom: 0 }, jet: { v: 50, w: 1.7, l: 1.7, flash: 1, boom: 2 },
   abfang: { v: 120, w: 0.09, l: 2.4, flash: 0.45, boom: 0 }, raketer: { v: 48, w: 0.95, l: 0.95, flash: 0.7, boom: 0.8 }, transport: { v: 90, w: 0.07, l: 1.6, flash: 0.4, boom: 0 },
   belagerer: { v: 34, w: 0.38, l: 1.1, flash: 3, boom: 2.3 }, werfer: { v: 32, w: 1.25, l: 1.25, flash: 0.95, boom: 1 }, flakburg: { v: 120, w: 0.11, l: 2.5, flash: 0.7, boom: 0 }, schlacke: { v: 20, w: 0.5, l: 0.62, flash: 0.9, boom: 0.9 },
 };

@@ -2,7 +2,7 @@ import { hypot } from '../shared/mathe';
 import type { Blocker, House, HouseSpot, Side } from '../shared/types';
 import { BUILDINGS, SEATS } from '../shared/data';
 import { TILE } from './map';
-import { Ent, type World } from './world';
+import { Ent, QUALM, type World } from './world';
 
 /** Abstand zwischen einem Punkt und der Grundfläche eines Hauses */
 export const abstand = (h: HouseSpot, x: number, z: number): number => hypot(Math.max(Math.abs(x - h.x) - h.w / 2, 0), Math.max(Math.abs(z - h.z) - h.d / 2, 0));
@@ -34,6 +34,7 @@ export class Haeuser {
   sperre(h: House, side: Side): Blocker {
     if (h.ruine) return 'Das Haus ist zerstört.';
     if (h.side !== null && h.side !== side) return 'Das Haus ist vom Gegner besetzt.';
+    if (this.w.qualmt(h.id)) return QUALM;
     return this.frei(h) > 0 ? null : 'Hier ist kein Platz mehr frei.';
   }
   frei(h: House): number { return SEATS.haus! - (this.w.ent(h.id)?.aboard ?? 0); }

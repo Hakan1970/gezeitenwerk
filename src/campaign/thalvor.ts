@@ -24,7 +24,7 @@ export const THALVOR: MissionDef[] = [
       { speaker: 'arn', text: 'Es ist ein Signal, Kolb. Sobald das Geld da ist, wird es grün.' },
     ],
     par: 600, seed: 12, player: 'thalvor', enemy: 'varnholt', tageszeit: 'abend', start: { player: 'basis', enemy: 'keine' }, salt: 1400, ai: { on: false },
-    allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'geleit'] },
+    allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'geleit', 'lkw'] },
     gleise: [{ id: 'abstell', ab: 0.3, seite: -1, laenge: 30 }],
     anfang: 'lohe', schluss: 'letzter-wagen',
     szenen: [
@@ -399,7 +399,7 @@ export const THALVOR: MissionDef[] = [
       { speaker: 'arn', text: 'Als angekommen.' },
     ],
     par: 640, seed: 48, player: 'thalvor', enemy: 'halmark', tageszeit: 'nacht', jahreszeit: 'herbst', start: { player: 'basis', enemy: 'keine' }, salt: 4200, ai: { on: false },
-    allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'lage', 'turm', 'mast'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'saboteure', 'soeldner', 'geleit', 'panzer', 'flak', 'stoerer', 'werkstatt'] },
+    allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'lage', 'turm', 'mast'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'saboteure', 'soeldner', 'geleit', 'panzer', 'flak', 'stoerer', 'werkstatt', 'lkw'] },
     viadukt: { von: 0.41, bis: 0.59, tief: 7, hp: 16000 },
     anfang: 'quarn', schluss: 'rot',
     szenen: [

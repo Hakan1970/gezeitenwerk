@@ -71,11 +71,11 @@ const CONFIG: Record<Difficulty, Config> = {
  * und Wellenabstand; turm rückt die Ausbauzeiten der Türme vor (unter 1) oder zurück; pioniere kommen zur üblichen Zahl dazu
  */
 /** kennt der Computer nur im freien Gefecht, die Missionen sind ohne sie ausgewogen */
-const NEU: ReadonlySet<UnitKind> = new Set<UnitKind>(['werkstatt', 'sanitaeter', 'jaeger', 'brand', 'sprenger', 'drohne', 'soeldner', 'heli', 'jet', 'abfang', 'raketer', 'frachter', 'transport', 'kundschafter', 'belagerer', 'werfer', 'bohrer', 'flakburg', 'schlacke']);
+const NEU: ReadonlySet<UnitKind> = new Set<UnitKind>(['werkstatt', 'sanitaeter', 'jaeger', 'brand', 'sprenger', 'drohne', 'soeldner', 'heli', 'jet', 'abfang', 'raketer', 'frachter', 'transport', 'kundschafter', 'belagerer', 'werfer', 'bohrer', 'flakburg', 'schlacke', 'lkw', 'elite']);
 /** Gebäude, aus denen er Kampftruppen holt */
 const WERKE: ReadonlySet<string> = new Set<Werk>(['kaserne', 'fabrik', 'flugplatz', 'hubplatz', 'geschuetz', 'schmiede']);
-/** Fliegt nicht mit der Truppe: Flugzeuge haben eigene Einsätze, der Transporthubschrauber holt Trupps ab */
-const apart = (k: string): boolean => isJet(k as UnitKind) || k === 'transport';
+/** Zieht nicht mit der Truppe: Flugzeuge haben eigene Einsätze, Transporthubschrauber und Lkw holen Trupps ab */
+const apart = (k: string): boolean => isJet(k as UnitKind) || k === 'transport' || k === 'lkw';
 const STYLE: Record<FactionId, { trupps: number; wave: number; army: number; gap: number; turm: number; pioniere: number }> = {
   halmark: { trupps: 0.32, wave: 1, army: 1, gap: 1, turm: 0.75, pioniere: 0 },
   varnholt: { trupps: 0.35, wave: 1.2, army: 1, gap: 1, turm: 1, pioniere: 1 },
@@ -86,7 +86,7 @@ const RESEARCH: Record<FactionId, TechId[]> = { halmark: ['trupps', 'fahrzeuge',
 /** schnell und leicht: Raketen lohnen gegen sie kaum */
 const FAST: ReadonlySet<UnitKind> = new Set<UnitKind>(['spaeher', 'geleit']);
 /** So viel zählt eine Einheit für Armeegröße und Wellen: Trupps und leichte Fahrzeuge sind billiger und schwächer als Panzer */
-const load = (kind: UnitKind): number => (UNITS[kind].armor === 'trupp' || FAST.has(kind) ? 0.5 : kind === 'moerser' ? 0.8 : kind === 'frachter' || kind === 'transport' || kind === 'kundschafter' ? 0 : 1);
+const load = (kind: UnitKind): number => (UNITS[kind].armor === 'trupp' || FAST.has(kind) ? 0.5 : kind === 'moerser' ? 0.8 : kind === 'frachter' || kind === 'transport' || kind === 'lkw' || kind === 'kundschafter' ? 0 : 1);
 /** so lange erinnert er sich an gesehene Einheiten */
 const MEMORY = 150;
 
@@ -445,7 +445,7 @@ export class Computer {
     if (flown) { this.nextSortie = t + (cfg.tech.max > 3 ? 20 : 32); this.sent = { t, ids: (flown ? ready : goes).map((u) => u.id) }; }
   }
 
-  /** Luftlandung: zwei Trupps steigen in Frachtflugzeug oder Transporthubschrauber und werden neben einem abgelegenen Gebäude abgesetzt */
+  /** Vorstoß: Trupps steigen in Frachtflugzeug, Transporthubschrauber oder Lkw und werden neben einem abgelegenen Gebäude abgesetzt. Vom Lkw schießen sie schon unterwegs. */
   private lift: { id: number; crew: number[]; at: Vec2; target: Vec2; t: number; off: boolean } | null = null;
   private nextLift = 0;
   private airlift(t: number): void {
@@ -455,14 +455,15 @@ export class Computer {
       const c = w.ent(lift.id), crew = lift.crew.map((id) => w.ent(id)).filter((u): u is Ent => !!u && !u.dead);
       if (!lift.off) {
         const aboard = c?.aboard ?? 0;
-        if (!c || c.dead || (t - lift.t > 30 && !aboard)) { this.lift = null; return; }
+        if (!c || c.dead || c.side !== side || (t - lift.t > 30 && !aboard)) { this.lift = null; return; }
         if (aboard < lift.crew.length && t - lift.t < 30) return;
-        if (w.command(side, { type: 'move', ids: [c.id], to: lift.at }).ok) { lift.off = true; lift.t = t; } else this.lift = null;
+        if (w.command(side, { type: 'move', ids: [c.id], to: lift.at, attackMove: c.kind === 'lkw' }).ok) { lift.off = true; lift.t = t; } else this.lift = null;
         return;
       }
       // Hubschrauber setzen selbst ab; das Flugzeug wirft über dem Ziel ab
-      if (c && !c.dead && c.aboard && t - lift.t < 60) {
-        if (!isJet(c.kind) && (hypot(c.x - lift.at.x, c.z - lift.at.z) < 5 || c.hp < c.maxHp * 0.35) && w.command(side, { type: 'leave', ids: [c.id] }).ok) w.command(side, { type: 'move', ids: [c.id], to: this.home });
+      const lkw = c?.kind === 'lkw', spaet = t - lift.t >= (lkw ? 100 : 60);
+      if (c && !c.dead && c.aboard && (lkw || !spaet)) {
+        if (!isJet(c.kind) && (spaet || hypot(c.x - lift.at.x, c.z - lift.at.z) < (lkw ? 8 : 5) || c.hp < c.maxHp * (lkw ? 0.55 : 0.35)) && w.command(side, { type: 'leave', ids: [c.id] }).ok) w.command(side, { type: 'move', ids: [c.id], to: this.home });
         return;
       }
       if (crew.length) w.command(side, { type: 'move', ids: crew.map((u) => u.id), to: lift.target, attackMove: true });
@@ -470,12 +471,12 @@ export class Computer {
       return;
     }
     if (t < this.nextLift || t < 240) return;
-    const c = w.units.find((u) => u.side === side && !u.dead && !u.script && (u.kind === 'transport' || (u.kind === 'frachter' && u.parked)) && w.isIdle(u) && u.hp > u.maxHp * 0.7);
+    const c = w.units.find((u) => u.side === side && !u.dead && !u.script && (u.kind === 'transport' || u.kind === 'lkw' || (u.kind === 'frachter' && u.parked)) && w.isIdle(u) && u.hp > u.maxHp * 0.7);
     if (!c) return;
     const busy = new Set<number>(this.raid.ids);
     for (const a of this.active) for (const id of a.ids) busy.add(id);
-    const crew = w.units.filter((u) => u.side === side && u.trupp && !u.script && u.weapon && !busy.has(u.id) && u.id !== this.scout && w.isIdle(u) && hypot(u.x - c.x, u.z - c.z) < 45).sort((a, b) => hypot(a.x - c.x, a.z - c.z) - hypot(b.x - c.x, b.z - c.z) || a.id - b.id).slice(0, 2);
-    if (crew.length < 2) return;
+    const crew = w.units.filter((u) => u.side === side && u.trupp && !u.script && u.weapon && !busy.has(u.id) && u.id !== this.scout && w.isIdle(u) && hypot(u.x - c.x, u.z - c.z) < 45).sort((a, b) => hypot(a.x - c.x, a.z - c.z) - hypot(b.x - c.x, b.z - c.z) || a.id - b.id).slice(0, c.kind === 'lkw' ? 4 : 2);
+    if (crew.length < (c.kind === 'lkw' ? 3 : 2)) return;
     let target: Vec2 | null = null, bs = -Infinity;
     for (const k of this.known.values()) {
       let s = (k.kind === 'salzwerk' ? 30 : k.kind === 'kraftwerk' ? 26 : k.kind === 'turm' || k.kind === 'minen' || k.kind === 'bunker' ? -40 : 12) + this.rng() * 10;
@@ -509,6 +510,8 @@ export class Computer {
   }
 
   private pick: Partial<Record<Werk, UnitKind>> = {};
+  /** ab wann er sich den nächsten Elitetrupp leistet */
+  private nextElite = 0;
   private choose(from: Werk, t: number, army: number): UnitKind {
     const { w, side, fac } = this, heavy = this.heavy(), air = this.airborne();
     const own = (kind: UnitKind): number => { let n = 0; for (const u of w.units) if (u.side === side && u.kind === kind && !u.script) n++; return n; };
@@ -542,10 +545,10 @@ export class Computer {
         sanitaeter: army >= 8 && own('sanitaeter') < 1 ? 0.35 : 0,
       }, 'schuetzen');
     }
-    const light = 0.45 - 0.35 * heavy, werkstatt = army >= 9 && own('werkstatt') < 1 + Math.floor(army / 25) ? 0.25 : 0;
-    if (fac === 'varnholt') return draw({ panzer: 0.6, moerser: t < 120 ? 0.2 : light, bastion: t > this.cfg.bastion && army >= 8 && own('bastion') < 3 ? 0.25 : 0, sprenger: army >= 6 && own('sprenger') < 3 ? 0.35 : 0, werkstatt }, 'panzer');
-    if (fac === 'thalvor') return draw({ panzer: 0.55, geleit: light + 0.1, stoerer: army >= 6 && own('stoerer') < (army > 15 ? 2 : 1) ? 0.4 : 0, drohne: army >= 3 && own('drohne') < (army > 15 ? 2 : 1) ? 0.3 : 0, werkstatt }, 'panzer');
-    return draw({ panzer: t < 120 ? 0.85 - light : 0.8 - light, spaeher: t < 120 ? light + 0.15 : light * 0.7, haubitze: 0.3, jaeger: t < 180 ? 0 : 0.1 + 0.3 * heavy, werkstatt }, 'panzer');
+    const light = 0.45 - 0.35 * heavy, werkstatt = army >= 9 && own('werkstatt') < 1 + Math.floor(army / 25) ? 0.25 : 0, lkw = this.cfg.retreat && army >= 7 && own('lkw') < 1 ? 0.35 : 0;
+    if (fac === 'varnholt') return draw({ panzer: 0.6, moerser: t < 120 ? 0.2 : light, bastion: t > this.cfg.bastion && army >= 8 && own('bastion') < 3 ? 0.25 : 0, sprenger: army >= 6 && own('sprenger') < 3 ? 0.35 : 0, werkstatt, lkw }, 'panzer');
+    if (fac === 'thalvor') return draw({ panzer: 0.55, geleit: light + 0.1, stoerer: army >= 6 && own('stoerer') < (army > 15 ? 2 : 1) ? 0.4 : 0, drohne: army >= 3 && own('drohne') < (army > 15 ? 2 : 1) ? 0.3 : 0, werkstatt, lkw }, 'panzer');
+    return draw({ panzer: t < 120 ? 0.85 - light : 0.8 - light, spaeher: t < 120 ? light + 0.15 : light * 0.7, haubitze: 0.3, jaeger: t < 180 ? 0 : 0.1 + 0.3 * heavy, werkstatt, lkw }, 'panzer');
   }
 
   /** Im freien Spiel eine Stufe nach der anderen; in Missionen bleibt der Gegner, wie die Mission ihn stellt */
@@ -605,14 +608,16 @@ export class Computer {
       const flak = from === 'schmiede' ? 'flakburg' : 'flak';
       if ((from === 'schmiede' || (from === 'fabrik' && !this.count('schmiede'))) && builders && b.queue.length < cfg.queue && this.needsFlak(army) && !w.requirement(side, flak, b) && w.command(side, { type: 'train', buildingId: b.id, kind: flak }).ok) { tally(flak); continue; }
       if (soll[from] === false) continue;
+      // Ab und zu ein Elitetrupp, auch an den Rücklagen vorbei: im normalen Betrieb käme er nie an die Reihe
+      if (from === 'kaserne' && !w.state.mission && cfg.retreat && builders && army >= 5 && t > 360 && t >= this.nextElite && this.pick.fabrik !== 'bastion' && !b.queue.length && this.aloft('elite') < 1 + Math.floor(army / 16) && w.command(side, { type: 'train', buildingId: b.id, kind: 'elite' }).ok) { tally('elite'); this.nextElite = t + 240; continue; }
       while (b.queue.length < cfg.queue && army < cfg.army(t) * (from in soll ? 1.3 : 1)) {
         // Trupps sind schnell ausgebildet: sie dürfen den Fahrzeugen nicht alle Plätze wegnehmen
         if (from === 'kaserne' && trupps >= Math.max(1, army * (fabrik ? STYLE[this.fac].trupps : 0.6))) break;
         // Wahl merken (außer sie ist hinfällig, weil das Lagezentrum fiel), sonst gewinnt beim Sparen immer die billigste Einheit
         if (this.pick[from] && w.requirement(side, this.pick[from])) delete this.pick[from];
-        const kind = this.pick[from] ??= this.choose(from, t, army);
         // Auf eine Bastion wird gespart, sonst kauft die Kaserne ihr das Salz weg und das Werk steht still
         const spar = from === 'kaserne' && army >= 8 && this.pick.fabrik === 'bastion' ? w.price(side, 'bastion') : 0;
+        const kind = this.pick[from] ??= this.choose(from, t, army);
         if (p.salt < w.price(side, kind) + reserve + spar || !w.command(side, { type: 'train', buildingId: b.id, kind }).ok) break;
         delete this.pick[from];
         tally(kind);
@@ -626,7 +631,7 @@ export class Computer {
   private fight(t: number): void {
     const { w, side, cfg } = this;
     const away = new Set<number>();
-    for (const a of this.active) for (const id of a.ids) { if (w.state.entities.has(id)) away.add(id); else a.ids.delete(id); }
+    for (const a of this.active) for (const id of a.ids) { if (w.ent(id)?.side === side) away.add(id); else a.ids.delete(id); }
     this.active = this.active.filter((a) => a.ids.size > 0);
     const home: Ent[] = [];
     for (const u of w.units) if (u.side === side && u.kind !== 'laster' && u.kind !== 'bauwagen' && !apart(u.kind) && !this.lift?.crew.includes(u.id) && !u.script && !away.has(u.id) && u.id !== this.scout && !this.raid.ids.has(u.id)) home.push(u);
@@ -641,7 +646,7 @@ export class Computer {
     const al = w.alarm[side];
     if (t - al.t < 6 && hypot(al.x - this.home.x, al.z - this.home.z) < 70) threat = al;
     if (!threat) for (const u of w.units) {
-      if (u.side === side || !u.weapon || isJet(u.kind) || !w.visible(side, u)) continue;
+      if (u.side === side || !u.armed || isJet(u.kind) || !w.visible(side, u)) continue;
       if (w.buildings.some((b) => b.side === side && b.kind !== 'haus' && hypot(b.x - u.x, b.z - u.z) < 32) || crew.some((b) => hypot(b.x - u.x, b.z - u.z) < 22)) { threat = u; break; }
     }
     if (threat) {
@@ -703,7 +708,7 @@ export class Computer {
   /** Thalvor schickt Geleitwagen zu den Förderlastern des Gegners und zieht sie zurück, sobald es eng wird */
   private harass(t: number, home: Ent[]): void {
     const { w, side, cfg, raid } = this;
-    const gang = [...raid.ids].map((id) => w.ent(id)).filter((u): u is Ent => u !== undefined && !u.dead);
+    const gang = [...raid.ids].map((id) => w.ent(id)).filter((u): u is Ent => u !== undefined && !u.dead && u.side === side);
     if (!gang.length) {
       raid.ids.clear();
       const fast = home.filter((u) => u.kind === 'geleit').slice(0, cfg.retreat ? 5 : 2);
@@ -762,6 +767,7 @@ export class Computer {
   private seize(): void {
     const { w, side } = this;
     if (w.state.mission) return;
+    this.kapern();
     for (const u of w.units) {
       if (u.side !== side || u.kind !== 'pioniere' || u.script || u.dead || u.state === 'capture') continue;
       let best: Ent | null = null, bd = 30;
@@ -771,6 +777,23 @@ export class Computer {
         if (d < bd && !this.risky(b)) { bd = d; best = b; }
       }
       if (best) w.command(side, { type: 'capture', ids: [u.id], targetId: best.id });
+    }
+  }
+
+  /** Pioniere und Elitetrupps greifen sich angeschlagene Fahrzeuge in ihrer Nähe, wenn sich der Tausch lohnt */
+  private kapern(): void {
+    const { w, side } = this, vergeben = new Set<number>();
+    for (const u of w.units) if (u.side === side && u.state === 'capture' && u.targetId !== null) vergeben.add(u.targetId);
+    for (const u of w.units) {
+      if (u.side !== side || (u.kind !== 'pioniere' && u.kind !== 'elite') || u.script || u.dead || u.state === 'capture' || u.state === 'enter') continue;
+      const wert = UNITS[u.kind].cost * (u.hp / u.maxHp) * (u.kind === 'elite' ? 0.55 : 1);
+      let best: Ent | null = null, bd = u.kind === 'elite' ? 20 : 14;
+      for (const o of w.units) {
+        if (o.side === side || o.dead || o.trupp || o.air || vergeben.has(o.id) || UNITS[o.kind as UnitKind].cost < wert || w.kaperSperre(o) || !w.visible(side, o)) continue;
+        const d = hypot(o.x - u.x, o.z - u.z);
+        if (d < bd) { bd = d; best = o; }
+      }
+      if (best && w.command(side, { type: 'capture', ids: [u.id], targetId: best.id }).ok) vergeben.add(best.id);
     }
   }
 
@@ -995,7 +1018,7 @@ export class Computer {
 
   private sendScout(t: number, home: Ent[]): void {
     const { w, side } = this, s = w.ent(this.scout);
-    if (!s) {
+    if (!s || s.side !== side) {
       this.scout = -1;
       if (t < this.nextScout) return;
       // Spähwagen oder, wer keine hat, die schnellste billige Einheit

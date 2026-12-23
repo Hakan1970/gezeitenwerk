@@ -46,7 +46,8 @@ describe('Hubschrauber', () => {
     expect(s.hp).toBeLessThan(s.maxHp);
   });
   it('holt einen Trupp ab und setzt ihn hinter dem Berg ab', () => {
-    const w = flat(), h = w.addUnit('heli', 0, 60, 80), s = w.addUnit('schuetzen', 0, 40, 80);
+    const w = flat(), h = w.addUnit('transport', 0, 60, 80), s = w.addUnit('schuetzen', 0, 40, 80), k = w.addUnit('heli', 0, 60, 90);
+    expect(w.command(0, { type: 'enter', ids: [s.id], targetId: k.id }).ok).toBe(false);
     expect(w.command(0, { type: 'enter', ids: [s.id], targetId: h.id }).ok).toBe(true);
     run(w, 6);
     expect(h.aboard).toBe(1);

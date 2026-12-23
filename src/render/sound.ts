@@ -8,7 +8,7 @@ import type { CameraState, GameEvent, GameState, Kind, PowerId, Sound } from '..
 import { gegner, ich } from '../shared/seite';
 const MAX_VOICES = 18;
 /** Waffen mit Kugeln statt Granaten: ihr Treffer ist einzeln zu hören */
-const KUGEL: Partial<Record<Kind, 1>> = { schuetzen: 1, spaeher: 1, sturm: 1, saboteure: 1, scharf: 1, geleit: 1, soeldner: 1 };
+const KUGEL: Partial<Record<Kind, 1>> = { schuetzen: 1, spaeher: 1, sturm: 1, saboteure: 1, scharf: 1, geleit: 1, soeldner: 1, elite: 1 };
 const trupp = (k: Kind) => isUnitKind(k) && UNITS[k].armor === 'trupp';
 type Wave = OscillatorType;
 
@@ -21,6 +21,7 @@ const WAFFE: Partial<Record<Kind, { n: Effekt[]; g: number; r?: number; mal?: nu
   panzer: { n: ['panzer1', 'panzer2'], g: 0.5 }, turm: { n: ['panzer2', 'panzer1'], g: 0.42, r: 1.12 },
   flak: { n: ['mg'], g: 0.3, r: 1.3 }, heli: { n: ['rakete'], g: 0.26, r: 1.2, dazu: 'zisch' }, jet: { n: ['rakete'], g: 0.5, r: 0.8, dazu: 'zisch' },
   jaeger: { n: ['panzer1', 'kanone'], g: 0.52, r: 0.9 }, soeldner: { n: ['gewehr3', 'gewehr1'], g: 0.24, r: 0.93, mal: 3, takt: 0.09 },
+  elite: { n: ['gewehr2', 'gewehr1'], g: 0.24, r: 1.08, mal: 3, takt: 0.08 },
   haubitze: { n: ['haubitze'], g: 0.75, r: 0.9 }, bastion: { n: ['bastion'], g: 0.62, r: 0.92 },
 };
 /** Wer sich am Funk meldet */
@@ -116,7 +117,7 @@ export function createSound(): Sound {
     last[key] = t; return true;
   };
 
-  const GAP: Partial<Record<Kind, number>> = { schuetzen: 0.075, spaeher: 0.1, haubitze: 0.14, bastion: 0.14, scharf: 0.2, sturm: 0.09, saboteure: 0.1, geleit: 0.12, moerser: 0.13, jaeger: 0.14, soeldner: 0.09, brand: 0.3 };
+  const GAP: Partial<Record<Kind, number>> = { schuetzen: 0.075, spaeher: 0.1, haubitze: 0.14, bastion: 0.14, scharf: 0.2, sturm: 0.09, saboteure: 0.1, geleit: 0.12, moerser: 0.13, jaeger: 0.14, soeldner: 0.09, elite: 0.09, brand: 0.3 };
   const shot = (kind: Kind, g: number, pan: number) => {
     const j = 0.9 + Math.random() * 0.2;
     if (kind === 'sprenger') return; // zündet selbst, der Knall kommt mit dem Einschlag
@@ -135,7 +136,7 @@ export function createSound(): Sound {
       if (w.dazu) ton.spiele(w.dazu, v, 0.9 + Math.random() * 0.2, 0.05);
       if (ok) return;
     }
-    if (kind === 'schuetzen' || kind === 'soeldner') { // Gewehr: trockener Doppelschuss mit kurzem Nachhall
+    if (kind === 'schuetzen' || kind === 'soeldner' || kind === 'elite') { // Gewehr: trockener Doppelschuss mit kurzem Nachhall
       const v = voice(g * 0.26, pan, 0.42); if (!v) return;
       for (const at of [0, 0.085]) { hiss(v, 'highpass', 2100 * j, 1300, 0.6, at, 0.035, 0.9, 0.0008); hiss(v, 'bandpass', 1150 * j, 420, 0.8, at, 0.09, 0.9, 0.001); tone(v, 'triangle', 330 * j, 90, at, 0.045, 0.5, 0.001); }
       hiss(v, 'lowpass', 1300, 260, 0.4, 0.1, 0.28, 0.12);
@@ -244,7 +245,7 @@ export function createSound(): Sound {
       const v = klein('laden', 0.5, 0.17 * g, pan, 1.6), at = 0.75 + Math.random() * 0.25, j = 0.92 + Math.random() * 0.16; if (!v) return;
       hiss(v, 'bandpass', 1500 * j, 1000, 2, at - 0.22, 0.16, 0.5, 0.05);
       for (const [t, f] of [[at, 310], [at + 0.13, 235]] as const) { tone(v, 'triangle', f * j, f * 0.93 * j, t, 0.13, 0.8, 0.001); tone(v, 'sine', f * 3.1 * j, f * 3 * j, t, 0.07, 0.25, 0.001); hiss(v, 'bandpass', 1900, 900, 1.2, t, 0.04, 0.8, 0.001); }
-    } else if (kind === 'schuetzen' || kind === 'spaeher' || kind === 'geleit' || kind === 'sturm' || kind === 'scharf' || kind === 'flak' || kind === 'soeldner') {
+    } else if (kind === 'schuetzen' || kind === 'spaeher' || kind === 'geleit' || kind === 'sturm' || kind === 'scharf' || kind === 'flak' || kind === 'soeldner' || kind === 'elite') {
       const v = klein('huelse', 0.22, 0.075 * g, pan, 1.1), tief = kind === 'geleit' || kind === 'flak' ? 0.6 : 1; if (!v) return;
       for (let i = 0; i < 3; i++) { const f = (3400 + Math.random() * 1900) * tief, at = 0.38 + i * 0.09 + Math.random() * 0.06; tone(v, 'sine', f, f * 0.985, at, 0.09, 0.8, 0.001); tone(v, 'sine', f * 1.52, f * 1.5, at, 0.05, 0.3, 0.001); }
     }
@@ -399,7 +400,7 @@ export function createSound(): Sound {
         if (e.kind === 'heli') { c += nahe; continue; }
         if (e.kind === 'drohne') { surren(nahe, Math.min(Math.max(dx / view.dist, -0.8), 0.8)); continue; }
         if (e.kind === 'jet') { if (e.alt) d += nahe * 1.4; continue; }
-        if (e.kind === 'laster' || e.kind === 'spaeher' || e.kind === 'moerser' || e.kind === 'stoerer' || e.kind === 'werkstatt') a += k; else if (e.kind === 'sprenger') b += k * 0.5; else if (e.kind === 'geleit') a += k * 1.3; else b += k * (e.kind === 'bastion' ? 1.8 : 1);
+        if (e.kind === 'laster' || e.kind === 'lkw' || e.kind === 'spaeher' || e.kind === 'moerser' || e.kind === 'stoerer' || e.kind === 'werkstatt') a += k; else if (e.kind === 'sprenger') b += k * 0.5; else if (e.kind === 'geleit') a += k * 1.3; else b += k * (e.kind === 'bastion' ? 1.8 : 1);
       }
       // nur das lauteste Feuer im Bild ist zu hören
       let heiss = 0, seite = 0;
@@ -536,6 +537,8 @@ export function createSound(): Sound {
                 ton?.sage(!heim && ton.kennt(opfer) ? opfer : heim ? 'lage_basis' : 'lage_angriff', true);
               }
               const v = voice(0.2, 0, 1); if (v) for (let i = 0; i < 4; i++) tone(v, 'square', i % 2 ? 440 : 587, i % 2 ? 436 : 583, i * 0.16, 0.15, 0.4, 0.01); } break;
+            case 'gekapert': if (e.side === ich) bells([392, 587], 0.1, 0.2); if (at(e.x, e.z)) werkstatt(g, pan); if (e.side === ich) ton?.sage('pioniere_erobern'); break;
+            case 'geraeumt': if (at(e.x, e.z)) { boom(0.5, g * 0.8, pan); prasseln(g, pan); } break;
             case 'captured': if (e.side === ich) bells([392, 587, 784], 0.1, 0.24); ton?.sage(e.side === ich ? 'lage_erobert' : 'lage_weg', true); break;
             case 'researched': if (e.side === ich) { bells([523, 659, 784], 0.09, 0.2); ton?.sage('lage_forschung'); } break;
             case 'gameOver':
