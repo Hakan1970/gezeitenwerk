@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { Condition, MissionDef, Spot } from '../src/campaign/types';
 import { EPILOG } from '../src/campaign/epilog';
 import { CHAPTERS, MISSIONS, missionById } from '../src/campaign/missions';
@@ -9,6 +9,10 @@ import type { MissionRun } from '../src/sim/mission';
 import { World } from '../src/sim/world';
 import { leaves, playMission } from './bot';
 import { run } from './helpers';
+
+/** Vitest meldet sich zwischendurch beim Hauptprozess und gibt nach 60 Sekunden ohne Antwort auf; lange Rechnungen müssen ihn zu Wort kommen lassen */
+const luft = (): Promise<void> => new Promise((ok) => setImmediate(ok));
+afterEach(luft);
 
 const LEVELS: Difficulty[] = ['leicht', 'normal', 'schwer'];
 const conds = (m: MissionDef): Condition[] =>
@@ -140,8 +144,9 @@ it('die gemeinsame Schlussszene läuft durch und endet von selbst', () => {
   expect(w.state.winner).toBe(0);
 });
 
-it('auf normal gewinnt der Test-Bot mindestens acht Missionen', () => {
-  const runs = MISSIONS.map((m) => ({ id: m.id, ...playMission(m.id, 'normal') }));
+it('auf normal gewinnt der Test-Bot mindestens acht Missionen', async () => {
+  const runs: ({ id: string } & ReturnType<typeof playMission>)[] = [];
+  for (const m of MISSIONS) { runs.push({ id: m.id, ...playMission(m.id, 'normal') }); await luft(); }
   console.log(runs.map((r) => `normal ${r.id}: ${r.won ? 'Sieg' : 'NIEDERLAGE'} nach ${r.time} s, ${r.lost} Verluste`).join('\n'));
   expect(runs.filter((r) => r.won).length).toBeGreaterThanOrEqual(8);
 }, 240000);
