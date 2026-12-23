@@ -451,8 +451,9 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
   let wreckTimer = 0;
   function wreck(w: Wreck | null, x: number, y: number): void {
     clearTimeout(wreckTimer); show(wreckEl, !!w); if (!w) return;
-    txt(wName, `Wrack, ${num(w.salt)} Salz`);
-    txt(wText, ctl.units().some(e => UNITS[e.kind as UnitKind].repair) ? `${ctl.touch ? 'Antippen' : 'Rechtsklick'} birgt das Wrack.` : `${defOf(w.kind).name}. Pioniere können es bergen.`);
+    txt(wName, w.flicken ? `${defOf(w.kind).name}, beschädigt` : `Wrack, ${num(w.salt)} Salz`);
+    if (w.flicken) txt(wText, ctl.units().some(e => UNITS[e.kind as UnitKind].repair) ? `${ctl.touch ? 'Antippen' : 'Rechtsklick'}, und er fährt wieder.` : 'Pioniere bekommen ihn wieder flott.');
+    else txt(wText, ctl.units().some(e => UNITS[e.kind as UnitKind].repair) ? `${ctl.touch ? 'Antippen' : 'Rechtsklick'} birgt das Wrack.` : `${defOf(w.kind).name}. Pioniere können es bergen.`);
     const W = wreckEl.offsetWidth, H = wreckEl.offsetHeight;
     css(wreckEl, 'transform', `translate(${Math.round(clamp(x - W / 2, 8, innerWidth - W - 8))}px,${Math.round(y - H - 26 < 60 ? y + 26 : y - H - 26)}px)`);
     if (ctl.touch) wreckTimer = window.setTimeout(() => show(wreckEl, false), 2600);

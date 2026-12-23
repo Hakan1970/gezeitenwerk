@@ -1,7 +1,7 @@
 import { atan2, hypot } from '../shared/mathe';
 import type { BuildingKind, Difficulty, FactionId, Kind, Last, MissionState, ObjectiveState, Side, UnitKind, Vec2 } from '../shared/types';
 import { TICK, isUnitKind } from '../shared/data';
-import type { Action, Bild, Blick, Condition, MissionDef, ObjectiveDef, Spot, Szene } from '../campaign/types';
+import type { Action, Bild, Blick, Condition, MissionDef, ObjectiveDef, Spot, Szene, WrackDef } from '../campaign/types';
 import { wagenOrt } from '../shared/gleise';
 import { SMALL, TILE, uv } from './map';
 import type { Ent, World } from './world';
@@ -59,6 +59,9 @@ export class MissionRun {
   private laden = new Map<number, number>();
   private pendeln = true;
   private luft = 1;
+  /** Marken der Missionswracks und wie viele Wracks der Mensch schon geborgen hat, '' = insgesamt */
+  private schrott = new Map<number, string>();
+  private bergung = new Map<string, number>();
   /** gewonnen, nur die Schlussszene läuft noch */
   private fertig = false;
 
@@ -94,6 +97,7 @@ export class MissionRun {
         this.mark(p.tag, u);
       }
     }
+    for (const k of def.wracks ?? []) this.wrack(k);
     if (def.grube) {
       const schaechte = def.grube.schaechte.map((s, i) => ({ name: s.name, id: this.tags.get(s.tag)![0]!, rest: s.leute, von: s.leute, an: i < def.grube!.zugleich, luft: 1, aus: false }));
       this.state.grube = { schaechte, zugleich: def.grube.zugleich, strom: true, gerettet: 0, gesamt: schaechte.reduce((n, s) => n + s.von, 0) };
@@ -223,6 +227,17 @@ export class MissionRun {
     if ('zug' in b) return this.w.bahn.ort(b.zug, b.versatz) ?? this.spot([0, 0]);
     const es = this.group(b.tag);
     return es.length ? { x: es.reduce((n, e) => n + e.x, 0) / es.length, z: es.reduce((n, e) => n + e.z, 0) / es.length } : this.spot([0, 0]);
+  }
+
+  // ------------------------------------------------------------------ Wracks
+
+  private wrack(k: WrackDef): void {
+    const id = this.w.addWreck(k.kind, k.side ?? 1, this.spot(k.at), k.salz ?? (k.flicken === undefined ? 150 : 250), k.flicken);
+    if (k.tag !== undefined) this.schrott.set(id, k.tag);
+  }
+  /** Der Mensch hat dieses Wrack geborgen oder geflickt */
+  geborgen(id: number): void {
+    for (const tag of ['', this.schrott.get(id)]) if (tag !== undefined) this.bergung.set(tag, (this.bergung.get(tag) ?? 0) + 1);
   }
 
   // ------------------------------------------------------------------ Schleichen
@@ -463,6 +478,7 @@ export class MissionRun {
       case 'erobert': return many(this.taken(c.tag), c.count ?? this.tags.get(c.tag)?.length ?? 0);
       case 'angekommen': return many(this.angekommen(c.tag), c.count);
       case 'fracht': return c.unterwegs ? null : [this.state.fracht?.heim ?? 0, c.count];
+      case 'geborgen': return many(this.bergung.get(c.tag ?? '') ?? 0, c.count);
       case 'gerettet': return [this.state.grube?.gerettet ?? 0, c.count];
       // „drei kommen an und keiner bleibt zurück“: gezählt wird die Ankunft
       case 'all': { const an = c.of.find((o) => o.type === 'angekommen'); if (an) return this.count(an); }
@@ -515,6 +531,7 @@ export class MissionRun {
       case 'szene': return this.gesehen.has(c.id);
       case 'angekommen': return this.angekommen(c.tag) >= c.count;
       case 'fracht': return (c.unterwegs ? this.group(this.def.fracht!.tag).filter((e) => e.last === 'luefter').length : this.state.fracht!.heim) >= c.count;
+      case 'geborgen': return (this.bergung.get(c.tag ?? '') ?? 0) >= c.count;
       case 'gerettet': return (this.state.grube?.gerettet ?? 0) >= c.count - 1e-6;
       case 'schachtaus': return (this.state.grube?.schaechte.filter((s) => s.aus).length ?? 0) >= c.count;
       case 'gleisheil': return this.state.gleisbruch.some((g) => g.id === c.id && g.heil);
@@ -552,7 +569,7 @@ export class MissionRun {
       let n = 0;
       for (const u of w.units) if (u.side === 0 && u.kind === c.kind && !u.walking && hypot(u.x - p.x, u.z - p.z) <= c.r) {
         n++;
-        if ((tick + u.id) % 10 === 0) w.emit({ type: 'repair', from: u.id, to: -1, x: u.x, z: u.z, tx: p.x, tz: p.z });
+        if (!u.air && (tick + u.id) % 10 === 0) w.emit({ type: 'repair', from: u.id, to: -1, x: u.x, z: u.z, tx: p.x, tz: p.z });
       }
       h.t = Math.min(c.seconds, h.t + TICK * Math.min(n, 3));
     }
@@ -690,6 +707,7 @@ export class MissionRun {
       }
       case 'baue': { const b = w.placeBuilding(a.kind, a.side, this.spot(a.at)); if (a.schutz) b.schutz = true; this.mark(a.tag, b); return; }
       case 'ausgang': this.ausgaenge.push({ tag: a.tag, at: this.spot(a.at), r: a.r }); return;
+      case 'wrack': this.wrack(a); return;
       case 'luft': this.luft = a.faktor; return;
       case 'pendeln': this.pendeln = a.an; return;
       case 'gleisbruch': this.state.gleisbruch.push({ id: a.id, ab: a.ab, heil: false }); return;

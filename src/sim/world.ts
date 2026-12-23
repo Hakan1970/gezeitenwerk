@@ -333,8 +333,8 @@ export class World implements Game {
       stats: { built: 0, killed: 0, lost: 0, mined: 0 },
       tech: { trupps: 0, fahrzeuge: 0, gebaeude: 0, versorgung: 0, spezial: 0 }, research: null, rabatt: 1,
     });
-    const chef = (c: ChefId | undefined, f: FactionId): ChefId | null => (!def && c && CHEFS[c]?.volk === f ? c : null);
-    const chefs: [ChefId | null, ChefId | null] = [chef(opts.chef, factions[0]), chef(opts.enemyChef, factions[1])];
+    const chef = (c: ChefId | undefined, f: FactionId): ChefId | null => (c && CHEFS[c]?.volk === f ? c : null);
+    const chefs: [ChefId | null, ChefId | null] = def ? [chef(def.chef, factions[0]), null] : [chef(opts.chef, factions[0]), chef(opts.enemyChef, factions[1])];
     const none = (side: Side) => Object.fromEntries(TECH_IDS.map((t) => [t, boostOf(t, 0, factions[side], chefs[side])])) as Record<TechId, Boost>;
     this.boosts = [none(0), none(1)];
     this.fogs = [new Uint8Array(this.n * this.n), new Uint8Array(this.n * this.n)];
@@ -484,9 +484,24 @@ export class World implements Game {
   /** Wrack ausschlachten und sein Salz gutschreiben */
   collect(side: Side, k: Wreck): void {
     this.dropWreck(k.id);
+    if (side === 0) this.mission?.geborgen(k.id);
+    if (k.flicken !== undefined) {
+      const u = this.placeUnit(k.kind, side, k.x, k.z);
+      u.hp = Math.round(u.maxHp * k.flicken);
+      u.heading = u.aim = u.pheading = k.heading;
+      this.emit({ type: 'salvage', side, amount: 0, x: k.x, z: k.z, kind: k.kind });
+      return;
+    }
     const amount = Math.round(k.salt * this.boosts[side].versorgung.salvage);
     this.state.players[side].salt += amount;
     this.emit({ type: 'salvage', side, amount, x: k.x, z: k.z });
+  }
+
+  /** Mission: Wrack, das bleibt, bis es jemand birgt */
+  addWreck(kind: UnitKind, side: Side, at: Vec2, salt: number, flicken?: number): number {
+    const id = this.nextId++;
+    this.state.wrecks.set(id, { id, kind, side, x: at.x, z: at.z, heading: id * 2.4, salt, until: Number.MAX_SAFE_INTEGER, alt: true, ...(flicken === undefined ? {} : { flicken }) });
+    return id;
   }
 
   /** Mission: Computergegner ein- oder ausschalten */

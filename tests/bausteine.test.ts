@@ -403,3 +403,27 @@ describe('Bausteine für Thalvor', () => {
     for (const id of ids) expect(l.state.entities.get(id)?.x).toBe(g.state.entities.get(id)?.x);
   });
 });
+
+describe('Wracks und Kommandanten', () => {
+  const pionier: MissionDef['place'] = [{ side: 0, kind: 'pioniere', at: [-40, 0], tag: 'p' }], start = { player: 'keine', enemy: 'keine' } as const;
+  const birg = (w: World): void => { const k = [...w.state.wrecks.values()][0]!; expect(w.command(0, { type: 'salvage', ids: [marke(w, 'pioniere')[0]!.id], wreckId: k.id }).ok).toBe(true); };
+  it('ein geflicktes Wrack wird zum eigenen Fahrzeug und zählt für das Ziel', () => {
+    const w = probe({ player: 'varnholt', enemy: 'halmark', start, place: pionier, wracks: [{ kind: 'panzer', at: [-36, 0], flicken: 0.5, tag: 'k' }], objectives: [{ id: 'k', text: '', done: { type: 'geborgen', tag: 'k', count: 1 } }, ...LEER.objectives] });
+    birg(w); run(w, 25);
+    const u = marke(w, 'panzer')[0]!;
+    expect(u.hp).toBeGreaterThanOrEqual(u.maxHp * 0.45);
+    expect(w.state.wrecks.size).toBe(0);
+    expect(status(w, 'k')).toBe('erfuellt');
+  });
+  it('ein Missionswrack bleibt liegen, bis es jemand zerlegt, und bringt bei Krahl mehr Salz', () => {
+    const w = probe({ player: 'varnholt', chef: 'krahl', enemy: 'halmark', start, salt: 0, place: pionier, wracks: [{ kind: 'panzer', at: [-36, 0], salz: 100 }] });
+    run(w, 100);
+    expect(w.state.wrecks.size).toBe(1);
+    birg(w); run(w, 15);
+    expect(w.state.players[0].salt).toBe(140);
+  });
+  it('der Kommandant der Mission wirkt auf die eigenen Einheiten', () => {
+    const place: MissionDef['place'] = [{ side: 0, kind: 'haubitze', at: [-40, 0] }], reich = (w: World): number => marke(w, 'haubitze')[0]!.weapon!.range;
+    expect(reich(probe({ start, place, chef: 'vessin' }))).toBeCloseTo(reich(probe({ start, place })) * 1.15, 1);
+  });
+});

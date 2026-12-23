@@ -42,6 +42,14 @@ h1:focus-visible, h2:focus-visible { outline: none; }
 .sides [aria-selected="true"] { background: var(--glow); border-color: var(--brass); } @media (hover: hover) { .sides [aria-selected="false"]:hover { background: var(--raise); } }
 .camp-w { padding: 2px 2px; font-size: 15px; line-height: 1.45; color: var(--dim); } .camp-w h2 { margin: 0 0 3px; font: 700 22px/1.15 var(--head); color: var(--chalk); } .camp-w b { color: var(--chalk); font-weight: 600; } .camp-w p { max-width: 78ch; text-wrap: pretty; }
 .camp { display: grid; gap: 14px; }
+.wer { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; } .camp > .wer { grid-column: 1 / -1; }
+.wer button { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 6px 10px; text-align: left; border-radius: var(--r); background: rgba(23, 28, 37, .86); border: 1.5px solid transparent; }
+.wer .face, .wer .flag { flex: none; width: 44px; height: 44px; } .wer button > span:last-child { display: grid; gap: 2px; min-width: 0; } .wer b { font: 700 16px/1.1 var(--head); } .wer span span { font-size: 13px; line-height: 1.2; color: var(--dim); }
+.wer [aria-pressed="true"] { background: var(--glow); border-color: var(--brass); } .wer :disabled .face { filter: grayscale(1); opacity: .55; } .wer :disabled b { color: var(--dim); } @media (hover: hover) { .wer [aria-pressed="false"]:not(:disabled):hover { background: var(--raise); } }
+.akte { margin-top: 14px; padding: 12px; display: grid; gap: 8px; border-radius: var(--r); background: rgba(23, 28, 37, .86); font-size: 15px; } .akte h3 { margin: 0; display: flex; justify-content: space-between; gap: 10px; font: 700 17px/1.2 var(--head); } .akte h3 span { color: var(--dim); } .akte .pips { display: flex; grid-area: auto; }
+.akte summary { min-height: 40px; display: flex; align-items: center; cursor: pointer; font-weight: 600; color: var(--brass); }
+.fund { display: grid; gap: 4px; padding: 12px 14px; border: 1.5px dashed var(--pen); } .fund > span { font-size: 14px; } .fund b { font: 700 21px/1.15 var(--head); } .story-t .fund p { font-size: 16px; }
+.erzaehler { margin: 0; padding-left: 14px; border-left: 2px solid var(--brass); font-size: 16px; line-height: 1.5; color: var(--dim); text-wrap: pretty; }
 .sheet-p { padding: 8px 10px 10px;  }
 .print { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 0 2px 6px; font-size: 13px; line-height: 1.2; color: var(--pen2); } .print b { font: 700 14px/1.2 var(--head); color: var(--pen); white-space: nowrap; }
 /* Gradleiste am Kartenrand, abwechselnd schwarz und weiß wie auf gedruckten Geländekarten */
@@ -70,6 +78,7 @@ h1:focus-visible, h2:focus-visible { outline: none; }
 .medals.full { flex-wrap: wrap; gap: 6px 14px; color: var(--dim); font-size: 14px; } .medals.full li { display: flex; align-items: center; gap: 6px; } .medals.full li:not(.on) .ic { color: var(--mute); } .paper .medals.full li:not(.on) .ic { color: var(--pen2); } .medals.full .on { color: var(--chalk); } .medals.full .on .ic { color: var(--brass); }
 .tales { margin-top: 10px; } .tales .btn { flex: 0 1 auto; min-height: 44px; }
 @media (max-width: 699px) { .sides { gap: 6px; } .sides button { grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; gap: 6px; padding: 9px 4px 10px; text-align: center; } .sides .flag { width: 28px; height: 28px; } .side-t b { font-size: 17px; } .side-n { display: none; } .sides .pips { grid-area: auto; } .pips i { width: 8px; height: 13px; } }
+@media (max-width: 699px) { .wer button { flex-direction: column; justify-content: start; gap: 5px; padding: 7px 3px; text-align: center; } .wer b { font-size: 14px; hyphens: auto; } }
 @media (max-width: 480px) { .mis-b { padding-left: 12px; } .mis-b .btn { justify-self: stretch; } }
 @media (min-width: 900px), (orientation: landscape) { .camp { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); align-items: start; } .camp-w { grid-column: 1 / -1; } .sheet-p { position: sticky; top: 0; } }
 @media (orientation: landscape) and (max-height: 499px) { .camp { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .sides { margin-bottom: 10px; } .sides button { min-height: 48px; padding: 5px 10px; } .sides .flag { width: 26px; height: 26px; } .side-n { display: none; } }

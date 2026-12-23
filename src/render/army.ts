@@ -631,7 +631,7 @@ export class Army {
     const { map } = state, ruhe = Math.min(1, 12 / Math.max(state.wrecks.size, 1));
     for (const w of state.wrecks.values()) {
       if (w.x < vx0 - 3 || w.x > vx1 + 3 || w.z < vz0 - 3 || w.z > vz1 + 3 || state.fog[tileIndex(map, w.x, w.z)] !== 2) continue;
-      const rest = w.until - this.jetzt, alt = Math.max(WRECK_SECONDS - rest, 0), weg = clamp(1 - rest / 9, 0, 1), r = UNITS[w.kind].radius;
+      const rest = w.until - this.jetzt, alt = w.alt ? WRECK_SECONDS * 0.85 : Math.max(WRECK_SECONDS - rest, 0), weg = clamp(1 - rest / 9, 0, 1), r = UNITS[w.kind].radius;
       const y = heightAt(map, w.x, w.z), nx = (heightAt(map, w.x - r, w.z) - heightAt(map, w.x + r, w.z)) / (2 * r), nz = (heightAt(map, w.x, w.z - r) - heightAt(map, w.x, w.z + r)) / (2 * r);
       // leicht verkantet, eingesackt und zum Schluss im Sand verschwindend
       this.basis(w.x, y - 0.12 - weg * weg * 1.5, w.z, w.heading, nx + Math.sin(w.id * 2.3) * 0.1, nz + Math.cos(w.id * 3.1) * 0.1);
