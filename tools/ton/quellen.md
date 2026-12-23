@@ -38,14 +38,17 @@ Die Kennung eines Satzes entsteht aus Sprecher und Text. Wird ein Text geändert
 
 ## Musik
 
-Eigene Stücke. Das Menüstück ist in `bauen.py` notiert und mit FluidSynth und dem Klangsatz FluidR3 GM (MIT-Lizenz) gespielt.
+Das Menüstück ist ein eigenes Stück, in `bauen.py` notiert und mit FluidSynth und dem Klangsatz FluidR3 GM (MIT-Lizenz) gespielt.
 
-Die Musik der Partien steht in `musik/halmark.py`, `musik/varnholt.py` und `musik/thalvor.py`, je Volk 17 Teile: Ruhe, Spannung, Kampf, Krise (eigene Basis unter Beschuss oder fast verloren), Triumph (kurz vor dem Sieg), dazu Auftakt und zwei Schlussstücke. `musik/klang.py` errechnet Gitarren, Bässe, Synthesizer, Trommeln, Metallschläge und Raumhall selbst; Orchesterinstrumente kommen aus den Klangsätzen MuseScore General und FluidR3 GM (beide MIT-Lizenz).
+Die Musik der Partien (`musik/`) ist mit [ElevenLabs](https://elevenlabs.io) erzeugt (Modell `eleven_music_v2_5`, Dezember 2026), nur nach Beschreibungen von Stil, Tempo und Besetzung, ohne Namen von Stücken oder Musikern: Halmark Orchestermarsch (120 Schläge je Minute), Varnholt Metal mit Ambossen (104), Thalvor Elektronik mit Marschtrommeln (140). Je Volk 17 Teile: Ruhe, Spannung, Kampf, Krise (eigene Basis unter Beschuss oder fast verloren), Triumph (kurz vor dem Sieg), dazu Auftakt und zwei Schlussstücke.
+
+`musik/schneiden.py` schneidet die Aufnahmen auf dem Takt in Teile, bringt jede Lage auf ihre Lautstärke und hängt einen Nachklang an. Welche Takte welcher Teil sind, steht dort in `SCHNITT`. Der Auftakt, ein Takt Trommelwirbel, ist kein Stück von ElevenLabs, sondern aus der früheren, selbst notierten Musik übernommen (Klangsätze MuseScore General und FluidR3 GM, beide MIT-Lizenz). Diese steht samt Werkzeug in der Git-Geschichte (Commit 8b8e637).
 
 ```bash
-apt install ffmpeg fluidsynth fluid-soundfont-gm musescore-general-soundfont
-python3 -m venv v && v/bin/pip install numpy scipy mido pyloudnorm
-v/bin/python tools/ton/musik/bauen.py halmark          # ein Volk, einzelne Teile mit z. B. kampf1 dahinter
+python3 -m venv v && v/bin/pip install numpy scipy pyloudnorm     # dazu ffmpeg
+v/bin/python tools/ton/musik/schneiden.py <Ordner mit den Aufnahmen> halmark
 ```
+
+**Lizenz:** Erzeugt in einem bezahlten Monat (Creator). Nach den [Bedingungen für Musik](https://elevenlabs.io/eleven-music-model-specific-terms) (Fassung vom 9.10.2026) auch für ein verkauftes Spiel verwendbar, solange das Spiel insgesamt unter 500.000 $ Umsatz bleibt und sein Entwickler unter 1 Mio. $ im Jahr. Die Musikdateien in `src/render/ton/musik` sind nur Teil dieses Spiels und nicht zur Weiterverwendung freigegeben.
 
 Im Spiel erkennt `src/render/stimmung.ts` die Lage, `src/render/musik.ts` wechselt auf dem Takt zwischen den Teilen. Jede Datei beginnt mit einem unhörbar abgeschnittenen Knack als Startmarke, damit der Einsatz in jedem Browser genau stimmt.

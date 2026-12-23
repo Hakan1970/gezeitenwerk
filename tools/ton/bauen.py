@@ -1,5 +1,5 @@
 """Baut die Tondateien in src/render/ton. Nur nötig, wenn sich an Aufnahmen oder Menümusik etwas ändern soll.
-Die Funksprüche baut tools/ton/schneiden.py, die Musik der Partien tools/ton/musik/bauen.py.
+Die Funksprüche baut tools/ton/schneiden.py, die Musik der Partien schneidet tools/ton/musik/schneiden.py.
 
   python3 -m venv v && v/bin/pip install mido numpy    (dazu ffmpeg, fluidsynth und fluid-soundfont-gm)
   v/bin/python tools/ton/bauen.py <Arbeitsordner> [effekte] [umgebung] [musik]
@@ -194,7 +194,7 @@ def umgebung():
     sprite('umgebung/rufe', ((n, f()) for n, f in RUFE.items()), '56k')
 
 
-# ---- Menümusik (die Musik der Partien baut musik/bauen.py): eigenes Stück, gespielt vom Orchester des General-MIDI-Klangsatzes ----
+# ---- Menümusik (die Musik der Partien schneidet musik/schneiden.py): eigenes Stück, gespielt vom Orchester des General-MIDI-Klangsatzes ----
 STREICHER, CELLO, BASS, HORN, CHOR, PAUKE, HARFE = 48, 42, 43, 60, 52, 47, 46
 
 
