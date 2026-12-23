@@ -76,6 +76,11 @@ def neu(name, versuch, dauer=9.0, ab=0.0, weich=False, filt=''):
     return laut(x)
 
 
+def bisher(name):
+    """Klang aus der Zeit vor den ElevenLabs-Aufnahmen, der besser gefiel: unverändert aus der alten effekte.mp3 geschnitten"""
+    return lade(f'{WORK}/roh/{name}_alt.flac')
+
+
 def dazu(x, y, anteil):
     """zwei Klänge übereinander, y leiser"""
     z = np.zeros(max(len(x), len(y)), 'f4')
@@ -104,7 +109,7 @@ EFFEKTE = {
     # Handwaffen und leichte Waffen
     'gewehr1': lambda: neu('gewehr', 2, 0.6), 'gewehr2': lambda: neu('gewehr', 1, 0.6), 'gewehr3': lambda: neu('gewehr', 3, 0.6),
     'mg': lambda: neu('mg', 2, filt=TIEF), 'gedaempft': lambda: neu('gedaempft', 2, 0.35), 'scharf': lambda: neu('scharf', 1, 1.9), 'kanone': lambda: neu('kanone', 3, 0.9),
-    'flak': lambda: neu('flak', 3, filt='highpass=f=100'), 'flakburg': lambda: neu('flakburg', 2), 'bordkanone': lambda: neu('bordkanone', 2), 'flamme': lambda: neu('flamme', 1),
+    'flak': lambda: bisher('flak'), 'flakburg': lambda: neu('flakburg', 2), 'bordkanone': lambda: neu('bordkanone', 2), 'flamme': lambda: neu('flamme', 1),
     # Raketen
     'rakete': lambda: dazu(neu('rakete', 2), neu('kleinrakete', 1), 0.4), 'kleinrakete': lambda: neu('kleinrakete', 3), 'jetrakete': lambda: neu('jetrakete', 3, 1.4), 'werfer': lambda: neu('werfer', 2, 1.1),
     # schwere Waffen
