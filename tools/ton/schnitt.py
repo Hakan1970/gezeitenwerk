@@ -1,5 +1,5 @@
 """Gemeinsames Werkzeug zum Schneiden: hören, Sätze zuordnen, Stille finden, Funkgerät. Für schneiden.py und geschichte_schneiden.py."""
-import difflib, re, subprocess
+import difflib, json, os, re, subprocess
 import numpy as np
 from faster_whisper import WhisperModel
 
@@ -36,6 +36,18 @@ def hoere(x16):
     ohr = ohr or WhisperModel('small', compute_type='int8', cpu_threads=2)
     seg = ohr.transcribe(np.concatenate([x16, np.zeros(8000, 'f4')]), language='de', beam_size=5, word_timestamps=True, condition_on_previous_text=False)[0]
     return [(w.word, w.start, w.end) for s in seg for w in s.words]
+
+
+def gehoert(ordner, datei):
+    """wie hoere(); das dauert, deshalb liegt das Ergebnis danach neben der Aufnahme"""
+    f = f'{ordner}/gehoert/{datei[:-4]}.json'
+    if not os.path.exists(f):
+        os.makedirs(os.path.dirname(f), exist_ok=True); w = hoere(lade(f'{ordner}/{datei}', 16000))
+        json.dump(w, open(f, 'w'), ensure_ascii=False, default=float)
+    w = json.load(open(f))
+    # in der Stille am Ende hört whisper gern einen Abspann aus dem Fernsehen
+    ende = next((i for i, x in enumerate(w) if x[0].strip() == 'Untertitel' and i > len(w) - 12), len(w))
+    return w[:ende]
 
 
 def zuordnen(texte, woerter):

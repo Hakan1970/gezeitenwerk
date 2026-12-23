@@ -1,10 +1,10 @@
 // Gesprochene Geschichte im echten Browser: Erzähler, Briefing, Zwischenszene und Funk sprechen den Satz, der dasteht.
-// MISSION=kaltjoch node e2e/geschichte.mjs
+// Spielt die erste Mission von Halmark an: node e2e/geschichte.mjs
 import { launch, ready, url } from './helfer.mjs';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
-const mission = process.env.MISSION ?? 'kaltjoch', ordner = new URL('../src/render/ton/geschichte/', import.meta.url);
+const mission = 'weisse-pfanne', ordner = new URL('../src/render/ton/geschichte/', import.meta.url);
 const liste = JSON.parse(readFileSync(new URL('geschichte.json', ordner)));
 const zeilen = JSON.parse(execFileSync('node', [new URL('../tools/ton/geschichte.mjs', import.meta.url).pathname], { maxBuffer: 1e8 }));
 // Eine Aufnahme erkennt man an Länge und Prüfsumme
@@ -46,8 +46,8 @@ await page.getByRole('button', { name: 'Überspringen' }).click();
 z = await kommt(async (x) => x.wo === 'funk' && await gleich('.radio-t > span')(x), 90);
 check('Funkspruch wird gesprochen', !!z, z?.text.slice(0, 60));
 await page.waitForTimeout(700); await page.keyboard.press('Escape'); await page.waitForTimeout(400);
-const halt = await page.evaluate(() => window.__ges.start.length); await page.waitForTimeout(1500);
-check('in der Pause redet niemand', (await page.evaluate(() => window.__ges.start.length)) === halt);
+const halt = (await gesagt()).length; await page.waitForTimeout(1500);
+check('in der Pause redet niemand', (await gesagt()).length === halt);
 check('eigener Regler für Stimmen', await page.getByRole('slider', { name: 'Stimmen' }).isVisible());
 await page.getByRole('button', { name: 'Weiter', exact: true }).click(); await page.waitForTimeout(400);
 z = (await gesagt()).at(-1); check('danach spricht er an derselben Stelle weiter', z?.ab > 0.3, `${z?.ab?.toFixed(2)} s`);

@@ -10,7 +10,7 @@ entpackt immer nur den Satz, der gerade dran ist.
 import json, os, re, subprocess, sys
 import numpy as np
 from geschichte import sprechbar, zeilen_alle
-from schnitt import SR, gleich, hoere, lade, leiseste, rand, funkgeraet, zuordnen, FUNK
+from schnitt import SR, gehoert, gleich, lade, leiseste, rand, funkgeraet, zuordnen, FUNK
 
 ORDNER = sys.argv[1]
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../src/render/ton/geschichte')
@@ -33,14 +33,6 @@ def klar(y):
     return y.astype('f4')
 
 
-def woerter_von(datei, x16):
-    """Hören dauert, das Ergebnis liegt deshalb neben der Aufnahme"""
-    f = f'{ORDNER}/gehoert/{datei[:-4]}.json'
-    if not os.path.exists(f):
-        os.makedirs(os.path.dirname(f), exist_ok=True); w = hoere(x16); json.dump(w, open(f, 'w'), ensure_ascii=False, default=float)
-    return json.load(open(f))
-
-
 def mp3(y, tempo=1.0):
     f = ['-af', f'atempo={tempo:.3f}'] if tempo > 1 else []
     return subprocess.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', *f, '-ar', '24000', '-c:a', 'libmp3lame', '-b:a', '40k', '-map_metadata', '-1', '-id3v2_version', '0', '-write_xing', '0', '-f', 'mp3', '-'],
@@ -54,12 +46,12 @@ if __name__ == '__main__':
         ids_da = [i for i in ids if i in nach_id]
         if ids_da != ids: print(f'{datei}: {len(ids) - len(ids_da)} Zeilen haben inzwischen einen anderen Text, Aufnahme übersprungen'); continue
         texte = [sprechbar(nach_id[i]['text']) for i in ids]
-        x16 = lade(f'{ORDNER}/{datei}', 16000); woerter = woerter_von(datei, x16); teile = zuordnen(texte, woerter)
+        x16 = lade(f'{ORDNER}/{datei}', 16000); woerter = gehoert(ORDNER, datei); teile = zuordnen(texte, woerter)
         schnitt = [0, *(leiseste(x16, woerter[k - 1][2], woerter[k][1]) for _, k in teile[:-1]), len(x16) / 16000]
         roh = {f: lade(f'{ORDNER}/{datei}', SR, f) for f in (FUNK, KLAR)}
         for n, (i, (j, k)) in enumerate(zip(ids, teile)):
-            z = nach_id[i]; gehoert = ''.join(w[0] for w in woerter[j:k]).strip(); g = gleich(texte[n], gehoert)
-            if g < 0.88: print(f'prüfen ({g:.2f}) {datei} {i}: „{texte[n]}“ gehört: „{gehoert}“')
+            z = nach_id[i]; wort = ''.join(w[0] for w in woerter[j:k]).strip(); g = gleich(texte[n], wort)
+            if g < 0.88: print(f'prüfen ({g:.2f}) {datei} {i}: „{texte[n]}“ gehört: „{wort}“')
             y = rand(roh[FUNK if ist_funk(z) else KLAR][int(schnitt[n] * SR):int(schnitt[n + 1] * SR)])
             # das übersteuerte Funkgerät klingt bei gleichem Pegel lauter als eine klare Stimme
             fertig[i] = funkgeraet(y, n) * 0.55 if ist_funk(z) else klar(y)

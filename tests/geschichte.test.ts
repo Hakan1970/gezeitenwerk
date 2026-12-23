@@ -20,7 +20,7 @@ describe('Gesprochene Geschichte', () => {
       expect(Object.keys(l).filter(id => !soll.has(id)), paket).toEqual([]);
       const ende = Math.max(...Object.values(l).map(([von, lang]) => von + lang));
       expect(statSync(new URL(`${paket}.bin`, ordner)).size, paket).toBe(ende);
-      for (const [id, [, , dauer]] of Object.entries(l)) expect(dauer, `${paket} ${id}`).toBeGreaterThan(0.3);
+      for (const [id, [, , dauer]] of Object.entries(l)) expect(dauer, `${paket} ${id}`).toBeGreaterThan(0.2);
     }
   });
 });

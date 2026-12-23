@@ -21,6 +21,7 @@ function load(): Settings {
     return {
       volume: typeof r.volume === 'number' && r.volume >= 0 && r.volume <= 1 ? r.volume : base.volume,
       music: typeof r.music === 'number' && r.music >= 0 && r.music <= 1 ? r.music : base.music,
+      voice: typeof r.voice === 'number' && r.voice >= 0 && r.voice <= 1 ? r.voice : base.voice,
       // Stände von vor „auto“ (ohne fps) tragen die alte Vorgabe, die niemand gewählt hat
       quality: r.quality && ['auto', 'niedrig', 'mittel', 'hoch'].includes(r.quality) && !(r.fps === undefined && r.quality === (coarse ? 'mittel' : 'hoch')) ? r.quality : base.quality,
       stufe: Number.isInteger(r.stufe) ? r.stufe! : null, fps: r.fps === 30 ? 30 : 60,

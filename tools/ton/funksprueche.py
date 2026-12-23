@@ -11,17 +11,17 @@ STIMMEN = {
     'halmark': {
         'wache': ('Florian', '9v1srkyhLnnvaPTvSZ4z'), 'auge': ('Christoph', 'ndyktyz9kUWVz5ifOP2H'), 'jaeger': ('Philipp', 'FFxOzjvwsscARJlhbn9n'),
         'pionier': ('Bob', 'VyTD35PiSzuJT9snRWkx'), 'bau': ('Joerg', '4LGl9vcIlBA26XGSPOpo'), 'fahrer': ('Christian', 'crSbS9ABBBabUbnpWzT3'),
-        'panzer': ('Leonard Berger', 'Lpl4mdZ3QP3R1V6iShDZ'), 'geschuetz': ('Erich Steiner', 'FZI9WIiKSX4Tc340NLfq'), 'pilot': ('Annika', '4iNvKTplcvykAhCiMnqz'), 'leitstelle': ('Clara West', 'p3PXBllUMbQE3CpehWbA'),
+        'panzer': ('Leonard Berger', 'Lpl4mdZ3QP3R1V6iShDZ'), 'geschuetz': ('Erich Steiner', 'FZI9WIiKSX4Tc340NLfq'), 'pilot': ('Annika', '4iNvKTplcvykAhCiMnqz'), 'elite': ('Konrad', 'NlRO8ABjJNJNYaRaLiPJ'), 'leitstelle': ('Clara West', 'p3PXBllUMbQE3CpehWbA'),
     },
     'varnholt': {
         'kumpel': ('Kalle', 'LvlM6UD7pLIgPGDeuuxU'), 'brecher': ('Ragnar', '09BJBPASOGbr1evokbCu'), 'geschuetz': ('Sascha', 'YODngxkEJz04zlzfimkg'),
         'pionier': ('Dr.zerK', 'okzH9UkgTIRGZ8GLsj40'), 'bau': ('Willy Lübke', 'U2swAVvmpE98PJAkPUMP'), 'fahrer': ('Darius', 'GPj7TWARaf5fPNhxhOI6'),
-        'panzer': ('Hans', '43H9TfBpRZiNdzjX9Acg'), 'koloss': ('Bob Stone', '7117nLVxWojWGtjKLEHz'), 'pilot': ('Lola, Action', 'KzAyD2tTf9r77ytc2bYC'), 'leitstelle': ('Tessa Dorn', 'oc0M07Py5aq6uqLaDMew'),
+        'panzer': ('Hans', '43H9TfBpRZiNdzjX9Acg'), 'koloss': ('Bob Stone', '7117nLVxWojWGtjKLEHz'), 'pilot': ('Lola, Action', 'KzAyD2tTf9r77ytc2bYC'), 'elite': ('Wolf Spencer', '2OcnG4mH3jIMtWz3vKus'), 'leitstelle': ('Tessa Dorn', 'oc0M07Py5aq6uqLaDMew'),
     },
     'thalvor': {
         'werkschutz': ('Alexander', 'A4Yn8VXRxdefW577r0SK'), 'soeldner': ('Tim Talker', 'nNYsW9btUgH3ncgkfzdY'), 'schatten': ('Eva Noir', '4MuEX3QivfST6ceCzwHf'),
         'pionier': ('Kerstin', 'P2ygBICzuOljdRNfs7RT'), 'bau': ('Arne', 'h3fJkmTyJWLly2vQcTOA'), 'fahrer': ('Benni', 'phYFnUf42IOdIU4OIa1X'),
-        'panzer': ('Tobias', 'eXhTUjcG8xueVRISdiBv'), 'pilot': ('Evelyn Frost', 'UgLbI8Rx0pbkhjxOi143'), 'leitstelle': ('Nina Berg', 'zLd785CYtzW2Wndqs0Wx'),
+        'panzer': ('Tobias', 'eXhTUjcG8xueVRISdiBv'), 'pilot': ('Evelyn Frost', 'UgLbI8Rx0pbkhjxOi143'), 'elite': ('Leo', 'czb8zR3V35utWZxvKd9a'), 'leitstelle': ('Nina Berg', 'zLd785CYtzW2Wndqs0Wx'),
     },
 }
 
@@ -49,6 +49,10 @@ SPRUECHE = {
         'fahrer': {
             'laster': {'wahl': ['Förderlaster hört.', 'Ladefläche ist leer.'], 'los': ['Kleiner Gang, ich komme.', 'Bin unterwegs.'], 'salz': ['Ich hole die nächste Ladung.', 'Salz für die Pässe.', 'Fahre zum Salzfeld.'], 'beschuss': ['Laster unter Beschuss, ich brauche Hilfe!']},
             'werkstatt': {'wahl': ['Rüstwagen hier.'], 'los': ['Ersatzteile sind unterwegs.'], 'werkzeug': ['Haube auf, wir sehen nach.', 'Dichtung neu, weiter geht es.']},
+            'lkw': {'wahl': ['Lastwagen hört.', 'Pritsche ist frei.'], 'los': ['Aufsitzen, wir fahren.', 'Festhalten, es wird steil.'], 'feuer': ['Feuert von der Pritsche!']},
+        },
+        'elite': {
+            'elite': {'wahl': ['Elitetrupp steht.', 'Vier Mann, kein Wort zu viel.', 'Zeigen Sie uns die schwere Seite.'], 'los': ['Wir sind schon halb oben.', 'Niemand hört uns kommen.'], 'feuer': ['Zwei links, zwei rechts, Feuer!', 'Kein Schuss daneben!'], 'erobern': ['Den Wagen nehmen wir mit.', 'Fahrer raus, wir übernehmen.']},
         },
         'panzer': {
             'panzer': {'wahl': ['Panzer steht bereit.', 'Turm besetzt, Luke zu.'], 'los': ['Kette läuft.', 'Wir fahren in Stellung.'], 'feuer': ['Ziel erfasst, Schuss!', 'Laden, richten, Feuer!', 'Stellung halten und schießen!'], 'beschuss': ['Treffer an der Wanne!', 'Die Panzerung hält, noch.']},
@@ -95,6 +99,10 @@ SPRUECHE = {
         'fahrer': {
             'laster': {'wahl': ['Laster hört, was brauchst du?', 'Der Diesel läuft.', 'Kipper ist leer.'], 'los': ['Ich fahre los.', 'Bin gleich da.', 'Die Straße kenne ich.'], 'salz': ['Ich hole neues Salz.', 'Das wird eine volle Fuhre.', 'Zur Salzpfanne, alles klar.'], 'beschuss': ['Hilfe, die schießen auf meinen Laster!', 'Ich habe nur Salz geladen!']},
             'werkstatt': {'wahl': ['Rüstwagen hier, zeig her.'], 'los': ['Ich komme mit dem großen Kasten.'], 'werkzeug': ['Haben wir nicht, bauen wir.', 'Noch eine Schraube, dann rollt er.']},
+            'lkw': {'wahl': ['Mannschaftswagen, wer will mit?', 'Hinten ist noch Platz.'], 'los': ['Festhalten da hinten!', 'Ich fahre, ihr schiebt.'], 'feuer': ['Schießt von der Ladefläche, Jungs!']},
+        },
+        'elite': {
+            'elite': {'wahl': ['Die alte Garde hört.', 'Wir haben schon Schlimmeres ausgegraben.', 'Vier Mann, vier Dickschädel.'], 'los': ['Aus dem Weg, wir machen das.', 'Das erledigen wir vor der Pause.'], 'feuer': ['Zeigt ihnen, wie man arbeitet!', 'Drauf, bis nichts mehr wackelt!'], 'erobern': ['Der gehört jetzt der Grube.', 'Schlüssel steckt, prima.']},
         },
         'panzer': {
             'panzer': {'wahl': ['Panzer hört.', 'Vierzig Tonnen, gut gelaunt.'], 'los': ['Aus dem Weg, wir rollen.', 'Ketten durch den Schotter.'], 'feuer': ['Dicke Granate, Feuer!', 'Den drücken wir platt!', 'Rohr heiß, weiter!'], 'beschuss': ['Hat da wer geklopft?', 'Das gibt eine Beule!']},
@@ -136,6 +144,10 @@ SPRUECHE = {
         'fahrer': {
             'laster': {'wahl': ['Frachtdienst hört.', 'Laderaum ist frei.'], 'los': ['Ich nehme die Schnellstraße.', 'Fahrt ist eingetragen.'], 'salz': ['Eine Ladung Salz, notiert.', 'Ich fahre die Salztour.', 'Fracht wird abgeholt.'], 'beschuss': ['Überfall auf den Frachtdienst!']},
             'werkstatt': {'wahl': ['Rüstwagen, Pannendienst.'], 'los': ['Hilfe ist in Kürze vor Ort.'], 'werkzeug': ['Ersatzteil ist auf Lager.', 'Inspektion läuft.']},
+            'lkw': {'wahl': ['Personentransport, bitte einsteigen.', 'Vier Plätze, alle versichert.'], 'los': ['Nächster Halt: vorne.', 'Bitte während der Fahrt nicht aussteigen.'], 'feuer': ['Alle Fahrgäste, Feuer!']},
+        },
+        'elite': {
+            'elite': {'wahl': ['Sonderabteilung, wir hören.', 'Unser Stundensatz ist geheim.', 'Vier Spezialisten, eine Rechnung.'], 'los': ['Termin ist bestätigt.', 'Wir waren nie hier.'], 'feuer': ['Auftrag wird ausgeführt!', 'Vertrag gekündigt, Feuer!'], 'erobern': ['Fahrzeug geht in Firmenbesitz über.', 'Leasing übernommen.']},
         },
         'panzer': {
             'panzer': {'wahl': ['Schwerer Werkschutz.', 'Panzer ist frisch gewartet.'], 'los': ['Schwertransport rollt.', 'Fahrspur räumen.'], 'feuer': ['Rechnung kommt sofort!', 'Hindernis voraus, Feuer!', 'Letzte Mahnung!'], 'beschuss': ['Lackschaden!', 'Wir nehmen Treffer!']},

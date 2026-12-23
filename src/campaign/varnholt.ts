@@ -396,12 +396,12 @@ export const VARNHOLT: MissionDef[] = [
           { type: 'gleisbruch', id: 'g1', ab: 0.37 }, { type: 'gleisbruch', id: 'g2', ab: 0.62 }, { type: 'weiche', gleis: 'tot', an: true },
         ],
         bilder: [
-          { dauer: 6, blick: { zug: '904', versatz: 34 }, nach: { zug: '904', versatz: 4 }, dist: [26, 20], neigung: [20, 18], drehung: [60, 35] },
+          { dauer: 7.4, blick: { zug: '904', versatz: 34 }, nach: { zug: '904', versatz: 4 }, dist: [26, 20], neigung: [20, 18], drehung: [60, 35] },
           { dauer: 6.6, blick: [0, -27], dist: [46, 40], neigung: [36, 34], drehung: [15, 0] },
         ],
         zeilen: [
           { ab: 0.5, speaker: 'jaro', text: 'Hier Zug 904, mit Lokführer. Dreihundert Leute an Bord, und keiner weint. Noch nicht.' },
-          { ab: 6.2, speaker: 'grat', text: 'Dort vorn fehlt ein Stück Gleis. Pioniere zu mir, der Rest macht den Platz frei.' },
+          { ab: 7.6, speaker: 'grat', text: 'Dort vorn fehlt ein Stück Gleis. Pioniere zu mir, der Rest macht den Platz frei.' },
         ],
       },
       {
