@@ -40,7 +40,7 @@ export const BEFEHLE: Befehl[] = [
     when: (_c, _us, b) => !!superOf(b), run: (c, b) => { const id = superOf(b); if (id) c.usePower(id); }, on: c => !!c.aiming && c.aiming === superOf(c.building()), why: c => { const id = superOf(c.building()); return id ? c.whyNotPower(id) : ''; } },
   { id: 'angriff', icon: 'angriff', label: 'Angriff', title: 'Angriffsmarsch', key: 'A', info: 'Rückt vor und bekämpft alles auf dem Weg.',
     when: (_, us) => us.some(armed), run: c => c.setMode('attack', c.touch), on: c => c.mode === 'attack' },
-  { id: 'reparatur', icon: 'reparieren', label: 'Reparatur', title: 'Reparieren und erobern', key: 'F', info: 'Danach ein beschädigtes eigenes Ziel oder ein gegnerisches Gebäude wählen. Rechtsklick darauf geht auch direkt.',
+  { id: 'reparatur', icon: 'reparieren', label: 'Reparatur', title: 'Reparieren und erobern', key: 'F', info: 'Danach ein beschädigtes eigenes Ziel, ein gegnerisches Gebäude oder einen markierten Arbeitsort der Mission wählen. Rechtsklick darauf geht auch direkt.',
     when: (_, us) => us.some(mender), run: c => c.setMode('repair'), on: c => c.mode === 'repair' },
   { id: 'aussteigen', icon: 'aussteigen', label: 'Aussteigen', key: 'G', info: 'Alle Trupps an Bord steigen aus.',
     when: load, run: c => c.hop() },

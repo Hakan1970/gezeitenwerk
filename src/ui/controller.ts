@@ -1,4 +1,5 @@
 import { AUSBAU, BUILDINGS, FACTIONS, POWERS, TECH_COST, UNITS, boostOf, SEATS, buildsKind, costOf, defOf, isSuper, isUnitKind, liftOf, isSonderbau, madeAt, unitsOf, type Werk } from '../shared/data';
+import { missionById } from '../campaign/missions';
 import { heightAt, tileIndex } from '../shared/terrain';
 import type { Funk, BuildingKind, Command, Entity, FactionId, House, Kind, PowerId, ResourcePoint, SaltNode, Side, TechId, UIContext, UnitKind, Vec2, Wreck } from '../shared/types';
 import type { Cam } from './camera';
@@ -366,6 +367,17 @@ export class Controller {
       if (this.mode === 'repair') { this.mode = 'normal'; this.changed(); }
       return true;
     }
+    const werk = g && !am && (this.mode === 'repair' ? !patient : this.mode === 'normal' && !p.enemy && !p.wreck && !patient) ? this.werkplatz(g) : null;
+    if (werk) {
+      const crew = us.filter(pionier), rest = us.filter(e => !pionier(e));
+      if (this.send({ type: 'move', ids: ids(crew), to: { x: werk.x, z: werk.z } })) {
+        this.ordered(werk, 'repair');
+        this.notify('Pioniere arbeiten hier, solange sie im Kreis stehen.');
+      }
+      if (rest.length && this.mode === 'normal') this.send({ type: 'move', ids: ids(rest), to: g! });
+      if (this.mode === 'repair') { this.mode = 'normal'; this.changed(); }
+      return true;
+    }
     if (this.mode === 'repair') {
       if (!patient) { this.fail('Hier ist nichts zu reparieren und nichts zu erobern.'); return true; }
       if (!menders.length) { this.fail('Eine Einheit kann sich nicht selbst reparieren.'); return true; }
@@ -412,6 +424,18 @@ export class Controller {
     }
     if (am && !this.sticky) { this.mode = 'normal'; this.changed(); }
     return true;
+  }
+
+  /** Offenes Missionsziel an dieser Stelle, an dem gewählte Pioniere arbeiten sollen */
+  werkplatz(g: Vec2): { x: number; z: number; r: number } | null {
+    const ms = this.state.mission;
+    if (!ms || !this.units().some(pionier)) return null;
+    const def = missionById(ms.id);
+    for (const o of ms.objectives) {
+      const m = o.marker, d = def?.objectives.find(q => q.id === o.id)?.done;
+      if (m && o.status === 'offen' && d?.type === 'arbeit' && d.kind === 'pioniere' && Math.hypot(g.x - m.x, g.z - m.z) <= m.r + 1) return m;
+    }
+    return null;
   }
 
   /** Neutrales Haus besetzen: die nächsten Trupps gehen hinein, der Rest rückt nach. Falsch bei Ruinen, dann gilt der Laufbefehl. */
