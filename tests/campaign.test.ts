@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Condition, MissionDef, Spot } from '../src/campaign/types';
-import { CHAPTERS, MISSIONS } from '../src/campaign/missions';
+import { EPILOG } from '../src/campaign/epilog';
+import { CHAPTERS, MISSIONS, missionById } from '../src/campaign/missions';
 import { FACTIONS, isUnitKind } from '../src/shared/data';
 import type { Difficulty, Vec2 } from '../src/shared/types';
 import { flood } from '../src/sim/map';
@@ -128,6 +129,16 @@ describe.each(MISSIONS.map((m) => [m.id, m] as const))('Mission %s', (_, m) => {
 it.each(MISSIONS.filter((m) => m.triggers.some((t) => t.actions.some((a) => a.type === 'frage'))).map((m) => m.id))('%s lässt sich auch mit der anderen Antwort gewinnen', (id) => {
   expect(playMission(id, 'leicht', 2400, false, [], 0).won).toBe(true);
 }, 60000);
+
+it('die gemeinsame Schlussszene läuft durch und endet von selbst', () => {
+  expect(missionById(EPILOG.id)).toBe(EPILOG);
+  const w = new World({ seed: EPILOG.seed, difficulty: 'leicht', mission: EPILOG.id }), s = EPILOG.szenen![0]!, lang = s.bilder.reduce((n, b) => n + b.dauer, 0);
+  run(w, 2);
+  expect(w.state.mission!.szene?.id).toBe('morgen');
+  s.zeilen.forEach((z, i) => expect((s.zeilen[i + 1]?.ab ?? lang) - z.ab).toBeGreaterThanOrEqual(Math.min(1.2 + z.text.length / 26, 5)));
+  run(w, lang);
+  expect(w.state.winner).toBe(0);
+});
 
 it('auf normal gewinnt der Test-Bot mindestens acht Missionen', () => {
   const runs = MISSIONS.map((m) => ({ id: m.id, ...playMission(m.id, 'normal') }));

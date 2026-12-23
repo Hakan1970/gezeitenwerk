@@ -1,10 +1,11 @@
 import { CHAPTERS } from '../campaign/missions';
+import { EPILOG } from '../campaign/epilog';
 import { FACTIONS } from '../shared/data';
 import { chartSvg, frameFor, toChart } from './chart';
 import { attr, cls, h, mmss } from './dom';
 import { handText, handWidth, ring } from './hand';
 import { icon } from './icons';
-import { chapterOf, currentMission, doneIn, finished, introSeen, lastChapter, lockOf, medals, sawIntro } from './progress';
+import { allesGeschafft, chapterOf, currentMission, doneIn, finished, introSeen, lastChapter, lockOf, medals, sawIntro } from './progress';
 import { medalRow, screen, type Nav, type Route } from './screen';
 import { flag, sicon } from './screen-icons';
 
@@ -24,6 +25,9 @@ export function toMission(id: string): Route {
   const c = chapterOf(id);
   return c.missions[0]?.id === id && !introSeen(c.id) ? { s: 'story', chapter: c.id, part: 'intro' } : { s: 'briefing', mission: id };
 }
+
+/** gemeinsame Schlussszene aller drei Kampagnen */
+const schlussszene = (): Route => ({ s: 'game', mode: 'kampagne', opts: { seed: EPILOG.seed, difficulty: 'leicht', player: EPILOG.player, enemy: EPILOG.enemy, mission: EPILOG.id } });
 
 export function buildCampaign(nav: Nav, r: Extract<Route, { s: 'campaign' }>): HTMLElement {
   const tabs = h('div', { class: 'sides', role: 'tablist', 'aria-label': 'Kampagnen' }), stage = h('div', { class: 'camp', role: 'tabpanel' });
@@ -66,7 +70,8 @@ export function buildCampaign(nav: Nav, r: Extract<Route, { s: 'campaign' }>): H
       h('div', { class: 'camp-l' }, h('ol', { class: 'missions' }, ...rows),
         h('div', { class: 'row tales' },
           h('button', { type: 'button', class: 'btn quiet', click: () => nav.go({ s: 'story', chapter: ch.id, part: 'intro' }) }, icon('buch'), h('span', {}, 'Einleitung lesen')),
-          finished(ch) ? h('button', { type: 'button', class: 'btn quiet', click: () => nav.go({ s: 'story', chapter: ch.id, part: 'outro' }) }, icon('buch'), h('span', {}, 'Ausgang lesen')) : null)));
+          finished(ch) ? h('button', { type: 'button', class: 'btn quiet', click: () => nav.go({ s: 'story', chapter: ch.id, part: 'outro' }) }, icon('buch'), h('span', {}, 'Ausgang lesen')) : null,
+          allesGeschafft() ? h('button', { type: 'button', class: 'btn prime', click: () => nav.go(schlussszene()) }, h('span', {}, 'Schlussszene ansehen'), sicon('weiter')) : null)));
   }
   CHAPTERS.forEach((c, i) => {
     const n = doneIn(c), all = c.missions.length, t = h('button', {
@@ -87,14 +92,16 @@ export function buildStory(nav: Nav, r: Extract<Route, { s: 'story' }>): HTMLEle
   const intro = r.part === 'intro', begin = intro && lockOf(first.id) === 'offen';
   // Nach dem Ende bietet sich die erste Seite an, die man noch nicht zu Ende gespielt hat
   const next = intro ? undefined : CHAPTERS.find(c => c !== ch && !finished(c));
+  const ende = !intro && allesGeschafft();
   const pic = h('div', { class: 'story-p', 'aria-hidden': 'true' });
   pic.innerHTML = chartSvg(frameFor(ids), { ids, done: intro ? 0 : ids.length });
   const on = () => {
     if (intro) sawIntro(ch.id);
     if (begin) nav.swap({ s: 'briefing', mission: first.id });
+    else if (ende) nav.path({ s: 'campaign' }, schlussszene());
     else if (next) nav.path({ s: 'campaign', chapter: next.id });
     else nav.back();
   };
   return screen(nav, intro ? `Kampagne ${name}` : `Kampagne ${name} abgeschlossen`, 'story', [h('div', { class: 'story-c paper', style: `--c:${FACTIONS[ch.player].color}` }, pic, h('div', { class: 'story-t' }, h('h2', {}, flag(ch.player), h('span', {}, ch.title)), h('p', {}, intro ? ch.intro : ch.outro),
-    h('button', { type: 'button', class: 'btn prime big', click: on }, h('span', {}, begin ? 'Zum ersten Briefing' : next ? `Weiter mit ${FACTIONS[next.player].name}` : 'Zur Karte'), sicon('weiter'))))]);
+    h('button', { type: 'button', class: 'btn prime big', click: on }, h('span', {}, begin ? 'Zum ersten Briefing' : ende ? 'Zur Schlussszene' : next ? `Weiter mit ${FACTIONS[next.player].name}` : 'Zur Karte'), sicon('weiter'))))]);
 }

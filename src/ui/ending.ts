@@ -1,4 +1,5 @@
 import { missionById, nextMission } from '../campaign/missions';
+import { EPILOG } from '../campaign/epilog';
 import { CHEFS, FACTIONS } from '../shared/data';
 import type { GameState, UIContext } from '../shared/types';
 import { talk } from './briefing';
@@ -31,6 +32,9 @@ export function ending(ctx: UIContext, ses: Session, won: boolean, got: Medals |
       h('p', { class: 'lead' }, won ? `Du hast ${foe} in ${time} Minuten geschlagen.` : `Gegen ${foe} hast du ${time} Minuten durchgehalten.`), table, strengthChart(st, log.samples()),
       h('div', { class: 'row' }, button('Zum Menü', '', ctx.onMenu), camp ? button('Zur Kampagne', 'prime', ctx.onCampaign, 'play') : again(true)));
   }
+  if (m === EPILOG) return dialog(ctx.root, 'Ende', 'end won',
+    h('p', { class: 'lead' }, 'Du hast alle drei Seiten der Strecke gesehen. Der Zug fährt wieder, und niemand hat ihn angehalten.'),
+    h('div', { class: 'row' }, button('Noch einmal ansehen', '', () => ctx.onRestart(ctx.opts), 'play'), button('Zur Karte', 'prime', ctx.onCampaign)));
   if (!won) {
     const failed = st.mission?.objectives.find(o => o.status === 'gescheitert' && !o.optional);
     return dialog(ctx.root, 'Mission gescheitert', 'end lost debrief',
