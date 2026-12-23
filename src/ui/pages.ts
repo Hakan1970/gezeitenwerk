@@ -3,7 +3,7 @@ import { h } from './dom';
 import { icon, kindIcon } from './icons';
 import { TUTORIAL } from './menu';
 import { nationLex, nationPick } from './nation';
-import { edgeScroll, howTo, quality, speed, sure, music, voice, volume } from './overlay';
+import { edgeScroll, graphics, howTo, speed, sure, music, voice, volume } from './overlay';
 import { anyProgress, resetProgress } from './progress';
 import { SLOTS, slotList } from './saves';
 import { screen, type Nav, type Route } from './screen';
@@ -17,8 +17,8 @@ export function buildSettings(nav: Nav): HTMLElement {
     h('p', { class: 'soft' }, 'Setzt alle Missionen und Auszeichnungen zurück. Deine Spielstände bleiben erhalten.'),
     h('div', { class: 'row' }, sure('Fortschritt löschen', 'Wirklich löschen?', () => { resetProgress(); reset!.replaceWith(note); note.textContent = 'Der Kampagnenfortschritt ist gelöscht.'; }))) : null;
   return screen(nav, 'Einstellungen', 'narrow', [
-    h('section', { class: 'block fields' }, volume(nav.sound), voice(nav.sound), music(nav.sound), quality(() => {}), speed(() => {}), touch ? null : edgeScroll()),
-    h('p', { class: 'soft' }, 'Bei ruckelndem Bild hilft eine niedrigere Grafikstufe. Alles hier lässt sich auch in der Pause ändern.'), reset]);
+    h('section', { class: 'block fields' }, volume(nav.sound), voice(nav.sound), music(nav.sound), graphics(null, () => {}), speed(() => {}), touch ? null : edgeScroll()),
+    h('p', { class: 'soft' }, '„Auto“ passt die Grafik laufend an dein Gerät an, damit es flüssig bleibt. Die anderen Stufen setzen eine Obergrenze.' + (touch ? ' „Akku sparen“ halbiert die Bildrate, das Handy bleibt kühler.' : '') + ' Alles hier lässt sich auch in der Pause ändern.'), reset]);
 }
 
 export function buildSaves(nav: Nav, note?: string): HTMLElement {

@@ -9,8 +9,10 @@ import { Batch, SUN, type Shared } from './materials';
 
 import { ich } from '../shared/seite';
 /** Ein Haus im gemeinsamen Netz: Eckenbereiche des heilen Hauses und der Ruine */
-interface Platz { spot: HouseSpot; tile: number; y: number; a: number; heil: number; ruine: number; mast: [number, number, number]; tuer: [number, number]; kaputt: boolean; russ: number; da: boolean }
+interface Platz { spot: HouseSpot; tile: number; y: number; a: number; heil: number; ruine: number; mast: [number, number, number]; tuer: [number, number]; kaputt: boolean; russ: number; da: boolean; /** Einsturz: vergangene Sekunden, -1 = keiner; live: zuletzt gesehen */ sturz: number; live: number }
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
+/** So lange stürzt ein Haus ein, in Sekunden */
+const STURZ = 1.3;
 const ort = (s: { x: number; z: number }) => `${s.x},${s.z}`;
 
 /** Mast mit wehendem Tuch, 1 = Volksfarbe */
@@ -40,6 +42,8 @@ export class Stadt {
   private besetzt: Batch[] = [];
   private mats: THREE.Material[] = [];
   private neu = true;
+  /** Ecken der einstürzenden Häuser, wie sie vorher standen */
+  private readonly alt = new Map<Platz, Float32Array>();
 
   constructor(map: GameMap, private readonly sh: Shared, state: GameState) {
     if (!map.houses.length) return;
@@ -51,7 +55,7 @@ export class Stadt {
       if (!arten.has(s.seed)) arten.set(s.seed, arten.size);
       const b = baueHaus(map.kind, s, arten.get(s.seed)!); let y = -1e9;
       for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) y = Math.max(y, heightAt(map, s.x + (i * s.w) / 2, s.z + (j * s.d) / 2));
-      const p: Platz = { spot: s, tile: tileIndex(map, s.x, s.z), y: y + 0.02, a: n, heil: b.heil.ecken, ruine: b.ruine.ecken, mast: b.mast, tuer: b.tuer, kaputt: false, russ: 0, da: false };
+      const p: Platz = { spot: s, tile: tileIndex(map, s.x, s.z), y: y + 0.02, a: n, heil: b.heil.ecken, ruine: b.ruine.ecken, mast: b.mast, tuer: b.tuer, kaputt: false, russ: 0, da: false, sturz: -1, live: -9 };
       teile.push(b.heil.build(0.3), b.ruine.build(0.45)); n += p.heil + p.ruine;
       this.platz.push(p); this.nach.set(ort(s), p);
       for (const [x, z] of b.licht) licht.push([s.x + x, s.z + z]);
@@ -96,7 +100,26 @@ export class Stadt {
     return g;
   }
 
-  draw(state: GameState, _dt: number, time: number, vx0: number, vx1: number, vz0: number, vz1: number): void {
+  /** Das heile Haus sackt schräg in sich zusammen, darunter steht schon die Ruine. Danach liegen seine Ecken wieder am alten Platz, werden aber nicht mehr gezeichnet. */
+  private stuerzt(p: Platz, dt: number): void {
+    const at = this.netz!.geometry.getAttribute('position') as THREE.BufferAttribute, a = at.array as Float32Array, von = p.a * 3, n = p.heil * 3;
+    let o = this.alt.get(p); if (!o) { o = a.slice(von, von + n); this.alt.set(p, o); }
+    p.sturz += dt;
+    const f = Math.min(p.sturz / STURZ, 1);
+    if (f >= 1) { a.set(o, von); this.alt.delete(p); p.sturz = -1; this.neu = true; }
+    else {
+      const k = f * f, neig = (p.spot.x + p.spot.z) % 2 < 1 ? 1 : -1;
+      for (let i = 0; i < n; i += 3) {
+        // jede Ecke fällt etwas anders: die Wände reißen auf, das Dach sackt zuerst durch
+        const x = o[i]!, y = o[i + 1]! - p.y, z = o[i + 2]!, w = Math.sin(x * 2.3 + z * 1.7) * 0.5 + 0.5;
+        const h = Math.max(y, 0);
+        a[von + i] = x + neig * h * k * 0.35 + (x - p.spot.x) * k * 0.12 * w; a[von + i + 1] = p.y + y - h * Math.min(k * (0.95 + 0.35 * w), 1) - k * 0.4; a[von + i + 2] = z + h * k * 0.16 * (w - 0.3);
+      }
+    }
+    at.addUpdateRange(von, n); at.needsUpdate = true;
+  }
+
+  draw(state: GameState, dt: number, time: number, vx0: number, vx1: number, vz0: number, vz1: number): void {
     if (!this.netz) return;
     this.schein!.visible = this.sh.uFenster.value > 0.3;
     // Wer außerhalb des Bildes steht, kann noch Schatten hineinwerfen: zur Sonne hin großzügiger
@@ -107,7 +130,8 @@ export class Stadt {
       const p = this.nach.get(ort(h)); if (!p) continue;
       const sicht = state.fog[p.tile] === 2 || h.side === ich;
       if (!sicht) continue; // Schaden, Ruine und Besitzer bleiben so, wie man sie zuletzt gesehen hat
-      if (h.ruine !== p.kaputt) { p.kaputt = h.ruine; this.neu = true; }
+      if (h.ruine !== p.kaputt) { p.kaputt = h.ruine; this.neu = true; if (h.ruine && p.da && time - p.live < 0.5) p.sturz = 0; }
+      p.live = time;
       const r = Math.round(Math.min(Math.max(1 - h.hp / h.maxHp, 0), 1) * 8) * 24;
       if (r !== p.russ && !h.ruine) {
         p.russ = r; for (let i = p.a; i < p.a + p.heil; i++) this.russ[i * 4] = r;
@@ -119,9 +143,10 @@ export class Stadt {
       this.besetzt[1]!.push(M.compose(P.set(h.x + p.tuer[0], p.y, h.z + p.tuer[1]), Q.identity(), S), t, 1);
     }
     for (const b of this.besetzt) b.flush();
+    for (const p of this.platz) if (p.sturz >= 0) this.stuerzt(p, dt);
     if (!this.neu) return;
     this.neu = false; let n = 0;
-    for (const p of this.platz) if (p.da) { const a = p.kaputt ? p.a + p.heil : p.a, e = a + (p.kaputt ? p.ruine : p.heil); for (let i = a; i < e; i++) this.idx[n++] = i; }
+    for (const p of this.platz) if (p.da) { const a = p.kaputt && p.sturz < 0 ? p.a + p.heil : p.a, e = p.kaputt ? p.a + p.heil + p.ruine : a + p.heil; for (let i = a; i < e; i++) this.idx[n++] = i; }
     const g = this.netz.geometry, ix = g.index!; g.setDrawRange(0, n); ix.clearUpdateRanges(); ix.addUpdateRange(0, n); ix.needsUpdate = n > 0; this.netz.visible = n > 0;
   }
 

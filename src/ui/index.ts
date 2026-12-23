@@ -19,7 +19,7 @@ import { createEis, createLicht, createViadukt, createWache, ohneKarte } from '.
 import { createMinimap } from './minimap';
 import { nominative, techTree } from './nation';
 import { createObjectives } from './objectives';
-import { button, dialog, edgeScroll, howTo, quality, speed as tempo, sure, music, voice, volume } from './overlay';
+import { applyGraphics, button, dialog, edgeScroll, graphics, howTo, speed as tempo, sure, music, voice, volume } from './overlay';
 import { recordWin } from './progress';
 import { createRadio, glockeZeichen } from './radio';
 import { SLOTS, slotList } from './saves';
@@ -80,7 +80,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
   const duell = ses.duell, warte = duell ? createWarte(root, duell.sitzung, duell.raus) : null;
   if (duell) { speed = 1; duell.takt.onFehler = grund => ctl.fail(grund); }
   const chronicle = createChronicle(st);
-  sound.setVolume(settings.volume); renderer.setQuality(settings.quality); hud.speed(speed);
+  sound.setVolume(settings.volume); applyGraphics(renderer); hud.speed(speed);
 
   if (st.time < 1 && !st.mission && st.chefs[ich]) {
     const own = st.chefs[ich], foe = st.chefs[gegner], say = (c: ChefId): string => `${CHEFS[c].name}, „${CHEFS[c].beiname}“`;
@@ -93,7 +93,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
     if (duell) {
       over = dialog(root, 'Menü', 'pause',
         h('p', { class: 'soft' }, 'Die Partie läuft weiter, solange dieses Menü offen ist.'),
-        h('div', { class: 'fields' }, volume(sound), voice(sound), music(sound), quality(q => { renderer.setQuality(q); sound.ui('click'); }), ctl.touch ? null : edgeScroll()),
+        h('div', { class: 'fields' }, volume(sound), voice(sound), music(sound), graphics(renderer, () => sound.ui('click')), ctl.touch ? null : edgeScroll()),
         h('div', {}, chefLine(st), h('details', { class: 'tech-d' }, h('summary', {}, 'Technikbaum'), techTree(st.factions[ich], tech())), h('details', {}, h('summary', {}, 'Steuerung'), howTo(ctl.touch))),
         h('div', { class: 'row stick' }, sure('Aufgeben', 'Wirklich aufgeben?', () => { resume(); duell.takt.aufgeben(); }), button('Weiter', 'prime', resume, 'play')));
       return;
@@ -107,7 +107,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
       leaveNote.textContent = 'Speichern hat nicht geklappt. Der Speicher des Browsers ist voll oder gesperrt. Beendest du jetzt, ist die Partie verloren.';
     });
     over = dialog(root, 'Pause', 'pause',
-      h('div', { class: 'fields' }, volume(sound), voice(sound), music(sound), quality(q => { renderer.setQuality(q); sound.ui('click'); }),
+      h('div', { class: 'fields' }, volume(sound), voice(sound), music(sound), graphics(renderer, () => sound.ui('click')),
         tempo(v => { speed = v; hud.speed(v); sound.ui('click'); }), ctl.touch ? null : edgeScroll()),
       h('div', {}, st.chefs[ich] || st.chefs[gegner] ? chefLine(st) : null,
         h('details', {}, h('summary', {}, 'Speichern und laden'), slotList(SLOTS, { save: ses.save, load: ses.load })),
@@ -224,6 +224,14 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
           if (e.side === ich) hud.toast(`Erobert: ${BUILDINGS[e.kind].name}.${extra.length ? ` Neu im Angebot: ${extra.map(k => defOf(k).name).join(', ')}.` : ''}`, 'info', { x: e.x, z: e.z });
           else hud.toast(`Der Gegner hat dein Gebäude übernommen: ${BUILDINGS[e.kind].name}.`, 'alarm', { x: e.x, z: e.z });
           dirty.v = true;
+        } else if (e.type === 'gekapert') {
+          const was = UNITS[e.kind].name, at = { x: e.x, z: e.z };
+          if (e.side === ich) hud.toast(`Fahrzeug übernommen: ${was}.`, 'info', at);
+          else { ctl.lastAlert = at; hud.toast(`Der Gegner hat dein Fahrzeug übernommen: ${was}.`, 'alarm', at); }
+          dirty.v = true;
+        } else if (e.type === 'geraeumt') {
+          if (e.side === ich) hud.toast('Deine Trupps wurden aus dem Gebäude getrieben.', 'warn', { x: e.x, z: e.z });
+          else if (st.fog[tileIndex(st.map, e.x, e.z)] === 2) hud.toast('Der Gegner räumt das Gebäude.', 'info', { x: e.x, z: e.z });
         } else if (e.type === 'researched' && e.side === ich) {
           hud.toast(`Erforscht: ${techStep(e.tech, e.tier, st.factions[ich]).name} (${TECHS[e.tech].name}, Stufe ${e.tier}).`); dirty.v = true;
         } else if (e.type === 'promoted' && e.side === ich && e.rank === 3) {

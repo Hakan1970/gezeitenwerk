@@ -260,7 +260,7 @@ export const VARNHOLT: MissionDef[] = [
       { speaker: 'jaro', text: 'Du zählst doch immer. Ich dachte, dort findest du mich zuerst.' },
     ],
     par: 560, seed: 16, player: 'varnholt', enemy: 'thalvor', tageszeit: 'abend', jahreszeit: 'herbst', start: { player: 'basis', enemy: 'keine' }, salt: 2600, ai: { on: false },
-    allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'lage', 'turm'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'sturm', 'moerser', 'panzer', 'flak', 'brand'] },
+    allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'lage', 'turm'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'sturm', 'moerser', 'panzer', 'flak', 'brand', 'lkw'] },
     grube: { schaechte: [{ name: 'Nordschacht', tag: 'nord', leute: 250 }, { name: 'Mittelschacht', tag: 'mitte', leute: 321 }, { name: 'Südschacht', tag: 'sued', leute: 240 }], zugleich: 2, jeSekunde: 1.05, luft: 85, umspannwerk: 'werk' },
     anfang: 'korb', schluss: 'gezaehlt',
     szenen: [

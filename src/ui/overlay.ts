@@ -1,8 +1,8 @@
-import type { Difficulty, Quality, Sound } from '../shared/types';
+import type { Difficulty, Quality, Renderer, Sound } from '../shared/types';
 import { BUILDINGS, UNITS } from '../shared/data';
 import { h } from './dom';
 import { icon, type IconName } from './icons';
-import { save, settings } from './settings';
+import { coarse, save, settings } from './settings';
 
 /** Umschalter mit Radiogruppen-Verhalten */
 export function segment<T extends string | number>(label: string, opts: [T, string, (Node | null)?][], value: T, pick: (v: T) => void): HTMLElement {
@@ -40,8 +40,16 @@ export const difficulty = (pick: (d: Difficulty) => void): HTMLElement =>
   segment<Difficulty>('Schwierigkeit', [['leicht', 'Leicht'], ['normal', 'Mittel'], ['schwer', 'Schwer']], settings.difficulty, d => { save({ difficulty: d }); pick(d); });
 export const mapSize = (pick: (big: boolean) => void): HTMLElement =>
   segment<'klein' | 'gross'>('Kartengröße', [['klein', 'Klein'], ['gross', 'Groß']], settings.big ? 'gross' : 'klein', v => { save({ big: v === 'gross' }); pick(v === 'gross'); });
-export const quality = (pick: (q: Quality) => void): HTMLElement =>
-  segment<Quality>('Grafik', [['niedrig', 'Niedrig'], ['mittel', 'Mittel'], ['hoch', 'Hoch']], settings.quality, q => { save({ quality: q }); pick(q); });
+/** Einstellungen des Bilds an die Darstellung geben */
+export const applyGraphics = (r: Renderer): void => r.setQuality(settings.quality, settings.stufe, coarse ? settings.fps : 60);
+/** Grafikstufe, am Handy dazu die Bildrate; in der Partie mit Messwert darunter */
+export function graphics(r: Renderer | null, picked: () => void): HTMLElement {
+  const done = () => { if (r) applyGraphics(r); picked(); }, m = r?.messwert();
+  return h('div', { class: 'grafik' },
+    segment<Quality>('Grafik', [['auto', 'Auto'], ['niedrig', 'Niedrig'], ['mittel', 'Mittel'], ['hoch', 'Hoch']], settings.quality, q => { save({ quality: q, stufe: null }); done(); }),
+    coarse ? segment<30 | 60>('Bildrate', [[60, 'Flüssig'], [30, 'Akku sparen']], settings.fps, v => { save({ fps: v }); done(); }) : null,
+    m ? h('p', { class: 'soft messwert' }, `Zuletzt ${Math.round(m.fps)} Bilder pro Sekunde, Darstellung ${m.von - m.stufe} von ${m.von}.`) : null);
+}
 
 export const speed = (pick: (v: number) => void): HTMLElement =>
   segment<number>('Tempo', [[1, '1x'], [1.5, '1,5x'], [2, '2x']], settings.speed, v => { save({ speed: v }); pick(v); });
@@ -87,7 +95,8 @@ export function howTo(touch: boolean): HTMLElement {
     h('p', {}, `Jedes Gebäude errichtet ein ${UNITS.bauwagen.name}. Es fährt selbst zum Bauplatz, den du irgendwo im freien Gelände wählst. Mehrere bauen schneller. Wird es abgezogen oder zerstört, ruht der Bau, bis ein anderes weitermacht. Neue bildest du im Gebäude „${BUILDINGS.kommando.name}“ aus.`),
     h('p', {}, `Trupps bildest du im Gebäude „${BUILDINGS.kaserne.name}“ aus, Fahrzeuge kommen aus dem Gebäude „${BUILDINGS.fabrik.name}“. Schützen halten Infanterie auf, Raketen stoppen Panzer.`),
     h('p', {}, `Das Gebäude „${BUILDINGS.lage.name}“ schaltet schwere Einheiten und zwei Kommandofähigkeiten frei. Jede Fähigkeit kostet Salz und braucht danach Zeit, bis sie wieder bereit ist. ${touch ? 'Wenn sie ein Ziel braucht, ziehst du den Kreis an die richtige Stelle und bestätigst.' : 'Wenn sie ein Ziel braucht, klickst du an die richtige Stelle.'} Karten mit einem Schloss brauchen noch ein anderes Gebäude oder ein Baufahrzeug.`),
-    h('p', {}, 'Trupps können in Fahrzeuge einsteigen und eigene Gebäude besetzen: Trupp wählen, „Einsteigen“, dann das Ziel. Ein besetztes Gebäude schießt mit und lässt sich nicht erobern. Auch leere Wohnhäuser in Städten und Dörfern bieten zwei Trupps Deckung, bis das Haus zerschossen ist. Pioniere übernehmen unbesetzte gegnerische Gebäude.'),
+    h('p', {}, 'Trupps fahren im Transport-Lkw mit und schießen von der Ladefläche: Trupp wählen, „Einsteigen“, dann den Lkw. Genauso verschanzen sie sich in eigenen Gebäuden und in leeren Wohnhäusern. Ein besetztes Gebäude lässt sich nicht übernehmen. Brandtrupps und Artillerie treiben die Trupps hinaus, und ein zerschossenes Haus stürzt ein.'),
+    h('p', {}, 'Pioniere übernehmen unbesetzte gegnerische Gebäude. Pioniere und Elitetrupps übernehmen auch gegnerische Bodenfahrzeuge, wenn diese schwer beschädigt sind. Der Trupp wird dabei zur Besatzung.'),
     h('p', {}, 'Vor dem Gefecht wählst du einen Kommandanten. Jeder stärkt dein Volk an einer Stelle und schwächt es an einer anderen, manche bringen eigene Einheiten mit oder verzichten auf welche.'),
     h('p', {}, `Nur Thalvor hat einen Flugplatz mit Flugzeugen. Sie greifen ein Ziel an und laden dann auf ihrem Stellplatz nach, bis es zerstört ist. Frachtflugzeuge holen Salz und setzen Trupps per Fallschirm ab. Halmark fliegt mit Hubschraubern nur Transport und Aufklärung und baut dafür schwere Artillerie, Varnholt rüstet in der Grubenschmiede Bergbaumaschinen um. Gegen alles, was fliegt, helfen Raketentrupps und vor allem ${UNITS.flak.name} und ${UNITS.flakburg.name}. Panzer und Haubitzen treffen nichts in der Luft.`),
     h('p', {}, 'Manche Landschaften haben umkämpfte Rohstoffe: Wasser, Kohle, Erz oder Fracht. Stelle Truppen in den Kreis, bis er deine Farbe trägt. Danach wirkt der Rohstoff für dich, auch wenn deine Truppen weiterziehen. Jedes Volk hat davon denselben Nutzen.'),

@@ -166,7 +166,7 @@ export const VESSIN: MissionDef[] = [
       { speaker: 'vessin', text: 'Nein. Aber vielleicht hat er nur einen langen Arm. Ich will es genau wissen. Dafür brauche ich drei Messstellen und eine Nacht, in der er viel zu sagen hat.' },
     ],
     par: 640, seed: 5, karte: 'hochgebirge', player: 'halmark', chef: 'vessin', enemy: 'thalvor', tageszeit: 'morgen', jahreszeit: 'winter', start: { player: 'basis', enemy: 'keine' }, salt: 2600, ai: { on: false },
-    allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'turm', 'bunker', 'lage', 'geschuetz', 'hubplatz'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'spaeher', 'panzer', 'haubitze', 'belagerer', 'werfer', 'kundschafter'] },
+    allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'turm', 'bunker', 'lage', 'geschuetz', 'hubplatz'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'spaeher', 'panzer', 'haubitze', 'belagerer', 'werfer', 'kundschafter', 'lkw'] },
     anfang: 'masten', schluss: 'plan',
     szenen: [
       {

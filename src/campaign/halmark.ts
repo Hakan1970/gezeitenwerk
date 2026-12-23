@@ -141,7 +141,7 @@ export const HALMARK: MissionDef[] = [
       { speaker: 'brandt', text: 'Hier oben gibt es keine Glocke, Veit.' },
     ],
     par: 560, seed: 22, player: 'halmark', enemy: 'varnholt', tageszeit: 'nacht', jahreszeit: 'winter', start: { player: 'basis', enemy: 'keine' }, salt: 2200, ai: { on: false },
-    allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'turm', 'bunker', 'minen'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'spaeher', 'panzer'] },
+    allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'turm', 'bunker', 'minen'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'spaeher', 'panzer', 'lkw'] },
     anfang: 'pass', schluss: 'schaufel',
     szenen: [
       {
@@ -389,7 +389,7 @@ export const HALMARK: MissionDef[] = [
     par: 900, seed: 4, karte: 'stadt', player: 'halmark', enemy: 'halmark', tageszeit: 'abend', jahreszeit: 'herbst', start: { player: 'basis', enemy: 'keine' }, salt: 3200, ai: { on: false },
     allowed: {
       buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'lage', 'turm', 'bunker', 'minen'],
-      units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'scharf', 'sanitaeter', 'spaeher', 'panzer', 'haubitze'],
+      units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'scharf', 'sanitaeter', 'spaeher', 'panzer', 'haubitze', 'lkw'],
     },
     anfang: 'stadt', schluss: 'marrek',
     szenen: [

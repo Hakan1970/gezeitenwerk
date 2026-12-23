@@ -1,6 +1,6 @@
-import { BUILDINGS, POWERS, UNITS, isJet, isSuper, madeAt } from '../shared/data';
+import { BUILDINGS, KAPER_HP, POWERS, UNITS, isJet, isSuper, madeAt } from '../shared/data';
 import type { BuildingKind, Entity, PowerId, UnitKind } from '../shared/types';
-import { armed, foot, mender, type Controller } from './controller';
+import { armed, foot, kaperer, mender, type Controller } from './controller';
 import { kindIcon, type IconName } from './icons';
 
 import { ich } from '../shared/seite';
@@ -40,11 +40,13 @@ export const BEFEHLE: Befehl[] = [
     when: (_c, _us, b) => !!superOf(b), run: (c, b) => { const id = superOf(b); if (id) c.usePower(id); }, on: c => !!c.aiming && c.aiming === superOf(c.building()), why: c => { const id = superOf(c.building()); return id ? c.whyNotPower(id) : ''; } },
   { id: 'angriff', icon: 'angriff', label: 'Angriff', title: 'Angriffsmarsch', key: 'A', info: 'Rückt vor und bekämpft alles auf dem Weg.',
     when: (_, us) => us.some(armed), run: c => c.setMode('attack', c.touch), on: c => c.mode === 'attack' },
-  { id: 'reparatur', icon: 'reparieren', label: 'Reparatur', title: 'Reparieren und erobern', key: 'F', info: 'Danach ein beschädigtes eigenes Ziel oder ein gegnerisches Gebäude wählen. Rechtsklick darauf geht auch direkt.',
+  { id: 'reparatur', icon: 'reparieren', label: 'Reparatur', title: 'Reparieren und übernehmen', key: 'F', info: `Danach ein beschädigtes eigenes Ziel wählen. Pioniere übernehmen damit auch gegnerische Gebäude und Fahrzeuge, die höchstens noch ${KAPER_HP * 100} % haben. Rechtsklick darauf geht auch direkt.`,
     when: (_, us) => us.some(mender), run: c => c.setMode('repair'), on: c => c.mode === 'repair' },
+  { id: 'uebernehmen', icon: kindIcon('panzer'), label: 'Kapern', title: 'Fahrzeug übernehmen', key: 'F', info: `Danach ein gegnerisches Bodenfahrzeug wählen, das höchstens noch ${KAPER_HP * 100} % hat. Der Trupp wird seine Besatzung und ist danach weg.`,
+    when: (_, us) => us.some(kaperer) && !us.some(mender), run: c => c.setMode('repair'), on: c => c.mode === 'repair' },
   { id: 'aussteigen', icon: 'aussteigen', label: 'Aussteigen', key: 'G', info: 'Alle Trupps an Bord steigen aus.',
     when: load, run: c => c.hop() },
-  { id: 'einsteigen', icon: 'einsteigen', label: 'Einsteigen', key: 'G', info: 'Danach ein eigenes Fahrzeug, ein eigenes Gebäude oder ein leeres Haus wählen. Aus Gebäuden schießen Trupps aus der Deckung, und niemand kann es übernehmen. Rechtsklick geht auch direkt.',
+  { id: 'einsteigen', icon: 'einsteigen', label: 'Einsteigen', key: 'G', info: 'Danach einen Transport-Lkw, ein eigenes Gebäude oder ein leeres Haus wählen. Von dort schießen die Trupps weiter. Ein besetztes Gebäude kann niemand übernehmen, aber Feuer und Artillerie treiben die Trupps hinaus. Rechtsklick geht auch direkt.',
     when: (c, us) => !load(c) && us.some(foot), run: c => c.setMode('enter'), on: c => c.mode === 'enter' },
   { id: 'stopp', icon: 'stopp', label: 'Stopp', key: 'S', info: c => `Bricht den laufenden Befehl ab.${c.units().some(e => isJet(e.kind)) ? ' Flugzeuge kehren zum Flugplatz zurück.' : ''}`,
     when: (_, us) => us.length > 0, run: c => c.stop() },

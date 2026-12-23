@@ -18,6 +18,19 @@ const STIMMEN: Record<FactionId, { url: string; liste: Record<string, number[]> 
   halmark: { url: halmarkUrl, liste: halmark }, varnholt: { url: varnholtUrl, liste: varnholt }, thalvor: { url: thalvorUrl, liste: thalvor },
 };
 
+/** Einheiten ohne eigene Aufnahmen leihen sich vorerst passende Sprüche. Sobald es eigene gibt, gehen die vor. */
+const LEIHE: Record<FactionId, Record<string, string>> = {
+  halmark: { elite: 'scharf', lkw_wahl: 'laster_los', lkw_los: 'laster_los', lkw_feuer: 'schuetzen_feuer' },
+  varnholt: { elite: 'sturm', lkw_wahl: 'laster_los', lkw_los: 'laster_los', lkw_feuer: 'schuetzen_feuer' },
+  thalvor: { elite: 'soeldner', lkw_wahl: 'geleit_wahl', lkw_los: 'geleit_los', lkw_feuer: 'schuetzen_feuer' },
+};
+/** Schlüssel, unter dem dieses Volk den Spruch wirklich hat */
+export const spruch = (v: FactionId, key: string): string => {
+  const { liste } = STIMMEN[v], [wer, was] = key.split('_'), l = LEIHE[v];
+  if (`${key}1` in liste) return key;
+  return l[key] ?? (l[wer!] ? `${l[wer!]}_${was}` : key);
+};
+
 export interface Ton {
   /** Aufnahme abspielen; false, solange sie noch nicht geladen ist (dann springt der künstliche Klang ein) */
   spiele(name: Effekt, out: AudioNode, rate?: number, at?: number): boolean;
@@ -84,9 +97,10 @@ export function createTon(c: AudioContext, funkBus: AudioNode, storyBus: AudioNo
       volk = v; vo = null; zuletzt.clear();
       hole(STIMMEN[v].url).then(b => { if (volk === v) vo = b; }).catch(e => { console.warn('Funksprüche nicht geladen', e); });
     },
-    kennt: (key) => !!volk && `${key}1` in STIMMEN[volk].liste,
-    sage(key, dringend = false) {
+    kennt: (key) => !!volk && `${spruch(volk, key)}1` in STIMMEN[volk].liste,
+    sage(name, dringend = false) {
       if (!vo || !volk || c.state !== 'running' || geschichte.spricht) return;
+      const key = spruch(volk, name);
       const wahl = Object.entries(STIMMEN[volk].liste).filter(([k]) => k.replace(/\d+$/, '') === key), t = c.currentTime;
       if (!wahl.length || (rede && rede.bis > t && !dringend)) return;
       // nie zweimal hintereinander derselbe Satz
