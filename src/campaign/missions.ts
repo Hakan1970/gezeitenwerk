@@ -4,6 +4,7 @@ import { EPILOG } from './epilog';
 import { KRAHL } from './krahl';
 import { SERRANO } from './serrano';
 import { THALVOR } from './thalvor';
+import { THOMA } from './thoma';
 import type { MissionDef } from './types';
 import { VARNHOLT } from './varnholt';
 import { VESSIN } from './vessin';
@@ -25,6 +26,12 @@ export const SPEAKERS: Record<SpeakerId, { name: string; role: string }> = {
   vessin: { name: 'Edda Vessin', role: 'Artillerie der Zweiten Brigade, Halmark' },
   krahl: { name: 'Odo Krahl', role: 'Schrottmeister, Varnholt' },
   serrano: { name: 'Livia Serrano', role: 'Luftfracht der Thalvor-Gruppe' },
+  thoma: { name: 'Ragna Thoma', role: 'Kommandantin am Eisentor, Halmark' },
+  rabenau: { name: 'Till Rabenau', role: 'Gebirgsjäger und Aufklärung, Halmark' },
+  stahr: { name: 'Gerold Stahr', role: 'Schmiedemeister der Panzerwerke, Varnholt' },
+  flinz: { name: 'Mara Flinz', role: 'Markscheiderin der alten Stollen, Varnholt' },
+  aydar: { name: 'Cem Aydar', role: 'Hauptmann im Werkschutz der Thalvor-Gruppe' },
+  lindqvist: { name: 'Iva Lindqvist', role: 'Funküberwachung der Thalvor-Gruppe' },
 };
 
 export const CHAPTERS: ChapterDef[] = [
@@ -64,6 +71,12 @@ export const GENERALE: ChapterDef[] = [
     intro: 'Livia Serrano leitet die Luftfracht der Thalvor-Gruppe. Sie fliegt, was im Auftrag steht, dorthin, wo es im Auftrag steht, und kommt nie zu spät. Was in den Kisten ist, geht sie nichts an. Am fünften Tag des Krieges nimmt ein Empfänger eine Kiste nicht an, und in der Kiste läutet es.',
     outro: 'Serrano hat den Lieferschein zweimal gelesen und dann rahmen lassen. Alles darauf ist doppelt: zwei Bandmaschinen, zwei Mikrofone, zwei Glocken. Und zwei Lieferadressen. Die eine war Wagen 13. Die andere hat jemand mit dickem Stift geschwärzt, und Serrano hat noch nie eine Sendung verloren.',
     beweis: { titel: 'Der Lieferschein', text: 'Bestellung der Revision, sechs Wochen vor dem Krieg: zwei Bandmaschinen, zwei Mikrofone, zwei Bahnglocken. Zugestellt an zwei Adressen. Die zweite ist geschwärzt.' },
+  },
+  {
+    id: 'thoma', player: 'halmark', chef: 'thoma', title: 'Die Mauer', missions: THOMA,
+    intro: 'Ragna Thoma bewacht das Eisentor, den höchsten Pass im Land. Sie hat dort elf Winter verbracht, drei Öfen verschlissen und ein Wachbuch geführt, in dem alles steht, was vorbeikam. Es hat nie jemand hineingesehen. Dann beginnt der Krieg, und auf einmal wollen alle durch ihr Tor.',
+    outro: 'Thoma sitzt wieder am Eisentor, neben einem neuen Ofen. Das Wachbuch hat sie dem Ausschuss nicht gegeben, nur gezeigt. Dreimal steht darin ein schwarzer Wagen, der zur gesperrten Winterstrecke abbiegt. Zurückgekommen ist er nie. Am Ende der Zeile hat sie ein Fragezeichen gemacht, das erste in elf Jahren.',
+    beweis: { titel: 'Das Wachbuch', text: 'Dritter, neunter und siebenundzwanzigster Tag, jeweils drei Uhr nachts: ein schwarzer Wagen ohne Nummer, Richtung Winterstrecke. Die Strecke ist seit neun Jahren gesperrt. Zurück kam er nie.' },
   },
 ];
 /** So viele Beweisstücke gibt es, wenn alle Kommandanten ihre Geschichte haben */

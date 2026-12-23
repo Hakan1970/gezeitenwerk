@@ -424,7 +424,7 @@ export type GameEvent =
   /** Haus zerschossen */
   | { type: 'ruine'; id: number; x: number; z: number };
 
-export type SpeakerId = 'brandt' | 'veit' | 'grat' | 'hedda' | 'arn' | 'kolb' | 'marrek' | 'weller' | 'losch' | 'jaro' | 'vessin' | 'krahl' | 'serrano';
+export type SpeakerId = 'brandt' | 'veit' | 'grat' | 'hedda' | 'arn' | 'kolb' | 'marrek' | 'weller' | 'losch' | 'jaro' | ChefId;
 
 export interface Game {
   readonly state: GameState;
