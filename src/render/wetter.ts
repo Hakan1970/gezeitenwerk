@@ -67,7 +67,7 @@ export function lichtFuer(u: Pick<Umwelt, 'tageszeit' | 'jahreszeit' | 'wetter' 
   l.schwebe.setRGB(l.schwebe.r * w.ton[0], l.schwebe.g * w.ton[1], l.schwebe.b * w.ton[2]);
   grau(l.farbe, w.ton, k * 0.6); grau(l.himmel, w.ton, k * 0.5);
   l.kraft *= misch(k, w.sonne); l.umgebung *= misch(k, w.umgebung); l.belichtung *= misch(k, w.belichtung); l.schatten = misch(k, w.schatten);
-  l.weich += k * 1.2; l.glanz *= misch(k, 0.6); l.fenster += k * 0.5; l.lampen = Math.max(l.lampen, k * 0.4);
+  l.weich += k * 1.2; l.glanz *= misch(k, 0.6); l.fenster += k * 0.5; l.lampen = Math.max(l.lampen, k * 0.8);
   l.ferne.lerp(l.schwebe, k * 0.8); l.dichte = w.dichte * k;
   return l;
 }

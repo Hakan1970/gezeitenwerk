@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Tageszeit } from '../shared/types';
 import { rng } from './geo';
+import { SCHEINWERFER, STUFEN_LICHT } from './scheinwerfer';
 
 /** Richtung ZUR Sonne: tief, von links hinten */
 export const SUN = new THREE.Vector3(-0.72, 0.6, -0.28).normalize();
@@ -176,7 +177,7 @@ void gwBone(inout vec3 p, inout vec3 n){
 
 /** Rotkanal eines Wracks: verkohlt statt Volksanstrich, Grünkanal = versandet 0..1 */
 export const WRACK = 8;
-/** Volk steckt als 2, 4 oder 6 im Rotkanal der Instanzfarbe und bestimmt Anstrich und Wände. Soldaten mit w = 2 sind getarnt (schraffiert). */
+/** Im Blaukanal steckt ebenso die Helligkeit der Scheinwerfer, 2 je Stufe. Volk steckt als 2, 4 oder 6 im Rotkanal der Instanzfarbe und bestimmt Anstrich und Wände. Soldaten mit w = 2 sind getarnt (schraffiert). */
 export const VOLK = { halmark: 2, varnholt: 4, thalvor: 6 } as const;
 
 /** Fahrzeuge, Gebäude, Soldaten: Fraktionsfarbe pro Instanz; Glanz, Glut und Tarnlack pro Vertex */
@@ -184,12 +185,12 @@ export function machineMaterial(sh: Shared, soldat = false): THREE.MeshPhongMate
   const m = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 24, specular: 0xffdcb0, side: THREE.FrontSide });
   return patch(m, sh, soldat ? 'gw-soldat' : 'gw-machine', (s) => {
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aMask; attribute vec4 iTint; varying vec4 vMask; varying vec4 vTint; varying vec3 vLP; varying float gwVolk;' + (soldat ? SOLDAT_GLSL : GELENK))
+      .replace('#include <common>', '#include <common>\nattribute vec4 aMask; attribute vec4 iTint; varying vec4 vMask; varying vec4 vTint; varying vec3 vLP; varying float gwVolk; varying float gwLicht;' + (soldat ? SOLDAT_GLSL : GELENK))
       .replace('#include <beginnormal_vertex>', soldat ? 'vec3 gwPos = position, objectNormal = normal; gwBone(gwPos, objectNormal);' : 'vec3 gwPos = position;\n#include <beginnormal_vertex>\ngwGelenk(gwPos, objectNormal, aMask.w, iTint.w);')
-      .replace('#include <begin_vertex>', 'vec3 transformed = gwPos;\n' + (soldat ? '' : KAPPE) + '\nvMask = aMask; vLP = position; gwVolk = floor(iTint.r * .5 + .01); vTint = vec4(iTint.r - gwVolk * 2., iTint.gba);');
+      .replace('#include <begin_vertex>', 'vec3 transformed = gwPos;\n' + (soldat ? '' : KAPPE) + '\nvMask = aMask; vLP = position; gwVolk = floor(iTint.r * .5 + .01); gwLicht = floor(iTint.b * .5 + .01); vTint = vec4(iTint.r - gwVolk * 2., iTint.g, iTint.b - gwLicht * 2., iTint.a); gwLicht /= ' + STUFEN_LICHT.toFixed(1) + ';');
     // Einheiten und Gebäude stechen aus Nebel und Sturm heraus
     s.fragmentShader = '#define GW_DUNST .6\n' + s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uGlanz; varying vec4 vMask; varying vec4 vTint; varying vec3 vLP; varying float gwVolk;')
+      .replace('#include <common>', '#include <common>\nuniform float uGlanz; varying vec4 vMask; varying vec4 vTint; varying vec3 vLP; varying float gwVolk; varying float gwLicht;')
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         ${soldat ? `if (vTint.w > 1.5) { if (mod(gl_FragCoord.x + gl_FragCoord.y, 5.) < 2.2) discard; }
         else if (vTint.w < .999 && fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711, .00584)))) > vTint.w) discard;` : ''}
@@ -225,7 +226,7 @@ export function machineMaterial(sh: Shared, soldat = false): THREE.MeshPhongMate
           diffuseColor.rgb *= mix(mix(1.35, .35, smoothstep(.5 - w, .5 + w, abs(q * 2. - 1.))), .8, smoothstep(.4, 1., w)); }`}`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (vTint.w < -.5) normal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));')
       .replace('#include <specularmap_fragment>', 'float specularStrength = vMask.z * 1.1 + gLk * step(2.5, gVk) * .12;')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(1., .43, .11) * uFenster * step(abs(vMask.z - .77), .004) * step(gVk, 3.5) * step(-.5, vTint.w) * (.7 + .5 * gD.r);\ntotalEmissiveRadiance += gVk > 3.5 ? vec3(1.6, .28, .04) * smoothstep(.60, .74, gD.g) * step(vTint.w, 1.5) * vTint.w * (1. - smoothstep(.4, 2.2, vLP.y)) : diffuseColor.rgb * vMask.y * max(vTint.w, 0.) * 1.5;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(1., .43, .11) * uFenster * step(abs(vMask.z - .77), .004) * step(gVk, 3.5) * step(-.5, vTint.w) * (.7 + .5 * gD.r);\ntotalEmissiveRadiance += gVk > 3.5 ? vec3(1.6, .28, .04) * smoothstep(.60, .74, gD.g) * step(vTint.w, 1.5) * vTint.w * (1. - smoothstep(.4, 2.2, vLP.y)) : diffuseColor.rgb * vMask.y * max(vTint.w, 0.) * 1.5;' + (soldat ? '' : `\nif (gVk < 3.5 && abs(vMask.w - ${SCHEINWERFER}) < .003) totalEmissiveRadiance += vec3(3.2, 2.5, 1.5) * gwLicht;`))
       .replace('/*POST*/', /* glsl */ `
         vec3 gN = inverseTransformDirection(normal, viewMatrix);
         vec3 gV = normalize(cameraPosition - vWP);

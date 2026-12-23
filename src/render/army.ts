@@ -6,6 +6,7 @@ import type { BuildingKind, Entity, FactionId, GameState, Kind, UnitKind, ViewSt
 import { SHAPE, type Bars, type Decals, type Effects } from './fx';
 import type { Ground } from './ground';
 import { Batch, VOLK, WRACK, bauDepth, ghostMaterial, soldatDepth } from './materials';
+import { STUFEN_LICHT, lichtVon } from './scheinwerfer';
 import { MINEN } from './buildings';
 import { DIM, EXTRA, buildParts, type PartName } from './models';
 
@@ -113,6 +114,9 @@ const GANZ: ReadonlySet<string> = new Set(['kette', 'ausleger', 'geruest', 'rohr
 export class Army {
   readonly group = new THREE.Group();
   readonly tints: number[][];
+  /** Bedarf an Scheinwerfern aus Tageszeit und Wetter, 0..1; setzt der Renderer vor jedem Bild */
+  bedarf = 0;
+  private readonly leuchtet = [0, 0, 0];
   private jetzt = 0;
   readonly parts = {} as Record<PartName, Batch>;
   private readonly vis = new Map<number, Vis>();
@@ -282,7 +286,7 @@ export class Army {
       const gy = heightAt(map, x, z);
       let y = gy;
       if (e.isBuilding) { y = this.building(e, v, x, z, gy, heading, tint, lack, dt, time, live); if (e.kind === 'stollen' && state.mission?.grube) this.schacht(state.mission.grube, e, v, x, gy, z, heading, tint, dt, time); }
-      else y = this.unit(e, v, x, z, gy, heading, tint, dt, time, state);
+      else y = this.unit(e, v, x, z, gy, heading, this.mitLicht(tint, lichtVon(e, state, this.bedarf)), dt, time, state);
       v.y = y;
       if (e.jammed && live) this.stoerung(e, x, y, z, dt, time);
       if (e.hidden) this.dec.put(SHAPE.tarn, x, gy + 0.1, z, e.radius * 1.5 + 0.2, time * 0.15, v.nx, v.nz, 0.75, 0.95, 1, 0.75);
@@ -340,6 +344,12 @@ export class Army {
     if (view.aim && !szene) this.zielen(view.aim, time);
     for (const k in this.parts) this.parts[k as PartName].flush();
     this.bars.flush();
+  }
+
+  /** Farbe des Fahrzeugs samt Helligkeit seiner Scheinwerfer; gilt nur bis zum nächsten Aufruf */
+  private mitLicht(tint: number[], an: number): number[] {
+    if (an <= 0) return tint;
+    const t = this.leuchtet; t[0] = tint[0]!; t[1] = tint[1]!; t[2] = Math.min(tint[2]!, 0.98) + 2 * Math.round(an * STUFEN_LICHT); return t;
   }
 
   private unit(e: Entity, v: Vis, x: number, z: number, gy: number, heading: number, tint: number[], dt: number, time: number, state: GameState): number {
