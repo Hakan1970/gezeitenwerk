@@ -6,7 +6,7 @@ import { CHEF_FACE } from './chef-portraits';
  * erst Hintergrund, Schultern, Hals, Kopf, dann Schatten und wenige Linien. Uniformen, Mützen und
  * Schulterstücke sind frei erfunden.
  */
-const FACE: Record<SpeakerId, { back: string; art: string }> = {
+const FACE: Record<Exclude<SpeakerId, ChefId>, { back: string; art: string }> = {
   brandt: { back: '#5f7f7c', art: `
 <path d="M0 0h80v80H0z" fill="#6d8b86"/><path d="M0 46q20-7 40-3t40-5v42H0z" fill="#58766f"/>
 <path d="M4 80q1-15 14-19l14-5h16l14 5q13 4 14 19z" fill="#2c4a4d"/><path d="M48 56l14 5q13 4 14 19H52z" fill="#223b3f"/>
@@ -144,7 +144,7 @@ const FACE: Record<SpeakerId, { back: string; art: string }> = {
 };
 
 export function portrait(id: SpeakerId | ChefId, cls = ''): HTMLElement {
-  const f = id in CHEF_FACE ? CHEF_FACE[id as ChefId] : FACE[id as SpeakerId], el = document.createElement('span');
+  const f = id in CHEF_FACE ? CHEF_FACE[id as ChefId] : FACE[id as Exclude<SpeakerId, ChefId>], el = document.createElement('span');
   el.className = `face ${cls}`;
   el.style.background = f?.back ?? '#6d8b86';
   el.innerHTML = f ? `<svg viewBox="0 0 80 80" aria-hidden="true">${f.art}</svg>` : '';

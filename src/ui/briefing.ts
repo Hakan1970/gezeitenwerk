@@ -1,5 +1,5 @@
 import { MISSIONS, SPEAKERS, missionById } from '../campaign/missions';
-import { FACTIONS } from '../shared/data';
+import { CHEFS, FACTIONS } from '../shared/data';
 import type { MissionDef } from '../campaign/types';
 import type { SpeakerId } from '../shared/types';
 import { chartSvg, frameAt, toChart } from './chart';
@@ -65,10 +65,10 @@ export function buildBriefing(nav: Nav, id: string): HTMLElement {
   const start = () => nav.go({ s: 'game', mode: 'kampagne', opts: { seed: m.seed, difficulty: settings.difficulty, player: m.player, enemy: m.enemy, mission: m.id, ...(folgen.length ? { folgen } : {}) } });
   return screen(nav, m.title, 'briefing', [
     h('div', { class: 'brief' },
-      h('div', { class: 'brief-s' }, talk(m.briefing), sketch(m)),
+      h('div', { class: 'brief-s' }, m.erzaehler ? h('p', { class: 'erzaehler' }, m.erzaehler) : null, talk(m.briefing), sketch(m)),
       h('div', { class: 'order paper' },
         h('p', { class: 'order-h' }, h('span', {}, `Einsatzbefehl ${chapterOf(m.id).missions.indexOf(m) + 1}`), h('span', {}, m.region)),
-        h('p', { class: 'order-v' }, h('span', {}, flag(m.player), h('span', {}, 'Du führst ', h('b', {}, FACTIONS[m.player].name))), h('span', {}, flag(m.enemy), h('span', {}, 'Gegner ', h('b', {}, FACTIONS[m.enemy].name)))),
+        h('p', { class: 'order-v' }, h('span', {}, flag(m.player), h('span', {}, 'Du führst ', h('b', {}, m.chef ? `${CHEFS[m.chef].name}, ${FACTIONS[m.player].name}` : FACTIONS[m.player].name))), h('span', {}, flag(m.enemy), h('span', {}, 'Gegner ', h('b', {}, FACTIONS[m.enemy].name)))),
         h('section', {}, h('h2', {}, 'Ziele'), goalList(m)),
         h('section', {}, h('h2', {}, 'Auszeichnungen'), medalRow(m, medals(m.id), true),
           h('p', { class: 'soft' }, `Schaffe die Mission${hasExtras(m) ? ', erfülle alle Nebenziele' : ''} und bleibe unter ${mmss(m.par)} Minuten.`)),

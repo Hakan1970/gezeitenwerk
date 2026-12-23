@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Condition, MissionDef, Spot } from '../src/campaign/types';
 import { EPILOG } from '../src/campaign/epilog';
-import { CHAPTERS, MISSIONS, missionById } from '../src/campaign/missions';
-import { FACTIONS, isUnitKind } from '../src/shared/data';
+import { ALLE, BEWEISE, CHAPTERS, GENERALE, MISSIONS, missionById } from '../src/campaign/missions';
+import { CHEFS, FACTIONS, isUnitKind, unitsOf } from '../src/shared/data';
 import type { Difficulty, Vec2 } from '../src/shared/types';
 import { flood } from '../src/sim/map';
 import type { MissionRun } from '../src/sim/mission';
@@ -27,12 +27,29 @@ it('drei Kampagnen mit je vier Missionen, jede aus Sicht ihres Volks', () => {
   expect(CHAPTERS.map((c) => c.missions.length)).toEqual([4, 4, 4]);
   for (const c of CHAPTERS) for (const m of c.missions) { expect(m.player).toBe(c.player); if (m.id !== 'dreital' && m.id !== 'kraehenfels') expect(m.enemy).not.toBe(m.player); }
 });
+it('eigene Kampagnen der Kommandanten: drei Missionen, ihr Können und ein Beweisstück', () => {
+  expect(new Set(ALLE.map((c) => c.id)).size).toBe(ALLE.length);
+  expect(GENERALE.length).toBeLessThanOrEqual(BEWEISE);
+  for (const c of GENERALE) {
+    expect(CHEFS[c.chef!].volk).toBe(c.player);
+    expect(c.beweis!.text.length).toBeGreaterThan(40);
+    expect(c.missions).toHaveLength(3);
+    for (const m of c.missions) {
+      expect([m.player, m.chef]).toEqual([c.player, c.chef]);
+      if (!['achtzehn-uhr', 'luftfracht', 'zweite-ausfertigung'].includes(m.id)) expect(m.enemy).not.toBe(m.player);
+      const w = start(m);
+      expect(w.state.chefs).toEqual([c.chef, null]);
+      // sonst blieben die Geschütztürme des Gegners stumm
+      expect(w.lowPower(1)).toBe(false);
+    }
+  }
+});
 it('Technik wächst: Lagezentrum ab der dritten Mission, Baufahrzeug überall, wo gebaut werden darf', () => {
-  for (const c of CHAPTERS) c.missions.forEach((m, i) => {
+  for (const c of ALLE) c.missions.forEach((m, i) => {
     const unlocked = m.triggers.flatMap((t) => t.actions).flatMap((a) => (a.type === 'unlock' ? a.kinds : []));
     if (i >= 2 && m.start.player === 'basis') expect(m.allowed.buildings).toContain('lage');
     if (m.start.player === 'basis' || m.allowed.units.length) expect(m.allowed.units).toContain('bauwagen');
-    for (const k of [...m.allowed.units, ...unlocked]) if (isUnitKind(k)) expect(FACTIONS[m.player].units).toContain(k);
+    for (const k of [...m.allowed.units, ...unlocked]) if (isUnitKind(k)) expect(unitsOf(m.player, m.chef)).toContain(k);
     for (const p of m.place) if (isUnitKind(p.kind) && p.side === 1) expect(FACTIONS[m.enemy].units).toContain(p.kind);
     for (const a of m.triggers.flatMap((t) => t.actions)) if (a.type === 'spawn') for (const k of Object.keys(a.units)) {
       // Verbündete dürfen aus einem anderen Volk kommen
@@ -41,7 +58,7 @@ it('Technik wächst: Lagezentrum ab der dritten Mission, Baufahrzeug überall, w
   });
 });
 it('die Texte passen zum Hochland und zur Schreibweise', () => {
-  const text = JSON.stringify(CHAPTERS);
+  const text = JSON.stringify(ALLE);
   expect(text.match(/\b(Watt|Ebbe|Flut|Küste|Meer|Deich|Gezeiten|Muschel|Koralle|Schleuse|Sperrwerk)\w*/gi)).toBeNull();
   expect(text.match(/[–—\u{1F300}-\u{1FAFF}]/gu)).toBeNull();
 });
@@ -144,9 +161,9 @@ it('die gemeinsame Schlussszene läuft durch und endet von selbst', () => {
   expect(w.state.winner).toBe(0);
 });
 
-it('auf normal gewinnt der Test-Bot mindestens acht Missionen', async () => {
+it('auf normal gewinnt der Test-Bot mindestens zwei von drei Missionen', async () => {
   const runs: ({ id: string } & ReturnType<typeof playMission>)[] = [];
   for (const m of MISSIONS) { runs.push({ id: m.id, ...playMission(m.id, 'normal') }); await luft(); }
   console.log(runs.map((r) => `normal ${r.id}: ${r.won ? 'Sieg' : 'NIEDERLAGE'} nach ${r.time} s, ${r.lost} Verluste`).join('\n'));
-  expect(runs.filter((r) => r.won).length).toBeGreaterThanOrEqual(8);
+  expect(runs.filter((r) => r.won).length).toBeGreaterThanOrEqual(Math.floor((MISSIONS.length * 2) / 3));
 }, 240000);
