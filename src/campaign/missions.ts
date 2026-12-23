@@ -1,5 +1,6 @@
 import type { FactionId, SpeakerId } from '../shared/types';
 import { HALMARK } from './halmark';
+import { EPILOG } from './epilog';
 import { THALVOR } from './thalvor';
 import type { MissionDef } from './types';
 import { VARNHOLT } from './varnholt';
@@ -40,7 +41,7 @@ export const CHAPTERS: ChapterDef[] = [
 
 /** alle Missionen in Spielreihenfolge */
 export const MISSIONS: MissionDef[] = CHAPTERS.flatMap((c) => c.missions);
-export const missionById = (id: string): MissionDef | undefined => MISSIONS.find((m) => m.id === id);
+export const missionById = (id: string): MissionDef | undefined => (id === EPILOG.id ? EPILOG : MISSIONS.find((m) => m.id === id));
 /** Nachfolger in derselben Kampagne oder undefined nach deren letzter Mission */
 export const nextMission = (id: string): MissionDef | undefined => {
   const c = CHAPTERS.find((k) => k.missions.some((m) => m.id === id));

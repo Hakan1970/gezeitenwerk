@@ -1,4 +1,5 @@
 import { CHAPTERS, MISSIONS, missionById, type ChapterDef } from '../campaign/missions';
+import { EPILOG } from '../campaign/epilog';
 import type { MissionDef } from '../campaign/types';
 import type { MissionState } from '../shared/types';
 import { mmss } from './dom';
@@ -34,10 +35,12 @@ export function lockOf(id: string): MissionLock {
 }
 export const doneIn = (c: ChapterDef): number => c.missions.filter(m => progress.missions[m.id]).length;
 export const finished = (c: ChapterDef): boolean => c.missions.length > 0 && doneIn(c) === c.missions.length;
+/** alle Kampagnen durchgespielt: Die gemeinsame Schlussszene ist frei */
+export const allesGeschafft = (): boolean => CHAPTERS.every(finished);
 /** zuletzt gespielte Kampagne, sonst die erste */
 export const lastChapter = (): ChapterDef => CHAPTERS.find(c => c.id === progress.last) ?? CHAPTERS[0]!;
 /** merkt sich die Kampagne, zu der diese Mission gehört */
-export function playing(id: string): void { const c = chapterOf(id).id; if (progress.last !== c) { progress.last = c; store(); } }
+export function playing(id: string): void { if (id === EPILOG.id) return; const c = chapterOf(id).id; if (progress.last !== c) { progress.last = c; store(); } }
 /** erste noch offene Mission der Kampagne, sonst ihre letzte */
 export const currentMission = (c: ChapterDef = lastChapter()): MissionDef => c.missions.find(m => lockOf(m.id) === 'offen') ?? c.missions[c.missions.length - 1] ?? MISSIONS[0]!;
 export const chapterOf = (id: string): ChapterDef => CHAPTERS.find(c => c.missions.some(m => m.id === id)) ?? CHAPTERS[0]!;
