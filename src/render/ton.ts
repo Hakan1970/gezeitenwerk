@@ -11,6 +11,8 @@ import varnholt from './ton/stimmen-varnholt.json';
 import varnholtUrl from './ton/stimmen-varnholt.mp3?url';
 
 export type Effekt = keyof typeof EFFEKTE;
+/** Länge einer Aufnahme in Sekunden */
+export const dauer = (n: Effekt): number => EFFEKTE[n][1]!;
 export type Spruch = 'trupp' | 'wagen' | 'bau' | 'laster' | 'pionier' | 'lage';
 /** Funksprüche je Volk: [Beginn, Dauer] in Sekunden, siehe tools/ton/funksprueche.py */
 const STIMMEN: Record<FactionId, { url: string; liste: Record<string, number[]> }> = {
@@ -31,6 +33,8 @@ export const spruch = (v: FactionId, key: string): string => {
 };
 
 export interface Ton {
+  /** sind die Geräusche da? */
+  geladen(): boolean;
   /** Aufnahme abspielen; false, solange sie noch nicht geladen ist (dann springt der künstliche Klang ein) */
   spiele(name: Effekt, out: AudioNode, rate?: number, at?: number): boolean;
   schleife(name: Effekt, out: AudioNode): AudioBufferSourceNode | null;
@@ -69,6 +73,7 @@ export function createTon(c: AudioContext, funkBus: AudioNode, ziel: AudioNode, 
   });
 
   return {
+    geladen: () => !!fx,
     spiele(name, out, rate = 1, at = 0) {
       if (!fx) return false;
       const [von, dauer] = EFFEKTE[name] as [number, number], s = c.createBufferSource();
