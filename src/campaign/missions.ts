@@ -33,8 +33,8 @@ export const CHAPTERS: ChapterDef[] = [
   },
   {
     id: 'thalvor', player: 'thalvor', title: 'Nach Fahrplan', missions: THALVOR,
-    intro: 'Zwei Länder streiten um das Gebirge, aber die Züge darin gehören der Thalvor-Gruppe. Direktorin Arn hält sie am Laufen, mit Verträgen, Signalen und einem eigenen Werkschutz. Konvoiführer Kolb fährt, was ihm aufgetragen wird, und fragt selten nach. Das wird sich in dreißig Tagen ändern.',
-    outro: 'Die Thalvor-Gruppe hat die Bahn abgeschrieben. Seitdem gehört sie niemandem und fährt pünktlicher als zuvor. Betrieben wird sie von den Eisenbahnern aller drei Länder. Vor dem Untersuchungsausschuss hat Arn als Erste ausgesagt, ohne Anwalt und mit allen Bändern. Kolb fährt wieder Zug 904. Wenn ein Signal auf Rot steht, steigt er aus und fragt nach.',
+    intro: 'Zwei Länder streiten um das Gebirge, aber die Züge darin gehören der Thalvor-Gruppe. Direktorin Arn hält sie am Laufen, mit Verträgen, Signalen und einem eigenen Werkschutz. Konvoiführer Kolb fährt, was ihm aufgetragen wird, und fragt selten nach. Am Vorabend des Krieges hängt er einen Wagen an einen Zug, weil es auf einem Zettel ohne Absender steht. Es ist der dreizehnte.',
+    outro: 'Silvan Losch hat an der Bahn verdienen wollen, indem sie untergeht. Die Versicherung zahlt nicht. Vor dem Ausschuss hat Arn als Erste ausgesagt, ohne Anwalt und mit allen Bändern. Kolb hat gesagt, wer Wagen 13 angehängt hat. Er selbst. Seitdem betreiben die Eisenbahner aller drei Länder die Strecke gemeinsam. Wenn ein Signal auf Rot steht, steigt Kolb aus und fragt nach.',
   },
 ];
 

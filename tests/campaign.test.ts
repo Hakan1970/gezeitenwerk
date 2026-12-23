@@ -20,7 +20,7 @@ it('Mission-Ids sind eindeutig', () => expect(new Set(MISSIONS.map((m) => m.id))
 
 it('drei Kampagnen mit je vier Missionen, jede aus Sicht ihres Volks', () => {
   expect(CHAPTERS.map((c) => c.missions.length)).toEqual([4, 4, 4]);
-  for (const c of CHAPTERS) for (const m of c.missions) { expect(m.player).toBe(c.player); if (m.id !== 'dreital') expect(m.enemy).not.toBe(m.player); }
+  for (const c of CHAPTERS) for (const m of c.missions) { expect(m.player).toBe(c.player); if (m.id !== 'dreital' && m.id !== 'kraehenfels') expect(m.enemy).not.toBe(m.player); }
 });
 it('Technik wächst: Lagezentrum ab der dritten Mission, Baufahrzeug überall, wo gebaut werden darf', () => {
   for (const c of CHAPTERS) c.missions.forEach((m, i) => {

@@ -113,7 +113,7 @@ export type Action =
   /** Entscheidung mit zwei Möglichkeiten; nach zeit Sekunden gilt sonst */
   | { type: 'frage'; id: string; text: string; optionen: [string, string]; zeit: number; sonst: 0 | 1 }
   /** Zug auf die Strecke stellen; ab = Anteil der Bahnlinie in Fahrtrichtung, an dem die Zugspitze steht */
-  | { type: 'zug'; id: string; wagen: WagenArt[]; ab: number; richtung?: 1 | -1; hp?: number; tempo?: number; bis?: number; licht?: boolean; /** kommt so viele Sekunden, nachdem er die Karte verlassen hat, aus der Gegenrichtung zurück */ runde?: number }
+  | { type: 'zug'; id: string; wagen: WagenArt[]; ab: number; richtung?: 1 | -1; /** steht auf diesem Abstellgleis */ gleis?: string; hp?: number; tempo?: number; bis?: number; licht?: boolean; /** kommt so viele Sekunden, nachdem er die Karte verlassen hat, aus der Gegenrichtung zurück */ runde?: number }
   /** Zieltempo in m/s; bis = Anteil der Bahnlinie, an dem er hält (sonst fährt er von der Karte) */
   | { type: 'fahr'; id: string; tempo: number; bis?: number; /** ab jetzt beschießbar, mit so vielen Lebenspunkten */ hp?: number }
   | { type: 'zugweg'; id: string }
@@ -170,7 +170,7 @@ export interface ObjectiveDef {
   marker?: { at: Spot; r: number };
 }
 
-export interface Placement { side: Side; kind: Kind; at: Spot; count?: number; tag?: string; order?: 'posten' | 'streife'; route?: Spot[]; schutz?: boolean; look?: Side; last?: Last; tracht?: FactionId }
+export interface Placement { side: Side; kind: Kind; at: Spot; count?: number; tag?: string; order?: 'posten' | 'streife'; route?: Spot[]; schutz?: boolean; look?: Side; last?: Last; tracht?: FactionId; /** Faktor auf die Lebenspunkte */ zaeh?: number }
 
 export interface MissionDef {
   id: string;
@@ -207,15 +207,15 @@ export interface MissionDef {
   anfang?: string; schluss?: string;
   ohneKarte?: boolean;
   /** Wachen bemerken jeden, der sekunden lang im Umkreis r ist; bis dahin wird nicht geschossen */
-  schleichen?: { r: number; sekunden: number };
+  schleichen?: { r: number; sekunden: number; /** so viele Sekunden nach dem Alarm geben sie auf, wenn niemand mehr in Sicht ist, und kehren auf ihre Posten zurück */ vergessen?: number };
   /** Einheiten mit der Marke holen die Lüfter einzeln vom Zug: davor halten, bis verladen ist, dann fahren sie langsam nach heim */
   fracht?: { tag: string; zug: string; sekunden: number; heim: Spot; r: number };
   /** Bergleute kommen durch die Gebäude dieser Marken nach oben; nur zugleich viele haben Strom. Ohne Strom reicht die Luft luft Sekunden. */
   grube?: { schaechte: { name: string; tag: string; leute: number }[]; zugleich: number; jeSekunde: number; luft: number; umspannwerk: string };
   /** Zug, der eigene Einheiten in der Nähe repariert und versorgt; anteil = Lebenspunkte je Sekunde */
   zugbasis?: { zug: string; r: number; anteil: number };
-  /** Der Mensch schaltet das Licht aller Fahrzeuge an (Tempo mal schnell) oder aus */
-  licht?: { schnell: number };
+  /** Der Mensch schaltet das Licht aller Fahrzeuge an (Tempo mal schnell) oder aus (mal langsam) */
+  licht?: { schnell: number; langsam: number };
   weichen?: { gleis: string; at: Spot; r: number }[];
   /** Bahnbrücke zwischen zwei Anteilen der Bahnlinie; Gegner ohne besseres Ziel beschießen sie */
   viadukt?: { von: number; bis: number; tief: number; hp: number };

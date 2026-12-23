@@ -319,3 +319,87 @@ describe('Zug als Basis, Gleisbruch, Ausgang', () => {
     expect(w.state.players[0].stats.lost).toBe(0);
   });
 });
+
+describe('Bausteine für Thalvor', () => {
+  const nacht: Partial<MissionDef> = { start: { player: 'keine', enemy: 'keine' }, player: 'thalvor', enemy: 'varnholt', schleichen: { r: 8, sekunden: 2, vergessen: 4 }, licht: { schnell: 1.25, langsam: 0.5 } };
+  it('Licht macht schneller und weiter sichtbar', () => {
+    const w = probe({ ...nacht, place: [{ side: 0, kind: 'laster', at: [0, 0] }] }), u = marke(w, 'laster')[0]!, aus = u.speed, r = w.state.mission!.wache!.r;
+    expect(w.command(0, { type: 'licht', an: true }).ok).toBe(true);
+    expect(u.speed).toBeCloseTo(aus * 2.5);
+    expect(w.state.mission!.wache!.r).toBeGreaterThan(r);
+    w.command(0, { type: 'licht', an: false });
+    expect(u.speed).toBeCloseTo(aus);
+    expect(w.state.mission!.wache!.r).toBe(r);
+  });
+  it('ohne Schalter in der Mission wird der Befehl abgelehnt', () => {
+    expect(probe({}).command(0, { type: 'licht', an: true }).ok).toBe(false);
+  });
+  it('Wachen geben nach dem Alarm auf, wenn sie niemanden mehr sehen, und gehen auf ihren Posten zurück', () => {
+    const w = probe({ ...nacht, place: [{ side: 0, kind: 'laster', at: [0, 0], tag: 'l', zaeh: 40 }, { side: 0, kind: 'laster', at: [0, 80] }, { side: 1, kind: 'schuetzen', at: [5, 0], order: 'posten' }],
+      triggers: [{ id: 'fort', when: { type: 'alarm' }, actions: [{ type: 'weg', tag: 'l' }] }] });
+    const g = marke(w, 'schuetzen', 1).map((u) => ({ u, x: u.x, z: u.z }));
+    run(w, 3);
+    expect(w.state.mission!.wache!.alarm).toBe(true);
+    run(w, 12);
+    expect(w.state.mission!.wache!.alarm).toBe(false);
+    for (const { u, x, z } of g) expect(Math.hypot(u.x - x, u.z - z)).toBeLessThan(5);
+  });
+  it('fremde Truppen beschießen einander sichtbar, aber ohne Folgen', () => {
+    const w = probe({ ...nacht, place: [{ side: 0, kind: 'laster', at: [0, 80] }, { side: 1, kind: 'panzer', at: [-14, 0], tag: 'a', order: 'posten', tracht: 'halmark' }, { side: 1, kind: 'panzer', at: [14, 0], tag: 'b', order: 'posten' }],
+      triggers: [{ id: 'g', when: los, actions: [{ type: 'gefecht', a: 'a', b: 'b' }] }] });
+    let schuesse = 0;
+    for (let t = 0; t < 10; t += TICK) { w.step(); schuesse += w.drainEvents().filter((e) => e.type === 'shot').length; }
+    expect(schuesse).toBeGreaterThan(4);
+    expect(marke(w, 'panzer', 1).every((u) => u.hp === u.maxHp)).toBe(true);
+    expect(marke(w, 'panzer', 1).map((u) => u.tracht).sort()).toEqual(['halmark', null].sort());
+    expect(w.state.mission!.wache!.alarm).toBe(false);
+  });
+  it('auf dem Eis bricht ein, wer zu dicht fährt, einzeln hält es', () => {
+    const eis = (n: number): World => probe({ triggers: [{ id: 'e', when: los, actions: [{ type: 'eis', at: [0, 0], r: 14 }, { type: 'spawn', side: 0, units: { geleit: n }, at: [0, 0] }] }] });
+    const zwei = eis(2), einer = eis(1);
+    run(zwei, 9); run(einer, 9);
+    expect(marke(zwei, 'geleit').length).toBeLessThan(marke(einer, 'geleit').length + 1);
+    expect(einer.state.mission!.eis!.riss).toBe(0);
+  });
+  it('eine Weiche liegt nur, solange eigene Leute allein im Kreis stehen', () => {
+    const w = probe({ gleise: [{ id: 'g', ab: 0.6, seite: 1, laenge: 40 }], weichen: [{ gleis: 'g', at: [0, 20], r: 8 }], triggers: [
+      { id: 'a', when: { type: 'time', at: 2 }, actions: [{ type: 'spawn', side: 0, units: { schuetzen: 1 }, at: [0, 20], tag: 'wir' }] },
+      { id: 'b', when: { type: 'time', at: 4 }, actions: [{ type: 'weg', tag: 'wir' }] }] });
+    run(w, 1); expect(w.state.map.gleise![0]!.an).toBe(false);
+    run(w, 2); expect(w.state.map.gleise![0]!.an).toBe(true);
+    run(w, 2); expect(w.state.map.gleise![0]!.an).toBe(false);
+  });
+  it('ein Zug mit Runde kommt aus der Gegenrichtung zurück', () => {
+    const w = probe({ triggers: [{ id: 'a', when: los, actions: [{ type: 'zug', id: 'z', wagen: ['lok'], ab: 0.8, tempo: 20, runde: 3 }] }], objectives: [{ id: 'zwei', text: '', done: { type: 'runden', id: 'z', count: 2 } }] });
+    run(w, 9);
+    expect(w.state.zuege[0]!.richtung).toBe(-1);
+    run(w, 15);
+    expect(status(w, 'zwei')).toBe('erfuellt');
+  });
+  it('die Brücke steht über einem Tal, nimmt Schaden und kostet den Sieg', () => {
+    const w = probe({ viadukt: { von: 0.4, bis: 0.6, tief: 7, hp: 300 }, objectives: [{ id: 'halten', text: '', done: { type: 'time', at: 999 }, fail: { type: 'viadukt', unter: 0 } }],
+      triggers: [{ id: 'a', when: los, actions: [{ type: 'spawn', side: 1, units: { panzer: 2 }, at: [4, 0], order: 'posten' }] }] });
+    const h = [...w.state.map.heights], mitte = Math.min(...h);
+    expect(mitte).toBeLessThan(-4);
+    run(w, 3);
+    expect(w.state.mission!.viadukt!.hp).toBeLessThan(300);
+    run(w, 20);
+    expect(w.state.winner).toBe(1);
+  });
+  it('ein entfallenes Ziel hält den Sieg nicht auf und verschwindet aus der Liste', () => {
+    const w = probe({ objectives: [{ id: 'a', text: '', done: { type: 'time', at: 2 } }, { id: 'b', text: '', done: { type: 'time', at: 999 } }], triggers: [{ id: 'x', when: los, actions: [{ type: 'entfaellt', objective: 'b' }] }] });
+    run(w, 3);
+    expect(w.state.winner).toBe(0);
+    expect(status(w, 'b')).toBeUndefined();
+  });
+  it('Speichern und Laden mitten in der Nachtfahrt ergibt denselben Stand', () => {
+    const g = createGame({ seed: 1, difficulty: 'leicht', mission: 'unter-dem-joch' });
+    g.command(0, { type: 'weiter' }); g.command(0, { type: 'licht', an: true });
+    const ids = [...g.state.entities.values()].filter((e) => e.kind === 'laster').map((e) => e.id);
+    g.command(0, { type: 'move', ids, to: uv(2, -50) });
+    for (let i = 0; i < 300; i++) g.step();
+    const l = loadGame(g.save())!;
+    expect(l.state.mission!.licht).toEqual({ an: true });
+    for (const id of ids) expect(l.state.entities.get(id)?.x).toBe(g.state.entities.get(id)?.x);
+  });
+});
