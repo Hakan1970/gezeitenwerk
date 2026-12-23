@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MAX_ZOOM, MIN_ZOOM, TICK, UNITS, isUnitKind, liftOf, schneeAuf } from '../shared/data';
 import { heightAt, tileIndex } from '../shared/terrain';
-import { START, STUFEN, Takt } from './takt';
+import { START, STUFEN, Takt, auto } from './takt';
 import type { CameraState, GameEvent, GameState, Kind, Quality, Renderer, Umwelt, Vec2 } from '../shared/types';
 import { Army } from './army';
 import { Bars, Decals, Effects, SHAPE } from './fx';
@@ -35,7 +35,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   const noise = noiseTexture(), fow = new Fow(map.n);
   const sh: Shared = {
     uFow: { value: fow.tex }, uNoise: { value: noise }, uSize: { value: map.size }, uTime: { value: 0 }, uSun: { value: SUN }, uHaze: { value: HAZE }, uFern: { value: new THREE.Color() }, uFenster: { value: 0 }, uSchnee: { value: schneeAuf(state.map.kind, state.umwelt.jahreszeit) },
-    uDunst: { value: new THREE.Vector4() }, uZug: { value: new THREE.Vector4(0, 0, 1, 0) }, uGlanz: { value: 1 },
+    uDunst: { value: new THREE.Vector4() }, uZug: { value: new THREE.Vector4(0, 0, 1, 0) }, uGlanz: { value: 1 }, uKorn: { value: 1 },
   };
   const sun = new THREE.DirectionalLight(0xffc68c, 4.1);
   sun.castShadow = true; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.camera.near = 1; sun.shadow.camera.far = 170;
@@ -60,14 +60,16 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   for (const e of state.entities.values()) if (e.side === ich && e.kind === 'kommando') { camera.x = e.x; camera.z = e.z; break; }
 
   const takt = new Takt();
-  let quality: Quality = coarse ? 'mittel' : 'hoch', stufe: number = START[quality], bild = 0, lost = false, disposed = false;
+  const geraet = navigator as Navigator & { deviceMemory?: number }, frei = auto(coarse, geraet.hardwareConcurrency, geraet.deviceMemory);
+  const beste = () => (quality === 'auto' ? frei.best : START[quality]);
+  let quality: Quality = 'auto', stufe: number = frei.start, gemessen = 60, bild = 0, lost = false, disposed = false;
   let time = 0, lastClock = -1, shadowR = 0;
   let schattenR = -1, letzter = -1;
   let cssW = 1, cssH = 1, left = 0, top = 0;
 
   const applyQuality = () => {
     const q = STUFEN[stufe]!, s = q.schatten;
-    fx.budget = q.teilchen;
+    fx.budget = q.teilchen; sh.uKorn.value = q.koernung ? 1 : 0;
     if (sun.shadow.mapSize.x !== s) { sun.shadow.map?.dispose(); sun.shadow.map = null; sun.shadow.mapSize.set(s, s); }
     for (const m of ground.small) m.castShadow = q.klein;
     shadowR = 0; schattenR = -1;
@@ -151,7 +153,8 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   canvas.addEventListener('webglcontextlost', onLost); canvas.addEventListener('webglcontextrestored', onBack);
 
   const watchSpeed = (dt: number) => {
-    const neu = Math.min(Math.max(stufe + takt.schritt(dt), START[quality]), STUFEN.length - 1);
+    gemessen += (1 / Math.max(dt, 0.001) - gemessen) * Math.min(dt, 0.2);
+    const neu = Math.min(Math.max(stufe + takt.schritt(dt), beste()), STUFEN.length - 1);
     if (neu !== stufe) { stufe = neu; applyQuality(); }
   };
   const seen = (x: number, z: number) => state.fog[tileIndex(map, x, z)] === 2 || (!!state.mission?.szene && Math.hypot(x - camera.x, z - camera.z) < 70);
@@ -171,10 +174,16 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   };
 
   applyQuality(); footprint();
+  // Alle Shader übersetzen, solange das Ladebild steht: sonst stockt die Partie beim ersten Feuergefecht und bei der ersten Bauvorschau
+  gl.compile(scene, cam3);
 
   return {
     camera, resize,
-    setQuality(q) { quality = q; stufe = START[q]; takt.neu(); applyQuality(); },
+    setQuality(q, zuletzt = null, bilder = 60) {
+      quality = q; stufe = q === 'auto' ? Math.min(Math.max(zuletzt ?? frei.start, frei.best), STUFEN.length - 1) : START[q];
+      takt.neu(bilder); applyQuality();
+    },
+    messwert: () => ({ fps: gemessen, stufe, von: STUFEN.length }),
 
     render(st, view, alpha, dt) {
       if (lost || disposed) return;

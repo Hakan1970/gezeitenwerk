@@ -498,12 +498,15 @@ export interface CameraState {
   szene?: { neigung: number; drehung: number; winkel: number };
 }
 
-export type Quality = 'niedrig' | 'mittel' | 'hoch';
+export type Quality = 'auto' | 'niedrig' | 'mittel' | 'hoch';
 
 export interface Renderer {
   readonly camera: CameraState;
   resize(): void;
-  setQuality(q: Quality): void;
+  /** stufe: womit „auto“ beginnt, weil das Gerät zuletzt dort flüssig lief; bilder: angestrebte Bilder je Sekunde */
+  setQuality(q: Quality, stufe?: number | null, bilder?: number): void;
+  /** gemessene Bilder je Sekunde und die Stufe der Darstellung, 0 = schönste von `von` */
+  messwert(): { fps: number; stufe: number; von: number };
   /** alpha 0..1 zwischen letztem und aktuellem Tick; dt echte Sekunden */
   render(state: GameState, view: ViewState, alpha: number, dt: number): void;
   /** Effekte anstoßen (Mündungsfeuer, Explosionen, Kameraruckeln) */

@@ -30,6 +30,11 @@ const FORMATS = {
   'hoch-klein': { viewport: { width: 360, height: 640 }, ...touch },
   quer: { viewport: { width: 844, height: 390 }, ...touch },
   'quer-klein': { viewport: { width: 667, height: 375 }, ...touch },
+  // kleinste Handys und Handys, denen die Adressleiste des Browsers Höhe nimmt
+  'hoch-mini': { viewport: { width: 320, height: 568 }, ...touch },
+  'hoch-leiste': { viewport: { width: 360, height: 560 }, ...touch },
+  'quer-mini': { viewport: { width: 568, height: 320 }, ...touch },
+  'quer-leiste': { viewport: { width: 740, height: 290 }, ...touch },
 };
 // TEIL=basis oder TEIL=voelker prüft nur eine Hälfte, damit beide nebeneinander laufen können
 const teil = process.env.TEIL;
@@ -51,7 +56,7 @@ function measure({ min, field }) {
   const big = document.querySelector('.map.big'), scope = big ?? root;
   const seen = (e) => e.checkVisibility({ visibilityProperty: true }) && getComputedStyle(e).pointerEvents !== 'none';
   const buttons = [...scope.querySelectorAll('button, .map canvas')].filter(seen).map((e) => ({ e, ...box(e) })).filter((x) => x.w > 1 && x.h > 1);
-  const panels = [...(big ? [] : root.querySelectorAll('.panel, .mark, .toast'))].filter((e) => e.checkVisibility() && !e.closest('.tip')).map((e) => ({ e, ...box(e) })).filter((x) => x.w > 1 && x.h > 1);
+  const panels = [...(big ? [] : root.querySelectorAll('.panel, .mark, .toast'))].filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.closest('.tip')).map((e) => ({ e, ...box(e) })).filter((x) => x.w > 1 && x.h > 1);
   const cross = (a, b) => Math.min(a.r, b.r) - Math.max(a.l, b.l) > 0.6 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 0.6;
   for (const list of [buttons, panels]) list.forEach((a, i) => {
     if (a.l < -0.6 || a.t < -0.6 || a.r > W + 0.6 || a.b > H + 0.6) out.push(`außerhalb: ${name(a.e)}`);
@@ -108,7 +113,8 @@ for (const [fmt, opts] of formats) {
   };
   const check = async (name, field = 0.3) => {
     await page.waitForTimeout(900);
-    const r = await page.evaluate(measure, { min: finger ? 44 : 32, field });
+    // auf den kleinsten Formaten ist anteilig weniger Feld frei
+    const r = await page.evaluate(measure, { min: finger ? 44 : 32, field: Math.min(opts.viewport.width, opts.viewport.height) < 340 ? field * 0.6 : field });
     await page.screenshot({ path: `${dir}/${fmt}-${name}.png`, timeout: 120000 }); // Software-WebGL ist langsam
     failed += r.out.length;
     console.log(r.out.length ? 'FEHLT' : 'ok   ', `${fmt} ${name}: ${r.n} Bedienelemente, Spielfeld ${r.free} % frei`);
@@ -286,7 +292,8 @@ for (const [fmt, opts] of formats) {
     });
     await press('.dock .army');
     await check('mission', 0.25);
-    if (await page.locator('.mark:visible').count() === 0) { failed++; console.log(`FEHLT ${fmt} kein Richtungspfeil`); }
+    // bei 320 Pixeln Breite lassen Funkspruch und Auswahl zusammen keinen Platz, der Pfeil kommt nach dem Funkspruch wieder
+    if (opts.viewport.width >= 340 && await page.locator('.mark:visible').count() === 0) { failed++; console.log(`FEHLT ${fmt} kein Richtungspfeil`); }
     // Ein Druck auf den Funkspruch schließt ihn
     const rb = await page.locator('.radio').boundingBox();
     if (!rb) { failed++; console.log(`FEHLT ${fmt} Funkspruch nicht zu sehen`); }

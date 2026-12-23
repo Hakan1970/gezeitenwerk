@@ -2,7 +2,7 @@ import type { ChefId, Difficulty, FactionId, Jahreszeit, MapKind, Quality, Tages
 import { CHEFS, chefsOf } from '../shared/data';
 import { JAHRE, KARTEN, passend, ZEITEN, type Zufall } from './umwelt';
 
-export interface Settings { volume: number; music: number; quality: Quality; speed: number; edge: boolean; difficulty: Difficulty; /** große Gefechtskarten */ big: boolean; coachDone: boolean; /** zuletzt gewählte Völker im Gefecht, immer verschieden */ player: FactionId; enemy: FactionId; /** je Volk zuletzt gewählter Kommandant, als eigener und als Gegner */ chefs: Record<FactionId, ChefId>; foeChefs: Record<FactionId, ChefId | Zufall>; /** zuletzt gewählter Kartentyp im Gefecht */ map: MapKind; /** Umwelt im Gefecht, „zufall“ würfelt beim Start */ tageszeit: Tageszeit | Zufall; jahreszeit: Jahreszeit | Zufall; wetter: WetterArt | Zufall }
+export interface Settings { volume: number; music: number; quality: Quality; /** Stufe der Darstellung, mit der „auto“ auf diesem Gerät zuletzt flüssig lief */ stufe: number | null; /** Bilder je Sekunde am Handy: 60 oder zum Stromsparen 30 */ fps: 30 | 60; speed: number; edge: boolean; difficulty: Difficulty; /** große Gefechtskarten */ big: boolean; coachDone: boolean; /** zuletzt gewählte Völker im Gefecht, immer verschieden */ player: FactionId; enemy: FactionId; /** je Volk zuletzt gewählter Kommandant, als eigener und als Gegner */ chefs: Record<FactionId, ChefId>; foeChefs: Record<FactionId, ChefId | Zufall>; /** zuletzt gewählter Kartentyp im Gefecht */ map: MapKind; /** Umwelt im Gefecht, „zufall“ würfelt beim Start */ tageszeit: Tageszeit | Zufall; jahreszeit: Jahreszeit | Zufall; wetter: WetterArt | Zufall }
 const NATIONS: FactionId[] = ['halmark', 'varnholt', 'thalvor'];
 /** Für jedes Volk ein Kommandant, der auch zu ihm gehört */
 const jeVolk = <T extends string>(roh: unknown, sonst: (f: FactionId) => T): Record<FactionId, ChefId | T> => Object.fromEntries(NATIONS.map(f => {
@@ -10,8 +10,8 @@ const jeVolk = <T extends string>(roh: unknown, sonst: (f: FactionId) => T): Rec
   return [f, typeof c === 'string' && Object.hasOwn(CHEFS, c) && CHEFS[c as ChefId].volk === f ? c : sonst(f)];
 })) as Record<FactionId, ChefId | T>;
 const KEY = 'gezeitenwerk.v1';
-const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-const base: Settings = { volume: 0.6, music: 0.5, quality: coarse ? 'mittel' : 'hoch', speed: 1, edge: true, difficulty: 'leicht', big: true, coachDone: false, player: 'halmark', enemy: 'varnholt', chefs: jeVolk(null, f => chefsOf(f)[0]!), foeChefs: jeVolk(null, () => 'zufall'), map: 'paesse', tageszeit: 'abend', jahreszeit: 'zufall', wetter: 'zufall' };
+export const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+const base: Settings = { volume: 0.6, music: 0.5, quality: 'auto', stufe: null, fps: 60, speed: 1, edge: true, difficulty: 'leicht', big: true, coachDone: false, player: 'halmark', enemy: 'varnholt', chefs: jeVolk(null, f => chefsOf(f)[0]!), foeChefs: jeVolk(null, () => 'zufall'), map: 'paesse', tageszeit: 'abend', jahreszeit: 'zufall', wetter: 'zufall' };
 
 function load(): Settings {
   try {
@@ -21,7 +21,9 @@ function load(): Settings {
     return {
       volume: typeof r.volume === 'number' && r.volume >= 0 && r.volume <= 1 ? r.volume : base.volume,
       music: typeof r.music === 'number' && r.music >= 0 && r.music <= 1 ? r.music : base.music,
-      quality: r.quality && ['niedrig', 'mittel', 'hoch'].includes(r.quality) ? r.quality : base.quality,
+      // Stände von vor „auto“ (ohne fps) tragen die alte Vorgabe, die niemand gewählt hat
+      quality: r.quality && ['auto', 'niedrig', 'mittel', 'hoch'].includes(r.quality) && !(r.fps === undefined && r.quality === (coarse ? 'mittel' : 'hoch')) ? r.quality : base.quality,
+      stufe: Number.isInteger(r.stufe) ? r.stufe! : null, fps: r.fps === 30 ? 30 : 60,
       speed: r.speed && [1, 1.5, 2].includes(r.speed) ? r.speed : 1,
       edge: r.edge !== false,
       difficulty: r.difficulty && ['leicht', 'normal', 'schwer'].includes(r.difficulty) ? r.difficulty : 'leicht',
