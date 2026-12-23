@@ -177,7 +177,7 @@ void gwBone(inout vec3 p, inout vec3 n){
 
 /** Rotkanal eines Wracks: verkohlt statt Volksanstrich, Grünkanal = versandet 0..1 */
 export const WRACK = 8;
-/** Im Blaukanal steckt ebenso die Helligkeit der Scheinwerfer, 2 je Stufe. Volk steckt als 2, 4 oder 6 im Rotkanal der Instanzfarbe und bestimmt Anstrich und Wände. Soldaten mit w = 2 sind getarnt (schraffiert). */
+/** Im Blaukanal steckt ebenso die Helligkeit der Scheinwerfer, 2 je Stufe. Volk steckt als 2, 4 oder 6 im Rotkanal der Instanzfarbe und bestimmt Anstrich und Wände. Soldaten mit w = 2 sind getarnt (heller Saum). */
 export const VOLK = { halmark: 2, varnholt: 4, thalvor: 6 } as const;
 
 /** Fahrzeuge, Gebäude, Soldaten: Fraktionsfarbe pro Instanz; Glanz, Glut und Tarnlack pro Vertex */
@@ -192,8 +192,7 @@ export function machineMaterial(sh: Shared, soldat = false): THREE.MeshPhongMate
     s.fragmentShader = '#define GW_DUNST .6\n' + s.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uGlanz; varying vec4 vMask; varying vec4 vTint; varying vec3 vLP; varying float gwVolk; varying float gwLicht;')
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
-        ${soldat ? `if (vTint.w > 1.5) { if (mod(gl_FragCoord.x + gl_FragCoord.y, 5.) < 2.2) discard; }
-        else if (vTint.w < .999 && fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711, .00584)))) > vTint.w) discard;` : ''}
+        ${soldat ? `if (vTint.w < .999 && fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711, .00584)))) > vTint.w) discard;` : ''}
         vec4 gD = texture2D(uNoise, vLP.xz * .13 + vLP.y * vec2(.09, .06));
         float gLk = step(.02, vMask.w) * (1. - step(.12, vMask.w)), gWd = gLk * step(.07, vMask.w), gVk = floor(gwVolk + .5);
         float gHell = dot(diffuseColor.rgb, vec3(.3, .55, .15));
@@ -233,7 +232,9 @@ export function machineMaterial(sh: Shared, soldat = false): THREE.MeshPhongMate
         vec3 gR = reflect(-gV, gN);
         vec3 gSky = mix(vec3(.55,.30,.17), vec3(.62,.78,.92), smoothstep(-.25, .7, gR.y));
         gl_FragColor.rgb += gSky * diffuseColor.rgb * vMask.z * .45 * uGlanz;
-        gl_FragColor.rgb += vec3(.55,.62,.72) * pow(1. - max(dot(gN, gV), 0.), 3.) * ${soldat ? '.10' : '.07'} * (2.6 - 1.6 * uGlanz); // nachts hebt der helle Saum Einheiten vom Boden ab`);
+        gl_FragColor.rgb += vec3(.55,.62,.72) * pow(1. - max(dot(gN, gV), 0.), 3.) * ${soldat ? '.10' : '.07'} * (2.6 - 1.6 * uGlanz); // nachts hebt der helle Saum Einheiten vom Boden ab
+        ${soldat ? `// getarnt: heller, kühler Saum. Der Körper bleibt ganz, sonst sieht man die eigenen Leute nicht (die gegnerischen zeichnet niemand)
+        if (vTint.w > 1.5) gl_FragColor.rgb = gl_FragColor.rgb * 1.12 + vec3(.03, .07, .08) + vec3(.35, .75, .85) * pow(1. - max(dot(gN, gV), 0.), 2.) * (.55 + .15 * sin(uTime * 2.4 + vWP.y * 3.));` : ''}`);
   });
 }
 
