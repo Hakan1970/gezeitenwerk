@@ -481,7 +481,7 @@ table { border-collapse: collapse; width: 100%; font-size: 15px; } th, td { padd
   .place .tool:not(.main) > .ic { display: none; }
   .powers, .groups { gap: 4px; } .side { gap: 0; }
   .dlg { padding: 14px; gap: 12px; } .stick .btn:not(.prime) { flex-basis: 120px; padding: 0 6px; font-size: 14px; white-space: normal; text-align: center; }
-  .seg button { font-size: 14px; } .cards .card-t > b { font-size: 11.5px; letter-spacing: -.03em; }
+  .seg button { font-size: 14px; } .hud .card { padding-inline: 4px; } .cards .card-t > b { font-size: 11.5px; letter-spacing: -.03em; }
 }
 /* Gebäudekarten: vier breitere je Reihe brauchen hier genauso viele Reihen wie fünf schmale */
 @media (max-width: 340px) { .hud .cards:not(.lab-c):has(> :nth-child(9)) { --cols: 4 !important; } }
@@ -498,12 +498,14 @@ table { border-collapse: collapse; width: 100%; font-size: 15px; } th, td { padd
   .hud:has(.notes > .radio):not(:has(.notes > .objs.open)) .notes > :not(.radio, .vh, .toasts) { display: none; }
   .hud:has(.notes > :is(.objs.open, .grube:not([hidden]))) .foe-super { display: none; }
   .hud:has(.notes > :is(.objs.open, .grube:not([hidden]))) .map:not(.big) { visibility: hidden; } .hud:has(.notes > :is(.objs.open, .grube:not([hidden]))) .notes { grid-row: 2 / 4; margin-bottom: 0 !important; }
-  .hud[data-low="units"]:has(.notes > .grube:not([hidden])) .notes { max-height: calc(100% - 124px); } .hud[data-low="units"]:has(.notes > .grube:not([hidden])) .objs:not(.open) { display: none; }
+  .hud[data-low="units"]:has(.notes > :is(.objs.open, .grube:not([hidden]))) .notes { max-height: calc(100% - 124px); } .hud[data-low="units"]:has(.notes > .grube:not([hidden])) .objs:not(.open) { display: none; }
   /* Die Bauvorschau braucht die ganze Breite, die große Karte bleibt über den Knopf erreichbar */
   .hud[data-mode="place"] .map:not(.big) { visibility: hidden; } .place { grid-column: 1 / -1; padding: 6px 8px; }
 }
 @media (orientation: landscape) and (max-width: 639px) {
   .res { gap: 6px; padding: 0 8px; } .chip { font-size: 14px; } .salt { font-size: 16px; min-width: 0; } .hud .chip:not([hidden]) ~ .chip { padding-left: 6px; }
+  /* Meldungen nach links, wenn dort nichts steht: in der Mitte lägen sie genau unter dem Finger */
+  .hud:not(:has(.notes > :is(.coach, .objs, .radio, .grube, .foe-super):not([hidden]))) .toasts { margin-left: 0; align-items: flex-start; }
   .umw { flex: none; } .hud[data-low="bld"] .notes { display: none; }
   /* Auswahl statt kleiner Karte, sonst schiebt sie sich über die Daumenleiste */
   .hud:is([data-low="bld"], [data-low="units"]) .map:not(.big) { visibility: hidden; } .sel:not(.bld) { grid-column: 1 / 3; }

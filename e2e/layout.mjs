@@ -311,6 +311,8 @@ for (const [fmt, opts] of formats) {
       m.grube = { schaechte: [S('Nordschacht', 212, 0.8, true), S('Mittelschacht', 280, 0.2, false), S('Südschacht', 0, 0, false, true)], zugleich: 2, strom: false, gerettet: 412, gesamt: 811 };
     });
     await page.waitForTimeout(300);
+    // langsame Rechner zeichnen manchmal nur ein Bild je Sekunde
+    await page.waitForFunction(() => document.querySelectorAll('.gr-k').length === 3, null, { timeout: 8000 }).catch(() => {});
     if ((await page.locator('.gr-k').count()) !== 3) { failed++; console.log(`FEHLT ${fmt} Schachtknöpfe`); }
     await check('mission-grube', 0.15);
     await page.evaluate(() => { const m = window.__gw.game.state.mission; m.grube = null; m.fracht = { heim: 3, rest: 5 }; });
@@ -328,6 +330,7 @@ for (const [fmt, opts] of formats) {
     await check('mission-eis', 0.15);
     await page.evaluate(() => { const m = window.__gw.game.state.mission; m.eis = null; m.weichen = []; m.viadukt = { hp: 1700, maxHp: 6000 }; });
     await page.waitForTimeout(300);
+    await page.waitForFunction(() => document.querySelector('.wache.viadukt')?.innerText.trim() === 'Viadukt 29 %', null, { timeout: 8000 }).catch(() => {});
     if ((await page.locator('.wache.viadukt').innerText()).trim() !== 'Viadukt 29 %') { failed++; console.log(`FEHLT ${fmt} Viaduktanzeige`); }
     await check('mission-viadukt', 0.15);
     await page.evaluate(() => { window.__gw.game.state.mission.viadukt = null; });
