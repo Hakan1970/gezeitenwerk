@@ -38,6 +38,7 @@ export class Ent implements Entity {
   queue: { kind: UnitKind; progress: number; paid: number }[] = [];
   rally: Vec2 | null = null;
   schutz = false;
+  beute = false;
   look: Side | null = null;
   last: Entity['last'] = null;
   tracht: FactionId | null = null;

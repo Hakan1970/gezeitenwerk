@@ -69,6 +69,8 @@ export interface Entity {
   hidden: boolean;
   /** Mission: niemand kann darauf schießen, etwa eigene Leute, die eine Fälschung täuscht */
   schutz: boolean;
+  /** Mission: Gebäude, das ein Ziel zu übernehmen verlangt; geht auch, wenn es unter Schutz steht */
+  beute: boolean;
   /** Mission: trägt Farbe und Bauart dieser Seite, obwohl sie der anderen gehört */
   look: Side | null;
   /** Mission: womit dieser Förderlaster statt Salz beladen ist */
@@ -263,6 +265,8 @@ export interface ObjectiveState {
   timeLeft: number | null;
   /** Zielgebiet in Weltmetern, für Minikarte und Bodenmarkierung */
   marker: { x: number; z: number; r: number } | null;
+  /** Stolleneingang als Kulisse, Winkel im Bogenmaß */
+  eingang: { x: number; z: number; winkel: number } | null;
 }
 /** Schacht der Grube: hebt Bergleute, solange er Strom hat; ohne Strom geht ihm die Luft aus */
 export interface Schacht {

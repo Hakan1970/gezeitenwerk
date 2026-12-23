@@ -338,6 +338,7 @@ export class Army {
     for (const [id, v] of this.vis) if (v.stamp !== stamp) this.vis.delete(id);
     this.drawFallen(dt, map);
     this.wracks(state, dt, time, vx0, vx1, vz0, vz1);
+    this.eingaenge(state, vx0, vx1, vz0, vz1);
     if (!szene) this.ziele(state, time, vx0, vx1, vz0, vz1);
 
     for (const s of state.salts.values()) {
@@ -879,6 +880,16 @@ export class Army {
     this.circle(a.x, a.z, k * 0.93, -time * 6, r, g, b, 0.35, 0.5);
     this.dec.onGround(SHAPE.ping, a.x, a.z, 1.6 + 0.15 * Math.sin(time * 5), 0, r, g, b, 0.95);
     for (let i = 0; i < 4; i++) { const w = (i * Math.PI) / 2, s = Math.sin(w), d = Math.cos(w); this.dec.onGround(SHAPE.chevron, a.x + s * k * 0.8, a.z + d * k * 0.8, 0.85, w + Math.PI, r, g, b, 0.9); }
+  }
+
+  /** Stolleneingänge an Zielorten: ohne sie wüsste niemand, wo gegraben wird */
+  private eingaenge(state: GameState, vx0: number, vx1: number, vz0: number, vz1: number): void {
+    for (const o of state.mission?.objectives ?? []) {
+      const e = o.eingang; if (!e || e.x < vx0 - 4 || e.x > vx1 + 4 || e.z < vz0 - 4 || e.z > vz1 + 4) continue;
+      E.makeRotationY(e.winkel).setPosition(e.x, heightAt(state.map, e.x, e.z), e.z);
+      this.put('stollen', this.farbe[0]!, 1, 0, 0, 0);
+      this.dec.onGround(SHAPE.glow, e.x + Math.sin(e.winkel) * 2, e.z + Math.cos(e.winkel) * 2, 5, 0, 1, 0.72, 0.35, 0.45);
+    }
   }
 
   /** Offene Zielgebiete der Mission: gestrichelter Kreis am Boden, Pflicht bernstein, Nebenziel hell */

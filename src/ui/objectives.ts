@@ -13,7 +13,7 @@ function dauer(id: string, ziel: string): 'arbeit' | 'hold' | null {
 }
 
 /** Zielliste im Spiel. Zugeklappt zeigt sie das nächste offene Ziel in einer Zeile. */
-export function createObjectives(st: GameState, slot: HTMLElement, jump: (p: Vec2) => void): { update(): void } {
+export function createObjectives(st: GameState, slot: HTMLElement, jump: (p: Vec2) => void, pioniere: { gefragt(id: string): boolean; los(id: string): void }): { update(): void } {
   let open = matchMedia('(min-width: 1100px) and (min-height: 620px)').matches;
   const line = h('span', { class: 'obj-l' }), tally = h('span', { class: 'obj-n' }), clock = h('b', { class: 'obj-c' }), list = h('ul', { class: 'obj-u' });
   const head = h('button', { type: 'button', class: 'obj-h', mousedown: (e: Event) => e.preventDefault(), click: () => { open = !open; update(); } }, sicon('ziel'), h('span', { class: 'obj-w' }, line, tally), clock, sicon('auf', 'chev'));
@@ -33,7 +33,8 @@ export function createObjectives(st: GameState, slot: HTMLElement, jump: (p: Vec
       const at = o.marker;
       return { num, bar: body[3] as HTMLElement | null, li: h('li', { class: `${o.status} ${o.optional ? 'opt' : ''}` }, at && o.status === 'offen'
         ? h('button', { type: 'button', title: 'Zum Zielgebiet', click: () => jump(at), mousedown: (e: Event) => e.preventDefault() }, ...body)
-        : h('div', {}, ...body)) };
+        : h('div', {}, ...body),
+        o.status === 'offen' && pioniere.gefragt(o.id) ? h('button', { type: 'button', class: 'obj-p', click: () => pioniere.los(o.id), mousedown: (e: Event) => e.preventDefault() }, icon('pioniere'), 'Pioniere schicken') : null) };
     });
     list.replaceChildren(...rows.map(r => r.li));
   }
