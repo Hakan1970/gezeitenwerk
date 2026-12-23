@@ -42,7 +42,8 @@ export class Superwaffen {
       const id = p.id as SuperId;
       p.locked = !this.w.owns(side, def.site);
       if (p.locked) { p.ready = p.span = def.cooldown; p.paused = false; continue; }
-      p.paused = this.stalled(side, id) !== null;
+      // In Missionen schlägt der Gegner nur nach Drehbuch zu, sein Bauwerk lädt auch mit Strom nicht
+      p.paused = this.stalled(side, id) !== null || (side === 1 && !!this.w.mission);
       if (p.paused || p.ready <= 0) continue;
       const before = p.ready;
       p.ready = Math.max(0, p.ready - TICK);
