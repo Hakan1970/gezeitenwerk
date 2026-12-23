@@ -3,8 +3,10 @@
  * und das Rauschen des Störsenders. Eigener Ausgang, damit Musik und Gefechtslärm davon nichts wissen.
  */
 export interface Glocke {
-  /** drei Schläge, weit weg und durch den Funk gefiltert */
-  laeuten(): void;
+  /** drei Schläge, weit weg und durch den Funk gefiltert; dauert der Spruch lange genug, läutet es am Ende noch einmal */
+  laeuten(dauer?: number): void;
+  /** Der nächste Spruch beginnt: Was noch läuten wollte, schweigt */
+  still(): void;
   /** staerke 0..1, laut = Lautstärke der Einstellungen 0..1; still bei Pause */
   takt(staerke: number, laut: number, still: boolean): void;
   dispose(): void;
@@ -34,13 +36,21 @@ export function createGlocke(): Glocke {
     src.connect(g); g.connect(funk!); src.start();
     return g;
   };
+  let klingt: GainNode | null = null;
+  const still = () => {
+    const g = klingt; klingt = null; if (!g || !ac) return;
+    g.gain.setTargetAtTime(0, ac.currentTime, 0.06); setTimeout(() => g.disconnect(), 400);
+  };
   return {
-    laeuten() {
+    still,
+    laeuten(dauer = 0) {
+      still();
       const c = bereit(); if (!c || !funk) return;
-      for (let k = 0; k < 3; k++) for (const [f, a, t] of TOENE) {
-        const o = c.createOscillator(), g = c.createGain(), at = c.currentTime + 0.35 + k * SCHLAG;
-        o.frequency.value = f; g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.045 * a, at + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, at + t);
-        o.connect(g); g.connect(funk); o.start(at); o.stop(at + t + 0.05); o.onended = () => g.disconnect();
+      const aus = klingt = c.createGain(); aus.connect(funk);
+      for (const ab of dauer > 4 ? [0.35, dauer - 1.1] : [0.35]) for (let k = 0; k < 3; k++) for (const [f, a, t] of TOENE) {
+        const o = c.createOscillator(), g = c.createGain(), at = c.currentTime + ab + k * SCHLAG;
+        o.frequency.value = f; g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.065 * a, at + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, at + t);
+        o.connect(g); g.connect(aus); o.start(at); o.stop(at + t + 0.05); o.onended = () => g.disconnect();
       }
     },
     takt(staerke, laut, still) {

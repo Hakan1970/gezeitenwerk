@@ -29,7 +29,7 @@ type GameRoute = Extract<Route, { s: 'game' }>;
 const AUTOSAVE = 60;
 const app = document.getElementById('app')!;
 const sound = createSound();
-sound.setVolume(settings.volume); sound.setMusic(settings.music);
+sound.setVolume(settings.volume); sound.setMusic(settings.music); sound.setVoice(settings.voice);
 
 // ---- Weg durch die Bildschirme ----------------------------------------------
 // stack ist die Wahrheit, der Verlauf des Browsers trägt nur die Tiefe und liefert die Zurück-Taste.
@@ -73,15 +73,17 @@ addEventListener('popstate', e => {
 addEventListener('keydown', e => {
   if (e.key === 'Escape' && !e.repeat && !running && stack.length > 1) { e.preventDefault(); nav.back(); }
 });
+// vor den Knöpfen: Schon der erste Druck kann zu einer Seite führen, auf der jemand spricht
+app.addEventListener('click', () => { if (!running?.ui) sound.unlock(); }, { capture: true });
 app.addEventListener('click', e => {
   if (running?.ui) return; // in der Partie macht das HUD seine Töne selbst
-  sound.unlock();
   const b = (e.target as Element).closest('button');
   if (b) sound.ui(b.matches('.go, .prime') ? 'start' : b.matches('[role=tab], [role=radio], .seg *') ? 'tab' : b.matches('[aria-label="Zurück"]') ? 'close' : 'click');
 });
 
 function show(): void {
   running?.stop();
+  sound.hush();
   run++;
   const r = top();
   raumPflegen();
@@ -141,7 +143,7 @@ async function play(r: GameRoute): Promise<void> {
       return;
     }
   } else game = sim.createGame(opts);
-  if (opts.mission) playing(opts.mission);
+  if (opts.mission) { playing(opts.mission); sound.story(opts.mission); }
   r.from = undefined; // „Neu starten“ beginnt von vorn
   begin(r, game, veil);
 }

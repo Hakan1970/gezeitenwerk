@@ -1,5 +1,6 @@
 import { UNITS, isSuper, isUnitKind } from '../shared/data';
 import { tileIndex } from '../shared/terrain';
+import { zeilenId } from '../campaign/sprechtext';
 import { createStimmung, type Stimmung } from './stimmung';
 import { createTon, type Effekt, type Ton } from './ton';
 import { createUmgebung, type Umgebung } from './umgebung';
@@ -29,8 +30,15 @@ const WAFFE: Partial<Record<Kind, { n: Effekt[]; g: number; r?: number; mal?: nu
 export function createSound(): Sound {
   let ac: AudioContext | null = null, master: GainNode | null = null, bus: GainNode | null = null, noise: AudioBuffer | null = null;
   let ton: Ton | null = null, umgebung: Umgebung | null = null, schuss = -99, musikLaut = 0.5, szene: 'menue' | 'spiel' = 'menue', letzteWaffe = 0;
-  let vol = 0.7, voices = 0, failed = false;
+  let vol = 0.7, stimme = 0.8, funkBus: GainNode | null = null, storyBus: GainNode | null = null, voices = 0, failed = false;
   const last: Record<string, number> = {};
+
+  /** Regler für alles Gesprochene; bei der Vorgabe von 80 % gelten die Werte hier */
+  const stimmen = (weich = 0.04) => {
+    if (!ac || !funkBus || !storyBus) return;
+    const k = (stimme / 0.8) ** 2, t = ac.currentTime;
+    for (const [g, v] of [[funkBus.gain, 0.5 * k], [storyBus.gain, 1.05 * k]] as const) if (weich) g.setTargetAtTime(v, t, weich); else g.value = v;
+  };
 
   const build = () => {
     const w = globalThis as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext };
@@ -48,11 +56,11 @@ export function createSound(): Sound {
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     for (let i = 0; i < 2000; i++) { const k = i / 2000; d[i] = d[i]! * k + d[len - 2000 + i]! * (1 - k); } // Schleife ohne Knack
     ac = c; master = m; bus = b; noise = buf;
-    const fg = c.createGain(); fg.gain.value = 0.5; fg.connect(comp);
+    const fg = c.createGain(), sg = c.createGain(); fg.connect(comp); sg.connect(comp); funkBus = fg; storyBus = sg; stimmen(0);
     // Musik läuft am Kompressor vorbei, damit Explosionen sie nicht wegdrücken; ein eigener fängt nur die Spitzen bei voller Lautstärke
     const mg = c.createGain(), ml = c.createDynamicsCompressor(); mg.gain.value = 1.9; ml.threshold.value = -5; ml.knee.value = 4; ml.ratio.value = 14; ml.attack.value = 0.003; ml.release.value = 0.15;
     mg.connect(ml); ml.connect(m);
-    ton = createTon(c, fg, mg, () => aufnahmen(c)); ton.setMusik(musikLaut); ton.menue(szene === 'menue');
+    ton = createTon(c, fg, sg, mg, () => aufnahmen(c)); ton.setMusik(musikLaut); ton.menue(szene === 'menue');
     umgebung = createUmgebung(c, b, wg.gain, lp.frequency);
     ambience(c, wg, buf); motoren(c, b, buf);
   };
@@ -478,6 +486,18 @@ export function createSound(): Sound {
       safe(() => { if (ac && master) master.gain.setTargetAtTime(vol * vol, ac.currentTime, 0.04); });
     },
     setMusic(v) { musikLaut = Math.min(Math.max(v, 0), 1); safe(() => ton?.setMusik(musikLaut)); },
+    setVoice(v) { stimme = Math.min(Math.max(v, 0), 1); safe(() => { stimmen(); if (!stimme) ton?.geschichte.still(); }); },
+    story(paket) { if (stimme > 0) safe(() => ton?.geschichte.lade(paket)); },
+    tell(sprecher, text, o = {}) {
+      let sek = 0;
+      safe(() => {
+        ton?.geschichte.still();
+        if (ton && stimme > 0) sek = ton.geschichte.sprich(zeilenId(sprecher, text), o.nachFunk ? ton.funkt : o.warte ?? 0, o.fertig);
+      });
+      return sek;
+    },
+    hush() { safe(() => { ton?.geschichte.still(); ton?.geschichte.halt(false); }); },
+    halt(an) { safe(() => ton?.geschichte.halt(an)); },
     scene(s) { szene = s; world = null; view = null; safe(() => { ton?.menue(s === 'menue'); if (ac) dirigiere(ac.currentTime); }); },
     say(what, kind, faction) {
       safe(() => ton?.volk(faction));

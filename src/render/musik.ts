@@ -23,7 +23,7 @@ export interface Musik {
   /** Pause: dumpf und leise im Hintergrund */
   dumpf(an: boolean): void;
   /** unter einem Funkspruch kurz zurücktreten */
-  weiche(sekunden: number): void;
+  weiche(sekunden: number, tiefe?: number): void;
   /** mehrmals je Sekunde aufrufen */
   takt(): void;
   /** für Tests: was gerade läuft */
@@ -171,7 +171,7 @@ export function createMusik(c: AudioContext, ziel: AudioNode): Musik {
       if (an === gedaempft) return; gedaempft = an; const t = c.currentTime;
       filter.frequency.setTargetAtTime(an ? 520 : 16000, t, 0.18); filter.Q.setTargetAtTime(an ? 0.1 : 0.4, t, 0.2);
     },
-    weiche(sek) { const g = platz.gain, t = c.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(0.6, t, 0.06); g.setTargetAtTime(1, t + sek, 0.35); },
+    weiche(sek, tiefe = 0.6) { const g = platz.gain, t = c.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(tiefe, t, 0.06); g.setTargetAtTime(1, t + sek, 0.35); },
     takt() {
       if (!wer || laut <= 0 || c.state !== 'running') return;
       if (document.hidden) { if (lauf || wartet) still(0.3); return; }

@@ -527,6 +527,16 @@ export interface Sound {
   scene(s: 'menue' | 'spiel'): void;
   /** Funkspruch der eigenen Einheit */
   say(what: Funk, kind: UnitKind, faction: FactionId): void;
+  /** Lautstärke von allem Gesprochenen: Geschichte und Funksprüche der Einheiten */
+  setVoice(v: number): void;
+  /** Aufnahmen einer Mission schon laden */
+  story(mission: string): void;
+  /** Satz der Geschichte sprechen, ein laufender bricht ab. Liefert die Dauer in Sekunden, 0 ohne Ton. fertig kommt nur, wenn der Satz bis zum Ende lief. */
+  tell(sprecher: SpeakerId | 'erzaehler', text: string, o?: { warte?: number; /** erst eine redende Einheit ausreden lassen */ nachFunk?: boolean; fertig?(): void }): number;
+  /** Geschichte verstummt */
+  hush(): void;
+  /** Geschichte anhalten, solange die Partie pausiert */
+  halt(an: boolean): void;
 }
 
 export interface UI {

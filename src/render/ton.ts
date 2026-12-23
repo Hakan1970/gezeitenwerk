@@ -1,6 +1,7 @@
 import type { FactionId } from '../shared/types';
 import EFFEKTE from './ton/effekte.json';
 import effekte from './ton/effekte.mp3?url';
+import { createGeschichte, type Geschichte } from './geschichte';
 import { createMusik, type Musik } from './musik';
 import menue from './ton/menue.mp3?url';
 import halmark from './ton/stimmen-halmark.json';
@@ -26,6 +27,10 @@ export interface Ton {
   kennt(key: string): boolean;
   /** Funkspruch wie „laster_wahl“; dringend unterbricht den laufenden */
   sage(key: string, dringend?: boolean): void;
+  /** gesprochene Geschichte; solange jemand redet, schweigen die Einheiten und die Musik weicht aus */
+  readonly geschichte: Geschichte;
+  /** so lange redet noch eine Einheit, in Sekunden */
+  readonly funkt: number;
   /** Musik der Partie, siehe musik.ts */
   readonly musik: Musik;
   /** Menümusik an oder aus */
@@ -36,7 +41,7 @@ export interface Ton {
 }
 
 /** Aufnahmen, Funksprüche und Musik. Lädt im Hintergrund und bleibt bei Fehlern still. */
-export function createTon(c: AudioContext, funkBus: AudioNode, ziel: AudioNode, bereit: () => void): Ton {
+export function createTon(c: AudioContext, funkBus: AudioNode, storyBus: AudioNode, ziel: AudioNode, bereit: () => void): Ton {
   let fx: AudioBuffer | null = null, vo: AudioBuffer | null = null, volk: FactionId | null = null;
   const hole = async (url: string): Promise<AudioBuffer> => { const r = await fetch(url); if (!r.ok) throw new Error(`${r.status} ${url}`); const b = await r.arrayBuffer(); return new Promise((ok, no) => { void c.decodeAudioData(b, ok, no); }); };
   hole(effekte).then(b => { fx = b; bereit(); }).catch(e => console.warn('Ton nicht geladen', e));
@@ -47,7 +52,13 @@ export function createTon(c: AudioContext, funkBus: AudioNode, ziel: AudioNode, 
   const musik = createMusik(c, ziel);
   // Die Menümusik läuft als Audio-Element: ein langes Stück, das nicht entpackt im Speicher liegen soll
   let el: HTMLAudioElement | null = null, halt: ReturnType<typeof setTimeout> | undefined, laut = 0.5, imMenue = false;
-  const mg = c.createGain(); mg.gain.value = 0; mg.connect(ziel);
+  const mg = c.createGain(); mg.gain.value = 0;
+  const weg = c.createGain(); mg.connect(weg); weg.connect(ziel);
+  const geschichte = createGeschichte(c, storyBus, sek => {
+    const t = c.currentTime, g = weg.gain;
+    if (sek > 0 && rede) { try { rede.s.stop(); } catch { /* schon zu Ende */ } rede = null; }
+    musik.weiche(sek, 0.4); g.cancelScheduledValues(t); g.setTargetAtTime(0.4, t, 0.15); g.setTargetAtTime(1, t + sek, 0.5);
+  });
   const spielt = () => { clearTimeout(halt); void el?.play().catch(() => { /* wartet auf die nächste Nutzergeste */ }); };
   const blende = (v: number, sek: number) => mg.gain.setTargetAtTime(v, c.currentTime, sek / 3);
   document.addEventListener('visibilitychange', () => {
@@ -75,7 +86,7 @@ export function createTon(c: AudioContext, funkBus: AudioNode, ziel: AudioNode, 
     },
     kennt: (key) => !!volk && `${key}1` in STIMMEN[volk].liste,
     sage(key, dringend = false) {
-      if (!vo || !volk || c.state !== 'running') return;
+      if (!vo || !volk || c.state !== 'running' || geschichte.spricht) return;
       const wahl = Object.entries(STIMMEN[volk].liste).filter(([k]) => k.replace(/\d+$/, '') === key), t = c.currentTime;
       if (!wahl.length || (rede && rede.bis > t && !dringend)) return;
       // nie zweimal hintereinander derselbe Satz
@@ -85,7 +96,8 @@ export function createTon(c: AudioContext, funkBus: AudioNode, ziel: AudioNode, 
       s.buffer = vo; s.connect(funkBus); s.start(t, von, dauer);
       rede = { s, bis: t + dauer + 0.15 }; musik.weiche(dauer);
     },
-    musik,
+    geschichte, musik,
+    get funkt() { return rede ? Math.max(rede.bis - c.currentTime, 0) : 0; },
     menue(an) {
       if (an === imMenue) return;
       imMenue = an; if (!el) return;
