@@ -3,6 +3,7 @@ import type { BuildingKind, Entity, PowerId, UnitKind } from '../shared/types';
 import { armed, foot, mender, type Controller } from './controller';
 import { kindIcon, type IconName } from './icons';
 
+import { ich } from '../shared/seite';
 /**
  * Was die Auswahl anbietet. Die Leiste zeigt immer nur die Möglichkeiten dessen, was gerade gewählt ist.
  *
@@ -29,7 +30,7 @@ export interface Befehl {
   why?(c: Controller): string;
 }
 
-const load = (c: Controller): boolean => c.list().some(e => e.side === 0 && e.aboard > 0);
+const load = (c: Controller): boolean => c.list().some(e => e.side === ich && e.aboard > 0);
 
 /** Superwaffe, die zu diesem Bauwerk gehört */
 const superOf = (b: Entity | null): PowerId | undefined => (b && b.progress >= 1 && BUILDINGS[b.kind as BuildingKind].volk ? (Object.keys(POWERS) as PowerId[]).find(id => isSuper(id) && POWERS[id].site === b.kind) : undefined);

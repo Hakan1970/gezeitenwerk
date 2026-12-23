@@ -1,4 +1,5 @@
 import type { ChefId, FactionId, NewGameOptions, Sound } from '../shared/types';
+import type { Sitzung } from '../netz/sitzung';
 import { h } from './dom';
 import type { Mode, SaveRecord, Slot } from './saves';
 import { medalList, type Medals } from './progress';
@@ -11,12 +12,15 @@ export type Route =
   | { s: 'campaign'; chapter?: string; mission?: string }
   | { s: 'story'; chapter: string; part: 'intro' | 'outro' }
   | { s: 'briefing'; mission: string }
-  | { s: 'skirmish'; seed?: number }
+  /** duell: Raum für den Mehrspieler einrichten, der Gegner wählt selbst */
+  | { s: 'skirmish'; seed?: number; duell?: boolean }
+  | { s: 'duell' }
+  | { s: 'raum'; sitzung: Sitzung }
   | { s: 'saves'; note?: string }
   | { s: 'settings' }
   | { s: 'guide'; faction?: FactionId }
   | { s: 'tech'; faction: FactionId; chef?: ChefId | null }
-  | { s: 'game'; mode: Mode; opts: NewGameOptions; from?: { rec: SaveRecord; slot: Slot | null } };
+  | { s: 'game'; mode: Mode | 'duell'; /** nur im Mehrspieler */ sitzung?: Sitzung; opts: NewGameOptions; from?: { rec: SaveRecord; slot: Slot | null } };
 
 /** Weg durch die Bildschirme; main.ts hält ihn mit der Zurück-Taste des Browsers im Gleichschritt */
 export interface Nav {

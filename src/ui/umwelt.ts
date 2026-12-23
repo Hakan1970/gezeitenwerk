@@ -2,6 +2,7 @@ import { JAHRESZEITEN, MAPS, ROHSTOFFE, TAGESZEITEN, WETTER, wetterFuer } from '
 import type { Jahreszeit, MapKind, ResourcePoint, Rohstoff, Side, Tageszeit, Umwelt, WetterArt } from '../shared/types';
 import type { IconName } from './icons';
 
+import { ich } from '../shared/seite';
 export type Zufall = 'zufall';
 /** Auswahl im Gefechtsmenü; „zufall“ wird erst beim Start aufgelöst */
 export interface UmweltWahl { map: MapKind; tageszeit: Tageszeit | Zufall; jahreszeit: Jahreszeit | Zufall; wetter: WetterArt | Zufall }
@@ -46,7 +47,7 @@ export const wetterMeldung = (art: WetterArt, auf: boolean): string =>
 /** Zieht es gerade? Darunter gilt der Himmel als klar. */
 export const stuermt = (u: Umwelt): boolean => u.wetter !== 'klar' && u.staerke > 0.15;
 export const punktMeldung = (art: Rohstoff, side: Side): string =>
-  (side === 0 ? `Eingenommen: ${ROHSTOFFE[art].ort}. ${ROHSTOFFE[art].info}` : `Der Gegner hat einen Punkt eingenommen: ${ROHSTOFFE[art].ort}.`);
+  (side === ich ? `Eingenommen: ${ROHSTOFFE[art].ort}. ${ROHSTOFFE[art].info}` : `Der Gegner hat einen Punkt eingenommen: ${ROHSTOFFE[art].ort}.`);
 export const verlustMeldung = (art: Rohstoff): string => `Du hast einen Punkt verloren: ${ROHSTOFFE[art].ort}.`;
 
 // ---- Zeichen ------------------------------------------------------------------
@@ -62,4 +63,4 @@ export const landIcon = (m: MapKind): IconName => `land_${m}` as const;
  * Den Verlust eines eigenen Punkts merkt man immer, denn seine Wirkung hört auf.
  */
 export const bekannt = (vorher: Side | null, p: Pick<ResourcePoint, 'side'>, sichtbar: boolean): Side | null =>
-  (sichtbar || p.side === 0 || vorher === 0 ? p.side : vorher);
+  (sichtbar || p.side === ich || vorher === ich ? p.side : vorher);

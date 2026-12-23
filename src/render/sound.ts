@@ -5,6 +5,7 @@ import { createTon, type Effekt, type Ton } from './ton';
 import { createUmgebung, type Umgebung } from './umgebung';
 import type { CameraState, GameEvent, GameState, Kind, PowerId, Sound } from '../shared/types';
 
+import { gegner, ich } from '../shared/seite';
 const MAX_VOICES = 18;
 /** Waffen mit Kugeln statt Granaten: ihr Treffer ist einzeln zu hören */
 const KUGEL: Partial<Record<Kind, 1>> = { schuetzen: 1, spaeher: 1, sturm: 1, saboteure: 1, scharf: 1, geleit: 1, soeldner: 1 };
@@ -366,7 +367,7 @@ export function createSound(): Sound {
   const dirigiere = (t: number) => {
     if (!ton) return;
     if (szene === 'menue' || !world) { if (partie) { partie = null; ton.musik.volk(null); } return; }
-    if (partie?.st !== world) { partie = { st: world, stimmung: createStimmung(), tick: -1, seit: t, naechste: 0 }; ton.musik.volk(world.factions[0]); }
+    if (partie?.st !== world) { partie = { st: world, stimmung: createStimmung(), tick: -1, seit: t, naechste: 0 }; ton.musik.volk(world.factions[ich]); }
     if (world.tick !== partie.tick) { partie.tick = world.tick; partie.seit = t; }
     ton.musik.dumpf(world.winner === null && t - partie.seit > 0.7);
     if (t >= partie.naechste) { partie.naechste = t + 0.45; ton.musik.lage(world.winner === null ? partie.stimmung.lage(world) : 'ruhe'); }
@@ -388,7 +389,7 @@ export function createSound(): Sound {
           const dx = e.x - view.x, k = 1 - Math.hypot(dx, e.z - view.z) / reach;
           if (!erste && k > 0 && world.fog[tileIndex(world.map, e.x, e.z)] === 2) spatenstich(k, Math.min(Math.max(dx / view.dist, -0.8), 0.8));
         }
-        if (e.isBuilding ? !e.jammed : (trupp(e.kind) && e.state !== 'salvage') || (e.side === 1 && e.hidden)) continue;
+        if (e.isBuilding ? !e.jammed : (trupp(e.kind) && e.state !== 'salvage') || (e.side === gegner && e.hidden)) continue;
         const dx = e.x - view.x, dz = e.z - view.z, d2 = dx * dx + dz * dz; if (d2 > reach * reach || world.fog[tileIndex(world.map, e.x, e.z)] !== 2) continue;
         if (e.isBuilding) { knistern(1 - d2 / (reach * reach), Math.min(Math.max(dx / view.dist, -0.8), 0.8)); continue; }
         const nahe = 1 - d2 / (reach * reach), steht = Math.abs(e.x - e.px) + Math.abs(e.z - e.pz) < 0.02;
@@ -454,8 +455,8 @@ export function createSound(): Sound {
     }
     if (e.type === 'punkt') {
       const k = KLANG[e.art] ?? KLANG.fracht!;
-      if (e.side === 0) { if (ready('punkt', 0.6)) { bells(k, 0.11, 0.26, 'triangle', 0.8); const v = voice(0.2, 0, 0.6); if (v) { tone(v, 'sine', 120, 52, 0, 0.25, 1, 0.002); hiss(v, 'bandpass', 900, 400, 1, 0, 0.12, 0.6, 0.002); } } }
-      else if (e.vorher === 0 && ready('punktweg', 0.6)) bells([...k].reverse(), 0.17, 0.28, 'triangle', 0.7);
+      if (e.side === ich) { if (ready('punkt', 0.6)) { bells(k, 0.11, 0.26, 'triangle', 0.8); const v = voice(0.2, 0, 0.6); if (v) { tone(v, 'sine', 120, 52, 0, 0.25, 1, 0.002); hiss(v, 'bandpass', 900, 400, 1, 0, 0.12, 0.6, 0.002); } } }
+      else if (e.vorher === ich && ready('punktweg', 0.6)) bells([...k].reverse(), 0.17, 0.28, 'triangle', 0.7);
       return true;
     }
     if (e.type === 'ruine') { const n = nah(e.x, e.z); if (n) boom(2, n[0], n[1]); return true; }
@@ -486,7 +487,7 @@ export function createSound(): Sound {
       world = state; view = cam;
       if (!ac || ac.state !== 'running') return;
       safe(() => {
-        ton?.volk(state.factions[0]);
+        ton?.volk(state.factions[ich]);
         if (partie?.st === state) partie.stimmung.hoere(events, state);
         let g = 0, pan = 0;
         /** Lautstärke nach Entfernung zur Kamera; im Nebel bleibt es still */
@@ -504,19 +505,19 @@ export function createSound(): Sound {
               break;
             case 'hit': if (e.splash > 0 && at(e.x, e.z)) { boom(e.splash > 3 ? 1.1 : e.splash >= 3 ? 0.9 : 0.4, g * 0.8, pan); prasseln(g, pan); } break;
             case 'death':
-              if (e.side === 0 && !isUnitKind(e.kind) && ready('verlust', 5)) ton?.sage('lage_verloren', true);
+              if (e.side === ich && !isUnitKind(e.kind) && ready('verlust', 5)) ton?.sage('lage_verloren', true);
               if (!at(e.x, e.z)) break;
               if (trupp(e.kind)) { if (ready('fall', 0.15)) { const v = voice(0.25 * g, pan, 0.4); if (v) { hiss(v, 'lowpass', 600, 120, 0.6, 0.18, 0.18, 0.9); tone(v, 'sine', 95, 45, 0.18, 0.14, 0.6); } } }
               else boom(e.kind in BIG ? 2.2 : 1.1, g, pan);
               break;
-            case 'salvage': { const nah = at(e.x, e.z); if (nah || e.side === 0) geborgen(nah ? g : 0, nah ? pan : 0, e.side === 0); break; }
+            case 'salvage': { const nah = at(e.x, e.z); if (nah || e.side === ich) geborgen(nah ? g : 0, nah ? pan : 0, e.side === ich); break; }
             case 'repair': if (at(e.tx, e.tz)) werkstatt(g, pan); break;
             case 'power': {
               // eigene Fähigkeiten hört man immer, Trommelfeuer warnt auch vor fremdem
-              const nah = at(e.x, e.z), laut = e.side === 0 || e.power === 'trommelfeuer' || isSuper(e.power);
+              const nah = at(e.x, e.z), laut = e.side === ich || e.power === 'trommelfeuer' || isSuper(e.power);
               if (nah || laut) macht(e.power, nah ? g : 0, nah ? pan : 0, laut); break;
             }
-            case 'countdown': if (e.left ? e.side === 1 : true) sirene(e.left === 0 && e.side === 0); break;
+            case 'countdown': if (e.left ? e.side === gegner : true) sirene(e.left === 0 && e.side === ich); break;
             case 'collapse': { const nah = at(e.x, e.z); boom(2.4, nah ? Math.max(g, 0.5) : 0.3, nah ? pan : 0); break; }
             case 'drone': if (e.shot && at(e.x, e.z) && ready('drohne', 0.12)) boom(0.35, g * 0.6, pan); break;
             case 'radio': funk(); break;
@@ -525,22 +526,22 @@ export function createSound(): Sound {
               else if (e.status === 'gescheitert') { if (ready('ziel', 0.4)) bells([392, 330, 247], 0.2, 0.28, 'triangle', 0.8); }
               else if (ready('zielneu', 0.6)) bells([659, 659], 0.13, 0.15, 'sine', 0.25);
               break;
-            case 'built': if (e.side === 0) { if (ready('fertig', 3)) ton?.sage('lage_fertig'); const b = state.entities.get(e.id); if (b && ready('built', 0.3)) { at(b.x, b.z); bells([392, 523, 784], 0.09, 0.22 + 0.12 * g); const v = voice(0.2, 0, 0.4); if (v) hiss(v, 'lowpass', 900, 120, 0.7, 0, 0.3, 0.9); } } break;
-            case 'trained': { const u = state.entities.get(e.id); if (u && !trupp(e.kind) && e.kind !== 'heli' && e.kind !== 'jet' && e.kind !== 'drohne' && at(u.x, u.z)) rolltor(g, pan); } if (e.side === 0 && ready('neu', 14)) ton?.sage('lage_einheit'); if (e.side === 0 && ready('trained', 0.25)) bells([587, 880], 0.08, 0.2, 'triangle', 0.28); break;
-            case 'deposit': if (e.side === 0 && ready('dep', 0.12)) { at(e.x, e.z, false); const v = voice(0.05 + 0.13 * g, pan, 0.5); if (v) for (let i = 0; i < 4; i++) tone(v, 'sine', 1300 + i * 260 + Math.random() * 90, 1500 + i * 260, i * 0.045, 0.16, 0.5); } break;
-            case 'underAttack': if (e.side === 0 && ready('alarm', 6)) {
+            case 'built': if (e.side === ich) { if (ready('fertig', 3)) ton?.sage('lage_fertig'); const b = state.entities.get(e.id); if (b && ready('built', 0.3)) { at(b.x, b.z); bells([392, 523, 784], 0.09, 0.22 + 0.12 * g); const v = voice(0.2, 0, 0.4); if (v) hiss(v, 'lowpass', 900, 120, 0.7, 0, 0.3, 0.9); } } break;
+            case 'trained': { const u = state.entities.get(e.id); if (u && !trupp(e.kind) && e.kind !== 'heli' && e.kind !== 'jet' && e.kind !== 'drohne' && at(u.x, u.z)) rolltor(g, pan); } if (e.side === ich && ready('neu', 14)) ton?.sage('lage_einheit'); if (e.side === ich && ready('trained', 0.25)) bells([587, 880], 0.08, 0.2, 'triangle', 0.28); break;
+            case 'deposit': if (e.side === ich && ready('dep', 0.12)) { at(e.x, e.z, false); const v = voice(0.05 + 0.13 * g, pan, 0.5); if (v) for (let i = 0; i < 4; i++) tone(v, 'sine', 1300 + i * 260 + Math.random() * 90, 1500 + i * 260, i * 0.045, 0.16, 0.5); } break;
+            case 'underAttack': if (e.side === ich && ready('alarm', 6)) {
               if (ready('hilfe', 20)) {
                 // Wer getroffen wird, meldet sich selbst; sonst warnt die Leitstelle
-                let heim = false, opfer = ''; for (const b of state.entities.values()) { if (b.side !== 0) continue; const d = Math.hypot(b.x - e.x, b.z - e.z); if (b.isBuilding && d < 22) heim = true; if (!b.isBuilding && d < 0.5) opfer = `${b.kind}_beschuss`; }
+                let heim = false, opfer = ''; for (const b of state.entities.values()) { if (b.side !== ich) continue; const d = Math.hypot(b.x - e.x, b.z - e.z); if (b.isBuilding && d < 22) heim = true; if (!b.isBuilding && d < 0.5) opfer = `${b.kind}_beschuss`; }
                 ton?.sage(!heim && ton.kennt(opfer) ? opfer : heim ? 'lage_basis' : 'lage_angriff', true);
               }
               const v = voice(0.2, 0, 1); if (v) for (let i = 0; i < 4; i++) tone(v, 'square', i % 2 ? 440 : 587, i % 2 ? 436 : 583, i * 0.16, 0.15, 0.4, 0.01); } break;
-            case 'captured': if (e.side === 0) bells([392, 587, 784], 0.1, 0.24); ton?.sage(e.side === 0 ? 'lage_erobert' : 'lage_weg', true); break;
-            case 'researched': if (e.side === 0) { bells([523, 659, 784], 0.09, 0.2); ton?.sage('lage_forschung'); } break;
+            case 'captured': if (e.side === ich) bells([392, 587, 784], 0.1, 0.24); ton?.sage(e.side === ich ? 'lage_erobert' : 'lage_weg', true); break;
+            case 'researched': if (e.side === ich) { bells([523, 659, 784], 0.09, 0.2); ton?.sage('lage_forschung'); } break;
             case 'gameOver':
-              ton?.sage(e.winner === 0 ? 'lage_sieg' : 'lage_niederlage', true);
-              if (ton && musikLaut > 0 && partie) { ton.musik.schluss(e.winner === 0); break; }
-              if (e.winner === 0) { bells([392, 494, 587, 784, 988], 0.17, 0.36, 'triangle', 1.3); horn(98, 2.6, 0.22); }
+              ton?.sage(e.winner === ich ? 'lage_sieg' : 'lage_niederlage', true);
+              if (ton && musikLaut > 0 && partie) { ton.musik.schluss(e.winner === ich); break; }
+              if (e.winner === ich) { bells([392, 494, 587, 784, 988], 0.17, 0.36, 'triangle', 1.3); horn(98, 2.6, 0.22); }
               else { bells([392, 370, 311, 233], 0.34, 0.3, 'triangle', 1.5); horn(58, 3.6, 0.36); }
               break;
           }

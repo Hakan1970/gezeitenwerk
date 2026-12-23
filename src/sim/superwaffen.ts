@@ -1,3 +1,4 @@
+import { sin, cos, atan2, hypot } from '../shared/mathe';
 import type { PowerZone, Side, SuperId, Vec2 } from '../shared/types';
 import { BUILDINGS, POWERS, TICK } from '../shared/data';
 import { BLOCKS, BLOCK_FLIGHT, BLOCK_R, DIVE, DRILL_MIN, DRILL_SPEED, DRONES, LANE, SWARM_FLIGHT, blockRun, lanePoint } from '../shared/superwaffen';
@@ -56,7 +57,7 @@ export class Superwaffen {
 
   private los(side: Side, power: SuperId, b: Vec2, at: Vec2, sonst: number): number {
     const { w } = this, now = w.state.time, def = POWERS[power], id = w.newId();
-    const dist = Math.hypot(at.x - b.x, at.z - b.z), heading = dist > 0.1 ? Math.atan2(at.x - b.x, at.z - b.z) : sonst;
+    const dist = hypot(at.x - b.x, at.z - b.z), heading = dist > 0.1 ? atan2(at.x - b.x, at.z - b.z) : sonst;
     const wait = power === 'steinschlag' ? BLOCK_FLIGHT : power === 'grubenbruch' ? Math.max(DRILL_MIN, dist / DRILL_SPEED) : SWARM_FLIGHT, from = now + wait;
     const reach: number[] = [];
     if (power === 'steinschlag') for (let i = 0; i < BLOCKS; i++) reach.push(this.clearRun(at, heading, i));
@@ -105,7 +106,7 @@ export class Superwaffen {
       const p = lanePoint(z.x, z.z, z.strike!.heading, i, d);
       for (const list of [w.units, w.buildings]) for (const e of list) {
         if (e.dead || e.flying) continue;
-        const near = e.isBuilding ? Math.hypot(Math.max(Math.abs(p.x - e.x) - e.half, 0), Math.max(Math.abs(p.z - e.z) - e.half, 0)) : Math.hypot(p.x - e.x, p.z - e.z) - e.radius;
+        const near = e.isBuilding ? hypot(Math.max(Math.abs(p.x - e.x) - e.half, 0), Math.max(Math.abs(p.z - e.z) - e.half, 0)) : hypot(p.x - e.x, p.z - e.z) - e.radius;
         const key = `${i}:${e.id}`;
         if (near > BLOCK_R || mem.hit.has(key)) continue;
         mem.hit.add(key);
@@ -130,12 +131,12 @@ export class Superwaffen {
     // genau ein Takt: der Einbruch
     if (now - z.from >= TICK - 1e-6) return;
     let crews = 0;
-    for (const u of w.units) if (u.side !== z.side && u.kind === 'pioniere' && !u.dead && Math.hypot(u.x - z.x, u.z - z.z) <= z.r + 2) crews++;
+    for (const u of w.units) if (u.side !== z.side && u.kind === 'pioniere' && !u.dead && hypot(u.x - z.x, u.z - z.z) <= z.r + 2) crews++;
     const held = 1 - Math.min(crews * SHORE, SHORE_MAX);
     w.emit({ type: 'collapse', x: z.x, z: z.z, r: z.r });
     for (const list of [w.units, w.buildings]) for (const e of list) {
       if (e.dead || e.flying) continue;
-      const d = Math.max(Math.hypot(e.x - z.x, e.z - z.z) - (e.isBuilding ? e.half : 0), 0);
+      const d = Math.max(hypot(e.x - z.x, e.z - z.z) - (e.isBuilding ? e.half : 0), 0);
       if (d > z.r) continue;
       if (!e.isBuilding) e.heldUntil = now + PIT.hold;
       w.strike(z.side, e, (e.isBuilding ? PIT.building : e.trupp ? PIT.trupp : PIT.unit) * (1 - (1 - PIT.rim) * (d / z.r)) * held);
@@ -149,13 +150,13 @@ export class Superwaffen {
     for (const list of [w.units, w.buildings]) for (const e of list) {
       const rate = GUNS[e.kind];
       if (!rate || e.side === z.side || e.dead || e.progress < 1 || e.jammed || (e.isBuilding && w.lowPower(e.side))) continue;
-      if (Math.hypot(e.x - z.x, e.z - z.z) <= z.r + (e.weapon?.range ?? 0) * 0.5) s.guns += rate * TICK;
+      if (hypot(e.x - z.x, e.z - z.z) <= z.r + (e.weapon?.range ?? 0) * 0.5) s.guns += rate * TICK;
     }
     const every = (POWERS.frachtschwarm.seconds - DIVE * 2) / DRONES;
     while (s.sent < DRONES && s.next <= now) {
       s.next += every; s.sent++;
       const t = this.prey(z), a = this.rng() * Math.PI * 2, d = Math.sqrt(this.rng()) * z.r;
-      const x = t ? t.x : z.x + Math.sin(a) * d, y = t ? t.z : z.z + Math.cos(a) * d;
+      const x = t ? t.x : z.x + sin(a) * d, y = t ? t.z : z.z + cos(a) * d;
       const shot = s.guns >= 1 && s.shot < DRONES * SHOT_MAX;
       if (shot) { s.guns--; s.shot++; }
       w.emit({ type: 'drone', x, z: y, shot });
@@ -172,7 +173,7 @@ export class Superwaffen {
     let sum = 0;
     const weight = (e: Ent): number => (e.isBuilding ? (e.weapon ? 3 : 2) : e.trupp ? 1 : 2);
     for (const list of [this.w.units, this.w.buildings]) for (const e of list) {
-      if (e.side === z.side || e.dead || e.flying || Math.hypot(e.x - z.x, e.z - z.z) > z.r) continue;
+      if (e.side === z.side || e.dead || e.flying || hypot(e.x - z.x, e.z - z.z) > z.r) continue;
       all.push(e); sum += weight(e);
     }
     let r = this.rng() * sum;

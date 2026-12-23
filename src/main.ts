@@ -9,15 +9,20 @@ import { buildCampaign, buildStory, toMission } from './ui/campaign';
 import { buildMenu } from './ui/menu';
 import { buildTech } from './ui/nation';
 import { buildGuide, buildLoading, buildSaves, buildSettings } from './ui/pages';
-import { clearSlot, markBad, readSlot, writeSlot, type Slot } from './ui/saves';
+import { clearSlot, markBad, readSlot, writeSlot, type Mode, type Slot } from './ui/saves';
 import { playing } from './ui/progress';
 import type { Nav, Route } from './ui/screen';
 import type { GameUI, Session } from './ui/session';
 import { settings } from './ui/settings';
+import { betrete, buildDuell, buildRaum } from './ui/duell';
+import { codeAusHash } from './netz/nachricht';
+import { Gleichtakt } from './netz/gleichtakt';
+import type { Sitzung } from './netz/sitzung';
 import { buildSkirmish } from './ui/skirmish';
 import { missionById } from './campaign/missions';
 import { mmss } from './ui/dom';
 import { TICK } from './shared/data';
+import { setzeSeite } from './shared/seite';
 import type { Game, Renderer, SaveGame } from './shared/types';
 
 type GameRoute = Extract<Route, { s: 'game' }>;
@@ -79,6 +84,7 @@ function show(): void {
   running?.stop();
   run++;
   const r = top();
+  raumPflegen();
   sound.scene(r.s === 'game' ? 'spiel' : 'menue');
   if (r.s === 'game') { void play(r); return; }
   const el = r.s === 'menu' ? buildMenu(nav)
@@ -86,6 +92,8 @@ function show(): void {
     : r.s === 'story' ? buildStory(nav, r)
     : r.s === 'briefing' ? buildBriefing(nav, r.mission)
     : r.s === 'skirmish' ? buildSkirmish(nav, r)
+    : r.s === 'duell' ? buildDuell(nav)
+    : r.s === 'raum' ? buildRaum(nav, r)
     : r.s === 'saves' ? buildSaves(nav, r.note)
     : r.s === 'settings' ? buildSettings(nav)
     : r.s === 'tech' ? buildTech(nav, r)
@@ -95,20 +103,37 @@ function show(): void {
   el.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
 }
 
+/** Verbindung des Mehrspielers: lebt, solange ihr Raum im Weg liegt */
+let sitzung: Sitzung | null = null;
+function raumPflegen(): void {
+  const r = stack.find(x => x.s === 'raum'), neu = r?.s === 'raum' ? r.sitzung : null;
+  if (neu === sitzung) return;
+  sitzung?.ende(); sitzung = neu;
+  if (neu) neu.onStart = opts => {
+    const spiel: GameRoute = { s: 'game', mode: 'duell', opts, sitzung: neu };
+    if (top().s === 'game') nav.swap(spiel); else if (top().s === 'raum') nav.go(spiel);
+  };
+}
+
 /** zwei Bilder abwarten, damit das Ladebild wirklich zu sehen ist, bevor der Hauptfaden blockiert */
 const painted = () => new Promise<void>(ok => { requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(ok, 30))); setTimeout(ok, 400); });
 
 // ---- Partie -------------------------------------------------------------------
 async function play(r: GameRoute): Promise<void> {
   const me = run, { opts, from } = r;
-  const title = opts.mission ? missionById(opts.mission)?.title ?? 'Mission' : r.mode === 'tutorial' ? 'Tutorial' : 'Gefecht';
+  const title = opts.mission ? missionById(opts.mission)?.title ?? 'Mission' : r.mode === 'tutorial' ? 'Tutorial' : r.mode === 'duell' ? 'Mehrspieler' : 'Gefecht';
   const veil = buildLoading(title, from ? `Dein Stand bei ${mmss(from.rec.time)} Minuten wird nachgerechnet. Das kann einige Sekunden dauern.` : 'Die Karte wird vorbereitet.');
   app.replaceChildren(veil);
   await painted();
   if (me !== run) return;
 
   let game: Game | null = null;
-  if (from) {
+  setzeSeite(r.sitzung?.seite ?? 0);
+  if (r.sitzung) {
+    if (!r.sitzung.partie) { nav.path(); return; }
+    const { seite } = r.sitzung, welt = sim.createDuell(opts);
+    game = r.sitzung.haenge((nr, sende) => new Gleichtakt(welt, seite, nr, sende));
+  } else if (from) {
     try { game = sim.loadGame(from.rec.save); } catch (err) { console.warn('Spielstand nicht ladbar', err); }
     if (!game) {
       if (from.slot) markBad(from.slot);
@@ -131,11 +156,13 @@ function begin(r: GameRoute, game: Game, veil: HTMLElement): void {
 
   const renderer: Renderer = createRenderer(canvas, game.state);
   sound.handleEvents([], game.state, renderer.camera); // damit die Musik gleich weiß, um welche Partie es geht
+  const takt = game instanceof Gleichtakt ? game : null;
   const saveTo = (s: Slot): boolean => {
+    if (r.mode === 'duell') return true; // eine Partie zu zweit lässt sich nicht speichern
     if (game.state.winner !== null) return true; // nichts mehr zu sichern
     let save: SaveGame;
     try { save = game.save(); } catch (err) { console.warn('Speichern gescheitert', err); return false; }
-    return writeSlot(s, { at: Date.now(), mode, time: game.state.time, save });
+    return writeSlot(s, { at: Date.now(), mode: r.mode, time: game.state.time, save });
   };
   /** gehört der automatische Stand zu dieser Partie, auch aus einem früheren Anlauf? */
   const sameMatch = (): boolean => {
@@ -145,6 +172,7 @@ function begin(r: GameRoute, game: Game, veil: HTMLElement): void {
   const fresh = (o: typeof opts) => nav.swap({ s: 'game', mode, opts: o });
   const session: Session = {
     mode, save: saveTo,
+    duell: takt && r.sitzung ? { sitzung: r.sitzung, takt, raus: () => nav.path(...stack.slice(1, -1)) } : undefined,
     load: (rec, slot) => { saved = true; nav.swap({ s: 'game', mode: rec.mode, opts: rec.save.opts, from: { rec, slot } }); },
     mission: id => nav.path({ s: 'campaign' }, toMission(id)),
     outro: chapter => nav.path({ s: 'campaign' }, { s: 'story', chapter, part: 'outro' }),
@@ -152,7 +180,7 @@ function begin(r: GameRoute, game: Game, veil: HTMLElement): void {
   const ui = createUI({
     root, canvas, game, renderer, sound, opts,
     onRestart: o => { saved = true; fresh(o); },
-    onLoad: save => { saved = true; nav.swap({ s: 'game', mode, opts: save.opts, from: { rec: { at: Date.now(), mode, time: save.tick * TICK, save }, slot: null } }); },
+    onLoad: save => { saved = true; nav.swap({ s: 'game', mode, opts: save.opts, from: { rec: { at: Date.now(), mode: mode as Mode, time: save.tick * TICK, save }, slot: null } }); },
     onMenu: () => nav.path(),
     onCampaign: () => nav.path({ s: 'campaign' }),
   }, session);
@@ -172,9 +200,12 @@ function begin(r: GameRoute, game: Game, veil: HTMLElement): void {
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
     const live = !ui.paused && !document.hidden;
-    if (live) { acc += dt * ui.speed; since += dt; }
+    if (live) { acc += dt * (takt ? takt.tempo() : ui.speed); since += dt; }
     let steps = 0;
-    while (acc >= TICK && steps < 6) { game.step(); acc -= TICK; steps++; }
+    while (acc >= TICK && steps < 6) {
+      if (takt && !takt.bereit()) { acc = TICK; break; } // der Mitspieler ist noch nicht so weit
+      game.step(); acc -= TICK; steps++;
+    }
     if (steps === 6) acc = 0; // langsame Geräte: lieber Zeitlupe als Stau
     const events = game.drainEvents();
     if (events.length) {
@@ -190,6 +221,15 @@ function begin(r: GameRoute, game: Game, veil: HTMLElement): void {
     if (!over && game.state.winner !== null) { over = true; if (sameMatch()) clearSlot('auto'); }
   };
   raf = requestAnimationFrame(frame);
+  // Im verdeckten Fenster malt der Browser nicht. Zu zweit rechnet die Partie trotzdem weiter, sonst stünde der andere still.
+  let zuletzt = performance.now();
+  const hinten = takt ? window.setInterval(() => {
+    const now = performance.now(), dt = Math.min((now - zuletzt) / 1000, 3); zuletzt = now;
+    if (!document.hidden) return;
+    for (acc += dt * takt.tempo(); acc >= TICK && takt.bereit(); acc -= TICK) game.step();
+    game.drainEvents(); // Töne und Meldungen von eben will nachher niemand auf einmal
+    acc = Math.min(acc, TICK); last = now;
+  }, 200) : 0;
 
   if (import.meta.env.DEV || location.hash === '#debug') {
     Object.assign(window, { __gw: { game, renderer, ui } });
@@ -198,6 +238,8 @@ function begin(r: GameRoute, game: Game, veil: HTMLElement): void {
     ui,
     stop() {
       if (!saved) saveTo('auto');
+      clearInterval(hinten);
+      if (takt) { if (r.sitzung?.partie?.nr === takt.nr) r.sitzung.verlasseSpiel(); setzeSeite(0); }
       cancelAnimationFrame(raf);
       removeEventListener('resize', onResize);
       removeEventListener('pagehide', onLeave);
@@ -209,7 +251,16 @@ function begin(r: GameRoute, game: Game, veil: HTMLElement): void {
   };
 }
 
+/** Einladungslink: #raum=CODE führt direkt in den Raum */
+function eingeladen(): boolean {
+  const code = codeAusHash(location.hash); if (!code) return false;
+  history.replaceState(history.state, '', location.pathname + location.search);
+  nav.path({ s: 'duell' }, { s: 'raum', sitzung: betrete(code) });
+  return true;
+}
+addEventListener('hashchange', () => { eingeladen(); });
+
 // Nach dem Neuladen liegen noch alte Einträge im Verlauf: zurück an den Anfang
 const old = Number((history.state as { gw?: number } | null)?.gw ?? 0);
-if (old > 0) rewind(old); else history.replaceState({ gw: 0 }, '');
-show();
+if (!old) history.replaceState({ gw: 0 }, '');
+if (!eingeladen()) { rewind(old); show(); }

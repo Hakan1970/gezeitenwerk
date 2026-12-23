@@ -1,3 +1,4 @@
+import { sin, cos, atan2, hypot } from '../shared/mathe';
 import type { GameMap, Vec2, WagenArt, Zug } from '../shared/types';
 import { TICK } from '../shared/data';
 import { LAWINE_DAUER, LAWINE_WARNUNG, WAGEN, bahn, laenge, ortAuf, wagenOrt, zugStrecke } from '../shared/gleise';
@@ -19,7 +20,7 @@ export function legeGleise(map: GameMap, defs: NonNullable<MissionDef['gleise']>
     const richtung = d.richtung ?? 1, line = bahn(map, richtung), ab = d.ab * laenge(line), punkte: Vec2[] = [];
     for (let k = 0; k <= d.laenge; k += 2) {
       const o = ortAuf(line, ab + k), q = ABSTAND * smooth(k / WEICHE) * d.seite;
-      punkte.push({ x: o.x - Math.cos(o.heading) * q, z: o.z + Math.sin(o.heading) * q });
+      punkte.push({ x: o.x - cos(o.heading) * q, z: o.z + sin(o.heading) * q });
     }
     map.gleise.push({ id: d.id, ab, richtung, punkte, an: false });
     for (let iz = 1; iz < map.n; iz++) for (let ix = 1; ix < map.n; ix++) {
@@ -38,7 +39,7 @@ export function legeGleise(map: GameMap, defs: NonNullable<MissionDef['gleise']>
 export function graebeTal(map: GameMap, d: NonNullable<MissionDef['viadukt']>): void {
   const lang = laenge(map.rail), von = d.von * lang, bis = d.bis * lang, m = map.n + 1, a = ortAuf(map.rail, von), b = ortAuf(map.rail, bis);
   map.viadukt = { von, bis, tief: d.tief };
-  const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
+  const dx = b.x - a.x, dz = b.z - a.z, l = hypot(dx, dz) || 1;
   for (let iz = 1; iz < map.n; iz++) for (let ix = 1; ix < map.n; ix++) {
     // 0 an beiden Widerlagern, 1 in der Talmitte
     const t = ((ix * TILE - a.x) * dx + (iz * TILE - a.z) * dz) / l / l, i = iz * m + ix;
@@ -131,9 +132,9 @@ export class Bahn {
       for (let i = 0; i < z.wagen.length; i++) {
         const o = wagenOrt(line, z.s, i), dx = u.x - o.x, dz = u.z - o.z;
         if (Math.abs(dx) > 7 || Math.abs(dz) > 7) continue;
-        const sin = Math.sin(o.heading), cos = Math.cos(o.heading), quer = dx * cos - dz * sin, entlang = dx * sin + dz * cos, frei = 1.7 + u.radius;
+        const si = sin(o.heading), co = cos(o.heading), quer = dx * co - dz * si, entlang = dx * si + dz * co, frei = 1.7 + u.radius;
         if (Math.abs(entlang) > WAGEN / 2 + 1.5 || Math.abs(quer) >= frei) continue;
-        const s = (quer >= 0 ? 1 : -1) * Math.min(frei - Math.abs(quer), 16 * TICK), x = u.x + cos * s, y = u.z - sin * s;
+        const s = (quer >= 0 ? 1 : -1) * Math.min(frei - Math.abs(quer), 16 * TICK), x = u.x + co * s, y = u.z - si * s;
         if (!this.w.nav.isSolid(x, y)) { u.x = x; u.z = y; }
         break;
       }
@@ -153,9 +154,9 @@ export class Bahn {
     for (const u of this.w.units) {
       if (u.side !== 1 || u.dead || !u.weapon || u.air || u.cool > 0 || u.targetId !== null || u.schutz) continue;
       for (const o of orte) {
-        const d = Math.hypot(o.x - u.x, o.z - u.z);
+        const d = hypot(o.x - u.x, o.z - u.z);
         if (d > u.weapon.range) continue;
-        u.cool = u.weapon.cooldown; u.aim = Math.atan2(o.x - u.x, o.z - u.z);
+        u.cool = u.weapon.cooldown; u.aim = atan2(o.x - u.x, o.z - u.z);
         if (u.trupp) u.heading = u.aim;
         this.w.emit({ type: 'shot', from: u.id, to: -1, kind: u.kind, x: u.x, z: u.z, tx: o.x, tz: o.z });
         schaden(u.weapon.damage);
@@ -180,7 +181,7 @@ export class Bahn {
   beschuss(p: Vec2, r: number, n: number, sekunden: number): void {
     for (let i = 0; i < n; i++) {
       const a = i * 2.399963, d = r * Math.sqrt((i + 0.5) / n);
-      this.salve.push({ t: this.w.state.time + (sekunden * i) / n, x: p.x + Math.sin(a) * d, z: p.z + Math.cos(a) * d });
+      this.salve.push({ t: this.w.state.time + (sekunden * i) / n, x: p.x + sin(a) * d, z: p.z + cos(a) * d });
     }
     this.salve.sort((a, b) => a.t - b.t);
   }
@@ -194,7 +195,7 @@ export class Bahn {
   private rutsche(l: World['state']['lawinen'][number]): void {
     const t = (this.w.state.time - l.ab) / LAWINE_DAUER;
     if (t < 0 || t >= 1 + TICK / LAWINE_DAUER) return;
-    const dx = l.tx - l.x, dz = l.tz - l.z, lang = Math.hypot(dx, dz) || 1, front = Math.min(t, 1) * (lang + l.r) - l.r * 0.5;
+    const dx = l.tx - l.x, dz = l.tz - l.z, lang = hypot(dx, dz) || 1, front = Math.min(t, 1) * (lang + l.r) - l.r * 0.5;
     const drin = (x: number, z: number, rand: number): boolean => {
       const s = ((x - l.x) * dx + (z - l.z) * dz) / lang, q = Math.abs((x - l.x) * dz - (z - l.z) * dx) / lang;
       return s > -l.r - rand && s < front + rand && s < lang + rand && q < l.r + rand;

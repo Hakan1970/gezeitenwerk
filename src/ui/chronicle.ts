@@ -1,28 +1,29 @@
 import { FACTIONS, costOf, isUnitKind } from '../shared/data';
 import type { GameEvent, GameState, Side } from '../shared/types';
+import { gegner, ich } from '../shared/seite';
 import { h, mmss } from './dom';
 
 const EVERY = 10;
 export interface Sample { t: number; v: [number, number] }
 /** Mitschrift der Partie für die Statistik. Nach dem Laden fehlt der Anfang, dann bleibt sie leer. */
 export interface Chronicle {
-  /** eingesetzte Fähigkeiten je Seite, null ohne vollständige Mitschrift */
+  /** eingesetzte Fähigkeiten, eigene zuerst, null ohne vollständige Mitschrift */
   powers(): [number, number] | null;
   samples(): readonly Sample[];
   update(): void;
   event(e: GameEvent): void;
 }
-/** Truppenstärke: Preis aller Kampf- und Hilfstruppen, gewichtet mit ihrem Zustand */
+/** Truppenstärke: Preis aller Kampf- und Hilfstruppen, gewichtet mit ihrem Zustand; eigene zuerst */
 function strength(st: GameState): [number, number] {
   const v: [number, number] = [0, 0];
   for (const e of st.entities.values()) if (isUnitKind(e.kind) && e.kind !== 'laster' && e.kind !== 'bauwagen') v[e.side] += costOf(st.factions[e.side], e.kind, 1, st.chefs[e.side]) * (e.hp / e.maxHp);
-  return [Math.round(v[0]), Math.round(v[1])];
+  return [Math.round(v[ich]), Math.round(v[gegner])];
 }
 export function createChronicle(st: GameState): Chronicle {
   const whole = st.time < 1, log: Sample[] = [], used: Record<Side, number> = { 0: 0, 1: 0 };
   let next = 0, closed = false;
   return {
-    powers: () => (whole ? [used[0], used[1]] : null),
+    powers: () => (whole ? [used[ich], used[gegner]] : null),
     samples: () => log,
     update() {
       if (!whole || closed || (st.time < next && st.winner === null)) return;
@@ -42,7 +43,7 @@ export function strengthChart(st: GameState, log: readonly Sample[]): HTMLElemen
   const W = 400, H = 120, L = 44, R = 8, T = 8, B = 20, top = nice(Math.max(100, ...log.flatMap(s => s.v)));
   const X = (t: number) => L + (t / end) * (W - L - R), Y = (v: number) => T + (1 - v / top) * (H - T - B);
   const path = (i: 0 | 1) => log.map((s, n) => `${n ? 'L' : 'M'}${X(s.t).toFixed(1)} ${Y(s.v[i]).toFixed(1)}`).join('');
-  const names = st.factions.map(f => FACTIONS[f].name) as [string, string];
+  const names = [FACTIONS[st.factions[ich]].name, FACTIONS[st.factions[gegner]].name] as const;
   const box = h('div', { class: 'graph', role: 'img', tabindex: '0', 'aria-label': `Verlauf der Truppenstärke über ${mmss(end)} Minuten. Höchster Wert ${names[0]}: ${num(Math.max(...log.map(s => s.v[0])))}, ${names[1]}: ${num(Math.max(...log.map(s => s.v[1])))}.` });
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true">
 ${[0, 0.5, 1].map(k => `<path class="grid" d="M${L} ${Y(top * k)}H${W - R}"/><text x="${L - 6}" y="${Y(top * k) + 4}" text-anchor="end">${num(top * k)}</text>`).join('')}

@@ -13,6 +13,7 @@ Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projek
 - **Kampagnen:** drei, je Volk eine, alle von Anfang an offen: „Die Wacht am Kaltjoch“ (Halmark), „Grubenluft“ (Varnholt) und „Nach Fahrplan“ (Thalvor). Jede hat eigene Lagekarte, Briefings, Funksprüche, Haupt- und Nebenziele und Auszeichnungen. Alle drei erzählen dieselben dreißig Tage um Wagen 13 aus eigener Sicht. Halmark: ein führerloser Zug, eine Lawine, eine Nacht ohne Basis und ein verweigerter Befehl. Varnholt: Lüfter einzeln vom Zug holen, Verwundete durch einen alten Stollen bringen, 811 Bergleute durch drei Schächte retten und mit einem Zug als fahrender Basis vorrücken. Thalvor: drei Züge nach der Uhr durchbringen, nachts mit oder ohne Licht durch eine fremde Schlacht fahren, einen Zug über Weichen aufs tote Gleis lenken und ein Viadukt bis Mitternacht halten. Dazu gibt es Zwischensequenzen in Spielgrafik (überspringbar), Entscheidungen mit Folgen und gefälschten Funksprüchen, die man an einer leisen Bahnglocke erkennt; wer alle zwölf Missionen schafft, sieht eine gemeinsame Schlussszene
 - **Baufahrzeuge:** Gebäude entstehen nur, wo ein Baufahrzeug arbeitet. Mehrere bauen schneller, weitere Aufträge werden vorgemerkt. Zieht das Fahrzeug ab, ruht der Bau
 - **Gefecht:** freie Partie auf einer gewürfelten oder selbst gewählten Karte (klein oder groß) in einer von sieben Landschaften. Du wählst Tageszeit, Jahreszeit und Wetter oder lässt alles würfeln, dazu dein Volk samt Kommandant, den Gegner und einen von drei Schwierigkeitsgraden
+- **Mehrspieler:** eins gegen eins über das Internet, auch Handy gegen PC. Einer richtet den Raum ein und verschickt Code oder Link, der andere wählt sein Volk. Ein Konto braucht niemand. Bricht die Verbindung ab, wartet die Partie und geht an derselben Stelle weiter, solange beide die Seite offen lassen. Danach gibt es eine Revanche auf neuer Karte. Pause, Tempo und Speichern gibt es zu zweit nicht
 - **Landschaften und Rohstoffe:** Salz gibt es überall. Vier Landschaften haben zusätzlich umkämpfte Punkte, die jedem Volk denselben Nutzen bringen. Eine Truppe im Kreis nimmt sie in wenigen Sekunden ein
 
   | Landschaft | Rohstoff | Wirkung |
@@ -66,6 +67,8 @@ node e2e/karten.mjs    # startet die neuen Landschaften über das Menü, abwechs
 node e2e/layout.mjs    # vermisst das HUD in acht Formaten; einzelne Formate als Argument, z. B. "hoch quer"; TEIL=basis oder TEIL=voelker prüft nur eine Hälfte
 ```
 
+`node e2e/gleichlauf.mjs` rechnet dieselben Partien in Node, Chrome, Firefox und WebKit und vergleicht sie; auf GitHub läuft das bei jedem Pull Request. `node e2e/duell.mjs` lässt PC und Handy gegeneinander antreten, samt Abbruch und Revanche. Es braucht eine eigene Vermittlung, die Befehle stehen oben in der Datei.
+
 `VOLK=thalvor node e2e/musik.mjs` prüft im Browser, dass die Musik der Lage folgt und auf dem Takt wechselt. `VOLK=varnholt node e2e/funk.mjs` prüft, dass die passenden Funksprüche kommen und nur das eigene Volk lädt. `node e2e/umgebung.mjs` prüft die Umgebungsklänge je Landschaft und Wetter, `node e2e/umgebung-karten.mjs` in echten Partien auf den vier neuen Landschaften.
 
 Eine andere Adresse geht mit `URL=http://localhost:5204/ node e2e/play.mjs`.
@@ -114,6 +117,12 @@ Die Leiste zeigt nur, was die Auswahl kann. Jede Taste steht für genau eine Kar
   - `chart.ts`, `hand.ts`, `portraits.ts`: Geländekarte, handschriftliche Markierungen und Porträts als SVG
   - `chronicle.ts`: Mitschrift und Verlauf für die Statistik
   - `saves.ts`, `progress.ts`, `settings.ts`: Spielstände, Kampagnenfortschritt und Einstellungen
+- `src/netz`: Mehrspieler
+  - `gleichtakt.ts`: Beide Geräte rechnen die ganze Partie und tauschen nur Befehle aus. Ein Zug (0,1 Sekunden) läuft erst, wenn die Befehle beider Seiten da sind; alle zwei Sekunden vergleichen sie eine Prüfsumme
+  - `sitzung.ts`: der Raum vom Einladen bis zur Revanche; `nachricht.ts`: alle Nachrichten und ihre Prüfung
+  - `peer.ts`: direkte Verbindung über WebRTC. Zum Finden dient der kostenlose Vermittler von [PeerJS](https://peerjs.com), ein eigener lässt sich beim Bauen mit `VITE_VERMITTLER=host:port` eintragen
 - `src/main.ts`: Weg durch die Bildschirme, Zurück-Taste und Spielschleife
+
+Damit alle Browser dasselbe rechnen, benutzen `src/sim`, `src/shared` und `src/campaign` für Winkel und Abstände nur `src/shared/mathe.ts`, nie `Math.sin`, `Math.hypot` oder `**`. Welche Seite am Gerät spielt, steht in `src/shared/seite.ts`; Bedienung, Darstellung und Ton fragen dort nach statt nach Seite 0.
 
 Kosten, Lebenspunkte und Waffen stehen in `src/shared/data.ts`. Wer dort, an Karten oder an Missionen etwas ändert, erhöht `SAVE_VERSION`, weil alte Spielstände dann nicht mehr passen.

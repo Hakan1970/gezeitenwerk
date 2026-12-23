@@ -128,7 +128,7 @@ export function createNav(N: number) {
             if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
             const u = nz * N + nx;
             if (this.solid[u] || (comp >= 0 && this.comp[u] !== comp)) continue;
-            const d = (cx(u) - x) ** 2 + (cz(u) - z) ** 2;
+            const ex = cx(u) - x, ez = cz(u) - z, d = ex * ex + ez * ez;
             if (d < bd) { bd = d; best = u; }
           }
         }

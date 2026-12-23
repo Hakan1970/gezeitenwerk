@@ -15,6 +15,7 @@ import { Eis } from './eis';
 import { Viadukt } from './viadukt';
 import { Zuege } from './zug';
 
+import { gegner, ich } from '../shared/seite';
 const rad = Math.PI / 180;
 const trupp = (k: Kind) => isUnitKind(k) && UNITS[k].armor === 'trupp';
 
@@ -56,7 +57,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
 
   // Startblick: eigene Basis
   const camera: CameraState = { x: map.size / 2, z: map.size / 2, dist: 48 };
-  for (const e of state.entities.values()) if (e.side === 0 && e.kind === 'kommando') { camera.x = e.x; camera.z = e.z; break; }
+  for (const e of state.entities.values()) if (e.side === ich && e.kind === 'kommando') { camera.x = e.x; camera.z = e.z; break; }
 
   const takt = new Takt();
   let quality: Quality = coarse ? 'mittel' : 'hoch', stufe: number = START[quality], bild = 0, lost = false, disposed = false;
@@ -161,9 +162,9 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
     for (const e of st.entities.values()) {
       if (e.isBuilding || (isUnitKind(e.kind) && UNITS[e.kind].armor === 'luft') || trupp(e.kind)) continue;
       const x = e.px + (e.x - e.px) * alpha, z = e.pz + (e.z - e.pz) * alpha;
-      if (x < vx0 - 6 || x > vx1 + 6 || z < vz0 - 6 || z > vz1 + 6 || (e.side === 1 && (e.hidden || !seen(x, z)))) continue;
+      if (x < vx0 - 6 || x > vx1 + 6 || z < vz0 - 6 || z > vz1 + 6 || (e.side === gegner && (e.hidden || !seen(x, z)))) continue;
       const w = e.pheading + Math.atan2(Math.sin(e.heading - e.pheading), Math.cos(e.heading - e.pheading)) * alpha, s = Math.sin(w), c = Math.cos(w), a = st.mission?.licht ? Math.max(wetter.licht.lampen, 0.55) : wetter.licht.lampen;
-      if (st.mission?.licht && e.side === 0) { if (st.mission.licht.an) dec.onGround(SHAPE.kegel, x + s * (e.radius + 4.7), z + c * (e.radius + 4.7), 5.2, w, 1, 0.84, 0.54, 0.62 * a); else continue; }
+      if (st.mission?.licht && e.side === ich) { if (st.mission.licht.an) dec.onGround(SHAPE.kegel, x + s * (e.radius + 4.7), z + c * (e.radius + 4.7), 5.2, w, 1, 0.84, 0.54, 0.62 * a); else continue; }
       for (let i = 0; i < 3; i++) { const d = e.radius + 0.4 + i * 1.5, r = 1.1 + i * 0.75; dec.onGround(SHAPE.glow, x + s * d, z + c * d, r, 0, 1, 0.8, 0.46, (0.8 - i * 0.17) * a); }
       if (++n >= 60) break;
     }
@@ -216,7 +217,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       state = st;
       for (const e of events) {
         switch (e.type) {
-          case 'shot': { const u = st.entities.get(e.from), a = seen(e.x, e.z) && !(u?.side === 1 && u.hidden); if (a || seen(e.tx, e.tz)) army.shotFrom(e.from, e.kind, e.x, e.z, e.tx, e.tz, st, a, liftOf(st.entities.get(e.to) ?? {}), e.to < 0 || hart(st.entities.get(e.to)?.kind)); break; }
+          case 'shot': { const u = st.entities.get(e.from), a = seen(e.x, e.z) && !(u?.side === gegner && u.hidden); if (a || seen(e.tx, e.tz)) army.shotFrom(e.from, e.kind, e.x, e.z, e.tx, e.tz, st, a, liftOf(st.entities.get(e.to) ?? {}), e.to < 0 || hart(st.entities.get(e.to)?.kind)); break; }
           case 'hit': { const a = seen(e.x, e.z); if (!zonen.einschlag(st, e.x, e.z, e.splash, a)) fx.hit(e.x, e.z, e.splash, a); break; }
           case 'power': zonen.power(e, st, seen(e.x, e.z)); break;
           case 'drone': zonen.drone(e, st); break;

@@ -9,6 +9,7 @@ import { createCoach } from './coach';
 import { chefLine } from './chefs';
 import { Controller } from './controller';
 import { attr, h, vibrate } from './dom';
+import { createWarte } from './duell';
 import { ending } from './ending';
 import { createFrage } from './frage';
 import { createHud } from './hud';
@@ -28,9 +29,10 @@ import { createSzene } from './szene';
 import { createGlocke } from '../render/glocke';
 import { punktMeldung, verlustMeldung, wetterMeldung } from './umwelt';
 
+import { gegner, ich } from '../shared/seite';
 /** Startblick: Basis, sonst die eigene Truppe, sonst die Kartenmitte */
 function lookAt(ctx: UIContext): { x: number; z: number } {
-  const st = ctx.game.state, own: Entity[] = [...st.entities.values()].filter(e => e.side === 0);
+  const st = ctx.game.state, own: Entity[] = [...st.entities.values()].filter(e => e.side === ich);
   const hq = own.find(e => e.kind === 'kommando') ?? own.find(e => e.isBuilding && e.kind !== 'haus');
   if (hq || !own.length) return hq ?? { x: st.map.size / 2, z: st.map.size / 2 };
   const mid = { x: own.reduce((s, e) => s + e.x, 0) / own.length, z: own.reduce((s, e) => s + e.z, 0) / own.length };
@@ -61,12 +63,12 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
   const coach = createCoach(ctl, hud.notes, hud.hint, ses.mode === 'tutorial' ? 'tutorial' : CHAPTERS.some(c => c.missions[0]?.id === ctx.opts.mission) ? 'mission' : null, ctx.onCampaign);
   const goals = createObjectives(st, hud.notes, jump), glocke = createGlocke(), radio = createRadio(hud.notes, () => glocke.laeuten());
   const wache = createWache(st, hud.notes), peilung = ohneKarte(st, map.el);
-  const fracht = createFracht(st, hud.notes), grube = createGrube(st, hud.notes, nr => { if (!over && game.command(0, { type: 'schacht', nr }).ok) { sound.ui('order'); dirty.v = true; grube.update(); } });
-  const leuchten = (an: boolean): void => { if (!over && !ended && game.command(0, { type: 'licht', an }).ok) { sound.ui('click'); dirty.v = true; licht.update(); } };
+  const fracht = createFracht(st, hud.notes), grube = createGrube(st, hud.notes, nr => { if (!over && game.command(ich, { type: 'schacht', nr }).ok) { sound.ui('order'); dirty.v = true; grube.update(); } });
+  const leuchten = (an: boolean): void => { if (!over && !ended && game.command(ich, { type: 'licht', an }).ok) { sound.ui('click'); dirty.v = true; licht.update(); } };
   const eis = createEis(st, hud.notes), viadukt = createViadukt(st, hud.notes), licht = createLicht(st, hud.notes, leuchten);
-  const weiter = () => { if (!over && game.command(0, { type: 'weiter' }).ok) sound.ui('click'); };
+  const weiter = () => { if (!over && game.command(ich, { type: 'weiter' }).ok) sound.ui('click'); };
   const szene = createSzene(st, root, cam, renderer.camera, { weiter, falsch: () => glocke.laeuten() });
-  const frage = createFrage(st, root, wahl => { if (!over && game.command(0, { type: 'antwort', wahl }).ok) { sound.ui('order'); dirty.v = true; } });
+  const frage = createFrage(st, root, wahl => { if (!over && game.command(ich, { type: 'antwort', wahl }).ok) { sound.ui('order'); dirty.v = true; } });
   /** Tasten für Szene und Entscheidung kommen vor allen anderen */
   const onKey = (e: KeyboardEvent) => {
     if (over || ended || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
@@ -74,17 +76,28 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
     if (nimm) { e.preventDefault(); e.stopImmediatePropagation(); }
   };
   addEventListener('keydown', onKey, { capture: true });
+  // Im Mehrspieler läuft die Uhr für beide gleich: kein Tempo, keine Pause
+  const duell = ses.duell, warte = duell ? createWarte(root, duell.sitzung, duell.raus) : null;
+  if (duell) { speed = 1; duell.takt.onFehler = grund => ctl.fail(grund); }
   const chronicle = createChronicle(st);
   sound.setVolume(settings.volume); renderer.setQuality(settings.quality); hud.speed(speed);
 
-  if (st.time < 1 && !st.mission && st.chefs[0]) {
-    const [own, foe] = st.chefs, say = (c: ChefId): string => `${CHEFS[c].name}, „${CHEFS[c].beiname}“`;
+  if (st.time < 1 && !st.mission && st.chefs[ich]) {
+    const own = st.chefs[ich], foe = st.chefs[gegner], say = (c: ChefId): string => `${CHEFS[c].name}, „${CHEFS[c].beiname}“`;
     hud.toast(`Du führst als ${say(own!)}.${foe ? ` Dein Gegner: ${say(foe)}.` : ''}`);
   }
   function resume(): void { over?.close(); over = null; sound.ui('close'); }
   function pause(): void {
     if (over || ended) return;
     sound.ui('open');
+    if (duell) {
+      over = dialog(root, 'Menü', 'pause',
+        h('p', { class: 'soft' }, 'Die Partie läuft weiter, solange dieses Menü offen ist.'),
+        h('div', { class: 'fields' }, volume(sound), music(sound), quality(q => { renderer.setQuality(q); sound.ui('click'); }), ctl.touch ? null : edgeScroll()),
+        h('div', {}, chefLine(st), h('details', { class: 'tech-d' }, h('summary', {}, 'Technikbaum'), techTree(st.factions[ich], tech())), h('details', {}, h('summary', {}, 'Steuerung'), howTo(ctl.touch))),
+        h('div', { class: 'row stick' }, sure('Aufgeben', 'Wirklich aufgeben?', () => { resume(); duell.takt.aufgeben(); }), button('Weiter', 'prime', resume, 'play')));
+      return;
+    }
     const leaveNote = h('p', { class: 'slot-note', role: 'status' });
     let stuck = false;
     const leave = button('Sichern und beenden', '', () => {
@@ -95,17 +108,17 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
     over = dialog(root, 'Pause', 'pause',
       h('div', { class: 'fields' }, volume(sound), music(sound), quality(q => { renderer.setQuality(q); sound.ui('click'); }),
         tempo(v => { speed = v; hud.speed(v); sound.ui('click'); }), ctl.touch ? null : edgeScroll()),
-      h('div', {}, st.chefs[0] || st.chefs[1] ? chefLine(st) : null,
+      h('div', {}, st.chefs[ich] || st.chefs[gegner] ? chefLine(st) : null,
         h('details', {}, h('summary', {}, 'Speichern und laden'), slotList(SLOTS, { save: ses.save, load: ses.load })),
         radio.log.length ? h('details', {}, h('summary', {}, 'Funksprüche nachlesen'), h('dl', { class: 'log' }, ...radio.log.flatMap(l => [h('dt', {}, speaker(l.speaker).name, l.falsch ? glockeZeichen() : null), h('dd', {}, l.text)]))) : null,
-        h('details', { class: 'tech-d' }, h('summary', {}, 'Technikbaum'), techTree(st.factions[0], tech())),
+        h('details', { class: 'tech-d' }, h('summary', {}, 'Technikbaum'), techTree(st.factions[ich], tech())),
         h('details', {}, h('summary', {}, 'Steuerung'), howTo(ctl.touch))),
       h('div', { class: 'row stick' }, leaveNote, sure('Neu starten', 'Wirklich neu?', () => ctx.onRestart(ctx.opts)), leave, button('Weiter', 'prime', resume, 'play')));
   }
   /** In Missionen nur das Erlaubte */
   function tech() {
     const all = st.mission ? ctl.roster().filter(k => ctl.mayTrain(k)) : ctl.roster();
-    return { mission: !!st.mission, chef: st.chefs[0], buildings: BUILD_ORDER.filter(b => ctl.mayBuild(b)), units: all, powers: st.players[0].powers.map(p => p.id), has: (b: BuildingKind) => ctl.standing(b) === 'fertig', tier: (t: TechId) => st.players[0].tech[t] };
+    return { mission: !!st.mission, chef: st.chefs[ich], buildings: BUILD_ORDER.filter(b => ctl.mayBuild(b)), units: all, powers: st.players[ich].powers.map(p => p.id), has: (b: BuildingKind) => ctl.standing(b) === 'fertig', tier: (t: TechId) => st.players[ich].tech[t] };
   }
   function finish(won: boolean): void {
     if (ended) return;
@@ -129,7 +142,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
     wreck: hud.wreck,
     setTouch(on) { if (ctl.touch !== on) { ctl.touch = on; dirty.v = true; } },
   });
-  const onHide = () => { if (document.hidden) pause(); };
+  const onHide = () => { if (document.hidden && !duell) pause(); };
   document.addEventListener('visibilitychange', onHide);
   const unlock = () => sound.unlock();
   addEventListener('pointerdown', unlock, { once: true });
@@ -140,12 +153,13 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
   let siege = false, tHud = 0, tMap = 0, lastAlarm = -1e9, lastPulse = -1e9;
   return {
     get view() { return szene.an ? LEER : ctl.view; },
-    get paused() { return !!over; },
+    get paused() { return !!over && !duell; },
     get speed() { return st.mission?.szene ? 1 : speed; },
     update(dt) {
+      warte?.update(dt, !duell!.takt.bereit() && !ended, duell!.takt.entzweit);
       szene.update(dt);
       glocke.takt(st.winner === null ? st.mission?.rauschen ?? 0 : 0, settings.volume, !!over || document.hidden);
-      if (szene.an) { frage.update(false); if (st.winner !== null) finish(st.winner === 0); return; }
+      if (szene.an) { frage.update(false); if (st.winner !== null) finish(st.winner === ich); return; }
       input.frame(dt);
       chronicle.update();
       ctl.prune();
@@ -161,7 +175,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
         dirty.v = false;
         attr(root, 'data-input', ctl.touch ? 'touch' : 'mouse'); attr(root, 'data-mode', ctl.placing ? 'place' : ctl.mode);
               }
-      if (st.winner !== null) finish(st.winner === 0);
+      if (st.winner !== null) finish(st.winner === ich);
       else if (!siege && !st.mission && st.time >= SIEGE_FROM) {
         siege = true;
         if (st.time < SIEGE_FROM + 5) hud.toast('Der Krieg zehrt: Gebäude nehmen ab jetzt immer mehr Schaden. Greif an!', 'warn');
@@ -171,51 +185,51 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
       const now = performance.now();
       for (const e of ev) {
         chronicle.event(e);
-        if (e.type === 'underAttack' && e.side === 0) {
+        if (e.type === 'underAttack' && e.side === ich) {
           ctl.lastAlert = { x: e.x, z: e.z };
           if (now - lastPulse > 1500) { lastPulse = now; map.pulse(e); }
           const c = renderer.camera, far = Math.hypot(c.x - e.x, c.z - e.z) > c.dist * 0.6;
           if (now - lastAlarm > 9000 && far) { lastAlarm = now; hud.toast('Du wirst angegriffen.', 'alarm', ctl.lastAlert); vibrate([40, 60, 40]); }
         } else if (e.type === 'countdown') {
           const name = POWERS[e.power].name;
-          if (e.side === 1) { hud.toast(e.left ? `Feindliche Superwaffe: ${name} in ${e.left} Sekunden bereit.` : `Feindliche Superwaffe bereit: ${name}.`, 'alarm', site(1)); if (!e.left) vibrate([80, 60, 80]); }
+          if (e.side === gegner) { hud.toast(e.left ? `Feindliche Superwaffe: ${name} in ${e.left} Sekunden bereit.` : `Feindliche Superwaffe bereit: ${name}.`, 'alarm', site(gegner)); if (!e.left) vibrate([80, 60, 80]); }
         } else if (e.type === 'aborted') {
-          hud.toast(e.side === 0 ? 'Deine Vortriebsmaschine steckt fest: Der Grubenkopf ist ausgefallen.' : 'Die gegnerische Vortriebsmaschine steckt fest.', e.side === 0 ? 'warn' : 'info', { x: e.x, z: e.z });
-        } else if (e.type === 'built' && e.side === 1 && isSonderbau(e.kind)) {
-          const at = site(1); hud.toast(`${nominative(st.factions[1])} hat eine Superwaffe errichtet: ${BUILDINGS[e.kind].name}.`, 'alarm', at); if (at) { ctl.lastAlert = at; map.pulse(at); } vibrate([80, 60, 80]);
-        } else if (e.type === 'power' && e.side === 1 && isSuper(e.power)) {
+          hud.toast(e.side === ich ? 'Deine Vortriebsmaschine steckt fest: Der Grubenkopf ist ausgefallen.' : 'Die gegnerische Vortriebsmaschine steckt fest.', e.side === ich ? 'warn' : 'info', { x: e.x, z: e.z });
+        } else if (e.type === 'built' && e.side === gegner && isSonderbau(e.kind)) {
+          const at = site(gegner); hud.toast(`${nominative(st.factions[gegner])} hat eine Superwaffe errichtet: ${BUILDINGS[e.kind].name}.`, 'alarm', at); if (at) { ctl.lastAlert = at; map.pulse(at); } vibrate([80, 60, 80]);
+        } else if (e.type === 'power' && e.side === gegner && isSuper(e.power)) {
           const at = { x: e.x, z: e.z }; ctl.lastAlert = at; map.pulse(at);
           hud.toast(`${POWERS[e.power].name}! ${POWERS[e.power].counter}`, 'alarm', at); vibrate([120, 60, 120, 60, 120]);
-        } else if (e.type === 'power' && e.side === 1) {
+        } else if (e.type === 'power' && e.side === gegner) {
           const p = POWERS[e.power], fire = e.power === 'trommelfeuer', at = { x: e.x, z: e.z };
           // Wirkt sie ohne Zielgebiet oder im Verborgenen, verrät die Meldung den Ort nicht
           const known = p.r > 0 && (fire || e.power === 'funkstoerung' || e.power === 'aufklaerung' || st.fog[tileIndex(st.map, e.x, e.z)] === 2);
           if (known) { ctl.lastAlert = at; map.pulse(at); }
-          hud.toast(`${nominative(st.factions[1])} setzt ein: ${p.name}.`, fire ? 'alarm' : 'warn', known ? at : undefined);
+          hud.toast(`${nominative(st.factions[gegner])} setzt ein: ${p.name}.`, fire ? 'alarm' : 'warn', known ? at : undefined);
           if (fire) vibrate([60, 60, 60]);
         } else if (e.type === 'power' && e.power === 'konvoi') {
           hud.toast('Der Konvoi fährt zur Basis.', 'info', { x: e.x, z: e.z });
-        } else if (e.type === 'salvage' && e.side === 0) {
+        } else if (e.type === 'salvage' && e.side === ich) {
           haul.n++; haul.salt += e.amount;
           clearTimeout(haul.t); haul.t = window.setTimeout(() => { hud.toast(`${haul.n === 1 ? 'Wrack geborgen' : `${haul.n} Wracks geborgen`}: ${Math.round(haul.salt)} Salz.`); haul.n = haul.salt = 0; }, 500);
-        } else if (e.type === 'built' && e.side === 0 && st.time > 1) {
+        } else if (e.type === 'built' && e.side === ich && st.time > 1) {
           hud.toast(`Fertig gebaut: ${BUILDINGS[e.kind].name}.`);
-        } else if (e.type === 'upgraded' && e.side === 0) {
+        } else if (e.type === 'upgraded' && e.side === ich) {
           hud.toast(`Ausgebaut: ${AUSBAU[e.kind]!.name}.`); dirty.v = true;
         } else if (e.type === 'captured') {
-          const b = st.entities.get(e.id), extra = e.side === 0 && b ? ctl.trainables(b).filter(k => !ctl.ownUnits().includes(k)) : [];
-          if (e.side === 0) hud.toast(`Erobert: ${BUILDINGS[e.kind].name}.${extra.length ? ` Neu im Angebot: ${extra.map(k => defOf(k).name).join(', ')}.` : ''}`, 'info', { x: e.x, z: e.z });
+          const b = st.entities.get(e.id), extra = e.side === ich && b ? ctl.trainables(b).filter(k => !ctl.ownUnits().includes(k)) : [];
+          if (e.side === ich) hud.toast(`Erobert: ${BUILDINGS[e.kind].name}.${extra.length ? ` Neu im Angebot: ${extra.map(k => defOf(k).name).join(', ')}.` : ''}`, 'info', { x: e.x, z: e.z });
           else hud.toast(`Der Gegner hat dein Gebäude übernommen: ${BUILDINGS[e.kind].name}.`, 'alarm', { x: e.x, z: e.z });
           dirty.v = true;
-        } else if (e.type === 'researched' && e.side === 0) {
-          hud.toast(`Erforscht: ${techStep(e.tech, e.tier, st.factions[0]).name} (${TECHS[e.tech].name}, Stufe ${e.tier}).`); dirty.v = true;
-        } else if (e.type === 'promoted' && e.side === 0 && e.rank === 3) {
+        } else if (e.type === 'researched' && e.side === ich) {
+          hud.toast(`Erforscht: ${techStep(e.tech, e.tier, st.factions[ich]).name} (${TECHS[e.tech].name}, Stufe ${e.tier}).`); dirty.v = true;
+        } else if (e.type === 'promoted' && e.side === ich && e.rank === 3) {
           hud.toast(`Jetzt Elite: ${defOf(st.entities.get(e.id)?.kind ?? 'schuetzen').name}.`, 'info', { x: e.x, z: e.z });
         } else if (e.type === 'wetter') {
           const t = wetterMeldung(e.art, e.auf); if (t) hud.toast(t, e.auf ? 'warn' : 'info');
         } else if (e.type === 'punkt') {
           // Was der Gegner im Verborgenen einnimmt, bleibt geheim
-          if (e.side === 0 || st.fog[tileIndex(st.map, e.x, e.z)] === 2) hud.toast(punktMeldung(e.art, e.side), 'info', { x: e.x, z: e.z });
+          if (e.side === ich || st.fog[tileIndex(st.map, e.x, e.z)] === 2) hud.toast(punktMeldung(e.art, e.side), 'info', { x: e.x, z: e.z });
         } else if (e.type === 'lawine' || e.type === 'alarm') {
           const at = e.type === 'alarm' ? { x: e.x, z: e.z } : { x: (e.x + e.tx) / 2, z: (e.z + e.tz) / 2 };
           ctl.lastAlert = at; map.pulse(at); vibrate(e.type === 'alarm' ? [60, 60, 60] : [200, 80, 300]);
@@ -229,7 +243,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
           const o = st.mission?.objectives.find(x => x.id === e.id);
           if (o) hud.toast(`${{ neu: o.optional ? 'Neues Nebenziel' : 'Neues Ziel', erfuellt: 'Erfüllt', gescheitert: 'Gescheitert' }[e.status]}: ${o.text}.`, e.status === 'gescheitert' ? 'warn' : 'info', e.status === 'neu' && o.marker ? o.marker : undefined);
           dirty.v = true;
-        } else if (e.type === 'gameOver') finish(e.winner === 0);
+        } else if (e.type === 'gameOver') finish(e.winner === ich);
       }
     },
     back() {

@@ -7,6 +7,7 @@ import { baueHaus } from './haus';
 import { STOFF, fl, hausMaterial, scheinMaterial } from './hausmaterial';
 import { Batch, SUN, type Shared } from './materials';
 
+import { ich } from '../shared/seite';
 /** Ein Haus im gemeinsamen Netz: Eckenbereiche des heilen Hauses und der Ruine */
 interface Platz { spot: HouseSpot; tile: number; y: number; a: number; heil: number; ruine: number; mast: [number, number, number]; tuer: [number, number]; kaputt: boolean; russ: number; da: boolean }
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
@@ -104,7 +105,7 @@ export class Stadt {
     for (const p of this.platz) { const da = p.spot.x > x0 && p.spot.x < x1 && p.spot.z > z0 && p.spot.z < z1; if (da !== p.da) { p.da = da; this.neu = true; } }
     for (const h of state.houses.values()) {
       const p = this.nach.get(ort(h)); if (!p) continue;
-      const sicht = state.fog[p.tile] === 2 || h.side === 0;
+      const sicht = state.fog[p.tile] === 2 || h.side === ich;
       if (!sicht) continue; // Schaden, Ruine und Besitzer bleiben so, wie man sie zuletzt gesehen hat
       if (h.ruine !== p.kaputt) { p.kaputt = h.ruine; this.neu = true; }
       const r = Math.round(Math.min(Math.max(1 - h.hp / h.maxHp, 0), 1) * 8) * 24;

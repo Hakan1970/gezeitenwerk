@@ -1,3 +1,4 @@
+import { hypot } from '../shared/mathe';
 import type { ResourcePoint, Side } from '../shared/types';
 import { ERZ_RABATT, FRACHT_SALZ, FRACHT_TAKT, KOHLE_STROM, PUNKT_ZEIT, TICK, WASSER_HEILT } from '../shared/data';
 import type { Ent, World } from './world';
@@ -49,7 +50,7 @@ export class Punkte {
     if (!st.points.length || st.tick % TAKT !== 3) return;
     for (const p of st.points) {
       const da = [false, false];
-      for (const u of w.units) if (!da[u.side] && nimmtEin(u) && Math.hypot(u.x - p.x, u.z - p.z) <= p.r) da[u.side] = true;
+      for (const u of w.units) if (!da[u.side] && nimmtEin(u) && hypot(u.x - p.x, u.z - p.z) <= p.r) da[u.side] = true;
       this.einnehmen(p, da[0]!, da[1]!);
       if (p.art === 'fracht' && p.side !== null && st.time >= this.lieferung.get(p.id)!) {
         this.lieferung.set(p.id, this.lieferung.get(p.id)! + FRACHT_TAKT);
@@ -97,6 +98,6 @@ export class Punkte {
 
   /** Liegt die Grundfläche mit halber Kantenlänge half in einem Punkt? */
   imWeg(x: number, z: number, half: number): boolean {
-    return this.w.state.map.points.some((p) => Math.hypot(Math.max(Math.abs(p.x - x) - half, 0), Math.max(Math.abs(p.z - z) - half, 0)) < p.r);
+    return this.w.state.map.points.some((p) => hypot(Math.max(Math.abs(p.x - x) - half, 0), Math.max(Math.abs(p.z - z) - half, 0)) < p.r);
   }
 }

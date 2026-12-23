@@ -1,9 +1,13 @@
+import type { Gleichtakt } from '../netz/gleichtakt';
+import type { Sitzung } from '../netz/sitzung';
 import type { UI } from '../shared/types';
 import type { Mode, SaveRecord, Slot } from './saves';
 
 /** Was eine laufende Partie über den Vertrag UIContext hinaus vom Bildschirmfluss braucht */
 export interface Session {
-  mode: Mode;
+  mode: Mode | 'duell';
+  /** nur im Mehrspieler */
+  duell?: { sitzung: Sitzung; takt: Gleichtakt; /** zurück in den Raum, eine laufende Partie gilt als aufgegeben */ raus(): void };
   /** false, wenn der Speicher fehlt oder voll ist */
   save(s: Slot): boolean;
   load(r: SaveRecord, s: Slot): void;

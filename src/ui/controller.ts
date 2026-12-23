@@ -5,6 +5,7 @@ import type { Cam } from './camera';
 import { clamp, mmss, vibrate } from './dom';
 import { bekannt } from './umwelt';
 
+import { gegner, ich } from '../shared/seite';
 export type Mode = 'normal' | 'attack' | 'rally' | 'repair' | 'enter';
 export interface Pick { own: Entity | null; ownB: Entity | null; enemy: Entity | null; salt: SaltNode | null; wreck: Wreck | null; /** Haus ohne Besatzung, auch zerschossen */ house: House | null }
 export type Notify = (text: string, kind?: 'info' | 'warn' | 'alarm', at?: Vec2) => void;
@@ -14,7 +15,7 @@ export const foot = (e: Entity): boolean => !e.isBuilding && UNITS[e.kind as Uni
 export const mender = (e: Entity): boolean => !!UNITS[e.kind as UnitKind]?.repair;
 /** nur sie erobern und bergen */
 export const pionier = (e: Entity): boolean => e.kind === 'pioniere';
-export const damaged = (e: Entity): boolean => e.side === 0 && e.kind !== 'haus' && e.progress >= 1 && e.hp < e.maxHp - 0.5;
+export const damaged = (e: Entity): boolean => e.side === ich && e.kind !== 'haus' && e.progress >= 1 && e.hp < e.maxHp - 0.5;
 /** Baufahrzeug */
 export const builder = (e: Entity): boolean => !!UNITS[e.kind as UnitKind]?.builder;
 /** Unbewaffnete Begleiter: Pioniere und Störwagen. Sie greifen nie an, laufen aber mit. */
@@ -53,9 +54,9 @@ export class Controller {
     this.view = { selected: this.selected, hoverId: null, ghost: null, aim: null };
   }
   get state() { return this.ctx.game.state; }
-  get faction(): FactionId { return this.state.factions[0]; }
+  get faction(): FactionId { return this.state.factions[ich]; }
   /** Preis für das eigene Volk */
-  cost(k: Kind): number { return isUnitKind(k) ? costOf(this.faction, k, this.state.players[0].rabatt, this.state.chefs[0]) : BUILDINGS[k].cost; }
+  cost(k: Kind): number { return isUnitKind(k) ? costOf(this.faction, k, this.state.players[ich].rabatt, this.state.chefs[ich]) : BUILDINGS[k].cost; }
   /** Einheiten, die es in dieser Partie geben kann: erst die des Volks, in Missionen dahinter nur dort erlaubte */
   roster(): UnitKind[] {
     const own = this.ownUnits(), m = this.state.mission;
@@ -66,7 +67,7 @@ export class Controller {
   }
 
   /** Einheiten des eigenen Volks unter dem gewählten Kommandanten */
-  ownUnits(): UnitKind[] { return unitsOf(this.faction, this.state.chefs[0]); }
+  ownUnits(): UnitKind[] { return unitsOf(this.faction, this.state.chefs[ich]); }
   /** Einheiten, die ein Gebäude dieses Volks beherrscht; ein erobertes kennt weiter die seines alten Kommandanten */
   private unitsAt(f: FactionId): UnitKind[] { return unitsOf(f, this.state.chefs[this.state.factions.indexOf(f)] ?? null); }
   /** Das Gebäude, das diese Einheit hier baut: eines, das schon steht, sonst das erste, das man errichten darf */
@@ -78,13 +79,13 @@ export class Controller {
 
   /** Gibt es ein erobertes Gebäude, das diese fremde Einheit ausbildet? */
   private foreign(k: UnitKind): boolean {
-    for (const e of this.state.entities.values()) if (e.side === 0 && e.volk && e.volk !== this.faction && madeAt(k, e.kind) && this.unitsAt(e.volk).includes(k)) return true;
+    for (const e of this.state.entities.values()) if (e.side === ich && e.volk && e.volk !== this.faction && madeAt(k, e.kind) && this.unitsAt(e.volk).includes(k)) return true;
     return false;
   }
 
   // ---- Lesen -------------------------------------------------------------
   seen(e: Entity): boolean {
-    if (e.side === 0) return true;
+    if (e.side === ich) return true;
     if (e.hidden) return false;
     const f = this.state.fog[tileIndex(this.state.map, e.x, e.z)]!;
     // Ob jemand in einem Haus steckt, sieht man nur, solange es in Sicht ist
@@ -101,7 +102,7 @@ export class Controller {
     for (const p of points) {
       const had = this.owner(p), now = bekannt(had, p, fog[tileIndex(map, p.x, p.z)] === 2);
       if (now === had) continue;
-      this.owners.set(p.id, now); if (had === 0) lost.push(p);
+      this.owners.set(p.id, now); if (had === ich) lost.push(p);
     }
     return lost;
   }
@@ -111,13 +112,13 @@ export class Controller {
     for (const id of this.selected) { const e = this.state.entities.get(id); if (e) out.push(e); }
     return out;
   }
-  units(): Entity[] { return this.list().filter(e => e.side === 0 && !e.isBuilding); }
+  units(): Entity[] { return this.list().filter(e => e.side === ich && !e.isBuilding); }
   /** gewählte eigene Gebäude; mehrere sind immer von derselben Art und fertig, siehe select() */
-  buildings(): Entity[] { const l = this.list(); return l.every(e => e.side === 0 && e.isBuilding) ? l : []; }
+  buildings(): Entity[] { const l = this.list(); return l.every(e => e.side === ich && e.isBuilding) ? l : []; }
   /** das gewählte Gebäude, bei einer Gruppe das erste */
   building(): Entity | null { return this.buildings()[0] ?? null; }
   producer(): Entity | null { const b = this.building(); return b && b.progress >= 1 && this.trainables(b).length ? b : null; }
-  own(f: (e: Entity) => boolean): Entity[] { const o: Entity[] = []; for (const e of this.state.entities.values()) if (e.side === 0 && f(e)) o.push(e); return o; }
+  own(f: (e: Entity) => boolean): Entity[] { const o: Entity[] = []; for (const e of this.state.entities.values()) if (e.side === ich && f(e)) o.push(e); return o; }
   project(e: { x: number; z: number; radius?: number; kind?: Kind; alt?: number }): { x: number; y: number; r: number; visible: boolean } {
     const y = heightAt(this.state.map, e.x, e.z) + liftOf(e), r = e.radius ?? 1.6, R = this.ctx.renderer;
     const p = R.worldToScreen(e.x, y + r * 0.6, e.z), q = R.worldToScreen(e.x + r, y + r * 0.6, e.z), q2 = R.worldToScreen(e.x, y + r * 0.6, e.z + r);
@@ -132,9 +133,9 @@ export class Controller {
       const p = this.project(e);
       if (!p.visible) continue;
       // Bereits gewählte Einheiten enger fassen, damit kurze Wege daneben möglich bleiben
-      const min = e.side === 0 && this.selected.has(e.id) ? minR * 0.6 : minR;
+      const min = e.side === ich && this.selected.has(e.id) ? minR * 0.6 : minR;
       const s = Math.hypot(p.x - sx, p.y - sy) / Math.max(p.r * (e.isBuilding ? 1 : 1.25), min);
-      if (e.side === 1) { const v = e.isBuilding ? s * 1.2 : s; if (s < 1 && v < be) { be = v; res.enemy = e; } }
+      if (e.side === gegner) { const v = e.isBuilding ? s * 1.2 : s; if (s < 1 && v < be) { be = v; res.enemy = e; } }
       else if (e.isBuilding) { if (s < bb) { bb = s; res.ownB = e; } }
       else if (s < bo) { bo = s; res.own = e; }
     }
@@ -184,13 +185,13 @@ export class Controller {
   /** Angefangene Bauten, an denen niemand arbeitet und zu denen niemand unterwegs ist */
   resting(): Entity[] {
     const busy = new Set<number>();
-    for (const e of this.state.entities.values()) if (e.side === 0 && e.state === 'build' && builder(e) && e.targetId !== null) busy.add(e.targetId);
+    for (const e of this.state.entities.values()) if (e.side === ich && e.state === 'build' && builder(e) && e.targetId !== null) busy.add(e.targetId);
     return this.own(e => e.isBuilding && e.progress < 1 && !busy.has(e.id));
   }
   /** Bauplätze, zu denen das Baufahrzeug noch fährt. kind fehlt nach dem Laden, denn das Baufahrzeug verrät nur das Ziel. */
   planned(): { x: number; z: number; kind?: BuildingKind }[] {
     const ask = this.ctx.game;
-    this.plans = this.plans.filter(p => { const r = ask.canPlace(0, p.kind, p); return !r.ok && r.reason.includes('geplant'); });
+    this.plans = this.plans.filter(p => { const r = ask.canPlace(ich, p.kind, p); return !r.ok && r.reason.includes('geplant'); });
     const out: { x: number; z: number; kind?: BuildingKind }[] = [...this.plans];
     for (const e of this.builders()) if (e.state === 'build' && e.targetId === null && e.goal && !out.some(p => Math.hypot(p.x - e.goal!.x, p.z - e.goal!.z) < 1)) out.push({ x: e.goal.x, z: e.goal.z });
     return out;
@@ -236,8 +237,8 @@ export class Controller {
     // Gemischt gilt: Einheiten vor Gebäuden, Eigene vor Fremden. Gebäude bilden nur mit ihresgleichen eine Gruppe.
     const l = this.list();
     if (l.length > 1) {
-      const u = l.filter(e => e.side === 0 && !e.isBuilding);
-      const z = l[l.length - 1]!, keep = u.length ? u : z.side === 0 && z.progress >= 1 ? l.filter(e => e.side === 0 && e.kind === z.kind && e.progress >= 1) : [z];
+      const u = l.filter(e => e.side === ich && !e.isBuilding);
+      const z = l[l.length - 1]!, keep = u.length ? u : z.side === ich && z.progress >= 1 ? l.filter(e => e.side === ich && e.kind === z.kind && e.progress >= 1) : [z];
       if (keep.length !== l.length) { this.selected.clear(); keep.forEach(e => this.selected.add(e.id)); }
     }
     this.mode = 'normal'; this.sticky = false;
@@ -255,7 +256,7 @@ export class Controller {
   /** Tote und im Nebel verschwundene Ziele entfernen */
   prune(): void {
     let c = false;
-    for (const id of this.selected) { const e = this.state.entities.get(id); if (!e || !this.seen(e) || (e.side !== 0 && this.selected.size > 1)) { this.selected.delete(id); c = true; } }
+    for (const id of this.selected) { const e = this.state.entities.get(id); if (!e || !this.seen(e) || (e.side !== ich && this.selected.size > 1)) { this.selected.delete(id); c = true; } }
     if (c) this.changed();
   }
   onScreen(kind: Kind): number[] {
@@ -320,7 +321,7 @@ export class Controller {
 
   // ---- Befehle -----------------------------------------------------------
   send(cmd: Command): boolean {
-    const r = this.ctx.game.command(0, cmd);
+    const r = this.ctx.game.command(ich, cmd);
     if (!r.ok) { this.fail(r.reason); return false; }
     return true;
   }
@@ -332,7 +333,7 @@ export class Controller {
   /** Die häufigste eigene Truppenart der Auswahl meldet sich am Funk */
   private say(what: Funk): void {
     const n = new Map<UnitKind, number>(); for (const e of this.units()) n.set(e.kind as UnitKind, (n.get(e.kind as UnitKind) ?? 0) + 1);
-    const k = [...n].sort((a, b) => b[1] - a[1])[0]?.[0]; if (k) this.ctx.sound.say(what, k, this.state.factions[0]);
+    const k = [...n].sort((a, b) => b[1] - a[1])[0]?.[0]; if (k) this.ctx.sound.say(what, k, this.state.factions[ich]);
   }
   setMode(m: Mode, sticky = false): void {
     this.cancelPlacing();
@@ -424,7 +425,7 @@ export class Controller {
     if (this.send({ type: 'enter', ids: crew.map(e => e.id), targetId: o.id })) {
       this.ordered(o, 'move');
       const rest = us.filter(e => !crew.includes(e));
-      if (rest.length && this.mode !== 'enter') this.ctx.game.command(0, { type: 'move', ids: rest.map(e => e.id), to: { x: o.x, z: o.z } });
+      if (rest.length && this.mode !== 'enter') this.ctx.game.command(ich, { type: 'move', ids: rest.map(e => e.id), to: { x: o.x, z: o.z } });
     }
     if (this.mode === 'enter') { this.mode = 'normal'; this.changed(); }
     return true;
@@ -455,7 +456,7 @@ export class Controller {
   canSettle(p: Pick): boolean { return !!p.house && !p.house.ruine && !p.enemy && !p.own && this.units().some(foot); }
   /** Knopf und Taste G: wer jemanden an Bord hat, lässt ihn aussteigen, sonst wird ein Ziel zum Einsteigen gewählt */
   hop(): void {
-    const full = this.list().filter(e => e.side === 0 && e.aboard > 0);
+    const full = this.list().filter(e => e.side === ich && e.aboard > 0);
     if (full.length) { if (this.send({ type: 'leave', ids: full.map(e => e.id) })) this.ctx.sound.ui('order'); }
     else if (this.units().some(foot)) this.setMode('enter');
   }
@@ -478,7 +479,7 @@ export class Controller {
     const far = us.filter(e => Math.hypot(e.x - at.x, e.z - at.z) > gap + (gap < ESCORT ? 0 : 4));
     if (!far.length) return;
     const x = far.reduce((s, e) => s + e.x, 0) / far.length - at.x, z = far.reduce((s, e) => s + e.z, 0) / far.length - at.z, l = Math.hypot(x, z) || 1;
-    this.ctx.game.command(0, { type: 'move', ids: far.map(e => e.id), to: { x: at.x + (x / l) * gap, z: at.z + (z / l) * gap } });
+    this.ctx.game.command(ich, { type: 'move', ids: far.map(e => e.id), to: { x: at.x + (x / l) * gap, z: at.z + (z / l) * gap } });
   }
 
   // ---- Mission -----------------------------------------------------------
@@ -488,7 +489,7 @@ export class Controller {
   /** Tech-Baum: was noch fehlt; need ist das nächste Gebäude auf dem Weg dorthin */
   lock(k: Kind): { why: string; need: Kind | null } {
     const def = isUnitKind(k) ? UNITS[k] : BUILDINGS[k], work = isUnitKind(k) ? this.workOf(k) : null, chain: BuildingKind[] = [...(work ? [work] : []), ...(def.needs ?? [])];
-    const need = chain.find(b => this.standing(b) !== 'fertig' && (b === 'kommando' || this.mayBuild(b))) ?? null, why = this.ctx.game.requirement(0, k);
+    const need = chain.find(b => this.standing(b) !== 'fertig' && (b === 'kommando' || this.mayBuild(b))) ?? null, why = this.ctx.game.requirement(ich, k);
     if (need && need === work) return { why: this.standing(need) === 'im Bau' ? `Das Gebäude „${BUILDINGS[need].name}“ ist noch im Bau.` : `Dir fehlt das Gebäude „${BUILDINGS[need].name}“.`, need };
     if (why) return { why, need };
     if (!isUnitKind(k) && !this.builders().length) return { why: this.whyNoBuilder(), need: 'bauwagen' };
@@ -497,12 +498,12 @@ export class Controller {
 
   // ---- Forschung ----------------------------------------------------------
   whyNotResearch(t: TechId): string {
-    const p = this.state.players[0], why = this.ctx.game.researchBlock(0, t);
+    const p = this.state.players[ich], why = this.ctx.game.researchBlock(ich, t);
     return why ?? (p.salt < TECH_COST[p.tech[t]]! ? `Es fehlen ${Math.ceil(TECH_COST[p.tech[t]]! - p.salt)} Salz.` : '');
   }
   /** nächste Stufe beginnen; auf die laufende Forschung getippt bricht sie ab */
   research(t: TechId): void {
-    const run = this.state.players[0].research;
+    const run = this.state.players[ich].research;
     if (this.send(run?.tech === t ? { type: 'cancelResearch' } : { type: 'research', tech: t })) this.ctx.sound.ui('queue');
     this.changed();
   }
@@ -512,7 +513,7 @@ export class Controller {
     const l = ids.map(id => this.state.entities.get(id)).filter((b): b is Entity => !!b && !!AUSBAU[b.kind as BuildingKind] && b.ausbau !== 1), open = l.filter(b => b.ausbau === null);
     let n = 0;
     for (const b of open.length ? open : l) {
-      if (n && open.length && this.state.players[0].salt < AUSBAU[b.kind as BuildingKind]!.cost) break;
+      if (n && open.length && this.state.players[ich].salt < AUSBAU[b.kind as BuildingKind]!.cost) break;
       if (!this.send({ type: open.length ? 'upgrade' : 'cancelUpgrade', buildingId: b.id })) break;
       n++;
     }
@@ -521,10 +522,10 @@ export class Controller {
   }
 
   // ---- Kommandofähigkeiten -------------------------------------------------
-  power(id: PowerId) { return this.state.players[0].powers.find(p => p.id === id); }
+  power(id: PowerId) { return this.state.players[ich].powers.find(p => p.id === id); }
   /** Warum die Fähigkeit gerade nicht geht; leer, wenn sie bereit ist */
   whyNotPower(id: PowerId): string {
-    const p = this.power(id), miss = POWERS[id].cost - this.state.players[0].salt, lage = BUILDINGS.lage.name;
+    const p = this.power(id), miss = POWERS[id].cost - this.state.players[ich].salt, lage = BUILDINGS.lage.name;
     if (!p) return 'Dein Volk hat diese Fähigkeit nicht.';
     if (isSuper(id)) {
       const site = BUILDINGS[POWERS[id].site!].name;
@@ -539,7 +540,7 @@ export class Controller {
   /** Fähigkeit auslösen oder, wenn sie ein Gebiet braucht, das Ziel wählen lassen */
   usePower(id: PowerId): void {
     if (this.aiming === id) { this.cancelPlacing(); return; }
-    const why = this.whyNotPower(id), r = POWERS[id].r * (isSuper(id) ? 1 : boostOf('versorgung', this.state.players[0].tech.versorgung, this.faction, this.state.chefs[0]).area);
+    const why = this.whyNotPower(id), r = POWERS[id].r * (isSuper(id) ? 1 : boostOf('versorgung', this.state.players[ich].tech.versorgung, this.faction, this.state.chefs[ich]).area);
     if (why) { this.fail(why); return; }
     if (!r) { if (this.send({ type: 'power', power: id })) this.fired(id); return; }
     this.view.ghost = null; this.mode = 'normal'; this.sticky = false;
@@ -570,9 +571,9 @@ export class Controller {
 
   /** Warum diese Einheit gerade nicht ausgebildet werden kann; leer, wenn es geht */
   whyNotTrain(kind: UnitKind, at?: number[]): string {
-    const p = this.state.players[0];
+    const p = this.state.players[ich];
     let queued = 0, room = false;
-    for (const e of this.state.entities.values()) if (e.side === 0 && e.isBuilding) {
+    for (const e of this.state.entities.values()) if (e.side === ich && e.isBuilding) {
       queued += e.queue.length;
       if (!this.trains(e, kind)) continue;
       if (e.progress >= 1 && e.queue.length < 5 && (!at || at.includes(e.id))) room = true;
@@ -590,14 +591,14 @@ export class Controller {
   /** Steht ein eigenes Gebäude dieser Art? */
   standing(kind: BuildingKind): 'fertig' | 'im Bau' | 'fehlt' {
     let open = false;
-    for (const e of this.state.entities.values()) if (e.side === 0 && e.kind === kind) { if (e.progress >= 1) return 'fertig'; open = true; }
+    for (const e of this.state.entities.values()) if (e.side === ich && e.kind === kind) { if (e.progress >= 1) return 'fertig'; open = true; }
     return open ? 'im Bau' : 'fehlt';
   }
   whyNotBuild(kind: BuildingKind): string {
     const lock = this.lock(kind).why;
     if (lock) return lock;
     if (isSonderbau(kind) && this.standing(kind) !== 'fehlt') return 'Davon kann es nur eines geben.';
-    const miss = BUILDINGS[kind].cost - this.state.players[0].salt;
+    const miss = BUILDINGS[kind].cost - this.state.players[ich].salt;
     return miss > 0 ? `Es fehlen ${Math.ceil(miss)} Salz.` : this.whyNoBuilder();
   }
 
@@ -644,7 +645,7 @@ export class Controller {
       for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) {
         if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
         const p = this.snap(kind, { x: c.x + i * t, z: c.z + j * t }), d = Math.hypot(i, j) - j * 0.35; // lieber davor als hinter Gebäuden versteckt
-        if (d < bd && this.ctx.game.canPlace(0, kind, p).ok) { best = p; bd = d; }
+        if (d < bd && this.ctx.game.canPlace(ich, kind, p).ok) { best = p; bd = d; }
       }
       if (best) return best;
     }
@@ -667,7 +668,7 @@ export class Controller {
   checkGhost(): void {
     const g = this.view.ghost;
     if (!g) return;
-    const r = this.ctx.game.canPlace(0, g.kind, { x: g.x, z: g.z });
+    const r = this.ctx.game.canPlace(ich, g.kind, { x: g.x, z: g.z });
     g.ok = r.ok; this.ghostReason = r.ok ? '' : r.reason;
   }
   confirmPlace(again = false): boolean {
@@ -676,10 +677,10 @@ export class Controller {
     const team = this.sendable(g), crew = team.map(e => e.id), later = team.length > 0 && team.every(e => e.state === 'build');
     if (!crew.length) { this.fail(this.whyNoBuilder()); return false; }
     if (!this.send({ type: 'build', ids: crew, kind: g.kind, at: { x: g.x, z: g.z }, dir: g.dir })) return false;
-    this.ctx.sound.ui('place'); this.ctx.sound.say('bau', 'bauwagen', this.state.factions[0]); if (this.touch) vibrate(25);
+    this.ctx.sound.ui('place'); this.ctx.sound.say('bau', 'bauwagen', this.state.factions[ich]); if (this.touch) vibrate(25);
     this.plans.push({ kind: g.kind, x: g.x, z: g.z });
     if (later && !again) this.notify(`Vorgemerkt: ${BUILDINGS[g.kind].name}. Das Baufahrzeug macht erst seinen Bau fertig.`);
-    if (again && this.state.players[0].salt >= BUILDINGS[g.kind].cost) this.checkGhost(); else this.cancelPlacing();
+    if (again && this.state.players[ich].salt >= BUILDINGS[g.kind].cost) this.checkGhost(); else this.cancelPlacing();
     return true;
   }
   /** Bauplatz oder Zielwahl verlassen */

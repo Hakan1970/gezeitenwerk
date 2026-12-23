@@ -1,3 +1,4 @@
+import { hypot } from '../shared/mathe';
 import type { Difficulty, House, ResourcePoint, Side, UnitKind, Vec2 } from '../shared/types';
 import { UNITS } from '../shared/data';
 import { abstand } from './haeuser';
@@ -27,7 +28,7 @@ const NICHT: ReadonlySet<UnitKind> = new Set<UnitKind>(['haubitze', 'moerser', '
 const NAHE = 16;
 /** Sekunden, nach denen ein Trupp aufgibt, und Wartezeit bis zum nächsten Anlauf */
 const GEDULD = 100, SCHEU = 60;
-const dist = (a: Vec2, b: Vec2): number => Math.hypot(a.x - b.x, a.z - b.z);
+const dist = (a: Vec2, b: Vec2): number => hypot(a.x - b.x, a.z - b.z);
 const preis = (us: readonly Ent[]): number => us.reduce((n, u) => n + UNITS[u.kind as UnitKind].cost, 0);
 
 interface Zug { ids: number[]; punkt: ResourcePoint; seit: number }

@@ -1,3 +1,4 @@
+import { atan2, hypot } from './mathe';
 import type { GameMap, Vec2, Zug } from './types';
 
 /** Länge eines Wagens samt Kupplung in Metern */
@@ -7,15 +8,15 @@ export const LAWINE_DAUER = 3.2, LAWINE_WARNUNG = 1.4;
 
 export function laenge(line: readonly Vec2[]): number {
   let l = 0;
-  for (let i = 1; i < line.length; i++) l += Math.hypot(line[i]!.x - line[i - 1]!.x, line[i]!.z - line[i - 1]!.z);
+  for (let i = 1; i < line.length; i++) l += hypot(line[i]!.x - line[i - 1]!.x, line[i]!.z - line[i - 1]!.z);
   return l;
 }
 
 /** Punkt und Fahrtrichtung s Meter hinter dem Anfang; davor und dahinter geht es geradeaus weiter */
 export function ortAuf(line: readonly Vec2[], s: number): { x: number; z: number; heading: number } {
   for (let i = 1; i < line.length; i++) {
-    const a = line[i - 1]!, b = line[i]!, l = Math.hypot(b.x - a.x, b.z - a.z);
-    if (s <= l || i === line.length - 1) return { x: a.x + ((b.x - a.x) / l) * s, z: a.z + ((b.z - a.z) / l) * s, heading: Math.atan2(b.x - a.x, b.z - a.z) };
+    const a = line[i - 1]!, b = line[i]!, l = hypot(b.x - a.x, b.z - a.z);
+    if (s <= l || i === line.length - 1) return { x: a.x + ((b.x - a.x) / l) * s, z: a.z + ((b.z - a.z) / l) * s, heading: atan2(b.x - a.x, b.z - a.z) };
     s -= l;
   }
   return { x: line[0]?.x ?? 0, z: line[0]?.z ?? 0, heading: 0 };
@@ -37,7 +38,7 @@ export function zugStrecke(map: GameMap, z: Pick<Zug, 'richtung' | 'gleis'>): Ve
     const vor: Vec2[] = [];
     let s = 0;
     for (let i = 0; i < out.length; i++) {
-      if (i) s += Math.hypot(out[i]!.x - out[i - 1]!.x, out[i]!.z - out[i - 1]!.z);
+      if (i) s += hypot(out[i]!.x - out[i - 1]!.x, out[i]!.z - out[i - 1]!.z);
       if (s >= g.ab - 0.01) break;
       vor.push(out[i]!);
     }

@@ -1,5 +1,6 @@
 import { CHEFS, chefsOf, FACTIONS } from '../shared/data';
 import type { ChefId, FactionId, GameState } from '../shared/types';
+import { gegner, ich } from '../shared/seite';
 import { h } from './dom';
 import { portrait } from './portraits';
 import { sicon } from './screen-icons';
@@ -38,7 +39,7 @@ export function chefMini(label: string, f: FactionId, value: ChefId | null, free
 }
 
 /** Beide Kommandanten der laufenden Partie, für die Pause */
-export const chefLine = (st: GameState): HTMLElement => h('div', { class: 'chef-line' }, ...([0, 1] as const).map(i => {
+export const chefLine = (st: GameState): HTMLElement => h('div', { class: 'chef-line' }, ...[ich, gegner].map(i => {
   const c = st.chefs[i]; if (!c) return null;
-  return h('div', { style: `--c:${FACTIONS[st.factions[i]].color}` }, portrait(c), h('div', {}, h('span', {}, i ? 'Gegner' : 'Du'), h('b', {}, CHEFS[c].name), h('em', {}, `„${CHEFS[c].beiname}“`)));
+  return h('div', { style: `--c:${FACTIONS[st.factions[i]].color}` }, portrait(c), h('div', {}, h('span', {}, i === gegner ? 'Gegner' : 'Du'), h('b', {}, CHEFS[c].name), h('em', {}, `„${CHEFS[c].beiname}“`)));
 }));

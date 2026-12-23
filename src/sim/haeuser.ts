@@ -1,10 +1,11 @@
+import { hypot } from '../shared/mathe';
 import type { Blocker, House, HouseSpot, Side } from '../shared/types';
 import { BUILDINGS, SEATS } from '../shared/data';
 import { TILE } from './map';
 import { Ent, type World } from './world';
 
 /** Abstand zwischen einem Punkt und der Grundfläche eines Hauses */
-export const abstand = (h: HouseSpot, x: number, z: number): number => Math.hypot(Math.max(Math.abs(x - h.x) - h.w / 2, 0), Math.max(Math.abs(z - h.z) - h.d / 2, 0));
+export const abstand = (h: HouseSpot, x: number, z: number): number => hypot(Math.max(Math.abs(x - h.x) - h.w / 2, 0), Math.max(Math.abs(z - h.z) - h.d / 2, 0));
 
 /**
  * Neutrale Häuser: Sie stehen im Weg und lassen sich besetzen. Nur solange ein Trupp darin steckt, gibt es eine

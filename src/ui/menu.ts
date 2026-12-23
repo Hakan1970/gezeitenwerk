@@ -28,6 +28,7 @@ export function buildMenu(nav: Nav): HTMLElement {
       first,
       way('Kampagne', anyProgress() ? `Zuletzt: ${who}` : `${CHAPTERS.length} Völker, ${CHAPTERS.reduce((n, c) => n + c.missions.length, 0)} Missionen`, () => nav.go({ s: 'campaign' })),
       way('Gefecht', 'Freie Partie', () => nav.go({ s: 'skirmish' })),
+      way('Mehrspieler', 'Gegen einen Freund', () => nav.go({ s: 'duell' })),
       way('Tutorial', 'Schritt für Schritt', () => nav.go({ s: 'game', mode: 'tutorial', opts: { ...TUTORIAL } }))),
     h('footer', {},
       link('Spielstände', () => nav.go({ s: 'saves' })), link('Einstellungen', () => nav.go({ s: 'settings' })), link('Anleitung', () => nav.go({ s: 'guide' }))));

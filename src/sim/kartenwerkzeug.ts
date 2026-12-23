@@ -1,3 +1,4 @@
+import { hypot } from '../shared/mathe';
 import type { GameMap, Vec2 } from '../shared/types';
 import type { Rng } from './rng';
 
@@ -36,7 +37,7 @@ export interface Capsule { ax: number; az: number; bx: number; bz: number; r: nu
 export function capsuleDist(c: { ax: number; az: number; bx: number; bz: number }, x: number, z: number): number {
   const dx = c.bx - c.ax, dz = c.bz - c.az;
   const t = Math.min(Math.max(((x - c.ax) * dx + (z - c.az) * dz) / (dx * dx + dz * dz || 1), 0), 1);
-  return Math.hypot(x - c.ax - dx * t, z - c.az - dz * t);
+  return hypot(x - c.ax - dx * t, z - c.az - dz * t);
 }
 /** Abstand eines Punkts zu einem Linienzug, zum Beispiel zur Bahnlinie */
 export function lineDist(line: readonly Vec2[], x: number, z: number): number {

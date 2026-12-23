@@ -10,6 +10,7 @@ import { befehle, kartenTitel, type Befehl } from './optionen';
 import { sicon } from './screen-icons';
 import { rohstoffIcon, stuermt, umweltName, wetterIcon, zeitIcon } from './umwelt';
 
+import { gegner, ich } from '../shared/seite';
 export interface HudHooks { pause(): void; jump(p: Vec2): void }
 const num = (n: number): string => Math.floor(n).toLocaleString('de-DE');
 const LAST: Record<NonNullable<Entity['last']>, string> = { luefter: 'beladen mit einem Lüfter', verwundete: 'an Bord sind Verwundete', geld: 'beladen mit Lohngeldern' }, LASTNAME: typeof LAST = { luefter: 'Förderlaster mit Lüfter', verwundete: 'Verwundetenwagen', geld: 'Geldtransporter' };
@@ -54,7 +55,7 @@ interface Card { kind: Kind; el: HTMLButtonElement; set(why: string, count: numb
 
 export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) {
   const wide = matchMedia('(min-width: 1000px) and (min-height: 600px)');
-  const root = ctl.ctx.root, st = ctl.state, me = st.players[0];
+  const root = ctl.ctx.root, st = ctl.state, me = st.players[ich];
   // Alle Arten kennen: Missionen reichen Einheiten nach, eroberte Gebäude bringen fremde mit
   const universe: UnitKind[] = [...ctl.roster(), ...(Object.keys(UNITS) as UnitKind[]).filter(k => !ctl.roster().includes(k))];
   /** Hubschrauber und Flugzeuge stehen in ihrer eigenen Reihe; die Spähdrohne startet vom Fahrzeugwerk und bleibt dort */
@@ -72,8 +73,8 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
     const keys = [...UNIT_KEYS, BUILD_KEYS], i = rows.findIndex(r => r.includes(k)), at = i < 0 ? -1 : rows[i]!.indexOf(k);
     return keys[i]?.[at] ?? MORE_KEYS[rows.flatMap((r, j) => r.slice(keys[j]!.length)).indexOf(k)] ?? '';
   }
-  root.style.setProperty('--own', FACTIONS[st.factions[0]].color);
-  root.style.setProperty('--foe', FACTIONS[st.factions[1]].color);
+  root.style.setProperty('--own', FACTIONS[st.factions[ich]].color);
+  root.style.setProperty('--foe', FACTIONS[st.factions[gegner]].color);
 
   // ---- Tooltip ---------------------------------------------------------------
   const tKey = h('kbd'), tName = h('b'), tRows = h('dl'), tText = h('p'), tWhy = h('p', { class: 'why' });
@@ -164,7 +165,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
 
   /** Forschungskarte im Lagezentrum: nächste Stufe eines Zweigs */
   function research(t: TechId): Extra {
-    const d = TECHS[t], vol = st.factions[0], bar = h('i', { class: 'fill' }), name = h('b'), cost = h('span', { class: 'cost' }), pips = h('span', { class: 'pips' }, ...[1, 2, 3, 4].map(() => h('i')));
+    const d = TECHS[t], vol = st.factions[ich], bar = h('i', { class: 'fill' }), name = h('b'), cost = h('span', { class: 'cost' }), pips = h('span', { class: 'pips' }, ...[1, 2, 3, 4].map(() => h('i')));
     const el = h('button', { type: 'button', class: 'card tech-c', 'data-tech': t, mousedown: noFocus, click: () => ctl.research(t) },
       bar, icon(techIcon(t)), pips, h('span', { class: 'card-t' }, h('span', { class: 'tech-n' }, d.name), name, cost));
     let was = '';
@@ -225,7 +226,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
   bSky.addEventListener('click', () => { if (ctl.touch) { showTip(bSky, skyTip); tipTimer = window.setTimeout(hideTip, 4000); } });
   const bPoint = art ? tip(h('button', { type: 'button', class: 'um', mousedown: noFocus, click: () => ctl.nextPoint() }, icon(rohstoffIcon(art)), held), () => ({ t: `${ROHSTOFFE[art].name}: ${mine()} von ${st.points.length}`, d: `${ROHSTOFFE[art].info} Jeder gehaltene Punkt zählt. ${ctl.touch ? 'Antippen' : 'Klicken'} springt zum nächsten.` }), true) : null;
   if (bPoint) css(bPoint, '--art', ROHSTOFFE[art!].farbe);
-  const mine = (): number => st.points.filter(p => ctl.owner(p) === 0).length;
+  const mine = (): number => st.points.filter(p => ctl.owner(p) === ich).length;
   const env = h('div', { class: 'umw panel', role: 'group', 'aria-label': 'Wetter und Rohstoffe', hidden: !art && !ctl.ctx.opts.tageszeit }, bSky, bPoint);
   attr(root, 'data-umw', env.hidden ? 'aus' : 'an');
   let had = -1;
@@ -256,7 +257,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
   /** Gebäudekarte auffrischen: Fortschritt des am weitesten gediehenen Baus dieser Art */
   function setBuild(c: Card): void {
     const k = c.kind as BuildingKind; let pr = 0;
-    for (const e of st.entities.values()) if (e.side === 0 && e.kind === k && e.progress < 1) pr = Math.max(pr, e.progress);
+    for (const e of st.entities.values()) if (e.side === ich && e.kind === k && e.progress < 1) pr = Math.max(pr, e.progress);
     c.set(ctl.whyNotBuild(k), 0, pr, ctl.touch ? '' : keyOf(k)); cls(c.el, 'on', ctl.view.ghost?.kind === k);
   }
   /** Karten der Auswahl: am PC in einem eigenen Feld in der Mitte, sonst direkt in der Auswahl */
@@ -339,13 +340,13 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
   }
 
   // ---- Superwaffe des Gegners: Countdown, danach die Zeit bis zum Einschlag ---------
-  const foeSuper = st.players[1].powers.find(p => isSuper(p.id)), foeText = h('span'), foeTime = h('b');
+  const foeSuper = st.players[gegner].powers.find(p => isSuper(p.id)), foeText = h('span'), foeTime = h('b');
   const foeEl = h('button', { type: 'button', class: 'panel foe-super', hidden: true, mousedown: noFocus, click: () => { const at = foeSpot(); if (at) hooks.jump(at); } }, foeSuper ? icon(powerIcon(foeSuper.id)) : null, foeText, foeTime);
-  const strikeNow = () => st.zones.find(z => z.side === 1 && z.strike && st.time < z.from);
+  const strikeNow = () => st.zones.find(z => z.side === gegner && z.strike && st.time < z.from);
   function foeSpot(): Vec2 | null {
     const z = strikeNow(); if (z) return { x: z.x, z: z.z };
     const kind = foeSuper && POWERS[foeSuper.id].site;
-    for (const e of st.entities.values()) if (e.side === 1 && e.kind === kind) return { x: e.x, z: e.z };
+    for (const e of st.entities.values()) if (e.side === gegner && e.kind === kind) return { x: e.x, z: e.z };
     return null;
   }
   tip(foeEl, () => ({ t: foeSuper ? POWERS[foeSuper.id].name : '', d: foeSuper ? `${POWERS[foeSuper.id].info} Gegenmittel: ${POWERS[foeSuper.id].counter}` : '' }));
@@ -478,7 +479,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
   /** was die gewählten Gebäude zusammen ausbilden können */
   const offers = (): UnitKind[] => { const s = new Set(ctl.buildings().filter(b => b.progress >= 1).flatMap(b => ctl.trainables(b))); return UNIT_KINDS.filter(k => s.has(k)); };
   function selection(w: boolean): void {
-    const l = ctl.list(), us = l.filter(e => e.side === 0 && !e.isBuilding), one = l.length === 1 ? l[0]! : ctl.building();
+    const l = ctl.list(), us = l.filter(e => e.side === ich && !e.isBuilding), one = l.length === 1 ? l[0]! : ctl.building();
     const kinds = UNIT_KINDS.filter(k => us.some(e => e.kind === k));
     const makes = ctl.crew().length ? BUILD_ORDER.filter(k => ctl.mayBuild(k)) : [], cmds = befehle(ctl);
     const s = !l.length ? '' : (one ? `1:${l.map(e => e.id).join('+')}:${one.side}:${one.progress >= 1}:${one.isBuilding ? offers().join() : ''}` : kinds.join()) + makes.join() + w + cmds.map(c => c.id).join();
@@ -489,7 +490,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
   }
   function build(one: Entity | null, kinds: UnitKind[], makes: BuildingKind[], cmds: Befehl[], w: boolean): void {
     live = () => {}; selCards = []; sheetC.replaceChildren();
-    const enemy = one?.side === 1, building = !!one?.isBuilding;
+    const enemy = one?.side === gegner, building = !!one?.isBuilding;
     cls(sel, 'lab', false); cls(sel, 'enemy', enemy && one?.look !== 0); cls(sel, 'bld', (building && !enemy) || makes.length > 0); cls(sel, 'none', !one && !kinds.length);
     if (!one && !kinds.length) {
       sel.replaceChildren(...(w ? [h('p', { class: 'sub' }, 'Nichts gewählt.'), h('p', { class: 'sub' }, 'Linksklick wählt, Ziehen wählt mehrere. Rechtsklick befiehlt.')] : []));
@@ -534,7 +535,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
         const list = jobs(), hpNow = g.reduce((s, x) => s + x.hp, 0), hpMax = g.reduce((s, x) => s + x.maxHp, 0);
         for (const c of lab) c.set();
         hp.set(hpNow / hpMax); txt(nums, `${num(Math.ceil(hpNow))} / ${num(hpMax)}`);
-        txt(sub, e.seized > 0 ? `${e.side === 0 ? 'Der Gegner übernimmt dieses Gebäude' : 'Wird übernommen'}: ${Math.floor(e.seized * 100)} %` : e.jammed ? 'Funk gestört. Waffe und Produktion stehen still.' : enemy ? `${FACTIONS[st.factions[e.look ?? 1]].name}${e.schutz ? ', hier wird nicht geschossen' : ''}` : building ? (e.progress < 1 ? (resting.has(e.id) ? `Der Bau ruht bei ${Math.floor(e.progress * 100)} %. Schicke ein Baufahrzeug hierher.` : e.progress > 0 ? `Im Bau, ${Math.floor(e.progress * 100)} %` : 'Das Baufahrzeug ist unterwegs.') : ctl.mode === 'rally' ? 'Wohin sollen neue Einheiten?' : e.kind === 'lage' && lab.length ? (me.research ? `Erforscht wird: ${techStep(me.research.tech, me.tech[me.research.tech] + 1, st.factions[0]).name}, ${Math.floor(me.research.progress * 100)} %` : 'Bereit für die nächste Forschung.') : e.ausbau !== null && e.ausbau < 1 ? `Ausbau läuft, ${Math.floor(e.ausbau * 100)} %` : e.ausbau === 1 ? `Ausgebaut: ${AUSBAU[e.kind as BuildingKind]!.name}` : !prod.length ? defOf(e.kind).info : e.queue.length ? `In Arbeit: ${UNITS[e.queue[0]!.kind].name}` : 'Bereit')
+        txt(sub, e.seized > 0 ? `${e.side === ich ? 'Der Gegner übernimmt dieses Gebäude' : 'Wird übernommen'}: ${Math.floor(e.seized * 100)} %` : e.jammed ? 'Funk gestört. Waffe und Produktion stehen still.' : enemy ? `${FACTIONS[st.factions[e.look ?? 1]].name}${e.schutz ? ', hier wird nicht geschossen' : ''}` : building ? (e.progress < 1 ? (resting.has(e.id) ? `Der Bau ruht bei ${Math.floor(e.progress * 100)} %. Schicke ein Baufahrzeug hierher.` : e.progress > 0 ? `Im Bau, ${Math.floor(e.progress * 100)} %` : 'Das Baufahrzeug ist unterwegs.') : ctl.mode === 'rally' ? 'Wohin sollen neue Einheiten?' : e.kind === 'lage' && lab.length ? (me.research ? `Erforscht wird: ${techStep(me.research.tech, me.tech[me.research.tech] + 1, st.factions[ich]).name}, ${Math.floor(me.research.progress * 100)} %` : 'Bereit für die nächste Forschung.') : e.ausbau !== null && e.ausbau < 1 ? `Ausbau läuft, ${Math.floor(e.ausbau * 100)} %` : e.ausbau === 1 ? `Ausgebaut: ${AUSBAU[e.kind as BuildingKind]!.name}` : !prod.length ? defOf(e.kind).info : e.queue.length ? `In Arbeit: ${UNITS[e.queue[0]!.kind].name}` : 'Bereit')
           : ctl.mode === 'enter' ? 'Wo sollen die Trupps hinein?' : ctl.mode === 'repair' ? 'Eigenes Ziel reparieren oder gegnerisches Gebäude erobern' : `${e.state === 'build' ? crewWork(e) : flying(e) ? flight(e) : STATE[e.state]}${e.kind === 'laster' ? (e.last ? `, ${LAST[e.last]}` : `, ${Math.floor(e.cargo)} von ${UNITS.laster.capacity} Salz`) : ''}${e.hidden ? ', Getarnt' : ''}${e.rank ? `, ${RANKS[e.rank]}` : ''}`);
         if (many && ctl.mode === 'normal') { const up = AUSBAU[e.kind as BuildingKind], n = g.filter(x => x.ausbau === 1).length; txt(sub, g.some(x => x.seized > 0) ? 'Der Gegner übernimmt eines dieser Gebäude.' : list.length ? `In Arbeit: ${list.length} ${list.length === 1 ? 'Einheit' : 'Einheiten'}` : up ? `${n} von ${g.length} ausgebaut` : 'Alle dieser Art gewählt'); }
         if (!enemy && e.kind === 'haus') txt(sub, `${e.aboard} von ${e.seats} Trupps im Haus`);
@@ -593,7 +594,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
     if (!m) return { eco: true, grid: true, gather: true, crew: true };
     const build = BUILD_ORDER.some(k => ctl.mayBuild(k)), train = UNIT_KINDS.some(k => ctl.mayTrain(k));
     let works = false, wired = false, gatherer = ctl.mayTrain('laster'), crew = ctl.mayTrain('bauwagen');
-    for (const e of st.entities.values()) if (e.side === 0) {
+    for (const e of st.entities.values()) if (e.side === ich) {
       if (e.kind === 'salzwerk') works = true;
       if (e.isBuilding && !isUnitKind(e.kind) && BUILDINGS[e.kind].power < 0) wired = true;
       if (e.kind === 'laster') gatherer = true;

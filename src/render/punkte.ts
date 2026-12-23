@@ -8,6 +8,7 @@ import { fl, hausMaterial } from './hausmaterial';
 import { Batch, type Shared } from './materials';
 import { fahne } from './stadt';
 
+import { ich } from '../shared/seite';
 const PI = Math.PI;
 const EISEN = fl('#3a3c3e', 'glatt'), STAHL = fl('#4b4a47', 'blech'), HOLZ = fl('#7a5636', 'holz'), STEIN = fl('#8f887c', 'stein'), LAMPE = fl('#e8c890', 'lampe'), TUCH = fl('#e8e4da', 'glatt', 0, 1);
 
@@ -106,7 +107,7 @@ export class Punkte {
     if (!this.mast) return;
     for (const p of state.points) {
       let w = this.weiss.get(p.id); if (!w) this.weiss.set(p.id, (w = { side: null, dreh: p.id * 1.7 }));
-      const sicht = state.fog[tileIndex(this.map, p.x, p.z)] === 2 || p.side === 0, b = this.bau.get(p.art);
+      const sicht = state.fog[tileIndex(this.map, p.x, p.z)] === 2 || p.side === ich, b = this.bau.get(p.art);
       if (sicht && w.side !== p.side) {
         w.side = p.side;
         if (p.side !== null && state.time > 1) { const c = this.army.farbe[p.side]!; this.dec.timed(SHAPE.wave, p.x, p.z, 1.5, p.r * 1.25, 1, c[0]! * 1.3, c[1]! * 1.3, c[2]! * 1.3, 0.8); }
