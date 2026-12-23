@@ -32,6 +32,8 @@ function regler(label: string, value: number, set: (v: number) => void, done: ()
   return h('label', { class: 'field vol' }, h('span', { class: 'lab' }, label), icon('ton'), inp, out);
 }
 export const volume = (sound: Sound): HTMLElement => regler('Lautstärke', settings.volume, v => { sound.setVolume(v); save({ volume: v }); }, () => sound.ui('click'));
+/** Erzähler, Figuren und Funksprüche der Einheiten */
+export const voice = (sound: Sound): HTMLElement => regler('Stimmen', settings.voice, v => { sound.setVoice(v); save({ voice: v }); }, () => undefined);
 export const music = (sound: Sound): HTMLElement => regler('Musik', settings.music, v => { sound.setMusic(v); save({ music: v }); }, () => undefined);
 
 export const difficulty = (pick: (d: Difficulty) => void): HTMLElement =>

@@ -46,9 +46,19 @@ Prasselnder Sand ist künstlich erzeugt, siehe `koernig()` in `bauen.py`.
 
 Eigene Texte, gesprochen mit [ElevenLabs](https://elevenlabs.io) (Modell `eleven_v4`, Stimmen aus der dortigen Bibliothek). Texte, Rollen und Stimmen stehen in `funksprueche.py`: jedes Volk hat eigene Sätze und je Aufgabe eine eigene Stimme.
 
-**Lizenz:** Aufgenommen im Gratis-Tarif. Diese Aufnahmen dürfen nur nicht-kommerziell verwendet werden, auch nach einem späteren Abo, und „elevenlabs.io“ muss im Titel der Veröffentlichung stehen (siehe `index.html`). Soll das Spiel Geld verdienen, müssen alle Funksprüche mit einem bezahlten Tarif neu aufgenommen werden.
+**Lizenz:** Aufgenommen im Gratis-Tarif, außer Transport-Lkw und Elitetrupp (Dezember 2026, bezahlter Tarif). Diese Aufnahmen dürfen nur nicht-kommerziell verwendet werden, auch nach einem späteren Abo, und „elevenlabs.io“ muss im Titel der Veröffentlichung stehen (siehe `index.html`). Soll das Spiel Geld verdienen, müssen alle Funksprüche mit einem bezahlten Tarif neu aufgenommen werden.
 
 Neu aufnehmen: Je Rolle liefert `aufnahme()` in `funksprueche.py` die Sätze in Sprechreihenfolge, eine Aufnahme je Rolle, die Sätze durch Leerzeilen getrennt. `schneiden.py` erkennt die Sätze, legt den Funkklang darüber und packt je Volk eine Datei. Im Spiel lädt nur das eigene Volk.
+
+## Gesprochene Geschichte
+
+Eigene Texte aus `src/campaign`, gesprochen mit [ElevenLabs](https://elevenlabs.io) (`eleven_v4`). Diese Aufnahmen entstanden in einem bezahlten Tarif (Creator, Dezember 2026). Wer wen spricht und in welchem Ton, steht in `geschichte.py`.
+
+1. `python tools/ton/geschichte.py <Ordner>` nennt die Sätze ohne Aufnahme, nach Sprechern zu Aufnahmen gebündelt.
+2. Aufnehmen, die MP3-Dateien in einen Ordner legen und in dessen `geschichte.json` eintragen: Datei, Sprecher, Kennungen der Sätze.
+3. `python tools/ton/geschichte_schneiden.py <Ordner>` findet die Sätze, legt bei Funksprüchen den Funkklang darüber und packt je Mission eine Datei nach `src/render/ton/geschichte`.
+
+Die Kennung eines Satzes entsteht aus Sprecher und Text. Wird ein Text geändert, passt die alte Aufnahme nicht mehr: Das Spiel zeigt ihn dann stumm, und `tests/geschichte.test.ts` nennt ihn. In Zwischensequenzen muss der Satz außerdem fertig sein, bevor der nächste beginnt.
 
 ## Musik
 

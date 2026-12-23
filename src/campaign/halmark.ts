@@ -164,7 +164,7 @@ export const HALMARK: MissionDef[] = [
         bilder: [
           { dauer: 3.4, blick: [-24, 0], nach: [-20, 0], dist: [42, 38], neigung: [22, 22], drehung: [60, 50] },
           { dauer: 6.6, blick: [-14, 0], nach: [0, 0], dist: [46, 58], neigung: [26, 34], drehung: [50, 35] },
-          { dauer: 5.3, blick: [2, 0], dist: [34, 30], neigung: [24, 22], drehung: [35, 30] },
+          { dauer: 7.2, blick: [2, 0], dist: [34, 30], neigung: [24, 22], drehung: [35, 30] },
         ],
         zeilen: [
           { ab: 0.3, speaker: 'veit', text: 'Artillerie von oben! Das sind nicht wir, das ist die Zweite Brigade!' },
@@ -407,10 +407,10 @@ export const HALMARK: MissionDef[] = [
       {
         id: 'verrat',
         aktionen: [{ type: 'schutz', tag: 'kompanie', an: true }, { type: 'seite', tag: 'kompanie', side: 1 }, { type: 'send', tag: 'kompanie', to: [14, 12] }],
-        bilder: [{ dauer: 9, blick: { tag: 'kompanie' }, dist: [30, 24], neigung: [26, 24], drehung: [20, 0] }],
+        bilder: [{ dauer: 9.7, blick: { tag: 'kompanie' }, dist: [30, 24], neigung: [26, 24], drehung: [20, 0] }],
         zeilen: [
           { ab: 0.4, speaker: 'brandt', text: 'Hier Brandt. Dreital ist geräumt. Wer die Blockwerke angreift, ist ein Verräter. Feuer frei.', falsch: true },
-          { ab: 5.4, speaker: 'veit', text: 'Die Dritte Kompanie glaubt ihm. Sie dreht um!' },
+          { ab: 6.1, speaker: 'veit', text: 'Die Dritte Kompanie glaubt ihm. Sie dreht um!' },
         ],
       },
       {

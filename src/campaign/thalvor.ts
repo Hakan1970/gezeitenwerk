@@ -32,12 +32,12 @@ export const THALVOR: MissionDef[] = [
         id: 'lohe',
         aktionen: [{ type: 'zug', id: 'w13', wagen: ['panzer'], ab: 0.42, gleis: 'abstell', licht: false }],
         bilder: [
-          { dauer: 6, blick: [-66, 0], nach: [-60, 0], dist: [48, 38], neigung: [32, 28], drehung: [-20, 5] },
+          { dauer: 6.8, blick: [-66, 0], nach: [-60, 0], dist: [48, 38], neigung: [32, 28], drehung: [-20, 5] },
           { dauer: 6.6, blick: [-6, 18], dist: [34, 28], neigung: [24, 22], drehung: [40, 20] },
         ],
         zeilen: [
           { ab: 0.5, speaker: 'arn', text: 'Zug 612 in gut drei Minuten. Danach 733, danach 904. Haben Sie das, Kolb?' },
-          { ab: 6.2, speaker: 'kolb', text: 'Habe ich. Und auf dem Gleis steht eine Sperre mit Leuten daneben. Haben Sie das auch?' },
+          { ab: 7, speaker: 'kolb', text: 'Habe ich. Und auf dem Gleis steht eine Sperre mit Leuten daneben. Haben Sie das auch?' },
         ],
       },
       {
@@ -188,13 +188,13 @@ export const THALVOR: MissionDef[] = [
         id: 'kiste',
         aktionen: [{ type: 'ruhe', an: true }, { type: 'spawn', side: 0, units: { laster: 1, schuetzen: 1 }, at: [-6, 78], tag: 'rast', last: 'geld' }],
         bilder: [
-          { dauer: 7, blick: { tag: 'rast' }, dist: [18, 14], neigung: [20, 17], drehung: [30, 50] },
+          { dauer: 7.8, blick: { tag: 'rast' }, dist: [18, 14], neigung: [20, 17], drehung: [30, 50] },
           { dauer: 10, blick: { tag: 'rast' }, dist: [13, 18], neigung: [15, 20], drehung: [50, 75] },
         ],
         zeilen: [
           { ab: 0.5, speaker: 'kolb', text: 'Das ist kein Geld. Das sind Tonbänder. „Brandt, Tag 3.“ „Grat, Tag 5.“ Hunderte davon.' },
-          { ab: 6.2, speaker: 'arn', text: 'Kolb, was haben wir da gefahren?' },
-          { ab: 10, speaker: 'kolb', text: 'Stimmen.' },
+          { ab: 7, speaker: 'arn', text: 'Kolb, was haben wir da gefahren?' },
+          { ab: 10.8, speaker: 'kolb', text: 'Stimmen.' },
         ],
       },
     ],
@@ -420,13 +420,13 @@ export const THALVOR: MissionDef[] = [
         bilder: [
           { dauer: 5, blick: [-2, -4], nach: [-3, 6], dist: [46, 40], neigung: [14, 13], drehung: [65, 40] },
           { dauer: 6, blick: { zug: 'privat', versatz: 4 }, dist: [26, 19], neigung: [16, 14], drehung: [140, 160] },
-          { dauer: 10.4, blick: { zug: 'privat', versatz: 2 }, dist: [15, 11], neigung: [13, 11], drehung: [160, 190] },
+          { dauer: 11.1, blick: { zug: 'privat', versatz: 2 }, dist: [15, 11], neigung: [13, 11], drehung: [160, 190] },
         ],
         zeilen: [
           { ab: 0.4, speaker: 'jaro', text: 'Festhalten! Wir sind drüber! Wir sind drüben!' },
           { ab: 5, speaker: 'losch', text: 'Hier Losch. Mein Zug steht vor einem roten Signal. Direktorin Arn, stellen Sie das sofort zurück.' },
-          { ab: 10.4, speaker: 'arn', text: 'Das geht leider nicht.' },
-          { ab: 13.4, speaker: 'arn', text: 'Dafür gibt es kein Formular.' },
+          { ab: 11.1, speaker: 'arn', text: 'Das geht leider nicht.' },
+          { ab: 14.1, speaker: 'arn', text: 'Dafür gibt es kein Formular.' },
         ],
       },
     ],

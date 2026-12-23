@@ -68,6 +68,6 @@ export function ending(ctx: UIContext, ses: Session, won: boolean, got: Medals |
     : button('Nächste Mission', 'prime', () => ses.mission(next.id));
   go.append(sicon('weiter'));
   return dialog(ctx.root, 'Mission geschafft', 'end won debrief',
-    h('p', { class: 'lead' }, `${m.title}, ${time} Minuten`), medalRow(m, got ?? undefined, true), talk(m.debriefing), table,
+    h('p', { class: 'lead' }, `${m.title}, ${time} Minuten`), medalRow(m, got ?? undefined, true), talk(m.debriefing, ctx.sound), table,
     h('div', { class: 'row stick' }, button('Zur Karte', '', ctx.onCampaign), again(false), go));
 }

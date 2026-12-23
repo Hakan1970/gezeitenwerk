@@ -20,7 +20,7 @@ import { createEis, createLicht, createViadukt, createWache, ohneKarte } from '.
 import { createMinimap } from './minimap';
 import { nominative, techTree } from './nation';
 import { createObjectives } from './objectives';
-import { applyGraphics, button, dialog, edgeScroll, graphics, howTo, speed as tempo, sure, music, volume } from './overlay';
+import { applyGraphics, button, dialog, edgeScroll, graphics, howTo, speed as tempo, sure, music, voice, volume } from './overlay';
 import { recordWin } from './progress';
 import { createRadio, glockeZeichen } from './radio';
 import { SLOTS, slotList } from './saves';
@@ -62,13 +62,13 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
   /** Bauwerk der gegnerischen oder eigenen Superwaffe */
   const site = (side: 0 | 1) => { for (const e of st.entities.values()) if (e.side === side && e.isBuilding && isSonderbau(e.kind)) return { x: e.x, z: e.z }; return undefined; };
   const coach = createCoach(ctl, hud.notes, hud.hint, ses.mode === 'tutorial' ? 'tutorial' : CHAPTERS.some(c => c.missions[0]?.id === ctx.opts.mission) ? 'mission' : null, ctx.onCampaign);
-  const goals = createObjectives(st, hud.notes, jump), glocke = createGlocke(), radio = createRadio(hud.notes, () => glocke.laeuten());
+  const goals = createObjectives(st, hud.notes, jump), glocke = createGlocke(), radio = createRadio(hud.notes, sound, glocke);
   const wache = createWache(st, hud.notes), peilung = ohneKarte(st, map.el);
   const fracht = createFracht(st, hud.notes), grube = createGrube(st, hud.notes, nr => { if (!over && game.command(ich, { type: 'schacht', nr }).ok) { sound.ui('order'); dirty.v = true; grube.update(); } });
   const leuchten = (an: boolean): void => { if (!over && !ended && game.command(ich, { type: 'licht', an }).ok) { sound.ui('click'); dirty.v = true; licht.update(); } };
   const eis = createEis(st, hud.notes), viadukt = createViadukt(st, hud.notes), licht = createLicht(st, hud.notes, leuchten);
   const weiter = () => { if (!over && game.command(ich, { type: 'weiter' }).ok) sound.ui('click'); };
-  const szene = createSzene(st, root, cam, renderer.camera, { weiter, falsch: () => glocke.laeuten() });
+  const szene = createSzene(st, root, cam, renderer.camera, { weiter, sound, glocke });
   const frage = createFrage(st, root, wahl => { if (!over && game.command(ich, { type: 'antwort', wahl }).ok) { sound.ui('order'); dirty.v = true; } });
   /** Tasten für Szene und Entscheidung kommen vor allen anderen */
   const onKey = (e: KeyboardEvent) => {
@@ -87,18 +87,19 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
     const own = st.chefs[ich], foe = st.chefs[gegner], say = (c: ChefId): string => `${CHEFS[c].name}, „${CHEFS[c].beiname}“`;
     hud.toast(`Du führst als ${say(own!)}.${foe ? ` Dein Gegner: ${say(foe)}.` : ''}`);
   }
-  function resume(): void { over?.close(); over = null; sound.ui('close'); }
+  function resume(): void { over?.close(); over = null; sound.halt(false); sound.ui('close'); }
   function pause(): void {
     if (over || ended) return;
     sound.ui('open');
     if (duell) {
       over = dialog(root, 'Menü', 'pause',
         h('p', { class: 'soft' }, 'Die Partie läuft weiter, solange dieses Menü offen ist.'),
-        h('div', { class: 'fields' }, volume(sound), music(sound), graphics(renderer, () => sound.ui('click')), ctl.touch ? null : edgeScroll()),
+        h('div', { class: 'fields' }, volume(sound), voice(sound), music(sound), graphics(renderer, () => sound.ui('click')), ctl.touch ? null : edgeScroll()),
         h('div', {}, chefLine(st), h('details', { class: 'tech-d' }, h('summary', {}, 'Technikbaum'), techTree(st.factions[ich], tech())), h('details', {}, h('summary', {}, 'Steuerung'), howTo(ctl.touch))),
         h('div', { class: 'row stick' }, sure('Aufgeben', 'Wirklich aufgeben?', () => { resume(); duell.takt.aufgeben(); }), button('Weiter', 'prime', resume, 'play')));
       return;
     }
+    sound.halt(true);
     const leaveNote = h('p', { class: 'slot-note', role: 'status' });
     let stuck = false;
     const leave = button('Sichern und beenden', '', () => {
@@ -108,7 +109,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
     });
     const cp = ses.checkpoints();
     over = dialog(root, 'Pause', 'pause',
-      h('div', { class: 'fields' }, volume(sound), music(sound), graphics(renderer, () => sound.ui('click')),
+      h('div', { class: 'fields' }, volume(sound), voice(sound), music(sound), graphics(renderer, () => sound.ui('click')),
         tempo(v => { speed = v; hud.speed(v); sound.ui('click'); }), ctl.touch ? null : edgeScroll()),
       h('div', {}, st.chefs[ich] || st.chefs[gegner] ? chefLine(st) : null,
         cp ? h('details', {}, h('summary', {}, 'Checkpoints'), checkpointListe(cp.punkte, p => ses.ab(cp, p), true)) : null,
@@ -125,7 +126,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
   }
   function finish(won: boolean): void {
     if (ended) return;
-    ended = true; over?.close(); over = null; ctl.cancelPlacing(); ctl.clear();
+    ended = true; sound.halt(false); over?.close(); over = null; ctl.cancelPlacing(); ctl.clear();
     // Sofort eintragen, falls die Seite vor dem Dialog geschlossen wird
     const got = won && ctx.opts.mission ? recordWin(ctx.opts.mission, st.mission?.uhr ?? st.time, st.mission) : null;
     endTimer = window.setTimeout(() => { over = ending(ctx, ses, won, got, chronicle); }, 1600);

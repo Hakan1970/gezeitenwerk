@@ -1,5 +1,6 @@
 import { ALLE, BEWEISE, CHAPTERS, GENERALE } from '../campaign/missions';
 import { EPILOG } from '../campaign/epilog';
+import { ERZAEHLER } from '../campaign/sprechtext';
 import { CHEFS, chefsOf, FACTIONS } from '../shared/data';
 import { chartSvg, frameFor, toChart } from './chart';
 import { checkpointKarte } from './checkpoint-liste';
@@ -115,6 +116,7 @@ export function buildStory(nav: Nav, r: Extract<Route, { s: 'story' }>): HTMLEle
   const ende = !intro && !ch.chef && allesGeschafft(), fund = intro ? undefined : ch.beweis;
   const pic = h('div', { class: 'story-p', 'aria-hidden': 'true' });
   pic.innerHTML = chartSvg(frameFor(ids), { ids, done: intro ? 0 : ids.length });
+  nav.sound.tell(ERZAEHLER, intro ? ch.intro : ch.outro);
   const on = () => {
     if (intro) sawIntro(ch.id);
     if (begin) nav.swap({ s: 'briefing', mission: first.id });

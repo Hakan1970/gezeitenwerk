@@ -1,5 +1,6 @@
 import { TICK } from '../shared/data';
-import type { CameraState, GameState, SzeneState } from '../shared/types';
+import type { Glocke } from '../render/glocke';
+import type { CameraState, GameState, Sound, SzeneState } from '../shared/types';
 import { speaker } from './briefing';
 import type { Cam } from './camera';
 import { css, h, reducedMotion } from './dom';
@@ -14,7 +15,7 @@ const WERTE = ['x', 'z', 'dist', 'neigung', 'drehung', 'winkel'] as const;
  * Zwischensequenz: Die Simulation rechnet Kamera und Untertitel aus, hier wird nur geglättet und gezeigt.
  * Solange sie läuft, steht data-szene am Wurzelelement, und style.css blendet die übrige Bedienung aus.
  */
-export function createSzene(st: GameState, root: HTMLElement, cam: Cam, view: CameraState, hooks: { weiter(): void; falsch(): void }): { readonly an: boolean; update(dt: number): void } {
+export function createSzene(st: GameState, root: HTMLElement, cam: Cam, view: CameraState, hooks: { weiter(): void; sound: Sound; glocke: Glocke }): { readonly an: boolean; update(dt: number): void } {
   const who = h('span', { class: 'sz-w' }), text = h('p', { class: 'sz-t', 'aria-live': 'polite' }), blende = h('div', { class: 'sz-b' });
   const el = h('section', { class: 'szene', 'aria-label': 'Zwischensequenz', hidden: true }, blende,
     h('div', { class: 'sz-o' }, h('button', { type: 'button', class: 'btn sz-x', click: hooks.weiter }, h('span', {}, 'Überspringen'), sicon('weiter'))),
@@ -31,15 +32,16 @@ export function createSzene(st: GameState, root: HTMLElement, cam: Cam, view: Ca
   function zeile(k: SzeneState): void {
     const l = k.zeile, s = l ? `${l.speaker}|${l.text}` : '';
     if (s === gesagt) return;
-    gesagt = s;
+    gesagt = s; hooks.glocke.still();
     who.parentElement!.hidden = !l;
     if (!l) { text.textContent = ''; return; }
     who.replaceChildren(portrait(l.speaker), h('b', {}, speaker(l.speaker).name, l.falsch ? glockeZeichen() : null));
     text.textContent = l.text;
-    if (l.falsch) hooks.falsch();
+    const dauer = hooks.sound.tell(l.speaker, l.text);
+    if (l.falsch) hooks.glocke.laeuten(dauer);
   }
   function ende(): void {
-    an = false; el.hidden = true; gesagt = ''; id = '';
+    an = false; el.hidden = true; gesagt = ''; id = ''; hooks.sound.hush(); hooks.glocke.still();
     delete root.dataset.szene;
     // Nach der Schlussszene bleibt das letzte Bild hinter dem Ergebnis stehen
     if (st.winner !== null) return;

@@ -4,7 +4,7 @@ import { h } from './dom';
 import { icon, kindIcon } from './icons';
 import { TUTORIAL } from './menu';
 import { nationLex, nationPick } from './nation';
-import { edgeScroll, graphics, howTo, speed, sure, music, volume } from './overlay';
+import { edgeScroll, graphics, howTo, speed, sure, music, voice, volume } from './overlay';
 import { anyProgress, resetProgress } from './progress';
 import { SLOTS, slotList } from './saves';
 import { screen, type Nav, type Route } from './screen';
@@ -18,7 +18,7 @@ export function buildSettings(nav: Nav): HTMLElement {
     h('p', { class: 'soft' }, 'Setzt alle Missionen, Auszeichnungen und Checkpoints zurück. Deine Spielstände bleiben erhalten.'),
     h('div', { class: 'row' }, sure('Fortschritt löschen', 'Wirklich löschen?', () => { resetProgress(); clearAllCheckpoints(); reset!.replaceWith(note); note.textContent = 'Der Kampagnenfortschritt ist gelöscht.'; }))) : null;
   return screen(nav, 'Einstellungen', 'narrow', [
-    h('section', { class: 'block fields' }, volume(nav.sound), music(nav.sound), graphics(null, () => {}), speed(() => {}), touch ? null : edgeScroll()),
+    h('section', { class: 'block fields' }, volume(nav.sound), voice(nav.sound), music(nav.sound), graphics(null, () => {}), speed(() => {}), touch ? null : edgeScroll()),
     h('p', { class: 'soft' }, '„Auto“ passt die Grafik laufend an dein Gerät an, damit es flüssig bleibt. Die anderen Stufen setzen eine Obergrenze.' + (touch ? ' „Akku sparen“ halbiert die Bildrate, das Handy bleibt kühler.' : '') + ' Alles hier lässt sich auch in der Pause ändern.'), reset]);
 }
 

@@ -31,12 +31,12 @@ export const VESSIN: MissionDef[] = [
       {
         id: 'schnee',
         bilder: [
-          { dauer: 6, blick: { tag: 'batterie' }, dist: [40, 30], neigung: [28, 22], drehung: [-30, -10] },
+          { dauer: 7.5, blick: { tag: 'batterie' }, dist: [40, 30], neigung: [28, 22], drehung: [-30, -10] },
           { dauer: 6.4, blick: { tag: 'auge' }, nach: [-30, 0], dist: [26, 44], neigung: [22, 34], drehung: [20, 0] },
         ],
         zeilen: [
           { ab: 0.5, speaker: 'vessin', text: 'Vier Rohre, drei Ziele. Wind aus Nordwest, vier Grad minus. Das Pulver ist kalt, wir legen zwei Striche drauf.' },
-          { ab: 6.2, speaker: 'vessin', text: 'Der Hubschrauber sieht, ich rechne, ihr ladet. Und keiner fährt nach vorn, um nachzusehen.' },
+          { ab: 7.7, speaker: 'vessin', text: 'Der Hubschrauber sieht, ich rechne, ihr ladet. Und keiner fährt nach vorn, um nachzusehen.' },
         ],
       },
       {
@@ -185,12 +185,12 @@ export const VESSIN: MissionDef[] = [
         aktionen: [{ type: 'ruhe', an: true }, { type: 'spawn', side: 0, units: { pioniere: 1 }, at: [54, 6], tag: 'leser' }],
         bilder: [
           { dauer: 6, blick: { tag: 'mast3' }, dist: [36, 24], neigung: [24, 18], drehung: [-30, -10] },
-          { dauer: 9, blick: { tag: 'leser' }, dist: [16, 13], neigung: [17, 15], drehung: [-10, 20] },
+          { dauer: 10.8, blick: { tag: 'leser' }, dist: [16, 13], neigung: [17, 15], drehung: [-10, 20] },
         ],
         zeilen: [
           { ab: 0.5, speaker: 'brandt', text: 'Hier Brandt. Vessin, brechen Sie ab. Sprengen Sie den Mast.', falsch: true },
           { ab: 5.4, speaker: 'vessin', text: 'Netter Versuch. Ich stehe direkt daneben und höre deine Glocke zweimal. Einmal im Funk und einmal im Mast.' },
-          { ab: 11, speaker: 'vessin', text: 'Und jetzt sage mir, wo du steckst.' },
+          { ab: 12.8, speaker: 'vessin', text: 'Und jetzt sage mir, wo du steckst.' },
         ],
       },
     ],
