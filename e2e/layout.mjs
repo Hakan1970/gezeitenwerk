@@ -30,6 +30,11 @@ const FORMATS = {
   'hoch-klein': { viewport: { width: 360, height: 640 }, ...touch },
   quer: { viewport: { width: 844, height: 390 }, ...touch },
   'quer-klein': { viewport: { width: 667, height: 375 }, ...touch },
+  // kleinste Handys und Handys, denen die Adressleiste des Browsers Höhe nimmt
+  'hoch-mini': { viewport: { width: 320, height: 568 }, ...touch },
+  'hoch-leiste': { viewport: { width: 360, height: 560 }, ...touch },
+  'quer-mini': { viewport: { width: 568, height: 320 }, ...touch },
+  'quer-leiste': { viewport: { width: 740, height: 290 }, ...touch },
 };
 // TEIL=basis oder TEIL=voelker prüft nur eine Hälfte, damit beide nebeneinander laufen können
 const teil = process.env.TEIL;
@@ -51,7 +56,7 @@ function measure({ min, field }) {
   const big = document.querySelector('.map.big'), scope = big ?? root;
   const seen = (e) => e.checkVisibility({ visibilityProperty: true }) && getComputedStyle(e).pointerEvents !== 'none';
   const buttons = [...scope.querySelectorAll('button, .map canvas')].filter(seen).map((e) => ({ e, ...box(e) })).filter((x) => x.w > 1 && x.h > 1);
-  const panels = [...(big ? [] : root.querySelectorAll('.panel, .mark, .toast'))].filter((e) => e.checkVisibility() && !e.closest('.tip')).map((e) => ({ e, ...box(e) })).filter((x) => x.w > 1 && x.h > 1);
+  const panels = [...(big ? [] : root.querySelectorAll('.panel, .mark, .toast'))].filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.closest('.tip')).map((e) => ({ e, ...box(e) })).filter((x) => x.w > 1 && x.h > 1);
   const cross = (a, b) => Math.min(a.r, b.r) - Math.max(a.l, b.l) > 0.6 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 0.6;
   for (const list of [buttons, panels]) list.forEach((a, i) => {
     if (a.l < -0.6 || a.t < -0.6 || a.r > W + 0.6 || a.b > H + 0.6) out.push(`außerhalb: ${name(a.e)}`);
@@ -108,7 +113,8 @@ for (const [fmt, opts] of formats) {
   };
   const check = async (name, field = 0.3) => {
     await page.waitForTimeout(900);
-    const r = await page.evaluate(measure, { min: finger ? 44 : 32, field });
+    // auf den kleinsten Formaten ist anteilig weniger Feld frei
+    const r = await page.evaluate(measure, { min: finger ? 44 : 32, field: Math.min(opts.viewport.width, opts.viewport.height) < 340 ? field * 0.6 : field });
     await page.screenshot({ path: `${dir}/${fmt}-${name}.png`, timeout: 120000 }); // Software-WebGL ist langsam
     failed += r.out.length;
     console.log(r.out.length ? 'FEHLT' : 'ok   ', `${fmt} ${name}: ${r.n} Bedienelemente, Spielfeld ${r.free} % frei`);
@@ -286,7 +292,8 @@ for (const [fmt, opts] of formats) {
     });
     await press('.dock .army');
     await check('mission', 0.25);
-    if (await page.locator('.mark:visible').count() === 0) { failed++; console.log(`FEHLT ${fmt} kein Richtungspfeil`); }
+    // bei 320 Pixeln Breite lassen Funkspruch und Auswahl zusammen keinen Platz, der Pfeil kommt nach dem Funkspruch wieder
+    if (opts.viewport.width >= 340 && await page.locator('.mark:visible').count() === 0) { failed++; console.log(`FEHLT ${fmt} kein Richtungspfeil`); }
     // Ein Druck auf den Funkspruch schließt ihn
     const rb = await page.locator('.radio').boundingBox();
     if (!rb) { failed++; console.log(`FEHLT ${fmt} Funkspruch nicht zu sehen`); }
@@ -304,6 +311,8 @@ for (const [fmt, opts] of formats) {
       m.grube = { schaechte: [S('Nordschacht', 212, 0.8, true), S('Mittelschacht', 280, 0.2, false), S('Südschacht', 0, 0, false, true)], zugleich: 2, strom: false, gerettet: 412, gesamt: 811 };
     });
     await page.waitForTimeout(300);
+    // langsame Rechner zeichnen manchmal nur ein Bild je Sekunde
+    await page.waitForFunction(() => document.querySelectorAll('.gr-k').length === 3, null, { timeout: 8000 }).catch(() => {});
     if ((await page.locator('.gr-k').count()) !== 3) { failed++; console.log(`FEHLT ${fmt} Schachtknöpfe`); }
     await check('mission-grube', 0.15);
     await page.evaluate(() => { const m = window.__gw.game.state.mission; m.grube = null; m.fracht = { heim: 3, rest: 5 }; });
@@ -312,6 +321,8 @@ for (const [fmt, opts] of formats) {
     // Fahren ohne Licht samt Wachen, reißendes Eis mit gehaltener Weiche, angeschlagenes Viadukt
     await page.evaluate(() => { const m = window.__gw.game.state.mission; m.fracht = null; m.licht = { an: false }; m.wache = { r: 9, stand: 0.4, alarm: false }; });
     await page.waitForTimeout(300);
+    await page.locator('.licht').waitFor({ timeout: 8000 }).catch(() => {});
+    await page.waitForTimeout(500);
     if (!(await page.locator('.licht').isVisible())) { failed++; console.log(`FEHLT ${fmt} Lichtschalter`); }
     await check('mission-licht', 0.15);
     await page.evaluate(() => { const s = window.__gw.game.state, m = s.mission, c = window.__gw.renderer.camera; m.wache = null; m.licht = null; m.eis = { x: c.x, z: c.z, r: 14, riss: 0.8 }; m.weichen = [{ gleis: 'a', x: c.x + 6, z: c.z, r: 5, an: true }, { gleis: 'b', x: c.x - 9, z: c.z, r: 5, an: false }]; });
@@ -321,6 +332,7 @@ for (const [fmt, opts] of formats) {
     await check('mission-eis', 0.15);
     await page.evaluate(() => { const m = window.__gw.game.state.mission; m.eis = null; m.weichen = []; m.viadukt = { hp: 1700, maxHp: 6000 }; });
     await page.waitForTimeout(300);
+    await page.waitForFunction(() => document.querySelector('.wache.viadukt')?.innerText.trim() === 'Viadukt 29 %', null, { timeout: 8000 }).catch(() => {});
     if ((await page.locator('.wache.viadukt').innerText()).trim() !== 'Viadukt 29 %') { failed++; console.log(`FEHLT ${fmt} Viaduktanzeige`); }
     await check('mission-viadukt', 0.15);
     await page.evaluate(() => { window.__gw.game.state.mission.viadukt = null; });
