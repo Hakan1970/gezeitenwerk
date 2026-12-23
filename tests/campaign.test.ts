@@ -63,6 +63,39 @@ it('die Texte passen zum Hochland und zur Schreibweise', () => {
   expect(text.match(/[–—\u{1F300}-\u{1FAFF}]/gu)).toBeNull();
 });
 
+describe('Weiße Lampen: Stollen freiräumen', () => {
+  const graben = (): World => {
+    const w = start(missionById('weisse-lampen')!), ziel = (id: string) => w.state.mission!.objectives.find((o) => o.id === id);
+    let los = false;
+    for (let i = 0; i < 200 && !ziel('graben'); i++) {
+      if (w.state.mission!.szene) w.command(0, { type: 'weiter' });
+      const n = ziel('nordpass')?.marker;
+      if (n && !los) los = w.command(0, { type: 'move', ids: w.units.filter((u) => u.side === 0).map((u) => u.id), to: n }).ok;
+      run(w, 1);
+    }
+    while (w.state.mission!.szene) { w.command(0, { type: 'weiter' }); w.step(); }
+    return w;
+  };
+  const leute = (w: World) => w.units.filter((u) => u.side === 0 && u.kind === 'pioniere' && !u.dead);
+  it('sind alle Pioniere gefallen, kommen einmal zwei neue; fallen auch die, ist das Ziel gescheitert', () => {
+    const w = graben(), ziel = () => w.state.mission!.objectives.find((o) => o.id === 'graben')!;
+    for (const u of leute(w)) w.kill(u, 1);
+    run(w, 4);
+    expect(leute(w)).toHaveLength(2);
+    expect(w.command(0, { type: 'move', ids: leute(w).map((u) => u.id), to: ziel().marker! }).ok).toBe(true);
+    run(w, 14);
+    expect(ziel().progress!.now).toBeGreaterThan(5);
+    for (const u of leute(w)) w.kill(u, 1);
+    run(w, 1);
+    expect(w.state.winner).toBe(1);
+  });
+  it('mit lebenden Pionieren kommt kein Ersatz', () => {
+    const w = graben(), n = leute(w).length;
+    run(w, 6);
+    expect(leute(w)).toHaveLength(n);
+  });
+});
+
 describe.each(MISSIONS.map((m) => [m.id, m] as const))('Mission %s', (_, m) => {
   it('verweist nur auf vorhandene Ziele, Auslöser und Marken', () => {
     const goals = m.objectives.map((o) => o.id), triggers = m.triggers.map((t) => t.id), acts = [...m.triggers.flatMap((t) => t.actions), ...(m.szenen ?? []).flatMap((s) => s.aktionen ?? [])];

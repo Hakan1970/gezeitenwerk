@@ -1591,6 +1591,15 @@ export class World implements Game {
 
     // None und AttackMove suchen selbst Beschädigte in der Nähe
     const march = u.order === Order.AttackMove;
+    if (!march && !u.walking && this.mission?.amWerk(u)) {
+      // am Arbeitsort nur versorgen, wer ohne einen Schritt zu erreichen ist
+      if (t && this.edgeDist(u, t) > rep.range) t = undefined;
+      if (look && !t) t = this.patient(u, u.x, u.z, rep.range);
+      u.targetId = t ? t.id : null;
+      u.firing = u.chasing = false;
+      if (t) { u.state = 'repair'; this.weld(u, t, rep); } else u.state = 'idle';
+      return;
+    }
     if (t && !march && hypot(t.x - u.ox, t.z - u.oz) - t.radius > MEND_WALK + 5) t = undefined;
     if (look && !t) t = this.patient(u, march ? u.x : u.ox, march ? u.z : u.oz, MEND_WALK);
     u.targetId = t ? t.id : null;
