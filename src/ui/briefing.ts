@@ -3,6 +3,7 @@ import { CHEFS, FACTIONS } from '../shared/data';
 import type { MissionDef } from '../campaign/types';
 import type { SpeakerId } from '../shared/types';
 import { chartSvg, frameAt, toChart } from './chart';
+import { checkpointKarte } from './checkpoint-liste';
 import { h, mmss } from './dom';
 import { handText, handWidth, ring } from './hand';
 import { icon } from './icons';
@@ -59,11 +60,13 @@ function sketch(m: MissionDef): HTMLElement {
   return el;
 }
 
-export function buildBriefing(nav: Nav, id: string): HTMLElement {
+export function buildBriefing(nav: Nav, id: string, note?: string): HTMLElement {
   const m = missionById(id) ?? MISSIONS[0]!;
   const folgen = folgenVor(m.id);
   const start = () => nav.go({ s: 'game', mode: 'kampagne', opts: { seed: m.seed, difficulty: settings.difficulty, player: m.player, enemy: m.enemy, mission: m.id, ...(folgen.length ? { folgen } : {}) } });
   return screen(nav, m.title, 'briefing', [
+    note ? h('p', { class: 'banner', role: 'alert' }, icon('alarm'), h('span', {}, note)) : null,
+    checkpointKarte(nav, m.id),
     h('div', { class: 'brief' },
       h('div', { class: 'brief-s' }, m.erzaehler ? h('p', { class: 'erzaehler' }, m.erzaehler) : null, talk(m.briefing), sketch(m)),
       h('div', { class: 'order paper' },
