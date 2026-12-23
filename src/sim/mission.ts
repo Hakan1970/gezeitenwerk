@@ -26,7 +26,7 @@ function countedTags(def: MissionDef): Set<string> {
   return out;
 }
 
-interface Goal { def: ObjectiveDef; state: ObjectiveState; known: boolean; /** Missionsuhr beim Bekanntwerden */ seit: number }
+interface Goal { def: ObjectiveDef; state: ObjectiveState; known: boolean; /** nicht gewählter Weg, zählt nicht mehr */ fort: boolean; /** Missionsuhr beim Bekanntwerden */ seit: number }
 
 /**
  * Führt eine MissionDef aus: setzt die Aufstellung, prüft jeden Schritt Ziele und Auslöser
@@ -64,7 +64,7 @@ export class MissionRun {
   constructor(private w: World, readonly def: MissionDef) {
     this.counted = countedTags(def);
     this.goals = def.objectives.map((o) => ({
-      def: o, known: !o.hidden, seit: 0,
+      def: o, known: !o.hidden, fort: false, seit: 0,
       state: { id: o.id, text: o.text, optional: o.optional === true, status: 'offen', progress: null, timeLeft: null, marker: null },
     }));
     this.state = { id: def.id, objectives: [], allowed: { buildings: [...def.allowed.buildings], units: [...def.allowed.units] },
@@ -161,7 +161,7 @@ export class MissionRun {
       }
     }
     this.refresh();
-    if (w.state.winner !== null || !this.goals.every((g) => g.state.optional || g.state.status === 'erfuellt')) return;
+    if (w.state.winner !== null || !this.goals.every((g) => g.state.optional || g.fort || g.state.status === 'erfuellt')) return;
     while (this.checkGoals());
     this.refresh();
     m.frage = null;
@@ -392,7 +392,7 @@ export class MissionRun {
   private checkGoals(): boolean {
     let changed = false;
     for (const g of this.goals) {
-      if (!g.known || g.state.status !== 'offen') continue;
+      if (!g.known || g.fort || g.state.status !== 'offen') continue;
       // beide immer prüfen, damit Haltezeiten in jedem Schritt weiterlaufen
       const done = this.test(g.def.done), failed = (g.def.fail !== undefined && this.test(g.def.fail)) || (g.def.frist !== undefined && this.state.uhr >= g.seit + g.def.frist - 1e-6);
       if (!done && !failed) continue;
@@ -411,7 +411,7 @@ export class MissionRun {
     return !mine(this.w.units) && !(this.state.allowed.units.length > 0 && mine(this.w.buildings));
   }
 
-  private list(): void { this.state.objectives = this.goals.filter((g) => g.known).map((g) => g.state); }
+  private list(): void { this.state.objectives = this.goals.filter((g) => g.known && !g.fort).map((g) => g.state); }
 
   /** Zähler und Uhren für die Anzeige */
   private refresh(): void {
@@ -600,6 +600,12 @@ export class MissionRun {
         g.known = true; g.seit = this.state.uhr;
         this.list();
         w.emit({ type: 'objective', id: g.def.id, status: 'neu' });
+        return;
+      }
+      case 'entfaellt': {
+        const g = this.goals.find((o) => o.def.id === a.objective);
+        if (g) g.fort = true;
+        this.list();
         return;
       }
       case 'spawn': this.reinforce(a); return;

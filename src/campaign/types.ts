@@ -91,6 +91,8 @@ export type Action =
   | { type: 'radio'; speaker: SpeakerId; text: string; falsch?: boolean }
   /** bisher verdecktes Ziel bekannt machen */
   | { type: 'reveal'; objective: string }
+  /** Ziel gehört zu einem Weg, den der Mensch nicht gewählt hat: Es zählt nicht mehr für den Sieg */
+  | { type: 'entfaellt'; objective: string }
   | {
       type: 'spawn'; side: Side; units: Partial<Record<UnitKind, number>>; at: Spot; tag?: string;
       /** angriff: Angriffsmarsch zu to (sonst zur Basis bzw. nächsten Einheit des Menschen); posten: Stellung halten */

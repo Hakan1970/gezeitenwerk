@@ -56,6 +56,8 @@ export class Bot {
   private plans: { kind: BuildingKind; at: Vec2; ids: number[] }[] = [];
   /** eigene Gebäude mit Missionsmarke */
   private tagged = new Map<string, number[]>();
+  /** Antwort auf jede Frage der Mission */
+  wahl = 1;
 
   /** Ohne Mission baut er nur aus und hält seine Basis */
   constructor(private g: Game) {
@@ -76,7 +78,7 @@ export class Bot {
     const { g } = this, st = g.state;
     if (st.winner !== null) return;
     if (st.mission?.szene) { g.command(0, { type: 'weiter' }); return; }
-    if (st.mission?.frage) g.command(0, { type: 'antwort', wahl: 1 });
+    if (st.mission?.frage) g.command(0, { type: 'antwort', wahl: this.wahl });
     if (st.mission?.wache && !st.mission.wache.alarm) { if (st.tick % 6 === 0) this.sneak(); return; }
     if (st.tick % THINK !== 1) return;
     for (const b of this.of(1, (e) => e.isBuilding && !e.schutz && this.visible(e))) this.seen.set(b.id, { x: b.x, z: b.z, kind: b.kind });
@@ -497,8 +499,9 @@ export class Bot {
 }
 
 export interface BotRun { won: boolean; time: number; goals: Record<string, string>; lost: number }
-export function playMission(id: string, difficulty: Difficulty, limit = 2400, idle = false, folgen: string[] = []): BotRun {
+export function playMission(id: string, difficulty: Difficulty, limit = 2400, idle = false, folgen: string[] = [], wahl = 1): BotRun {
   const g = createGame({ seed: 1, difficulty, mission: id, folgen }), bot = new Bot(g);
+  bot.wahl = wahl;
   while (g.state.winner === null && g.state.time < limit - TICK) { g.step(); if (!idle) bot.step(); }
   return {
     won: g.state.winner === 0, time: Math.round(g.state.time), lost: g.state.players[0].stats.lost,
