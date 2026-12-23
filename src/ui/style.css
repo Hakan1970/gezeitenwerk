@@ -488,6 +488,8 @@ table { border-collapse: collapse; width: 100%; font-size: 15px; } th, td { padd
 @media (max-width: 699px) and (max-height: 599px) and (orientation: portrait) {
   /* Ein Funkspruch hat Vorrang vor dem Tipp, und bei gewählter Truppe sind die Gruppen wichtiger als die Fähigkeiten */
   .hud:has(.notes > .radio) .notes > .coach { display: none; }
+  /* Zwischen kleiner Karte und Karten ist nur Platz für die neueste Meldung */
+  .hud[data-low="bld"] .toast:not(:last-child) { display: none; }
   .hud[data-low="units"] .powers { display: none; } .hud[data-low="units"] .groups { flex-flow: row wrap-reverse; max-width: 104px; justify-content: flex-end; }
 }
 @media (orientation: landscape) and (max-height: 359px) {
