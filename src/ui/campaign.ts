@@ -54,7 +54,7 @@ export function buildCampaign(nav: Nav, r: Extract<Route, { s: 'campaign' }>): H
     pic.innerHTML = chartSvg(f, { ids, done: doneIn(ch) });
     const nodes = ch.missions.map((m, i) => {
       const p = toChart(m.mapPos), st = lockOf(m.id), x = ((p.x - f.x) / f.w) * 100;
-      return h('button', { type: 'button', class: `node ${st} ${x > 72 ? 'west' : ''}`, style: `left:${x}%;top:${((p.y - f.y) / f.h) * 100}%`, 'aria-label': `${m.title}, ${LOCK[st]}`, click: () => pick(m.id, true) },
+      return h('button', { type: 'button', class: `node ${st} ${x > 60 ? 'west' : ''}`, style: `left:${x}%;top:${((p.y - f.y) / f.h) * 100}%`, 'aria-label': `${m.title}, ${LOCK[st]}`, click: () => pick(m.id, true) },
         stamp(i + 1, st), label(m.region));
     });
     const rows = ch.missions.map((m, i) => {
@@ -75,7 +75,7 @@ export function buildCampaign(nav: Nav, r: Extract<Route, { s: 'campaign' }>): H
     // Hauptgeschichte des Volks oder die eigene Geschichte eines Kommandanten
     const wechsel = (id: string) => { r.chapter = id; r.mission = undefined; draw(); stage.querySelector<HTMLElement>('.wer [aria-pressed="true"]')?.focus({ preventScroll: true }); };
     const person = (face: Element, name: string, c: (typeof ALLE)[number] | undefined) => h('button', { type: 'button', disabled: !c, 'aria-pressed': String(c === ch), click: () => c && wechsel(c.id) },
-      face, h('span', {}, h('b', {}, name), h('span', {}, c ? (finished(c) ? 'Abgeschlossen' : `${doneIn(c)} von ${c.missions.length}`) : 'Folgt später')));
+      face, h('span', {}, h('b', {}, name), h('span', {}, c ? (finished(c) ? 'Geschafft' : `${doneIn(c)} von ${c.missions.length}`) : 'Folgt später')));
     const wer = h('div', { class: 'wer', role: 'group', 'aria-label': 'Geschichte wählen' }, person(flag(ch.player), 'Hauptkampagne', CHAPTERS.find(c => c.player === ch.player)),
       ...[...chefsOf(ch.player)].map(id => ({ id, c: GENERALE.find(g => g.chef === id) })).sort((a, b) => Number(!a.c) - Number(!b.c)).map(({ id, c }) => person(portrait(id), CHEFS[id].name, c)));
     const chef = ch.chef && CHEFS[ch.chef];
@@ -120,7 +120,7 @@ export function buildStory(nav: Nav, r: Extract<Route, { s: 'story' }>): HTMLEle
     else if (next) nav.path({ s: 'campaign', chapter: next.id });
     else nav.back();
   };
-  return screen(nav, intro ? `Kampagne ${name}` : `Kampagne ${name} abgeschlossen`, 'story', [h('div', { class: 'story-c paper', style: `--c:${FACTIONS[ch.player].color}` }, pic, h('div', { class: 'story-t' }, h('h2', {}, ch.chef ? portrait(ch.chef) : flag(ch.player), h('span', {}, ch.title)), h('p', {}, intro ? ch.intro : ch.outro),
+  return screen(nav, ch.chef ? name : intro ? `Kampagne ${name}` : `Kampagne ${name} abgeschlossen`, 'story', [h('div', { class: 'story-c paper', style: `--c:${FACTIONS[ch.player].color}` }, pic, h('div', { class: 'story-t' }, h('h2', {}, ch.chef ? portrait(ch.chef) : flag(ch.player), h('span', {}, ch.title)), h('p', {}, intro ? ch.intro : ch.outro),
     fund ? h('div', { class: 'fund' }, h('span', {}, `Beweisstück ${beweise().length} von ${BEWEISE}`), h('b', {}, fund.titel), h('p', {}, fund.text)) : null,
     h('button', { type: 'button', class: 'btn prime big', click: on }, h('span', {}, begin ? 'Zum ersten Briefing' : ende ? 'Zur Schlussszene' : next ? `Weiter mit ${wen(next)}` : 'Zur Karte'), sicon('weiter'))))]);
 }

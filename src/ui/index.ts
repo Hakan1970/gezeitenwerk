@@ -1,5 +1,5 @@
 import { AUSBAU, BUILDINGS, BUILD_ORDER, CHEFS, POWERS, SIEGE_FROM, TECHS, UNITS, defOf, isSuper, techStep, isSonderbau } from '../shared/data';
-import { ALLE } from '../campaign/missions';
+import { CHAPTERS } from '../campaign/missions';
 import { tileIndex } from '../shared/terrain';
 import type { BuildingKind, ChefId, Entity, GameEvent, TechId, UIContext, ViewState } from '../shared/types';
 import { speaker } from './briefing';
@@ -60,7 +60,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
   const jump = (p: { x: number; z: number }) => { sound.ui('click'); cam.goTo(p); };
   /** Bauwerk der gegnerischen oder eigenen Superwaffe */
   const site = (side: 0 | 1) => { for (const e of st.entities.values()) if (e.side === side && e.isBuilding && isSonderbau(e.kind)) return { x: e.x, z: e.z }; return undefined; };
-  const coach = createCoach(ctl, hud.notes, hud.hint, ses.mode === 'tutorial' ? 'tutorial' : ALLE.some(c => c.missions[0]?.id === ctx.opts.mission) ? 'mission' : null, ctx.onCampaign);
+  const coach = createCoach(ctl, hud.notes, hud.hint, ses.mode === 'tutorial' ? 'tutorial' : CHAPTERS.some(c => c.missions[0]?.id === ctx.opts.mission) ? 'mission' : null, ctx.onCampaign);
   const goals = createObjectives(st, hud.notes, jump), glocke = createGlocke(), radio = createRadio(hud.notes, () => glocke.laeuten());
   const wache = createWache(st, hud.notes), peilung = ohneKarte(st, map.el);
   const fracht = createFracht(st, hud.notes), grube = createGrube(st, hud.notes, nr => { if (!over && game.command(ich, { type: 'schacht', nr }).ok) { sound.ui('order'); dirty.v = true; grube.update(); } });
