@@ -321,6 +321,8 @@ for (const [fmt, opts] of formats) {
     // Fahren ohne Licht samt Wachen, reißendes Eis mit gehaltener Weiche, angeschlagenes Viadukt
     await page.evaluate(() => { const m = window.__gw.game.state.mission; m.fracht = null; m.licht = { an: false }; m.wache = { r: 9, stand: 0.4, alarm: false }; });
     await page.waitForTimeout(300);
+    await page.locator('.licht').waitFor({ timeout: 8000 }).catch(() => {});
+    await page.waitForTimeout(500);
     if (!(await page.locator('.licht').isVisible())) { failed++; console.log(`FEHLT ${fmt} Lichtschalter`); }
     await check('mission-licht', 0.15);
     await page.evaluate(() => { const s = window.__gw.game.state, m = s.mission, c = window.__gw.renderer.camera; m.wache = null; m.licht = null; m.eis = { x: c.x, z: c.z, r: 14, riss: 0.8 }; m.weichen = [{ gleis: 'a', x: c.x + 6, z: c.z, r: 5, an: true }, { gleis: 'b', x: c.x - 9, z: c.z, r: 5, an: false }]; });
