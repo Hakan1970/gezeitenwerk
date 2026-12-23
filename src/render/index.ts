@@ -11,6 +11,8 @@ import { Punkte } from './punkte';
 import { Stadt } from './stadt';
 import { Wetter } from './wetter';
 import { Zonen } from './zones';
+import { Eis } from './eis';
+import { Viadukt } from './viadukt';
 import { Zuege } from './zug';
 
 const rad = Math.PI / 180;
@@ -47,7 +49,8 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   const hart = (k?: Kind): boolean => !!k && !trupp(k);
   const stadt = new Stadt(map, sh, state), punkte = new Punkte(map, sh, state, army, dec, fx), wetter = new Wetter(sh, map.kind, fx.mesh.material as THREE.ShaderMaterial);
   const zuege = new Zuege(mat, sh, dec, fx, map);
-  scene.add(zuege.group, stadt.group, punkte.group, ground.group, army.group, dec.mesh, fx.mesh, wetter.mesh, bars.mesh);
+  const viadukt = new Viadukt(map, sh, fx), eis = new Eis(map, sh, dec, fx);
+  scene.add(viadukt.group, eis.group, zuege.group, stadt.group, punkte.group, ground.group, army.group, dec.mesh, fx.mesh, wetter.mesh, bars.mesh);
 
   for (const s of state.salts.values()) ground.clear(s.x, s.z, 2.2);
 
@@ -82,7 +85,9 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
     const aspect = cssW / cssH, t = Math.min(Math.max((1 - aspect) / 0.54, 0), 1);
     const zoom = Math.min(Math.max((camera.dist - MIN_ZOOM) / (MAX_ZOOM - MIN_ZOOM), 0), 1);
     const pitch = (45 + 9 * Math.sqrt(zoom) + 4 * t) * rad, d = camera.dist * (1 + 0.32 * t);
-    const gy = Math.max(heightAt(map, camera.x, camera.z), 0) * 0.6;
+    let gy = Math.max(heightAt(map, camera.x, camera.z), 0) * 0.6;
+    // Im Tal unter dem Viadukt folgt der Blick dem Boden; Szenen am Gleis schauen auf die Fahrbahn
+    if (map.viadukt && !camera.szene) gy = Math.min(gy, heightAt(map, camera.x, camera.z) * 0.8);
     cam3.fov = 38 + 12 * t; cam3.aspect = aspect;
     cam3.position.set(camera.x + ox, gy + Math.sin(pitch) * d + oy, camera.z + Math.cos(pitch) * d + oz);
     cam3.rotation.set(-pitch, 0, 0, 'YXZ');
@@ -157,7 +162,8 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       if (e.isBuilding || (isUnitKind(e.kind) && UNITS[e.kind].armor === 'luft') || trupp(e.kind)) continue;
       const x = e.px + (e.x - e.px) * alpha, z = e.pz + (e.z - e.pz) * alpha;
       if (x < vx0 - 6 || x > vx1 + 6 || z < vz0 - 6 || z > vz1 + 6 || (e.side === 1 && (e.hidden || !seen(x, z)))) continue;
-      const w = e.pheading + Math.atan2(Math.sin(e.heading - e.pheading), Math.cos(e.heading - e.pheading)) * alpha, s = Math.sin(w), c = Math.cos(w), a = wetter.licht.lampen;
+      const w = e.pheading + Math.atan2(Math.sin(e.heading - e.pheading), Math.cos(e.heading - e.pheading)) * alpha, s = Math.sin(w), c = Math.cos(w), a = st.mission?.licht ? Math.max(wetter.licht.lampen, 0.55) : wetter.licht.lampen;
+      if (st.mission?.licht && e.side === 0) { if (st.mission.licht.an) dec.onGround(SHAPE.kegel, x + s * (e.radius + 4.7), z + c * (e.radius + 4.7), 5.2, w, 1, 0.84, 0.54, 0.62 * a); else continue; }
       for (let i = 0; i < 3; i++) { const d = e.radius + 0.4 + i * 1.5, r = 1.1 + i * 0.75; dec.onGround(SHAPE.glow, x + s * d, z + c * d, r, 0, 1, 0.8, 0.46, (0.8 - i * 0.17) * a); }
       if (++n >= 60) break;
     }
@@ -193,10 +199,11 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       zonen.draw(st, sim, time, vx0, vx1, vz0, vz1);
       stadt.draw(st, dt, time, vx0, vx1, vz0, vz1); punkte.draw(st, sim, time, vx0, vx1, vz0, vz1);
       zuege.draw(st, alpha, sim, time, wetter.licht.lampen, vx0, vx1, vz0, vz1);
+      viadukt.draw(st, sim, vx0, vx1, vz0, vz1); eis.draw(st, sim);
       army.draw(st, view, alpha, sim, dt, time, vx0, vx1, vz0, vz1);
       // Bei wenig Licht fällt der Schein der Fenster auf den Boden
       if (sh.uFenster.value > 0.3) for (const b of st.entities.values()) if (b.isBuilding && b.progress >= 1 && b.kind !== 'turm' && b.kind !== 'minen' && b.kind !== 'bunker' && b.x > vx0 - 6 && b.x < vx1 + 6 && b.z > vz0 - 6 && b.z < vz1 + 6 && seen(b.x, b.z)) dec.onGround(SHAPE.glow, b.x, b.z + b.radius * 0.7, b.radius * 1.9, 0, 1, 0.5, 0.17, 0.3 * sh.uFenster.value);
-      if (wetter.licht.lampen > 0.02) scheinwerfer(st, alpha);
+      if (wetter.licht.lampen > 0.02 || st.mission?.licht) scheinwerfer(st, alpha);
       dec.flush(dt); wetter.draw(camera, cam3, cssW, cssH);
       if (shadowR !== schattenR || bild++ % STUFEN[stufe]!.jedes === 0) { gl.shadowMap.needsUpdate = true; schattenR = shadowR; }
       gl.info.reset(); gl.render(scene, cam3);
@@ -220,13 +227,13 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
             if (isUnitKind(e.kind) && UNITS[e.kind].armor === 'luft') { // Volltreffer in der Luft, dann schlagen die Trümmer auf
               const h = army.hoch(e.id, e.x, e.z, st);
               const klein = e.kind === 'drohne' || e.kind === 'kundschafter';
-              fx.explode(e.x, e.z, klein ? 0.8 : 1.5, h); fx.debris(e.x, heightAt(map, e.x, e.z) + h + 1, e.z, klein ? 6 : 14, e.side, klein ? 0.8 : 1.3);
+              fx.explode(e.x, e.z, klein ? 0.8 : 1.5, h); fx.debris(e.x, heightAt(map, e.x, e.z) + h + 1, e.z, klein ? 6 : 14, army.farbVon(e.id, e.side), klein ? 0.8 : 1.3);
               for (let i = 0; i < 6; i++) fx.smoke(e.x, heightAt(map, e.x, e.z) + (h * i) / 6, e.z, 1.4, 0.9);
               if (h > 2) fx.later(e.x, e.z, 0.55, 1.2, e.side);
               break;
             }
             const big = e.kind in DEATH ? DEATH[e.kind]! : 1.2, y = heightAt(map, e.x, e.z) + 1;
-            fx.explode(e.x, e.z, big); fx.debris(e.x, y, e.z, big > 2 ? 14 : 7, e.side, big > 2 ? 1.8 : 1);
+            fx.explode(e.x, e.z, big); fx.debris(e.x, y, e.z, big > 2 ? 14 : 7, army.farbVon(e.id, e.side), big > 2 ? 1.8 : 1);
             if (big > 2) for (let i = 1; i < 7; i++) fx.later(e.x + (Math.random() - 0.5) * big * 2.4, e.z + (Math.random() - 0.5) * big * 2.4, i * 0.13, 1 + Math.random() * 0.9, e.side);
             break;
           }
@@ -237,6 +244,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
             break;
           }
           case 'entgleist': zuege.entgleist(e.x, e.z); break;
+          case 'eisbruch': eis.bruch(e.x, e.z); break;
           case 'absprung': army.absprung(e.ids); break;
           case 'trained': {
             const u = st.entities.get(e.id); if (!u || !seen(u.x, u.z)) break;
@@ -300,7 +308,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       if (disposed) return;
       disposed = true;
       canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onBack);
-      zuege.dispose(); stadt.dispose(); punkte.dispose(); wetter.dispose(); army.dispose(); ground.dispose(); dec.dispose(); bars.dispose(); fx.dispose(); mat.dispose(); soldat.dispose(); noise.dispose(); fow.tex.dispose();
+      viadukt.dispose(); eis.dispose(); zuege.dispose(); stadt.dispose(); punkte.dispose(); wetter.dispose(); army.dispose(); ground.dispose(); dec.dispose(); bars.dispose(); fx.dispose(); mat.dispose(); soldat.dispose(); noise.dispose(); fow.tex.dispose();
       sun.shadow.dispose(); sun.dispose(); scene.clear(); gl.dispose(); gl.forceContextLoss();
     },
   };

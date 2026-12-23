@@ -34,12 +34,29 @@ export function legeGleise(map: GameMap, defs: NonNullable<MissionDef['gleise']>
   }
 }
 
+/** Tal unter der Bahn ausheben: flach genug, dass Fahrzeuge hinunter und wieder herauf kommen */
+export function graebeTal(map: GameMap, d: NonNullable<MissionDef['viadukt']>): void {
+  const lang = laenge(map.rail), von = d.von * lang, bis = d.bis * lang, m = map.n + 1, a = ortAuf(map.rail, von), b = ortAuf(map.rail, bis);
+  map.viadukt = { von, bis, tief: d.tief };
+  const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
+  for (let iz = 1; iz < map.n; iz++) for (let ix = 1; ix < map.n; ix++) {
+    // 0 an beiden Widerlagern, 1 in der Talmitte
+    const t = ((ix * TILE - a.x) * dx + (iz * TILE - a.z) * dz) / l / l, i = iz * m + ix;
+    if (t <= 0 || t >= 1) continue;
+    map.heights[i] = map.heights[i]! - d.tief * smooth(Math.min(t, 1 - t) / 0.42);
+  }
+}
+
 /** Züge und Lawinen einer Mission */
 export class Bahn {
   private ziele = new Map<string, { tempo: number; bis: number | null }>();
   /** Züge, die ihr Ziel erreicht oder die Karte verlassen haben */
   readonly da = new Set<string>();
   readonly schrott = new Set<string>();
+  /** Durchfahrten je Zug und wer gerade auf die Rückkehr wartet */
+  readonly runden = new Map<string, number>();
+  private kreise = new Map<string, number>();
+  private warten: { t: number; z: Zug; tempo: number }[] = [];
   private salve: { t: number; x: number; z: number }[] = [];
 
   constructor(private w: World) {}
@@ -56,6 +73,7 @@ export class Bahn {
     this.w.state.zuege.push(z);
     return z;
   }
+  kreisen(id: string, pause: number): void { this.kreise.set(id, pause); }
   fahre(id: string, tempo: number, bis: number | null): void {
     this.da.delete(id);
     this.ziele.set(id, { tempo, bis: bis === null ? null : bis * this.lang });
@@ -71,6 +89,12 @@ export class Bahn {
   step(): void {
     const { state } = this.w;
     for (const z of [...state.zuege]) this.fahr(z);
+    for (const o of [...this.warten]) if (state.time >= o.t) {
+      this.warten.splice(this.warten.indexOf(o), 1);
+      const z = this.stelle(o.z.id, o.z.wagen, 0, o.z.richtung === 1 ? -1 : 1, o.z.maxHp, o.z.licht);
+      z.hp = o.z.hp; z.v = o.tempo;
+      this.fahre(z.id, o.tempo, null);
+    }
     for (const l of state.lawinen) this.rutsche(l);
     while (this.salve.length && this.salve[0]!.t <= state.time) { const h = this.salve.shift()!; this.w.emit({ type: 'hit', x: h.x, z: h.z, splash: 3 }); }
   }
@@ -89,7 +113,13 @@ export class Bahn {
     z.s += z.v * TICK;
     if (halt !== null && halt - z.s < 0.3) { z.v = 0; if (ziel && !this.da.has(z.id)) this.da.add(z.id); }
     if (z.gleis === null) for (const g of state.map.gleise ?? []) if (g.an && g.richtung === z.richtung && vorher < g.ab && z.s >= g.ab) { z.gleis = g.id; break; }
-    if (z.s - z.wagen.length * WAGEN > lang + 4) { this.da.add(z.id); this.weg(z.id); return; }
+    if (z.s - z.wagen.length * WAGEN > lang + 4) {
+      const pause = this.kreise.get(z.id);
+      this.runden.set(z.id, (this.runden.get(z.id) ?? 0) + 1);
+      if (pause !== undefined && ziel) this.warten.push({ t: state.time + pause, z, tempo: ziel.tempo }); else this.da.add(z.id);
+      this.weg(z.id);
+      return;
+    }
     if (z.v > 0.3) this.raeume(z, line);
     if (z.maxHp > 0 && !z.kaputt) this.unterFeuer(z, line);
   }
@@ -111,17 +141,24 @@ export class Bahn {
   }
 
   /** Gegner ohne besseres Ziel schießen auf den Zug */
-  private unterFeuer(z: Zug, line: Vec2[]): void {
+  private unterFeuer(z: Zug, line: Vec2[]): void { this.feuer(z.wagen.map((_, i) => wagenOrt(line, z.s, i)), (d) => this.schaden(z, d)); }
+  /** Punkte der Brücke, die beschossen werden können */
+  bruecke(): Vec2[] {
+    const v = this.w.state.map.viadukt, out: Vec2[] = [];
+    if (v) for (let s = v.von + 3; s < v.bis; s += 6) out.push(ortAuf(this.w.state.map.rail, s));
+    return out;
+  }
+  feuer(orte: Vec2[], schaden: (d: number) => void): void {
     if (this.w.ruhe) return;
     for (const u of this.w.units) {
       if (u.side !== 1 || u.dead || !u.weapon || u.air || u.cool > 0 || u.targetId !== null || u.schutz) continue;
-      for (let i = 0; i < z.wagen.length; i++) {
-        const o = wagenOrt(line, z.s, i), d = Math.hypot(o.x - u.x, o.z - u.z);
+      for (const o of orte) {
+        const d = Math.hypot(o.x - u.x, o.z - u.z);
         if (d > u.weapon.range) continue;
         u.cool = u.weapon.cooldown; u.aim = Math.atan2(o.x - u.x, o.z - u.z);
         if (u.trupp) u.heading = u.aim;
         this.w.emit({ type: 'shot', from: u.id, to: -1, kind: u.kind, x: u.x, z: u.z, tx: o.x, tz: o.z });
-        this.schaden(z, u.weapon.damage);
+        schaden(u.weapon.damage);
         break;
       }
     }

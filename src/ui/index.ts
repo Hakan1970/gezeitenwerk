@@ -14,7 +14,7 @@ import { createFrage } from './frage';
 import { createHud } from './hud';
 import { bindInput } from './input';
 import { createFracht, createGrube } from './grube';
-import { createWache, ohneKarte } from './lauern';
+import { createEis, createLicht, createViadukt, createWache, ohneKarte } from './lauern';
 import { createMinimap } from './minimap';
 import { nominative, techTree } from './nation';
 import { createObjectives } from './objectives';
@@ -62,13 +62,15 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
   const goals = createObjectives(st, hud.notes, jump), glocke = createGlocke(), radio = createRadio(hud.notes, () => glocke.laeuten());
   const wache = createWache(st, hud.notes), peilung = ohneKarte(st, map.el);
   const fracht = createFracht(st, hud.notes), grube = createGrube(st, hud.notes, nr => { if (!over && game.command(0, { type: 'schacht', nr }).ok) { sound.ui('order'); dirty.v = true; grube.update(); } });
+  const leuchten = (an: boolean): void => { if (!over && !ended && game.command(0, { type: 'licht', an }).ok) { sound.ui('click'); dirty.v = true; licht.update(); } };
+  const eis = createEis(st, hud.notes), viadukt = createViadukt(st, hud.notes), licht = createLicht(st, hud.notes, leuchten);
   const weiter = () => { if (!over && game.command(0, { type: 'weiter' }).ok) sound.ui('click'); };
   const szene = createSzene(st, root, cam, renderer.camera, { weiter, falsch: () => glocke.laeuten() });
   const frage = createFrage(st, root, wahl => { if (!over && game.command(0, { type: 'antwort', wahl }).ok) { sound.ui('order'); dirty.v = true; } });
   /** Tasten für Szene und Entscheidung kommen vor allen anderen */
   const onKey = (e: KeyboardEvent) => {
     if (over || ended || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
-    const nimm = st.mission?.szene ? (['Escape', 'Space', 'Enter', 'NumpadEnter'].includes(e.code) ? (weiter(), true) : false) : frage.taste(e.code);
+    const nimm = st.mission?.szene ? (['Escape', 'Space', 'Enter', 'NumpadEnter'].includes(e.code) ? (weiter(), true) : false) : frage.taste(e.code) || e.code === 'KeyL' && !!st.mission?.licht && !hud.hotkey('KeyL') && (leuchten(!st.mission.licht.an), true);
     if (nimm) { e.preventDefault(); e.stopImmediatePropagation(); }
   };
   addEventListener('keydown', onKey, { capture: true });
@@ -155,7 +157,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
       if (!over) radio.update(dt);
       tHud -= dt;
       if (tHud <= 0 || dirty.v) {
-        if (tHud <= 0) { ctl.checkGhost(); hud.update(); coach.update(); goals.update(); wache.update(); fracht.update(); grube.update(); peilung.update(); frage.update(!over && !ended); tHud = 0.125; } else hud.paint();
+        if (tHud <= 0) { ctl.checkGhost(); hud.update(); coach.update(); goals.update(); wache.update(); fracht.update(); grube.update(); licht.update(); eis.update(); viadukt.update(); peilung.update(); frage.update(!over && !ended); tHud = 0.125; } else hud.paint();
         dirty.v = false;
         attr(root, 'data-input', ctl.touch ? 'touch' : 'mouse'); attr(root, 'data-mode', ctl.placing ? 'place' : ctl.mode);
               }
@@ -219,6 +221,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
           ctl.lastAlert = at; map.pulse(at); vibrate(e.type === 'alarm' ? [60, 60, 60] : [200, 80, 300]);
           hud.toast(e.type === 'alarm' ? 'Alarm! Die Wachen haben euch bemerkt.' : 'Lawine! Weg vom Hang!', 'alarm', at);
         } else if (e.type === 'entgleist') hud.toast('Der Zug ist entgleist.', 'alarm', { x: e.x, z: e.z });
+        else if (e.type === 'eisbruch') { hud.toast('Eingebrochen! Haltet mehr Abstand auf dem Eis.', 'alarm', { x: e.x, z: e.z }); map.pulse(e); vibrate([120, 60, 200]); sound.handleEvents([{ type: 'hit', x: e.x, z: e.z, splash: 4 }], st, renderer.camera); }
         else if (e.type === 'radio') radio.push(e);
         else if (e.type === 'focus') cam.goTo(e);
         else if (e.type === 'unlock') hud.toast(`Ab jetzt verfügbar: ${defOf(e.kind).name}.`);

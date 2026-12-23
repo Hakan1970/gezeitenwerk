@@ -125,6 +125,10 @@ describe.each(MISSIONS.map((m) => [m.id, m] as const))('Mission %s', (_, m) => {
   }, 60000);
 });
 
+it.each(MISSIONS.filter((m) => m.triggers.some((t) => t.actions.some((a) => a.type === 'frage'))).map((m) => m.id))('%s lässt sich auch mit der anderen Antwort gewinnen', (id) => {
+  expect(playMission(id, 'leicht', 2400, false, [], 0).won).toBe(true);
+}, 60000);
+
 it('auf normal gewinnt der Test-Bot mindestens acht Missionen', () => {
   const runs = MISSIONS.map((m) => ({ id: m.id, ...playMission(m.id, 'normal') }));
   console.log(runs.map((r) => `normal ${r.id}: ${r.won ? 'Sieg' : 'NIEDERLAGE'} nach ${r.time} s, ${r.lost} Verluste`).join('\n'));

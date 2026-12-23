@@ -1,4 +1,4 @@
-import type { BuildingKind, Difficulty, Kind, Last, MissionState, ObjectiveState, Side, UnitKind, Vec2 } from '../shared/types';
+import type { BuildingKind, Difficulty, FactionId, Kind, Last, MissionState, ObjectiveState, Side, UnitKind, Vec2 } from '../shared/types';
 import { TICK, isUnitKind } from '../shared/data';
 import type { Action, Bild, Blick, Condition, MissionDef, ObjectiveDef, Spot, Szene } from '../campaign/types';
 import { wagenOrt } from '../shared/gleise';
@@ -26,7 +26,7 @@ function countedTags(def: MissionDef): Set<string> {
   return out;
 }
 
-interface Goal { def: ObjectiveDef; state: ObjectiveState; known: boolean; /** Missionsuhr beim Bekanntwerden */ seit: number }
+interface Goal { def: ObjectiveDef; state: ObjectiveState; known: boolean; /** nicht gewählter Weg, zählt nicht mehr */ fort: boolean; /** Missionsuhr beim Bekanntwerden */ seit: number }
 
 /**
  * Führt eine MissionDef aus: setzt die Aufstellung, prüft jeden Schritt Ziele und Auslöser
@@ -64,18 +64,20 @@ export class MissionRun {
   constructor(private w: World, readonly def: MissionDef) {
     this.counted = countedTags(def);
     this.goals = def.objectives.map((o) => ({
-      def: o, known: !o.hidden, seit: 0,
+      def: o, known: !o.hidden, fort: false, seit: 0,
       state: { id: o.id, text: o.text, optional: o.optional === true, status: 'offen', progress: null, timeLeft: null, marker: null },
     }));
     this.state = { id: def.id, objectives: [], allowed: { buildings: [...def.allowed.buildings], units: [...def.allowed.units] },
       uhr: 0, szene: null, frage: null, wache: def.schleichen ? { r: def.schleichen.r, stand: 0, alarm: false } : null,
       rauschen: def.sender === undefined ? null : 0, ohneKarte: def.ohneKarte === true, ruhe: false, merke: [],
-      fracht: def.fracht ? { heim: 0, rest: 0 } : null, grube: null, zugbasis: def.zugbasis ? { zug: def.zugbasis.zug, r: def.zugbasis.r } : null, gleisbruch: [] };
+      fracht: def.fracht ? { heim: 0, rest: 0 } : null, grube: null, zugbasis: def.zugbasis ? { zug: def.zugbasis.zug, r: def.zugbasis.r } : null, gleisbruch: [],
+      licht: def.licht ? { an: false } : null, eis: null, viadukt: def.viadukt ? { hp: def.viadukt.hp, maxHp: def.viadukt.hp } : null,
+      weichen: (def.weichen ?? []).map((q) => { const p = this.spot(q.at); return { gleis: q.gleis, x: p.x, z: p.z, r: q.r, an: false }; }) };
 
     for (const b of w.buildings) if (b.side === 1 && b.kind === 'kommando') this.mark(HEART, b);
     // erst alle Gebäude, damit keine Einheit darunter landet
     for (const p of def.place) if (!isUnitKind(p.kind)) {
-      for (let i = 0; i < (p.count ?? 1); i++) { const b = w.placeBuilding(p.kind, p.side, this.spot(p.at)); if (p.schutz) b.schutz = true; this.mark(p.tag, b); }
+      for (let i = 0; i < (p.count ?? 1); i++) { const b = w.placeBuilding(p.kind, p.side, this.spot(p.at)); if (p.schutz) b.schutz = true; if (p.tracht) b.tracht = p.tracht; this.mark(p.tag, b); }
     }
     // die Startbasis hat ihre Einheiten schon aufgestellt: beiseite rücken, wo jetzt ein Gebäude steht
     for (const u of w.units) if (w.nav.isSolid(u.x, u.z)) {
@@ -95,6 +97,7 @@ export class MissionRun {
       this.state.grube = { schaechte, zugleich: def.grube.zugleich, strom: true, gerettet: 0, gesamt: schaechte.reduce((n, s) => n + s.von, 0) };
     }
     for (const g of this.goals) g.state.marker = this.marker(g.def);
+    if (def.licht) this.leuchten(false);
     this.list();
     this.refresh();
   }
@@ -135,6 +138,11 @@ export class MissionRun {
     m.uhr += TICK;
     if (m.wache && !m.wache.alarm) this.spaehen(m.wache);
     if (m.rauschen !== null) this.rauschen();
+    if (m.eis) this.brechen(m.eis);
+    for (const q of m.weichen) this.stellen(q);
+    for (const [a, b] of this.gefechte) this.scheingefecht(a, b);
+    if (m.viadukt && !m.ruhe) this.w.bahn.feuer(this.brueckenorte ??= w.bahn.bruecke(), (d) => { m.viadukt!.hp = Math.max(0, m.viadukt!.hp - d); });
+    if (!this.schuss) this.schuss = w.units.some((u) => u.side === 0 && u.cool > 0);
     if (m.fracht) this.frachten(m.fracht, this.def.fracht!);
     if (m.grube) this.heben(m.grube, this.def.grube!);
     if (this.def.zugbasis && w.state.tick % 10 === 0) this.versorgen(this.def.zugbasis);
@@ -153,7 +161,7 @@ export class MissionRun {
       }
     }
     this.refresh();
-    if (w.state.winner !== null || !this.goals.every((g) => g.state.optional || g.state.status === 'erfuellt')) return;
+    if (w.state.winner !== null || !this.goals.every((g) => g.state.optional || g.fort || g.state.status === 'erfuellt')) return;
     while (this.checkGoals());
     this.refresh();
     m.frage = null;
@@ -243,6 +251,61 @@ export class MissionRun {
     this.state.rauschen = d === Infinity ? 0 : Math.min(1, Math.max(0, 1 - (d - 12) / 90));
   }
 
+  // ------------------------------------------------------------------ Licht, Eis, Weichen, fremde Schlacht, Brücke
+
+  private brueckenorte: Vec2[] | null = null;
+  private gefechte: [string, string][] = [];
+  private schuss = false;
+
+  leuchten(an: boolean): boolean {
+    const { licht, wache } = this.state, d = this.def.licht;
+    if (!licht || !d) return false;
+    licht.an = an;
+    for (const u of this.w.units) if (u.side === 0) {
+      if (!this.tempo.has(u.id)) this.tempo.set(u.id, u.speed);
+      u.speed = this.tempo.get(u.id)! * (an ? d.schnell : 1);
+    }
+    if (wache && this.def.schleichen) wache.r = this.def.schleichen.r * (an ? 1.6 : 1);
+    return true;
+  }
+
+  private brechen(e: NonNullable<MissionState['eis']>): void {
+    const us = this.w.units.filter((u) => u.side === 0 && !u.dead && !u.air && !u.trupp && Math.hypot(u.x - e.x, u.z - e.z) < e.r);
+    let nah: Ent | null = null, bd = 9;
+    for (const a of us) for (const b of us) if (a.id < b.id) { const d = Math.hypot(a.x - b.x, a.z - b.z); if (d < bd) { bd = d; nah = b; } }
+    e.riss = Math.max(0, e.riss + (nah ? TICK / 7 : -TICK / 12));
+    if (e.riss < 1 || !nah) return;
+    e.riss = 0.4;
+    this.w.emit({ type: 'eisbruch', x: nah.x, z: nah.z });
+    this.w.kill(nah, 1);
+  }
+
+  private stellen(q: MissionState['weichen'][number]): void {
+    const da = (side: Side): boolean => this.w.units.some((u) => u.side === side && !u.dead && !u.air && (side === 0 || (u.weapon !== undefined && !u.schutz)) && Math.hypot(u.x - q.x, u.z - q.z) <= q.r);
+    q.an = da(0) && !da(1);
+    for (const g of this.w.state.map.gleise ?? []) if (g.id === q.gleis) g.an = q.an;
+  }
+
+  private scheingefecht(a: string, b: string): void {
+    if (this.state.wache?.alarm || this.state.ruhe) return;
+    const A = this.group(a), B = this.group(b);
+    for (const [us, them] of [[A, B], [B, A]] as const) for (const u of us) {
+      if (!u.weapon || u.cool > 0) continue;
+      const t = them.filter((o) => Math.hypot(o.x - u.x, o.z - u.z) < u.weapon!.range * 1.8), o = t[(u.id + this.w.state.tick) % Math.max(t.length, 1)];
+      if (!o) continue;
+      u.cool = u.weapon.cooldown * 1.5; u.aim = Math.atan2(o.x - u.x, o.z - u.z);
+      if (u.trupp && !u.walking) u.heading = u.aim;
+      const q = this.w.state.tick % 7 - 3;
+      this.w.emit({ type: 'shot', from: u.id, to: -1, kind: u.kind, x: u.x, z: u.z, tx: o.x + q * 0.7, tz: o.z - q * 0.5 });
+    }
+  }
+
+  /** Eine Drohne des Schwarms ist durchgekommen */
+  drohne(side: Side, x: number, z: number, r: number): void {
+    const v = this.state.viadukt;
+    if (v && side === 1 && this.w.bahn.bruecke().some((o) => Math.hypot(o.x - x, o.z - z) < r)) v.hp = Math.max(0, v.hp - v.maxHp * 0.011);
+  }
+
   // ------------------------------------------------------------------ Fracht, Grube, Zug als Basis
 
   private frachten(f: NonNullable<MissionState['fracht']>, d: NonNullable<MissionDef['fracht']>): void {
@@ -329,7 +392,7 @@ export class MissionRun {
   private checkGoals(): boolean {
     let changed = false;
     for (const g of this.goals) {
-      if (!g.known || g.state.status !== 'offen') continue;
+      if (!g.known || g.fort || g.state.status !== 'offen') continue;
       // beide immer prüfen, damit Haltezeiten in jedem Schritt weiterlaufen
       const done = this.test(g.def.done), failed = (g.def.fail !== undefined && this.test(g.def.fail)) || (g.def.frist !== undefined && this.state.uhr >= g.seit + g.def.frist - 1e-6);
       if (!done && !failed) continue;
@@ -348,7 +411,7 @@ export class MissionRun {
     return !mine(this.w.units) && !(this.state.allowed.units.length > 0 && mine(this.w.buildings));
   }
 
-  private list(): void { this.state.objectives = this.goals.filter((g) => g.known).map((g) => g.state); }
+  private list(): void { this.state.objectives = this.goals.filter((g) => g.known && !g.fort).map((g) => g.state); }
 
   /** Zähler und Uhren für die Anzeige */
   private refresh(): void {
@@ -437,6 +500,9 @@ export class MissionRun {
       case 'gerettet': return (this.state.grube?.gerettet ?? 0) >= c.count - 1e-6;
       case 'schachtaus': return (this.state.grube?.schaechte.filter((s) => s.aus).length ?? 0) >= c.count;
       case 'gleisheil': return this.state.gleisbruch.some((g) => g.id === c.id && g.heil);
+      case 'runden': return (w.bahn.runden.get(c.id) ?? 0) >= c.count;
+      case 'viadukt': return this.state.viadukt !== null && this.state.viadukt.hp <= c.unter * this.state.viadukt.maxHp;
+      case 'geschossen': return this.schuss;
       case 'not': return !this.test(c.of);
       // nicht vorzeitig abbrechen: jede Haltezeit muss in jedem Schritt gezählt werden
       case 'all': return c.of.map((o) => this.test(o)).every(Boolean);
@@ -502,11 +568,12 @@ export class MissionRun {
 
   // ------------------------------------------------------------------ Aktionen
 
-  private dress(u: Ent, p: { order?: 'angriff' | 'posten' | 'streife'; route?: Spot[]; schutz?: boolean; look?: Side; last?: Last }): void {
+  private dress(u: Ent, p: { order?: 'angriff' | 'posten' | 'streife'; route?: Spot[]; schutz?: boolean; look?: Side; last?: Last; tracht?: FactionId }): void {
     if (p.order) u.script = p.order;
     if (p.route) u.route = p.route.map((s) => this.spot(s));
     if (p.schutz) u.schutz = true;
     if (p.look !== undefined) u.look = p.look;
+    if (p.tracht) u.tracht = p.tracht;
     if (p.last) { u.last = p.last; u.fuhre = true; }
   }
   private mark(tag: string | undefined, e: Ent): void {
@@ -535,6 +602,12 @@ export class MissionRun {
         w.emit({ type: 'objective', id: g.def.id, status: 'neu' });
         return;
       }
+      case 'entfaellt': {
+        const g = this.goals.find((o) => o.def.id === a.objective);
+        if (g) g.fort = true;
+        this.list();
+        return;
+      }
       case 'spawn': this.reinforce(a); return;
       case 'send': {
         const us = (this.tags.get(a.tag) ?? []).map((id) => w.ent(id)).filter((e): e is Ent => e !== undefined && !e.isBuilding), to = this.spot(a.to);
@@ -557,6 +630,7 @@ export class MissionRun {
       case 'frage': this.vorgabe = a.sonst; this.state.frage = { id: a.id, text: a.text, optionen: [...a.optionen], rest: a.zeit, von: a.zeit }; return;
       case 'zug': {
         const z = w.bahn.stelle(a.id, a.wagen, a.ab, a.richtung ?? 1, a.hp ?? 0, a.licht !== false);
+        if (a.runde !== undefined) w.bahn.kreisen(a.id, a.runde);
         if (a.tempo) { z.v = a.tempo; w.bahn.fahre(a.id, a.tempo, a.bis ?? null); }
         return;
       }
@@ -569,6 +643,9 @@ export class MissionRun {
       case 'zugweg': w.bahn.weg(a.id); return;
       case 'weiche': for (const g of w.state.map.gleise ?? []) if (g.id === a.gleis) g.an = a.an; return;
       case 'lawine': w.bahn.lawine(this.spot(a.von), this.spot(a.nach), a.r); return;
+      case 'gefecht': this.gefechte.push([a.a, a.b]); return;
+      case 'eis': { const p = this.spot(a.at); this.state.eis = { x: p.x, z: p.z, r: a.r, riss: 0 }; return; }
+      case 'viaduktschaden': { const v = this.state.viadukt; if (v) v.hp = Math.max(0, v.hp - v.maxHp * a.anteil); return; }
       case 'sammeln': {
         const p = this.spot(a.at), frei = a.ausser === undefined ? [] : this.tags.get(a.ausser) ?? [];
         for (const u of w.units) {

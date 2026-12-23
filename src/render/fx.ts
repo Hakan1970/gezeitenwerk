@@ -39,7 +39,7 @@ const premul = (vs: string, fs: string, uniforms: Record<string, THREE.IUniform>
   blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
 });
 
-export const SHAPE = { ring: 0, disc: 1, tile: 2, dash: 3, ping: 4, glow: 5, wave: 6, chevron: 7, tarn: 8, flieger: 9, pfeil: 7, feuer: 11, kette: 12, reifen: 13, krater: 14 } as const;
+export const SHAPE = { ring: 0, disc: 1, tile: 2, dash: 3, ping: 4, glow: 5, wave: 6, chevron: 7, tarn: 8, flieger: 9, pfeil: 7, feuer: 11, kette: 12, reifen: 13, krater: 14, kegel: 15 } as const;
 
 const KRATER = 40, SPUREN = 320;
 /** Markierungen am Boden: Auswahlringe, Schatten, Pings, Reichweite, Brandflecken */
@@ -84,6 +84,7 @@ export class Decals {
           float wall = smoothstep(.36, .5, k) * (1. - smoothstep(.55, .74, k)), aus = smoothstep(1., .5, k) * (.35 + .65 * smoothstep(-.1, .8, sin(an * 13. + z) * sin(an * 4. - z)));
           float hell = .5 + .5 * dot(vU / max(l, .001), vec2(.8, -.6));
           c = mix(c, mix(c * .8, vec3(.74, .56, .40), hell), wall); a = max(max(1. - smoothstep(.34, .56, k), wall * .85), aus * .5); }
+        else if (s == 15) { float t = vU.y * .5 + .5, w = mix(.09, .8, t); a = (1. - smoothstep(w * .45, w, abs(vU.x))) * pow(1. - t, 1.15) * smoothstep(0., .05, t); add = 1.; } // Scheinwerfer
         else { float y = vU.y + abs(vU.x) * .8; a = band(y - .25, .22) * step(abs(vU.x), .8); }
         a *= vC.a; if (a < .004) discard;
         float f = smoothstep(.06, .46, texture2D(uFow, vWP.xz / uSize).r);

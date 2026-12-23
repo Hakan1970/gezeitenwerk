@@ -98,7 +98,7 @@ export const VARNHOLT: MissionDef[] = [
         { type: 'spawn', side: 1, units: { schuetzen: 3, spaeher: 1, raketen: 1 }, at: [66, -4], order: 'angriff', to: [-6, 0] },
       ] },
       { id: 'genug', when: { type: 'wahl', frage: 'weiter', wahl: 0 }, actions: [
-        { type: 'pendeln', an: false }, { type: 'reveal', objective: 'abzug' },
+        { type: 'pendeln', an: false }, { type: 'entfaellt', objective: 'sechs' }, { type: 'reveal', objective: 'abzug' },
         funk('hedda', 'Vier. Damit bekommen wir Luft, wenn wir gut rechnen. Alle weg vom Zug!'),
       ] },
       { id: 'gier', when: { type: 'wahl', frage: 'weiter', wahl: 1 }, actions: [

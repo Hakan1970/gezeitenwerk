@@ -278,7 +278,7 @@ for (const [fmt, opts] of formats) {
       const { game, ui } = window.__gw, s = game.state, m = s.map.size, c = window.__gw.renderer.camera;
       const o = (id, text, x, z, optional = false) => ({ id, text, optional, status: 'offen', progress: { now: 1, goal: 4 }, timeLeft: id === 'a' ? 95 : null, marker: { x, z, r: 9 } });
       s.mission = {
-        id: 'weisse-pfanne', gleisbruch: [], zugbasis: null, grube: null, fracht: null, allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'turm'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'spaeher', 'panzer', 'haubitze', 'pioniere', 'bastion'] },
+        id: 'weisse-pfanne', gleisbruch: [], zugbasis: null, grube: null, fracht: null, licht: null, eis: null, weichen: [], viadukt: null, allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'turm'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'spaeher', 'panzer', 'haubitze', 'pioniere', 'bastion'] },
         objectives: [o('a', 'Halte die alte Funkstation bis zum nächsten Zug', 12, 12), o('b', 'Zerstöre den Vorposten', m - 12, 14), o('c', 'Bringe zwei Förderlaster zum Sammelplatz', m - 14, m - 14, true), { ...o('d', 'Verliere keinen Förderlaster', 0, 0, true), marker: null }],
       };
       c.x = m / 2; c.z = m / 2;
@@ -309,7 +309,21 @@ for (const [fmt, opts] of formats) {
     await page.evaluate(() => { const m = window.__gw.game.state.mission; m.grube = null; m.fracht = { heim: 3, rest: 5 }; });
     await page.waitForTimeout(300);
     await check('mission-fracht', 0.15);
-    await page.evaluate(() => { window.__gw.game.state.mission.fracht = null; });
+    // Fahren ohne Licht samt Wachen, reißendes Eis mit gehaltener Weiche, angeschlagenes Viadukt
+    await page.evaluate(() => { const m = window.__gw.game.state.mission; m.fracht = null; m.licht = { an: false }; m.wache = { r: 9, stand: 0.4, alarm: false }; });
+    await page.waitForTimeout(300);
+    if (!(await page.locator('.licht').isVisible())) { failed++; console.log(`FEHLT ${fmt} Lichtschalter`); }
+    await check('mission-licht', 0.15);
+    await page.evaluate(() => { const s = window.__gw.game.state, m = s.mission, c = window.__gw.renderer.camera; m.wache = null; m.licht = null; m.eis = { x: c.x, z: c.z, r: 14, riss: 0.8 }; m.weichen = [{ gleis: 'a', x: c.x + 6, z: c.z, r: 5, an: true }, { gleis: 'b', x: c.x - 9, z: c.z, r: 5, an: false }]; });
+    // das Eis lädt beim ersten Bild seinen eigenen Shader
+    await page.locator('.wache.eis').waitFor({ timeout: 8000 }).catch(() => {});
+    if (!(await page.locator('.wache.eis').isVisible())) { failed++; console.log(`FEHLT ${fmt} Eiswarnung`); }
+    await check('mission-eis', 0.15);
+    await page.evaluate(() => { const m = window.__gw.game.state.mission; m.eis = null; m.weichen = []; m.viadukt = { hp: 1700, maxHp: 6000 }; });
+    await page.waitForTimeout(300);
+    if ((await page.locator('.wache.viadukt').innerText()).trim() !== 'Viadukt 29 %') { failed++; console.log(`FEHLT ${fmt} Viaduktanzeige`); }
+    await check('mission-viadukt', 0.15);
+    await page.evaluate(() => { window.__gw.game.state.mission.viadukt = null; });
     await page.evaluate(() => { const g = window.__gw.game, m = g.state.mission; m.allowed = { buildings: [], units: [] }; for (const e of g.state.entities.values()) if (e.side === 0 && e.isBuilding) g.command(0, { type: 'sell', buildingId: e.id }); });
     await check('mission-ohne-bau');
     const left = await page.evaluate(() => ['.sheet', '.hud .card', '.salt'].filter((q) => document.querySelector(q)?.checkVisibility()));
