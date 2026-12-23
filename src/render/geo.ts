@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { SCHEINWERFER } from './scheinwerfer';
 
 /** Oberfläche eines Bauteils; team/glow/metal/lack landen als Maske im Vertex. lack = Tarnlack mit Flecken und Staub, wand = Hauswand; beide färbt der Shader je Volk um. */
-export interface Mat { c: string; team?: number; glow?: number; metal?: number; flat?: boolean; lack?: boolean; wand?: boolean }
+export interface Mat { c: string; team?: number; glow?: number; metal?: number; flat?: boolean; lack?: boolean; wand?: boolean; /** Glas eines Scheinwerfers: leuchtet nur, wenn das Fahrzeug Licht an hat */ schein?: boolean }
 
 const M4 = new THREE.Matrix4(), N3 = new THREE.Matrix3(), Q = new THREE.Quaternion();
 const EU = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
@@ -64,7 +65,7 @@ export class Geo {
         B.fromBufferAttribute(n, i).applyMatrix3(N3).normalize();
         this.nor.push(B.x, B.y, B.z);
         this.col.push(C.r, C.g, C.b);
-        this.mask.push(m.team ?? 0, m.glow ?? 0, m.metal ?? 0.25, m.wand ? 0.09 : m.lack ? 0.05 : 0);
+        this.mask.push(m.team ?? 0, m.glow ?? 0, m.metal ?? 0.25, m.schein ? SCHEINWERFER : m.wand ? 0.09 : m.lack ? 0.05 : 0);
         if (this.bone >= 0) this.bones.push(this.bone);
       }
       if (m.flat) {
