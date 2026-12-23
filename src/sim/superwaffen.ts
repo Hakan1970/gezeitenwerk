@@ -159,6 +159,7 @@ export class Superwaffen {
       const shot = s.guns >= 1 && s.shot < DRONES * SHOT_MAX;
       if (shot) { s.guns--; s.shot++; }
       w.emit({ type: 'drone', x, z: y, shot });
+      if (!shot) w.mission?.drohne(z.side, z.x, z.z, z.r);
       if (!shot) this.dives.push({ t: now + DIVE, side: z.side, target: t ? t.id : null, x, z: y });
     }
     // Abschüsse lassen sich nicht ansparen

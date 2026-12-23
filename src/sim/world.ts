@@ -7,7 +7,7 @@ import {
   RANK_AT, RANK_BONUS, RICH, RANK_REGEN, TECHS, TECH_COST, TECH_IDS, TECH_TIME, boostOf, costOf, defOf, isUnitKind, techOf, buildsKind, isSonderbau, type Boost, type UnitDef, type WeaponDef,
 } from '../shared/data';
 import { missionById } from '../campaign/missions';
-import { Bahn, legeGleise } from './bahn';
+import { Bahn, graebeTal, legeGleise } from './bahn';
 import { tileIndex } from '../shared/terrain';
 import { BIG, generateMap, lineDist, RAIL_CLEAR, SMALL, TILE } from './map';
 import { createNav, type Nav } from './nav';
@@ -39,6 +39,7 @@ export class Ent implements Entity {
   schutz = false;
   look: Side | null = null;
   last: Entity['last'] = null;
+  tracht: FactionId | null = null;
   /** Mission: Förderlaster fährt Fracht und sucht kein Salz */
   fuhre = false;
   hidden = false;
@@ -272,7 +273,7 @@ export class World implements Game {
   /** Zuschlag auf jede Ladung, siehe HARD_YIELD */
   readonly bonus: [number, number] = [1, 1];
   get folgen(): readonly string[] { return this.opts.folgen ?? []; }
-  private mission: MissionRun | null = null;
+  mission: MissionRun | null = null;
   readonly bahn = new Bahn(this);
   /** Waffenruhe oder Zwischensequenz: niemand schießt */
   get ruhe(): boolean { const m = this.state.mission; return m !== null && (m.ruhe || m.szene !== null); }
@@ -304,6 +305,7 @@ export class World implements Game {
     const seed = def ? def.seed : opts.seed, level = def?.ai.level?.[opts.difficulty] ?? opts.difficulty;
     const w = generateMap(seed, def ? def.karte ?? 'paesse' : opts.map, !def && opts.big ? BIG : SMALL, def ? null : RICH[opts.difficulty]);
     if (def?.gleise) legeGleise(w.map, def.gleise, w.salts);
+    if (def?.viadukt) graebeTal(w.map, def.viadukt);
     this.n = w.map.n; this.size = w.map.size; this.cells = Math.ceil(this.size / CELL);
     this.nav = createNav(this.n);
     this.head = new Int32Array(this.cells * this.cells);
@@ -2368,6 +2370,7 @@ export class World implements Game {
     switch (cmd.type) {
       case 'antwort': return this.mission?.antworten(cmd.wahl) ? OK : no('Gerade gibt es nichts zu entscheiden.');
       case 'schacht': return this.mission?.schalte(cmd.nr) ? OK : no('Dieser Schacht braucht keinen Strom.');
+      case 'licht': return this.mission?.leuchten(cmd.an === true) ? OK : no('Hier gibt es kein Licht umzuschalten.');
       case 'weiter': return this.mission?.weiter() ? OK : no('Gerade läuft keine Zwischensequenz.');
       case 'move': {
         const us = this.own(side, cmd.ids);

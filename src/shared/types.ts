@@ -72,6 +72,8 @@ export interface Entity {
   look: Side | null;
   /** Mission: womit dieser Förderlaster statt Salz beladen ist */
   last: Last | null;
+  /** Mission: trägt Farbe und Bauart dieses Volks, egal welcher Seite sie gehört; geht look vor */
+  tracht: FactionId | null;
   /** Störfunk: Waffe und Produktion eines Gebäudes stehen still */
   jammed: boolean;
   /** Dienstgrad durch Abschüsse, 0..3 */
@@ -104,6 +106,7 @@ export interface Gleis { id: string; ab: number; richtung: 1 | -1; punkte: Vec2[
 
 export type WagenArt = 'lok' | 'fracht' | 'luefter' | 'leer' | 'person' | 'panzer';
 /** Zug auf der Bahnlinie. Er ist keine Einheit: Die Mission fährt ihn, Darstellung und Karte lesen ihn nur. */
+export interface Viadukt { von: number; bis: number; tief: number }
 export interface Zug {
   id: string;
   wagen: WagenArt[];
@@ -141,6 +144,8 @@ export interface GameMap {
   rail: Vec2[];
   /** Nebengleise einer Mission; ab = Meter auf der Bahnlinie, an denen sie abzweigen, Linienzug samt Anfang auf dem Hauptgleis */
   gleise?: Gleis[];
+  /** Bahnbrücke über ein Tal: von und bis in Metern entlang der Bahnlinie; dazwischen liegt das Gelände tief Meter unter dem Gleis, Einheiten fahren unten hindurch */
+  viadukt?: Viadukt;
   /** Straßen als Linienzüge, nur Optik */
   roads: Vec2[][];
   /** Seen; ihre Kacheln sind in blocked gesperrt, y ist der Wasserspiegel */
@@ -298,6 +303,14 @@ export interface MissionState {
   /** Dieser Zug versorgt und repariert eigene Einheiten im Umkreis r um seine Wagen */
   zugbasis: { zug: string; r: number } | null;
   gleisbruch: Gleisbruch[];
+  /** Fahren mit oder ohne Licht: an ist schneller, aber Wachen sehen weiter; umschalten mit dem Befehl licht */
+  licht: { an: boolean } | null;
+  /** Dünnes Eis: Fahrzeuge brauchen Abstand, sonst wächst riss, bei 1 bricht eines ein */
+  eis: { x: number; z: number; r: number; riss: number } | null;
+  /** Von Hand gehaltene Weichen: an, solange eigene Leute im Kreis stehen und kein Gegner */
+  weichen: { gleis: string; x: number; z: number; r: number; an: boolean }[];
+  /** Zustand der Brücke map.viadukt */
+  viadukt: { hp: number; maxHp: number } | null;
   /** Waffenruhe: niemand schießt */
   ruhe: boolean;
   /** Ergebnisse, die spätere Missionen kennen sollen; bei Sieg speichern und dort als NewGameOptions.folgen mitgeben */
@@ -349,6 +362,7 @@ export type Command =
   | { type: 'antwort'; wahl: number }
   /** Strom auf diesen Schacht legen (Nummer in grube.schaechte); sind schon genug an, geht der mit der meisten Luft aus */
   | { type: 'schacht'; nr: number }
+  | { type: 'licht'; an: boolean }
   /** laufende Zwischensequenz überspringen */
   | { type: 'weiter' };
 
@@ -378,6 +392,8 @@ export type GameEvent =
   | { type: 'lawine'; id: number; x: number; z: number; tx: number; tz: number; r: number }
   /** Schleichmission: Wachen haben jemanden bemerkt */
   | { type: 'alarm'; x: number; z: number }
+  /** Fahrzeug bricht durchs Eis */
+  | { type: 'eisbruch'; x: number; z: number }
   | { type: 'entgleist'; zug: string; x: number; z: number }
   | { type: 'objective'; id: string; status: 'neu' | 'erfuellt' | 'gescheitert' }
   | { type: 'unlock'; kind: Kind }

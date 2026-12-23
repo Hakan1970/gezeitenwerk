@@ -55,6 +55,12 @@ export type Condition =
   | { type: 'schachtaus'; count: number }
   /** kaputtes Gleisstück ist repariert */
   | { type: 'gleisheil'; id: string }
+  /** Zug hat die Karte so oft durchquert, siehe runde */
+  | { type: 'runden'; id: string; count: number }
+  /** Brücke hat höchstens noch diesen Anteil ihrer Lebenspunkte */
+  | { type: 'viadukt'; unter: number }
+  /** jemand aus den eigenen Reihen hat geschossen */
+  | { type: 'geschossen' }
   | { type: 'not'; of: Condition }
   | { type: 'all' | 'any'; of: Condition[] };
 
@@ -90,7 +96,7 @@ export type Action =
       /** angriff: Angriffsmarsch zu to (sonst zur Basis bzw. nächsten Einheit des Menschen); posten: Stellung halten */
       order?: 'angriff' | 'posten' | 'streife'; to?: Spot;
       /** streife: Punkte, die sie der Reihe nach abläuft */
-      route?: Spot[]; schutz?: boolean; look?: Side; last?: Last;
+      route?: Spot[]; schutz?: boolean; look?: Side; last?: Last; tracht?: FactionId;
     }
   /** alle Einheiten mit dieser Marke fahren zu einem Ort und halten dort Stellung */
   | { type: 'send'; tag: string; to: Spot }
@@ -105,7 +111,7 @@ export type Action =
   /** Entscheidung mit zwei Möglichkeiten; nach zeit Sekunden gilt sonst */
   | { type: 'frage'; id: string; text: string; optionen: [string, string]; zeit: number; sonst: 0 | 1 }
   /** Zug auf die Strecke stellen; ab = Anteil der Bahnlinie in Fahrtrichtung, an dem die Zugspitze steht */
-  | { type: 'zug'; id: string; wagen: WagenArt[]; ab: number; richtung?: 1 | -1; hp?: number; tempo?: number; bis?: number; licht?: boolean }
+  | { type: 'zug'; id: string; wagen: WagenArt[]; ab: number; richtung?: 1 | -1; hp?: number; tempo?: number; bis?: number; licht?: boolean; /** kommt so viele Sekunden, nachdem er die Karte verlassen hat, aus der Gegenrichtung zurück */ runde?: number }
   /** Zieltempo in m/s; bis = Anteil der Bahnlinie, an dem er hält (sonst fährt er von der Karte) */
   | { type: 'fahr'; id: string; tempo: number; bis?: number; /** ab jetzt beschießbar, mit so vielen Lebenspunkten */ hp?: number }
   | { type: 'zugweg'; id: string }
@@ -113,6 +119,11 @@ export type Action =
   /** Lawine von oben (von) nach unten (nach), halbe Breite r; sperrt den Streifen und begräbt, wer darin steht */
   | { type: 'lawine'; von: Spot; nach: Spot; r: number }
   /** Alle Einheiten des Menschen halten an; wer weiter als r von at weg ist, steht danach dort. Für Szenen, die den Weg zerstören. */
+  /** Zwei Gruppen des Gegners beschießen einander zum Schein, bis es Alarm gibt; niemand stirbt daran */
+  | { type: 'gefecht'; a: string; b: string }
+  | { type: 'eis'; at: Spot; r: number }
+  /** Brücke verliert diesen Anteil ihrer Lebenspunkte */
+  | { type: 'viaduktschaden'; anteil: number }
   | { type: 'sammeln'; at: Spot; r: number; ausser?: string }
   | { type: 'ruhe'; an: boolean }
   /** alle mit dieser Marke gehören ab jetzt dieser Seite; der Mensch darf Übergelaufene befehligen */
@@ -157,7 +168,7 @@ export interface ObjectiveDef {
   marker?: { at: Spot; r: number };
 }
 
-export interface Placement { side: Side; kind: Kind; at: Spot; count?: number; tag?: string; order?: 'posten' | 'streife'; route?: Spot[]; schutz?: boolean; look?: Side; last?: Last }
+export interface Placement { side: Side; kind: Kind; at: Spot; count?: number; tag?: string; order?: 'posten' | 'streife'; route?: Spot[]; schutz?: boolean; look?: Side; last?: Last; tracht?: FactionId }
 
 export interface MissionDef {
   id: string;
@@ -201,6 +212,11 @@ export interface MissionDef {
   grube?: { schaechte: { name: string; tag: string; leute: number }[]; zugleich: number; jeSekunde: number; luft: number; umspannwerk: string };
   /** Zug, der eigene Einheiten in der Nähe repariert und versorgt; anteil = Lebenspunkte je Sekunde */
   zugbasis?: { zug: string; r: number; anteil: number };
+  /** Der Mensch schaltet das Licht aller Fahrzeuge an (Tempo mal schnell) oder aus */
+  licht?: { schnell: number };
+  weichen?: { gleis: string; at: Spot; r: number }[];
+  /** Bahnbrücke zwischen zwei Anteilen der Bahnlinie; Gegner ohne besseres Ziel beschießen sie */
+  viadukt?: { von: number; bis: number; tief: number; hp: number };
   /** Marke des Störsenders, dessen Rauschen näherkommt */
   sender?: string;
 }
