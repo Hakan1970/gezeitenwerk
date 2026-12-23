@@ -440,6 +440,14 @@ table { border-collapse: collapse; width: 100%; font-size: 15px; } th, td { padd
 .wache { position: relative; display: flex; align-items: center; gap: 9px; flex: none !important; min-height: 38px !important; padding: 6px 14px 8px 11px; font: 600 15px/1.2 var(--head); overflow: hidden !important; }
 .wa-a { width: 9px; height: 9px; border-radius: 50%; background: var(--teal); } .wache[data-lage="warn"] .wa-a { background: var(--brass); } .wache[data-lage="alarm"] { background: var(--rustbg); } .wache[data-lage="alarm"] .wa-a { background: #fff; } .wache[data-lage="ruhig"] .obj-b { visibility: hidden; }
 
+/* Scheinwerfer: Schalter mit Zustand und Folge */
+.hud .notes > .licht { display: flex; align-items: center; gap: 10px; flex: none; min-height: 48px; padding: 5px 11px; overflow: hidden; color: var(--chalk); text-align: left; cursor: pointer; }
+.li-t { display: grid; gap: 2px; } .li-t b { font: 700 16px/1.05 var(--head); } .li-u { font: 500 13px/1.1 var(--text); color: var(--dim); }
+.li-s { width: 36px; height: 20px; flex: none; padding: 3px; border-radius: 10px; background: var(--panel2); transition: background .15s; } .li-s i { display: block; width: 14px; height: 14px; border-radius: 50%; background: var(--dim); transition: transform .15s; }
+.licht[aria-pressed="true"] .li-s { background: var(--brass); } .licht[aria-pressed="true"] .li-s i { background: var(--ink); transform: translateX(16px); }
+.hud[data-input="touch"] .licht kbd { display: none; } @media (prefers-reduced-motion: reduce) { .li-s, .li-s i { transition: none; } }
+.wache[data-lage="gut"] .obj-b::after { background: var(--teal); } .wache[data-lage="alarm"] .obj-b::after { background: #ff7a57; }
+
 /* Rettung aus der Grube: Zähler und je Schacht ein Schalter */
 .notes > .grube { flex: none; width: 100%; max-width: 330px; overflow: hidden; padding: 7px; display: grid; gap: 6px; }
 .gr-h { display: flex; align-items: baseline; gap: 6px; padding: 0 4px; font: 600 14px/1 var(--head); color: var(--dim); } .gr-h b { font: 700 24px/1 var(--head); font-variant-numeric: tabular-nums; color: var(--chalk); }

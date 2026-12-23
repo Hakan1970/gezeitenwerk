@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { GameMap, Vec2 } from '../shared/types';
+import { gleisHoehe } from './viadukt';
 import { Geo, ball, box, cyl, rng, type Mat } from './geo';
 
 /* Bahnlinie, Güterwagen und Leitungen als ein festes Netz: s sammelt, was Schatten wirft, g den Rest. */
@@ -110,14 +111,14 @@ export function buildBahn(map: GameMap, boden: (x: number, z: number) => number,
     for (const a of aus) { const e = [new THREE.Vector3(a.x + a.dx * HINAUS * 0.5, 0, a.z + a.dz * HINAUS * 0.5), new THREE.Vector3(a.x + a.dx * HINAUS, 0, a.z + a.dz * HINAUS)]; if (a.x === map.rail[0]!.x && a.z === map.rail[0]!.z) pts.unshift(e[1]!, e[0]!); else pts.push(...e); }
     const kurve = new THREE.CatmullRomCurve3(pts, false, 'centripetal'); kurve.arcLengthDivisions = pts.length * 12;
     const n = Math.max(Math.round(kurve.getLength() / 1.25), 2), roh = kurve.getSpacedPoints(n);
-    const h = roh.map((p) => boden(p.x, p.z));
+    const hoch = (x: number, z: number) => gleisHoehe(map, x, z, boden), h = roh.map((p) => hoch(p.x, p.z));
     const p: Punkt[] = roh.map((v, i) => { let a = 0, c = 0; for (let k = -2; k <= 2; k++) { const y = h[i + k]; if (y !== undefined) { a += y; c++; } } return { x: v.x, y: Math.max(a / c, h[i]!) + 0.04, z: v.z }; });
     gleise(g, p, q);
 
     // Telegrafenmasten auf einer Seite, dicht am Gleis, wo ohnehin nichts gebaut wird
     let vor: Punkt[] | null = null;
     for (let i = 5; i < n - 3; i += 10) {
-      const a = p[i]!, b = p[i + 1]!, l = Math.hypot(b.x - a.x, b.z - a.z) || 1, rx = (b.z - a.z) / l, rz = -(b.x - a.x) / l, x = a.x + rx * 2, z = a.z + rz * 2, y = boden(x, z), yaw = Math.atan2(rx, rz) + PI / 2, neig = (q() - 0.5) * 0.03;
+      const a = p[i]!, b = p[i + 1]!, l = Math.hypot(b.x - a.x, b.z - a.z) || 1, rx = (b.z - a.z) / l, rz = -(b.x - a.x) / l, x = a.x + rx * 2, z = a.z + rz * 2, y = hoch(x, z), yaw = Math.atan2(rx, rz) + PI / 2, neig = (q() - 0.5) * 0.03;
       if (nebenan(x, z)) continue;
       s.add(cyl(0.07, 0.11, 5.6, 6), MAST, x, y + 2.6, z, neig, 0, neig); s.add(box(1.5, 0.1, 0.1, 0), MAST, x, y + 4.9, z, 0, yaw, 0); s.add(box(1.1, 0.09, 0.09, 0), MAST, x, y + 4.4, z, 0, yaw, 0);
       const spitzen = [-0.65, 0.65].map((o) => { const e = { x: x + Math.cos(yaw) * o, y: y + 5.08, z: z - Math.sin(yaw) * o }; s.add(cyl(0.045, 0.06, 0.16, 5), KERAMIK, e.x, e.y - 0.06, e.z); return e; });
@@ -126,7 +127,7 @@ export function buildBahn(map: GameMap, boden: (x: number, z: number) => number,
     }
     // Formsignale auf der anderen Seite
     for (const f of [0.22, 0.4, 0.62, 0.8]) {
-      const i = Math.floor(n * f), a = p[i]!, b = p[i + 1]!, l = Math.hypot(b.x - a.x, b.z - a.z) || 1, rx = (b.z - a.z) / l, rz = -(b.x - a.x) / l, x = a.x - rx * 1.95, z = a.z - rz * 1.95, y = boden(x, z), halt = f < 0.5;
+      const i = Math.floor(n * f), a = p[i]!, b = p[i + 1]!, l = Math.hypot(b.x - a.x, b.z - a.z) || 1, rx = (b.z - a.z) / l, rz = -(b.x - a.x) / l, x = a.x - rx * 1.95, z = a.z - rz * 1.95, y = hoch(x, z), halt = f < 0.5;
       if (nebenan(x, z)) continue;
       s.add(box(0.5, 0.3, 0.5, 0.03), STEIN, x, y + 0.05, z); s.beam(m('#d8d2c4'), x, y, z, x, y + 3.9, z, 0.075, 0.06, 6); for (let k = 0; k < 2; k++) s.add(cyl(0.085, 0.085, 0.5, 6), m('#b23a26'), x, y + 1.4 + k * 1.1, z);
       s.add(box(0.34, 0.8, 0.22, 0.03), DUNKEL, x, y + 3.6, z + 0.1); s.add(ball(0.1, 6, 4), m(halt ? '#ff3a20' : '#3a1712', false), x, y + 3.8, z + 0.22); s.add(ball(0.1, 6, 4), m(halt ? '#14301c' : '#4dff7c', false), x, y + 3.45, z + 0.22);

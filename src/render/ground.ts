@@ -171,7 +171,7 @@ export class Ground {
       info[o * 4 + 1] = b;
       // Salzpfannen: rund um die Vorkommen und in den tiefsten flachen Senken, nie auf dem Bahndamm
       let s = 1e9; for (const f of felder) s = Math.min(s, Math.hypot(f.x - x, f.z - z));
-      const flach = 1 - glatt((1 - nor[o * 3 + 1]!) * 30), senke = neu ? 0 : glatt((tief + 0.12 - h) / 0.5) * glatt((schienenAbstand(map, x, z) - 4) / 5);
+      const flach = 1 - glatt((1 - nor[o * 3 + 1]!) * 30), senke = neu || map.viadukt ? 0 : glatt((tief + 0.12 - h) / 0.5) * glatt((schienenAbstand(map, x, z) - 4) / 5);
       info[o * 4 + 2] = Math.max(1 - glatt((s - 3.5) / 7.5), senke) * flach * (1 - b);
     }
     const idx = new Uint32Array((w - 1) * (w - 1) * 6);

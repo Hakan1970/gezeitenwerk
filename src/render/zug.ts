@@ -4,6 +4,7 @@ import { LAWINE_DAUER, LAWINE_WARNUNG, laenge, ortAuf, wagenOrt, zugStrecke } fr
 import { heightAt, tileIndex } from '../shared/terrain';
 import type { GameState, Lawine, WagenArt, Zug } from '../shared/types';
 import { wagen as gueterwagen } from './bahn';
+import { gleisHoehe } from './viadukt';
 import { SHAPE, type Decals, type Effects } from './fx';
 import { Geo, ball, box, cyl, rng, torus, type Mat } from './geo';
 import { Batch, propMaterial, type Shared } from './materials';
@@ -196,6 +197,12 @@ export class Zuege {
       this.teile[b.heil ? 'flick' : 'bruch'].push(E, NEUTRAL, 1);
       if (!b.heil && dt > 0 && Math.random() < dt * 3) this.fx.part(o.x + rand(-0.8, 0.8), y(0) + 0.7, o.z + rand(-0.8, 0.8), 0.2, 0.9, 0, 2.2, 0.3, 1.3, 0.2, 0.18, 0.17, 0.26, 0, 0);
     }
+    for (const w of st.mission?.szene ? [] : st.mission?.weichen ?? []) {
+      if (w.x < vx0 - w.r || w.x > vx1 + w.r || w.z < vz0 - w.r || w.z > vz1 + w.r) continue;
+      const n = Math.max(Math.round(w.r * 3), 12), [r, g, b] = w.an ? [0.35, 1, 0.86] : [1, 0.68, 0.4], puls = 0.5 + 0.5 * Math.sin(time * (w.an ? 1.4 : 3));
+      this.dec.onGround(SHAPE.disc, w.x, w.z, w.r, 0, r!, g!, b!, w.an ? 0.14 : 0.06);
+      for (let k = 0; k < n; k++) { const a = (k / n) * 2 * PI + (w.an ? time * 0.05 : 0); this.dec.onGround(SHAPE.dash, w.x + Math.sin(a) * w.r, w.z + Math.cos(a) * w.r, 0.75, a + PI / 2, r!, g!, b!, (w.an ? 0.75 : 0.5) + 0.2 * puls); }
+    }
     const basis = st.mission?.szene ? null : st.mission?.zugbasis;
     if (basis) this.basis(st, basis.zug, basis.r, alpha, time);
     let kn = 0;
@@ -221,10 +228,16 @@ export class Zuege {
     for (const [id, w] of this.waelle) if (!st.lawinen.some((l) => l.id === id)) { this.abbau(w); this.waelle.delete(id); }
   }
 
+  /** Lichtfleck neben oder vor dem Zug, auf dem Viadukt liegt er auf der Fahrbahn */
+  private schein(x: number, z: number, r: number, cr: number, cg: number, cb: number, a: number): void {
+    const g = heightAt(this.map, x, z), y = gleisHoehe(this.map, x, z);
+    if (y - g < 0.5) this.dec.onGround(SHAPE.glow, x, z, r, 0, cr, cg, cb, a); else this.dec.put(SHAPE.glow, x, y + 0.2, z, Math.min(r, 2.6), 0, 0, 0, cr, cg, cb, a);
+  }
+
   /** ein Wagen; liefert die Zahl benutzter Lichtkegel */
   private wagen(st: GameState, z: Zug, v: Sicht, o: { x: number; z: number; heading: number }, i: number, kopf: number, time: number, puff: boolean, funk: boolean, lampen: number, kn: number): number {
     const { map } = st, { fx } = this, art = z.wagen[i]!, s = Math.sin(o.heading), c = Math.cos(o.heading);
-    const h = (d: number) => Math.max(heightAt(map, o.x + s * d, o.z + c * d), 0.2), va = h(1.95), vb = h(-1.95), fahrt = Math.min(z.v / 14, 1);
+    const h = (d: number) => Math.max(z.gleis === null ? gleisHoehe(map, o.x + s * d, o.z + c * d) : heightAt(map, o.x + s * d, o.z + c * d), 0.2), va = h(1.95), vb = h(-1.95), fahrt = Math.min(z.v / 14, 1);
     let x = o.x, y = (va + vb) / 2 + GLEIS, q = o.z, yaw = o.heading, nick = -Math.atan2(va - vb, 3.9), roll = 0;
     // leichtes Schlingern, jeder Wagen für sich
     y += Math.sin(kopf * 1.9 + i * 2.1) * 0.012 * fahrt; roll += Math.sin(kopf * 0.62 + i * 1.7) * 0.014 * fahrt; if (art === 'lok') y += Math.sin(time * 43) * 0.004;
@@ -248,13 +261,13 @@ export class Zuege {
       if (puff && !z.kaputt) for (const k of [-0.28, 0.28]) if (Math.random() < 0.35 + 0.65 * fahrt) { const g = 0.13 + Math.random() * 0.06; fx.part(x + s * 0.1 + c * k, y + 3.3, q + c * 0.1 - s * k, s * z.v * 0.35 + rand(-0.2, 0.4), rand(1.6, 2.6), c * z.v * 0.35 + rand(-0.3, 0.2), rand(1.1, 1.9), 0.3, 1.5 + fahrt, g, g, g, 0.42, 0, 0.2); }
       if (an) {
         const stark = 0.45 + 0.55 * lampen;
-        for (let n = 0; n < 5; n++) { const d = 4.6 + n * 3; this.dec.onGround(SHAPE.glow, x + s * d, q + c * d, 1.7 + n * 0.95, 0, 1, 0.84, 0.55, (0.7 - n * 0.11) * stark); }
+        for (let n = 0; n < 5; n++) { const d = 4.6 + n * 3; this.schein(x + s * d, q + c * d, 1.7 + n * 0.95, 1, 0.84, 0.55, (0.7 - n * 0.11) * stark); }
         let k = this.kegel[kn]; if (!k) { k = new THREE.Mesh(this.kegelGeo, this.kegelMat); k.frustumCulled = false; k.renderOrder = 6; k.matrixAutoUpdate = false; this.kegel.push(k); this.group.add(k); }
         this.kegelMat.uniforms.uK!.value = stark; k.visible = true; kn++;
         k.matrix.compose(P.set(x + s * 3.05, y + 1.7, q + c * 3.05), Q.setFromEuler(EU.set(nick + 0.07, yaw, 0, 'YXZ')), S.set(1, 1, 1)); k.matrixWorldNeedsUpdate = true;
       }
-    } else if (i === z.wagen.length - 1 && an) this.dec.onGround(SHAPE.glow, x - s * 3.6, q - c * 3.6, 1.1, 0, 1, 0.12, 0.05, 0.5);
-    if (art === 'person' && an) for (const k of [-1, 1]) this.dec.onGround(SHAPE.glow, x + c * k * 2.3, q - s * k * 2.3, 2.6, 0, 1, 0.7, 0.35, 0.22 * (0.4 + lampen));
+    } else if (i === z.wagen.length - 1 && an) this.schein(x - s * 3.6, q - c * 3.6, 1.1, 1, 0.12, 0.05, 0.5);
+    if (art === 'person' && an) for (const k of [-1, 1]) this.schein(x + c * k * 2.3, q - s * k * 2.3, 2.6, 1, 0.7, 0.35, 0.22 * (0.4 + lampen));
     return kn;
   }
 
@@ -273,8 +286,8 @@ export class Zuege {
   }
 
   entgleist(x: number, z: number): void {
-    const { fx } = this, y = heightAt(this.map, x, z);
-    fx.explode(x, z, 2.2); fx.spark(x, y + 0.6, z, 34, 12); fx.bump(x, z, 0.75);
+    const { fx } = this, y = gleisHoehe(this.map, x, z);
+    fx.explode(x, z, 2.2, y - heightAt(this.map, x, z)); fx.spark(x, y + 0.6, z, 34, 12); fx.bump(x, z, 0.75);
     for (let i = 0; i < 18; i++) { const a = rand(0, 2 * PI), d = rand(0.5, 6); fx.dust(x + Math.sin(a) * d, y, z + Math.cos(a) * d, 3.6); }
     fx.debris(x, y + 1.4, z, 14, 0, 1.3);
   }

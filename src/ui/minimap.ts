@@ -107,6 +107,8 @@ export function createMinimap(ctl: Controller, cam: Cam): { el: HTMLElement; dra
     const s = size / map.size, big = size > 260 ? 1.7 : 1; // aufgeklappt: Zeichen mitwachsen lassen
     g.imageSmoothingEnabled = true;
     g.drawImage(off, 0, 0, size, size);
+    const eis = st.mission?.eis;
+    if (eis) { g.beginPath(); g.arc(eis.x * s, eis.z * s, eis.r * s, 0, 7); g.setLineDash([]); g.fillStyle = eis.riss > 0.5 ? '#e7c3b0' : '#a9cfe0'; g.fill(); g.lineWidth = 1.2; g.strokeStyle = '#f2f6fa'; g.stroke(); }
     drawRail(g, map.rail ?? [], s, size > 260 ? 2.6 : 1.5);
     for (const o of map.gleise ?? []) drawRail(g, o.punkte, s, size > 260 ? 2.1 : 1.2);
     for (const l of st.lawinen) if (st.time >= l.ab) { // Schneemassen: ein breiter weißer Strich vom Hang ins Tal
@@ -123,7 +125,7 @@ export function createMinimap(ctl: Controller, cam: Cam): { el: HTMLElement; dra
       if (!ctl.seen(e)) continue;
       const r = e.isBuilding ? Math.max(e.radius * s * 1.1, 2.6) : 1.8 * big;
       g.fillStyle = '#0a1c26'; const luft = isUnitKind(e.kind) && UNITS[e.kind].armor === 'luft'; if (!luft) g.fillRect(e.x * s - r - 0.8, e.z * s - r - 0.8, r * 2 + 1.6, r * 2 + 1.6);
-      g.fillStyle = ctl.selected.has(e.id) ? '#fff' : FACTIONS[st.factions[e.look ?? e.side]].color;
+      g.fillStyle = ctl.selected.has(e.id) ? '#fff' : FACTIONS[e.tracht ?? st.factions[e.look ?? e.side]].color;
       if (luft) { const q = r * 1.7; g.beginPath(); g.moveTo(e.x * s, e.z * s - q); g.lineTo(e.x * s + q, e.z * s + q); g.lineTo(e.x * s - q, e.z * s + q); g.fill(); }
       else g.fillRect(e.x * s - r, e.z * s - r, r * 2, r * 2);
     }
@@ -136,6 +138,20 @@ export function createMinimap(ctl: Controller, cam: Cam): { el: HTMLElement; dra
         g.setLineDash([]); g.lineWidth = w; g.strokeStyle = col; g.stroke();
       }
       const k = wagenOrt(line, z.s, 0); g.fillStyle = z.kaputt ? '#c9beb4' : '#fff'; g.beginPath(); g.arc(k.x * s, k.z * s, b * 0.62, 0, 7); g.fill();
+    }
+    // Viadukt: zwei Klammern neben dem Gleis, die Farbe zeigt den Zustand
+    if (map.viadukt) {
+      const { von, bis } = map.viadukt, a = ortAuf(map.rail, von), b = ortAuf(map.rail, bis), l = Math.hypot(b.x - a.x, b.z - a.z) || 1, ex = (b.x - a.x) / l, ez = (b.z - a.z) / l, v = st.mission?.viadukt, k = v ? v.hp / v.maxHp : 1, q = 3.2 * big, w = q * 0.7;
+      for (const [dick, col] of [[4, '#0a1c26'], [1.9, k > 0.6 ? '#f1ead6' : k > 0.3 ? '#ffcf6e' : '#ff8a4c']] as const) for (const o of [-1, 1]) {
+        const P = (p: Vec2, quer: number, vor: number) => [p.x * s + ez * quer * o + ex * vor, p.z * s - ex * quer * o + ez * vor] as const;
+        g.beginPath(); g.moveTo(...P(a, q + w, -w)); g.lineTo(...P(a, q, 0)); g.lineTo(...P(b, q, 0)); g.lineTo(...P(b, q + w, w)); g.setLineDash([]); g.lineWidth = dick; g.strokeStyle = col; g.stroke();
+      }
+    }
+    // von Hand gehaltene Weichen: Gabel auf einer Scheibe, türkis solange gehalten
+    for (const w of st.mission?.weichen ?? []) {
+      const x = w.x * s, y = w.z * s, q = 4.6 * big;
+      g.beginPath(); g.arc(x, y, q, 0, 7); g.setLineDash([]); g.fillStyle = w.an ? '#5fe0c6' : '#e0a873'; g.fill(); g.lineWidth = 1.4; g.strokeStyle = '#0a1c26'; g.stroke();
+      g.beginPath(); g.moveTo(x, y + q * 0.65); g.lineTo(x, y - q * 0.65); g.moveTo(x, y + q * 0.1); g.lineTo(x + q * 0.5, y - q * 0.5); g.lineWidth = 1.5 * big; g.stroke();
     }
     // kaputte Gleisstücke: Kreuz auf der Bahnlinie
     for (const b of st.mission?.gleisbruch ?? []) if (!b.heil) {
