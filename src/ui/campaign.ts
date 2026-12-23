@@ -2,6 +2,7 @@ import { ALLE, BEWEISE, CHAPTERS, GENERALE } from '../campaign/missions';
 import { EPILOG } from '../campaign/epilog';
 import { CHEFS, chefsOf, FACTIONS } from '../shared/data';
 import { chartSvg, frameFor, toChart } from './chart';
+import { checkpointKarte } from './checkpoint-liste';
 import { attr, cls, h, mmss } from './dom';
 import { handText, handWidth, ring } from './hand';
 import { icon } from './icons';
@@ -67,6 +68,7 @@ export function buildCampaign(nav: Nav, r: Extract<Route, { s: 'campaign' }>): H
         h('div', { class: 'mis-b' }, h('p', {}, m.teaser),
           st === 'gesperrt' ? h('p', { class: 'soft' }, `Schließe erst „${before?.title ?? ''}“ ab.`) : medalRow(m, got, true),
           got ? h('p', { class: 'soft' }, `Deine beste Zeit: ${mmss(got.best)}`) : null,
+          st === 'gesperrt' ? null : checkpointKarte(nav, m.id),
           st === 'gesperrt' ? null : h('button', { type: 'button', class: 'btn prime', click: () => open(m.id) }, h('span', {}, st === 'geschafft' ? 'Noch einmal spielen' : 'Zum Briefing'), sicon('weiter'))));
     });
     const pick = (id: string, scroll: boolean) => { sel = ch.missions.find(m => m.id === id)!; r.mission = id; mark(); if (scroll) rows[ch.missions.indexOf(sel)]!.scrollIntoView({ block: 'nearest' }); };

@@ -1,4 +1,5 @@
 import { BUILDINGS, BUILD_ORDER, FACTIONS } from '../shared/data';
+import { clearAllCheckpoints } from './checkpoints';
 import { h } from './dom';
 import { icon, kindIcon } from './icons';
 import { TUTORIAL } from './menu';
@@ -14,8 +15,8 @@ export function buildSettings(nav: Nav): HTMLElement {
   const touch = matchMedia('(pointer: coarse)').matches;
   const note = h('p', { class: 'slot-note', role: 'status' });
   const reset = anyProgress() ? h('section', { class: 'block' }, h('h2', {}, 'Kampagne'),
-    h('p', { class: 'soft' }, 'Setzt alle Missionen und Auszeichnungen zurück. Deine Spielstände bleiben erhalten.'),
-    h('div', { class: 'row' }, sure('Fortschritt löschen', 'Wirklich löschen?', () => { resetProgress(); reset!.replaceWith(note); note.textContent = 'Der Kampagnenfortschritt ist gelöscht.'; }))) : null;
+    h('p', { class: 'soft' }, 'Setzt alle Missionen, Auszeichnungen und Checkpoints zurück. Deine Spielstände bleiben erhalten.'),
+    h('div', { class: 'row' }, sure('Fortschritt löschen', 'Wirklich löschen?', () => { resetProgress(); clearAllCheckpoints(); reset!.replaceWith(note); note.textContent = 'Der Kampagnenfortschritt ist gelöscht.'; }))) : null;
   return screen(nav, 'Einstellungen', 'narrow', [
     h('section', { class: 'block fields' }, volume(nav.sound), music(nav.sound), quality(() => {}), speed(() => {}), touch ? null : edgeScroll()),
     h('p', { class: 'soft' }, 'Bei ruckelndem Bild hilft eine niedrigere Grafikstufe. Alles hier lässt sich auch in der Pause ändern.'), reset]);
@@ -25,7 +26,7 @@ export function buildSaves(nav: Nav, note?: string): HTMLElement {
   return screen(nav, 'Spielstände', 'narrow', [
     note ? h('p', { class: 'banner', role: 'alert' }, icon('alarm'), h('span', {}, note)) : null,
     slotList(['auto', ...SLOTS], { remove: true, load: (rec, slot) => nav.go({ s: 'game', mode: rec.mode, opts: rec.save.opts, from: { rec, slot } }) }),
-    h('p', { class: 'soft' }, 'Das Spiel sichert jede Minute und beim Verlassen automatisch. Die drei festen Plätze belegst du im Pausemenü. Alle Stände liegen nur in diesem Browser.')]);
+    h('p', { class: 'soft' }, 'Das Spiel sichert jede Minute und beim Verlassen automatisch. In Missionen legt es außerdem Checkpoints an, du findest sie auf der Lagekarte und in der Pause. Die drei festen Plätze belegst du im Pausemenü. Alle Stände liegen nur in diesem Browser.')]);
 }
 
 export function buildGuide(nav: Nav, r: Extract<Route, { s: 'guide' }>): HTMLElement {

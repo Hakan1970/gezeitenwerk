@@ -46,6 +46,7 @@ Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projek
 - **Umgebung:** Landschaft, Tageszeit und Wetter sind zu hören, etwa Grillen in der Nacht, Vögel am Morgen, Wasser an der Oase und Stürme, die an- und abschwellen. Nebel dämpft die Geräusche
 - **Tutorial:** führt Schritt für Schritt vom ersten Förderlaster und Baufahrzeug über das Lagezentrum und die erste Fähigkeit bis zum Angriff
 - **Spielstände:** drei feste Plätze und ein automatischer Stand, gespeichert im Browser
+- **Checkpoints:** Jede Kampagnenmission sichert von selbst nach erfüllten und neuen Zielen, nach Entscheidungen und sonst spätestens in einer ruhigen Phase nach vier Minuten. Nach einer Niederlage geht es dort weiter, die letzten sechs Punkte stehen auch in der Pause, der jüngste auf der Lagekarte und im Briefing. Ein Sieg räumt sie weg
 
 ## Starten
 
@@ -69,6 +70,8 @@ node e2e/layout.mjs    # vermisst das HUD in acht Formaten; einzelne Formate als
 ```
 
 `node e2e/gleichlauf.mjs` rechnet dieselben Partien in Node, Chrome, Firefox und WebKit und vergleicht sie; auf GitHub läuft das bei jedem Pull Request. `node e2e/duell.mjs` lässt PC und Handy gegeneinander antreten, samt Abbruch und Revanche. Es braucht eine eigene Vermittlung, die Befehle stehen oben in der Datei.
+
+`node e2e/checkpoints.mjs` verliert eine Mission und spielt ab dem Checkpoint weiter, am PC und am Handy.
 
 `VOLK=thalvor node e2e/musik.mjs` prüft im Browser, dass die Musik der Lage folgt und auf dem Takt wechselt. `VOLK=varnholt node e2e/funk.mjs` prüft, dass die passenden Funksprüche kommen und nur das eigene Volk lädt. `node e2e/umgebung.mjs` prüft die Umgebungsklänge je Landschaft und Wetter, `node e2e/umgebung-karten.mjs` in echten Partien auf den vier neuen Landschaften.
 
