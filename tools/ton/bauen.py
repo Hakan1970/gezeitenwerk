@@ -4,7 +4,8 @@ Die Funksprüche baut tools/ton/schneiden.py, die Musik der Partien tools/ton/mu
   python3 -m venv v && v/bin/pip install mido numpy    (dazu ffmpeg, fluidsynth und fluid-soundfont-gm)
   v/bin/python tools/ton/bauen.py <Arbeitsordner> [effekte] [umgebung] [musik]
 
-Der Arbeitsordner enthält clips/<Nummer>.wav (Freesound-Nummern, siehe quellen.md).
+Der Arbeitsordner enthält clips/<Nummer>.wav (Freesound-Nummern) für die Umgebung und roh/<Name>_<Versuch>.flac
+(ElevenLabs) für die Geräusche, siehe quellen.md.
 """
 import json, os, random, subprocess, sys
 import mido
@@ -46,41 +47,93 @@ def schleife(nr, start, dur, filt=''):
     return norm(y, 0.8)
 
 
-def rotor(n=22, hz=11.0):
-    """Hubschrauber, künstlich: dumpfe Rotorschläge über Turbinenrauschen, nahtlos nach n Schlägen"""
-    g, m = np.random.default_rng(7), int(n / hz * SR)
-    f = np.fft.rfftfreq(m, 1 / SR)
-    band = lambda von, bis: np.fft.irfft(np.fft.rfft(g.normal(0, 1, m)) * ((f > von) & (f < bis)), m)
-    ph = (np.arange(m) / SR * hz) % 1
-    x = np.exp(-ph * 9) * (np.sin(2 * np.pi * 62 * ph / hz) * 1.6 + band(60, 420) * 3.2) + band(500, 2600) * (0.35 + 0.5 * np.exp(-ph * 5)) * 1.1
-    return norm(x.astype('f4'), 0.8)
+def laut(x, ziel=0.3):
+    """gleicht nach dem lautesten Moment (30 ms) an statt nach der Spitze, darüber fängt eine weiche Kante ab"""
+    w = int(0.03 * SR)
+    e = np.sqrt(np.convolve(x ** 2, np.ones(w) / w, 'same').max())
+    x = x * (ziel / max(e, 1e-6))
+    y = np.abs(x)
+    return np.where(y < 0.6, x, np.sign(x) * (0.6 + 0.35 * np.tanh((y - 0.6) / 0.35))).astype('f4')
 
 
-def duese(dur=3.0):
-    """Strahltriebwerk, künstlich: breites Rauschen mit leisem Pfeifen; im Frequenzraum gebaut, darum nahtlos"""
-    g, m = np.random.default_rng(8), int(dur * SR)
-    f = np.fft.rfftfreq(m, 1 / SR)
-    x = np.fft.irfft(np.fft.rfft(g.normal(0, 1, m)) / (1 + (f / 420) ** 1.1) * (f > 45), m)
-    t = np.arange(m) / SR
-    return norm((x / np.abs(x).max() + 0.05 * np.sin(2 * np.pi * 2300 * t) + 0.03 * np.sin(2 * np.pi * 3100 * t)).astype('f4'), 0.8)
+def roh(name, versuch, filt=''):
+    # unter 35 Hz gibt kein Lautsprecher etwas wieder, es kostet nur Aussteuerung
+    return lade(f'{WORK}/roh/{name}_{versuch}.flac', 'highpass=f=35' + (filt and ',' + filt))
 
 
+def neu(name, versuch, dauer=9.0, ab=0.0, weich=False, filt=''):
+    """Einzelklang: Stille davor und danach fällt weg. weich: schwillt an, sonst sitzt der Einsatz auf den Punkt."""
+    x = roh(name, versuch, filt)[int(ab * SR):]
+    w = int(0.01 * SR)
+    e = np.sqrt((x[:len(x) // w * w].reshape(-1, w) ** 2).mean(1))
+    da = np.nonzero(e > e.max() * (0.03 if weich else 0.12))[0]
+    ende = (np.nonzero(e > e.max() * 0.03)[0][-1] + 6) * w
+    vor = int((0.04 if weich else 0.006) * SR)
+    x = x[max(da[0] * w - vor, 0):ende][:int(dauer * SR)].copy()
+    k = int(min(0.5, len(x) / SR * 0.4) * SR)
+    x[:vor] *= np.linspace(0, 1, vor)
+    x[-k:] *= np.linspace(1, 0, k) ** 2
+    return laut(x)
+
+
+def bisher(name):
+    """Klang aus der Zeit vor den ElevenLabs-Aufnahmen, der besser gefiel: unverändert aus der alten effekte.mp3 geschnitten"""
+    return lade(f'{WORK}/roh/{name}_alt.flac')
+
+
+def dazu(x, y, anteil):
+    """zwei Klänge übereinander, y leiser"""
+    z = np.zeros(max(len(x), len(y)), 'f4')
+    z[:len(x)] += x
+    z[:len(y)] += y * anteil
+    return laut(z)
+
+
+# Handylautsprecher geben tiefe Bässe nicht wieder: Schwere Schläge bekommen dort etwas weniger, damit der hörbare Teil lauter sein darf
+TIEF = 'bass=g=-6:f=110'
+RAND = 0.1  # Sekunden vor und hinter einer Schleife
+
+
+def lauf(name, versuch):
+    """Dauerschleife. Davor steht ihr Ende, dahinter ihr Anfang: So bleibt die Naht glatt, auch wenn der Decoder alles etwas verschiebt."""
+    x, k = roh(name, versuch), int(0.4 * SR)
+    n, t = len(x) - k, np.linspace(0, 1, k)
+    y = x[:n].copy()
+    y[:k] = x[:k] * np.sqrt(t) + x[n:] * np.sqrt(1 - t)
+    y, r = laut(y, 0.25), int(RAND * SR)
+    return np.concatenate([y[-r:], y, y[:r]])
+
+
+SCHLEIFEN = {'raeder': 2, 'ketten': 1, 'rotor': 3, 'duese': 1, 'propeller': 1, 'drohne': 1, 'feuer': 1}
 EFFEKTE = {
-    # Handwaffen
-    'gewehr1': lambda: clip(162397, 0, 0.55), 'gewehr2': lambda: clip(162398, 0, 0.55), 'gewehr3': lambda: clip(162403, 0, 0.55),
-    'mg': lambda: clip(239138, 0, 0.75, 'highpass=f=60'), 'kanone': lambda: clip(162262, 0.2, 0.8),
-    'scharf': lambda: clip(182051, 0, 1.8, out=1.0), 'rakete': lambda: clip(162361, 0, 1.0, out=0.6), 'zisch': lambda: clip(186956, 0, 1.2, out=0.8),
+    # Handwaffen und leichte Waffen
+    'gewehr1': lambda: neu('gewehr', 2, 0.6), 'gewehr2': lambda: neu('gewehr', 1, 0.6), 'gewehr3': lambda: neu('gewehr', 3, 0.6),
+    'mg': lambda: neu('mg', 2, filt=TIEF), 'gedaempft': lambda: neu('gedaempft', 2, 0.35), 'scharf': lambda: neu('scharf', 1, 1.9), 'kanone': lambda: neu('kanone', 3, 0.9),
+    'flak': lambda: bisher('flak'), 'flakburg': lambda: neu('flakburg', 2), 'bordkanone': lambda: neu('bordkanone', 2), 'flamme': lambda: neu('flamme', 1),
+    # Raketen
+    'rakete': lambda: dazu(neu('rakete', 2), neu('kleinrakete', 1), 0.4), 'kleinrakete': lambda: neu('kleinrakete', 3), 'jetrakete': lambda: neu('jetrakete', 3, 1.4), 'werfer': lambda: neu('werfer', 2, 1.1),
     # schwere Waffen
-    'panzer1': lambda: clip(187767, 0, 1.9, out=1.2), 'panzer2': lambda: clip(187767, 6.2, 1.9, out=1.2),
-    'haubitze': lambda: clip(161343, 0, 0.75, out=0.4), 'bastion': lambda: clip(182797, 0.4, 2.2, out=1.5),
+    'panzer1': lambda: neu('panzer', 1, 1.6), 'panzer2': lambda: neu('panzer', 4, 1.6), 'turm': lambda: neu('turm', 3), 'jaeger': lambda: neu('jaeger', 1),
+    'bastion': lambda: neu('bastion', 2, filt=TIEF), 'haubitze': lambda: neu('haubitze', 2), 'belagerer': lambda: neu('belagerer', 1, 2.6, ab=0.9, filt=TIEF), 'moerser': lambda: neu('moerser', 3, filt=TIEF),
+    'bohrer': lambda: neu('bohrer', 2, 0.7), 'schlacke': lambda: neu('schlacke', 2),
     # Einschläge
-    'knall1': lambda: clip(171971, 0, 1.4, out=0.9), 'knall2': lambda: clip(174281, 0, 1.8, out=1.2),
-    'explosion1': lambda: clip(182429, 0, 2.6, out=1.8), 'explosion2': lambda: clip(165911, 0.5, 2.8, out=1.8), 'explosion3': lambda: clip(165910, 0.7, 2.8, out=1.8),
-    'einsturz': lambda: clip(132929, 0, 5.0, out=2.5), 'grollen': lambda: clip(184275, 1.0, 3.2, 'lowpass=f=420', out=2.2),
-    'schweissen': lambda: clip(396240, 0.6, 1.0, out=0.3),
+    'knall1': lambda: neu('knall', 1, filt=TIEF), 'knall2': lambda: neu('knall', 4, filt=TIEF), 'explosion1': lambda: neu('explosion', 1, filt=TIEF), 'explosion2': lambda: neu('explosion', 4, filt=TIEF), 'explosion3': lambda: neu('explosion', 3, filt=TIEF),
+    'einsturz': lambda: neu('einsturz', 1), 'grollen': lambda: neu('grollen', 1, weich=True), 'prasseln': lambda: neu('prasseln', 1, weich=True),
+    'blech1': lambda: neu('blech', 2), 'blech2': lambda: neu('blech', 4), 'blech3': lambda: neu('blech', 1), 'abpraller': lambda: neu('abpraller', 3), 'erde1': lambda: neu('erde', 2), 'erde2': lambda: neu('erde', 4, 0.3),
+    # nach dem Schuss, Soldaten, Fahrzeuge
+    'laden': lambda: neu('laden', 1), 'huelse1': lambda: neu('huelse', 1), 'huelse2': lambda: neu('huelse', 3), 'fall': lambda: neu('fall', 2), 'quietschen': lambda: neu('quietschen', 1, weich=True), 'tor': lambda: neu('tor', 1, weich=True),
+    # Bauen, Reparieren, Bergen
+    'beginn': lambda: neu('beginn', 1), 'hydraulik': lambda: neu('hydraulik', 1, weich=True), 'schaufel': lambda: neu('schaufel', 1, weich=True), 'hammer': lambda: neu('hammer', 3), 'schweissen': lambda: neu('schweissen', 3, weich=True),
+    'reparatur': lambda: neu('reparatur', 2), 'geborgen': lambda: neu('geborgen', 2), 'salz': lambda: neu('salz', 1, weich=True),
+    # Kommandofähigkeiten und Superwaffen
+    'aufklaerung': lambda: neu('aufklaerung', 2, 4.8, weich=True), 'versorgung': lambda: neu('versorgung', 1, weich=True), 'pfiff1': lambda: neu('pfiff', 2, weich=True), 'pfiff2': lambda: neu('pfiff', 4, weich=True),
+    'bergung': lambda: neu('bergung', 1, weich=True), 'konvoi': lambda: neu('konvoi', 1, weich=True), 'stoer': lambda: neu('stoer', 3, 1.9), 'steinschlag': lambda: neu('steinschlag', 1, weich=True),
+    'grubenbruch': lambda: neu('grubenbruch', 2, weich=True), 'frachtschwarm': lambda: neu('frachtschwarm', 1, weich=True), 'sirene': lambda: neu('sirene', 1, weich=True), 'knistern1': lambda: neu('knistern', 3, 0.5), 'knistern2': lambda: neu('knistern', 1, 0.6),
+    # Signale
+    'funk': lambda: neu('piep', 1, 0.4), 'alarm': lambda: neu('alarm', 1), 'fertig': lambda: neu('fertig', 1), 'einheit': lambda: neu('einheit', 1), 'erobert': lambda: neu('erobert', 1),
+    'forschung': lambda: neu('forschung', 1), 'ziel': lambda: neu('ziel', 1), 'gescheitert': lambda: neu('gescheitert', 2),
     # Dauerschleifen
-    'raeder': lambda: schleife(186935, 0.3, 4.0), 'ketten': lambda: schleife(186940, 0.0, 3.2, 'lowpass=f=1800'),
-    'rotor': rotor, 'duese': duese,
+    **{n: (lambda n=n, v=v: lauf(n, v)) for n, v in SCHLEIFEN.items()},
 }
 
 
@@ -88,7 +141,8 @@ def sprite(datei, teile, rate):
     """alles hintereinander in eine Datei, dazu ein Verzeichnis [Beginn, Dauer]"""
     pos, stueck, liste = 0, [], {}
     for name, x in teile:
-        liste[name] = [round(pos / SR, 3), round(len(x) / SR, 3)]
+        rand = RAND if name in SCHLEIFEN else 0
+        liste[name] = [round(pos / SR + rand, 4), round(len(x) / SR - 2 * rand, 4)]
         stueck += [x, np.zeros(int(0.08 * SR), 'f4')]
         pos += len(stueck[-2]) + len(stueck[-1])
     pcm = np.concatenate(stueck)
@@ -195,6 +249,6 @@ def musik():
 
 os.makedirs(OUT, exist_ok=True)
 NUR = sys.argv[2:]  # z. B. nur 'umgebung'
-if not NUR or 'effekte' in NUR: sprite('effekte', ((n, f()) for n, f in EFFEKTE.items()), '96k')
+if not NUR or 'effekte' in NUR: sprite('effekte', ((n, f()) for n, f in EFFEKTE.items()), '80k')
 if not NUR or 'umgebung' in NUR: umgebung()
 if not NUR or 'musik' in NUR: musik()

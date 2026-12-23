@@ -57,7 +57,7 @@ REGIE = {
     },
     'hedda': {
         'Das ist die Mütze': '[quietly, shaken]', 'Meine drei Laster': '[loud, urgent]', 'Noch zwei. Unten': '[determined]', 'Sechs! Das': '[happy, relieved]', 'Granaten! Auf': '[shouting]', 'Die Straße ist weg. Die': '[shocked]', 'Und?': '[quietly]',
-        'Er hat geantwortet': '[excited]', 'Wer hat dann': '[quietly, uneasy]', 'Achthundertelf sind eingefahren': '[quietly, astonished]', 'Er sitzt im': '[shouting]', 'Glück auf, meine': '[grim satisfaction]', 'Wir sind gleich': '[shouting]',
+        'Niemand gräbt mehr': '[urgent]', 'Er hat geantwortet': '[excited]', 'Wer hat dann': '[quietly, uneasy]', 'Achthundertelf sind eingefahren': '[quietly, astonished]', 'Er sitzt im': '[shouting]', 'Glück auf, meine': '[grim satisfaction]', 'Wir sind gleich': '[shouting]',
         'Grat? Grat': '[trembling voice]', 'Alle drüben. Ich': '[tired, sad]', 'Vielleicht. Halt': '[quietly, sad]', 'Und dann bist': '[softly, moved]', 'Zug 904, Meldung': '[proud, tired]', 'Der letzte Korb': '[tired]', 'Dreihundert. Wollen': '[angry, controlled]', 'Dann hat ihn': '[grim]', 'Er ist offen': '[loud, relieved]', 'Die Lok heizt': '[urgent]', 'Damit halten wir': '[relieved, warmly]', 'Hier Rusk, Tiefenrod. Vor': '[suspicious]',
     },
     'jaro': {

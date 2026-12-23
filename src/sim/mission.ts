@@ -560,6 +560,16 @@ export class MissionRun {
     return h.t >= c.seconds - 1e-6;
   }
 
+  /** Steht die Einheit an einem offenen Arbeitsort? Dann läuft sie nicht von selbst weg, um anderswo zu reparieren. */
+  amWerk(u: Ent): boolean {
+    return u.side === 0 && this.goals.some((g) => {
+      const c = g.def.done;
+      if (c.type !== 'arbeit' || c.kind !== u.kind || !g.known || g.fort || g.state.status !== 'offen') return false;
+      const p = this.spot(c.at);
+      return hypot(u.x - p.x, u.z - p.z) <= c.r;
+    });
+  }
+
   private gearbeitet(c: Condition & { type: 'arbeit' }): boolean {
     const { w } = this, tick = w.state.tick, p = this.spot(c.at);
     let h = this.werk.get(c);

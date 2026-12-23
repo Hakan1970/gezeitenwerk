@@ -7,6 +7,7 @@ import { Cam } from './camera';
 import { createChronicle } from './chronicle';
 import { createCoach } from './coach';
 import { chefLine } from './chefs';
+import { checkpointListe } from './checkpoint-liste';
 import { Controller } from './controller';
 import { attr, h, vibrate } from './dom';
 import { createWarte } from './duell';
@@ -106,10 +107,12 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
       stuck = true; leave.lastElementChild!.textContent = 'Trotzdem beenden';
       leaveNote.textContent = 'Speichern hat nicht geklappt. Der Speicher des Browsers ist voll oder gesperrt. Beendest du jetzt, ist die Partie verloren.';
     });
+    const cp = ses.checkpoints();
     over = dialog(root, 'Pause', 'pause',
       h('div', { class: 'fields' }, volume(sound), voice(sound), music(sound), graphics(renderer, () => sound.ui('click')),
         tempo(v => { speed = v; hud.speed(v); sound.ui('click'); }), ctl.touch ? null : edgeScroll()),
       h('div', {}, st.chefs[ich] || st.chefs[gegner] ? chefLine(st) : null,
+        cp ? h('details', {}, h('summary', {}, 'Checkpoints'), checkpointListe(cp.punkte, p => ses.ab(cp, p), true)) : null,
         h('details', {}, h('summary', {}, 'Speichern und laden'), slotList(SLOTS, { save: ses.save, load: ses.load })),
         radio.log.length ? h('details', {}, h('summary', {}, 'Funksprüche nachlesen'), h('dl', { class: 'log' }, ...radio.log.flatMap(l => [h('dt', {}, speaker(l.speaker).name, l.falsch ? glockeZeichen() : null), h('dd', {}, l.text)]))) : null,
         h('details', { class: 'tech-d' }, h('summary', {}, 'Technikbaum'), techTree(st.factions[ich], tech())),
@@ -261,7 +264,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
       if (ended || over) return false;
       pause(); return true;
     },
-    notify: t => hud.toast(t, 'warn'),
+    notify: (t, kind = 'warn') => hud.toast(t, kind),
     dispose() {
       clearTimeout(endTimer); clearTimeout(haul.t); input.dispose(); hud.dispose(); map.dispose(); glocke.dispose();
       removeEventListener('keydown', onKey, { capture: true });

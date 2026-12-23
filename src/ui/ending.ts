@@ -3,6 +3,7 @@ import { EPILOG } from '../campaign/epilog';
 import { CHEFS, FACTIONS } from '../shared/data';
 import type { GameState, UIContext } from '../shared/types';
 import { talk } from './briefing';
+import { checkpointListe } from './checkpoint-liste';
 import { strengthChart, type Chronicle } from './chronicle';
 import { h, mmss } from './dom';
 import { icon } from './icons';
@@ -50,12 +51,16 @@ export function ending(ctx: UIContext, ses: Session, won: boolean, got: Medals |
     h('p', { class: 'lead' }, 'Du hast alle drei Seiten der Strecke gesehen. Der Zug fährt wieder, und niemand hat ihn angehalten.'),
     h('div', { class: 'row' }, button('Noch einmal ansehen', '', () => ctx.onRestart(ctx.opts), 'play'), button('Zur Karte', 'prime', ctx.onCampaign)));
   if (!won) {
+    const cp = ses.checkpoints(), letzter = cp?.punkte[cp.punkte.length - 1], fruehere = cp?.punkte.slice(0, -1) ?? [];
     const failed = st.mission?.objectives.find(o => o.status === 'gescheitert' && !o.optional);
     return dialog(ctx.root, 'Mission gescheitert', 'end lost debrief',
       failed ? h('div', { class: 'why' }, icon('zu'), h('p', {}, h('span', {}, 'Dieses Ziel ist gescheitert'), h('b', {}, failed.text))) : h('p', { class: 'lead' }, 'Du hast alle Einheiten und Gebäude verloren, mit denen du die Mission noch gewinnen konntest.'),
+      letzter ? h('div', { class: 'cp-l' }, h('p', {}, h('span', {}, `Letzter Checkpoint, ${mmss(letzter.uhr)} Minuten`), h('b', {}, letzter.text)),
+        fruehere.length ? h('details', {}, h('summary', {}, 'Frühere Checkpoints'), checkpointListe(fruehere, p => ses.ab(cp!, p), false)) : null) : null,
       m.tips.length ? h('div', {}, h('h3', {}, 'Für den nächsten Versuch'), h('ul', { class: 'tips' }, ...m.tips.map(t => h('li', {}, t)))) : null,
       h('details', {}, h('summary', {}, `Statistik, ${time} Minuten`), table),
-      h('div', { class: 'row stick' }, button('Zur Karte', '', ctx.onCampaign), again(true)));
+      h('div', { class: 'row stick' }, button('Zur Karte', '', ctx.onCampaign),
+        ...(letzter ? [button('Von vorn', '', () => ctx.onRestart(ctx.opts)), button('Ab Checkpoint weiter', 'prime', () => ses.ab(cp!, letzter), 'play')] : [again(true)])));
   }
   const ch = chapterOf(m.id), last = ch.missions[ch.missions.length - 1] === m, next = nextMission(m.id);
   const go = last || !next

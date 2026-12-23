@@ -4,7 +4,7 @@ Ein eigenes Echtzeit-Strategiespiel für Browser und Handy. Moderner Krieg um 20
 
 Das Spiel hieß früher Gezeitenwerk, Repository und Adresse tragen noch den alten Namen.
 
-Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projekts. Waffen, Explosionen und Motoren sind gemeinfreie Aufnahmen (CC0), Musik eigene Stücke, die Funksprüche eigene Texte mit Stimmen von [elevenlabs.io](https://elevenlabs.io) (nur nicht-kommerziell nutzbar), siehe [Quellen](tools/ton/quellen.md). Es werden keine Dateien oder Inhalte anderer Spiele verwendet. Das Titelbild ist eine Aufnahme aus dem Spiel selbst. Schrift: Barlow von Jeremy Tribby, [SIL Open Font License](src/ui/schrift/LICENSE). Länder, Abzeichen und Personen sind frei erfunden.
+Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projekts. Waffen, Explosionen und Motoren sind mit [elevenlabs.io](https://elevenlabs.io) erzeugt, die Umgebungsklänge gemeinfreie Aufnahmen (CC0), Musik eigene Stücke, die Funksprüche eigene Texte mit Stimmen von [elevenlabs.io](https://elevenlabs.io) (nur nicht-kommerziell nutzbar), siehe [Quellen](tools/ton/quellen.md). Es werden keine Dateien oder Inhalte anderer Spiele verwendet. Das Titelbild ist eine Aufnahme aus dem Spiel selbst. Schrift: Barlow von Jeremy Tribby, [SIL Open Font License](src/ui/schrift/LICENSE). Länder, Abzeichen und Personen sind frei erfunden.
 
 **[Jetzt im Browser spielen](https://hakan1970.github.io/gezeitenwerk/)**, am PC oder am Handy.
 
@@ -47,6 +47,7 @@ Alle Modelle, Icons, Porträts, Karten und Texte entstehen im Code dieses Projek
 - **Tutorial:** führt Schritt für Schritt vom ersten Förderlaster und Baufahrzeug über das Lagezentrum und die erste Fähigkeit bis zum Angriff
 - **Grafik:** „Auto“ passt die Darstellung laufend an das Gerät an und merkt sich, womit es flüssig lief; „Niedrig“, „Mittel“ und „Hoch“ setzen eine Obergrenze. Am Handy gibt es dazu die Bildrate „Flüssig“ (rund 60) oder „Akku sparen“ (30). Die Pause zeigt, wie viele Bilder pro Sekunde zuletzt liefen
 - **Spielstände:** drei feste Plätze und ein automatischer Stand, gespeichert im Browser
+- **Checkpoints:** Jede Kampagnenmission sichert von selbst nach erfüllten und neuen Zielen, nach Entscheidungen und sonst spätestens in einer ruhigen Phase nach vier Minuten. Nach einer Niederlage geht es dort weiter, die letzten sechs Punkte stehen auch in der Pause, der jüngste auf der Lagekarte und im Briefing. Ein Sieg räumt sie weg
 
 ## Starten
 
@@ -70,6 +71,8 @@ node e2e/layout.mjs    # vermisst das HUD in zwölf Formaten ab 320 Pixel Breite
 ```
 
 `node e2e/gleichlauf.mjs` rechnet dieselben Partien in Node, Chrome, Firefox und WebKit und vergleicht sie; auf GitHub läuft das bei jedem Pull Request. `node e2e/duell.mjs` lässt PC und Handy gegeneinander antreten, samt Abbruch und Revanche. Es braucht eine eigene Vermittlung, die Befehle stehen oben in der Datei.
+
+`node e2e/checkpoints.mjs` verliert eine Mission und spielt ab dem Checkpoint weiter, am PC und am Handy.
 
 `VOLK=thalvor node e2e/musik.mjs` prüft im Browser, dass die Musik der Lage folgt und auf dem Takt wechselt. `VOLK=varnholt node e2e/funk.mjs` prüft, dass die passenden Funksprüche kommen und nur das eigene Volk lädt. `node e2e/geschichte.mjs` prüft, dass Erzähler, Briefing, Zwischenszene und Funk den Satz sprechen, der gerade dasteht. `node e2e/umgebung.mjs` prüft die Umgebungsklänge je Landschaft und Wetter, `node e2e/umgebung-karten.mjs` in echten Partien auf den vier neuen Landschaften.
 
