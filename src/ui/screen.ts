@@ -11,7 +11,7 @@ export type Route =
   /** chapter und mission merken die Auswahl, wenn man zurückkommt */
   | { s: 'campaign'; chapter?: string; mission?: string }
   | { s: 'story'; chapter: string; part: 'intro' | 'outro' }
-  | { s: 'briefing'; mission: string }
+  | { s: 'briefing'; mission: string; note?: string }
   /** duell: Raum für den Mehrspieler einrichten, der Gegner wählt selbst */
   | { s: 'skirmish'; seed?: number; duell?: boolean }
   | { s: 'duell' }
@@ -20,7 +20,7 @@ export type Route =
   | { s: 'settings' }
   | { s: 'guide'; faction?: FactionId }
   | { s: 'tech'; faction: FactionId; chef?: ChefId | null }
-  | { s: 'game'; mode: Mode | 'duell'; /** nur im Mehrspieler */ sitzung?: Sitzung; opts: NewGameOptions; from?: { rec: SaveRecord; slot: Slot | null } };
+  | { s: 'game'; mode: Mode | 'duell'; /** nur im Mehrspieler */ sitzung?: Sitzung; opts: NewGameOptions; from?: { rec: SaveRecord; slot: Slot | null; /** Id der Mission, wenn der Stand einer ihrer Checkpoints ist */ checkpoint?: string } };
 
 /** Weg durch die Bildschirme; main.ts hält ihn mit der Zurück-Taste des Browsers im Gleichschritt */
 export interface Nav {

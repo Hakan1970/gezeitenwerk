@@ -32,7 +32,7 @@ export function writeSlot(s: Slot, rec: SaveRecord): boolean {
 export function clearSlot(s: Slot): void { try { localStorage.removeItem(key(s)); } catch { /* egal */ } }
 export function markBad(s: Slot): void { const r = readSlot(s); if (r.state === 'ok') writeSlot(s, { ...r.rec, bad: true }); }
 
-const LEVEL: Record<Difficulty, string> = { leicht: 'Leicht', normal: 'Mittel', schwer: 'Schwer' };
+export const LEVEL: Record<Difficulty, string> = { leicht: 'Leicht', normal: 'Mittel', schwer: 'Schwer' };
 export function saveTitle(r: SaveRecord): string {
   const o = r.save.opts;
   if (o.mission) return missionById(o.mission)?.title ?? 'Unbekannte Mission';

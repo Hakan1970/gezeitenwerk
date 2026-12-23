@@ -9,6 +9,8 @@ import { buildCampaign, buildStory, toMission } from './ui/campaign';
 import { buildMenu } from './ui/menu';
 import { buildTech } from './ui/nation';
 import { buildGuide, buildLoading, buildSaves, buildSettings } from './ui/pages';
+import { Wegmarken, clearCheckpoints, passt, readCheckpoints, writeCheckpoint } from './ui/checkpoints';
+import { checkpointRoute } from './ui/checkpoint-liste';
 import { clearSlot, markBad, readSlot, writeSlot, type Mode, type Slot } from './ui/saves';
 import { playing } from './ui/progress';
 import type { Nav, Route } from './ui/screen';
@@ -24,7 +26,7 @@ import { missionById } from './campaign/missions';
 import { mmss } from './ui/dom';
 import { TICK } from './shared/data';
 import { setzeSeite } from './shared/seite';
-import type { Game, Renderer, SaveGame } from './shared/types';
+import type { Game, GameEvent, Renderer, SaveGame } from './shared/types';
 
 type GameRoute = Extract<Route, { s: 'game' }>;
 const AUTOSAVE = 60;
@@ -91,7 +93,7 @@ function show(): void {
   const el = r.s === 'menu' ? buildMenu(nav)
     : r.s === 'campaign' ? buildCampaign(nav, r)
     : r.s === 'story' ? buildStory(nav, r)
-    : r.s === 'briefing' ? buildBriefing(nav, r.mission)
+    : r.s === 'briefing' ? buildBriefing(nav, r.mission, r.note)
     : r.s === 'skirmish' ? buildSkirmish(nav, r)
     : r.s === 'duell' ? buildDuell(nav)
     : r.s === 'raum' ? buildRaum(nav, r)
@@ -123,7 +125,7 @@ const painted = () => new Promise<void>(ok => { requestAnimationFrame(() => requ
 async function play(r: GameRoute): Promise<void> {
   const me = run, { opts, from } = r;
   const title = opts.mission ? missionById(opts.mission)?.title ?? 'Mission' : r.mode === 'tutorial' ? 'Tutorial' : r.mode === 'duell' ? 'Mehrspieler' : 'Gefecht';
-  const veil = buildLoading(title, from ? `Dein Stand bei ${mmss(from.rec.time)} Minuten wird nachgerechnet. Das kann einige Sekunden dauern.` : 'Die Karte wird vorbereitet.');
+  const veil = buildLoading(title, from ? `Dein ${from.checkpoint ? 'Checkpoint' : 'Stand'} bei ${mmss(from.rec.time)} Minuten wird nachgerechnet. Das kann einige Sekunden dauern.` : 'Die Karte wird vorbereitet.');
   app.replaceChildren(veil);
   await painted();
   if (me !== run) return;
@@ -136,6 +138,11 @@ async function play(r: GameRoute): Promise<void> {
     game = r.sitzung.haenge((nr, sende) => new Gleichtakt(welt, seite, nr, sende));
   } else if (from) {
     try { game = sim.loadGame(from.rec.save); } catch (err) { console.warn('Spielstand nicht ladbar', err); }
+    if (!game && from.checkpoint) {
+      clearCheckpoints(from.checkpoint);
+      nav.path({ s: 'campaign' }, { s: 'briefing', mission: from.checkpoint, note: 'Dieser Checkpoint lässt sich nicht mehr laden. Bitte starte die Mission neu.' });
+      return;
+    }
     if (!game) {
       if (from.slot) markBad(from.slot);
       nav.path({ s: 'saves', note: 'Dieser Stand stammt aus einer älteren Fassung des Spiels und lässt sich nicht mehr laden.' });
@@ -175,6 +182,8 @@ function begin(r: GameRoute, game: Game, veil: HTMLElement): void {
     mode, save: saveTo,
     duell: takt && r.sitzung ? { sitzung: r.sitzung, takt, raus: () => nav.path(...stack.slice(1, -1)) } : undefined,
     load: (rec, slot) => { saved = true; nav.swap({ s: 'game', mode: rec.mode, opts: rec.save.opts, from: { rec, slot } }); },
+    checkpoints: () => { const c = opts.mission ? readCheckpoints(opts.mission) : null; return passt(c, opts) ? c : null; },
+    ab: (rec, p) => { saved = true; nav.swap(checkpointRoute(rec, p)); },
     mission: id => nav.path({ s: 'campaign' }, toMission(id)),
     outro: chapter => nav.path({ s: 'campaign' }, { s: 'story', chapter, part: 'outro' }),
   };
@@ -192,6 +201,12 @@ function begin(r: GameRoute, game: Game, veil: HTMLElement): void {
   const beginn = performance.now();
   const bremse = new Bremse(0);
   let saved = false; // true: beim Verlassen nicht mehr sichern
+  const marken = mode === 'kampagne' ? new Wegmarken(game.state) : null;
+  const sichern = (events: GameEvent[]) => {
+    const text = marken?.pruefe(events, game.state);
+    if (!text) return;
+    try { if (writeCheckpoint(game.save(), game.state.mission!.uhr, text)) ui.notify('Checkpoint gesichert.', 'info'); } catch (err) { console.warn('Checkpoint gescheitert', err); }
+  };
   const auto = () => { since = 0; if (!saveTo('auto') && !warned) { warned = true; ui.notify('Automatisches Speichern klappt gerade nicht. Der Speicher des Browsers ist voll oder gesperrt.'); } };
   /** Die nächste Partie beginnt mit der Darstellung, die auf diesem Gerät flüssig lief */
   const merkeStufe = () => { const { stufe } = renderer.messwert(); if (settings.quality === 'auto' && performance.now() - beginn > 20000 && stufe !== settings.stufe) save({ stufe }); };
@@ -221,11 +236,12 @@ function begin(r: GameRoute, game: Game, veil: HTMLElement): void {
       ui.handleEvents(events);
     }
     ui.update(dt);
+    sichern(events);
     renderer.render(game.state, ui.view, Math.min(acc / TICK, 1), dt);
     if (++frames === 2) veil.remove();
     if (since >= AUTOSAVE) auto();
     // Eine entschiedene Partie soll niemand fortsetzen
-    if (!over && game.state.winner !== null) { over = true; if (sameMatch()) clearSlot('auto'); }
+    if (!over && game.state.winner !== null) { over = true; if (sameMatch()) clearSlot('auto'); if (game.state.winner === 0 && opts.mission) clearCheckpoints(opts.mission); }
   };
   raf = requestAnimationFrame(frame);
   // Im verdeckten Fenster malt der Browser nicht. Zu zweit rechnet die Partie trotzdem weiter, sonst stünde der andere still.
