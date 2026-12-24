@@ -58,6 +58,30 @@ describe('Missionsstart', () => {
     steps(w);
     expect(w.state.winner).toBe(1);
   });
+  it('wer nur noch in einem Haus oder Fahrzeug steckt, hat nicht verloren und zählt weiter', () => {
+    const w = mission({ place: [{ side: 0, kind: 'schuetzen', at: [-60, 0] }], objectives: [NEVER, goal({ type: 'have', kind: 'schuetzen', count: 2 }, { optional: true })] }), u = mine(w, 0, 'schuetzen')[0]!;
+    const h = w.placeBuilding('bunker', 0, { x: u.x + 8, z: u.z });
+    expect(w.command(0, { type: 'enter', ids: [u.id], targetId: h.id }).ok).toBe(true);
+    run(w, 8);
+    expect(h.aboard).toBe(1);
+    expect(w.units.some((e) => e.side === 0)).toBe(false);
+    expect(w.state.winner).toBeNull();
+    expect(w.state.mission!.objectives.find((o) => o.id === 'ziel')!.progress!.now).toBe(1);
+    w.kill(u, 1); h.riders = [];
+    steps(w);
+    expect(w.state.winner).toBe(1);
+  });
+  it('ein erobertes Missionsgebäude allein ist keine Basis', () => {
+    const w = mission({ start: { player: 'basis', enemy: 'keine' }, allowed: { buildings: [], units: ['schuetzen'] }, place: [{ side: 0, kind: 'panzer', at: [-60, 0] }, { side: 1, kind: 'lage', at: [40, 0], tag: 'archiv', schutz: true }], objectives: [NEVER, goal({ type: 'erobert', tag: 'archiv' }, { optional: true })] });
+    const archiv = mine(w, 1, 'lage')[0]!;
+    archiv.side = 0;
+    for (const e of [...w.buildings]) if (e.side === 0 && e !== archiv) w.kill(e, 1);
+    steps(w);
+    expect(w.state.winner).toBeNull();
+    for (const e of [...w.units]) if (e.side === 0) w.kill(e, 1);
+    steps(w);
+    expect(w.state.winner).toBe(1);
+  });
   it('nur Erlaubtes ist baubar', () => {
     const w = mission({ start: { player: 'basis', enemy: 'keine' }, salt: 5000, allowed: { buildings: ['kraftwerk'], units: [] } });
     const lf = mine(w, 0, 'kommando')[0]!, at = w.starts[0];

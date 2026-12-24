@@ -292,6 +292,8 @@ p { margin: 0; }
   .hud > :is(.sheet, .sel, .sel.bld, .dock, .map:not(.big), .place) { animation: none; align-self: end; max-height: none; max-width: none; justify-self: stretch; width: auto; }
   .hud > .sheet.panel { grid-area: sheet; justify-self: center; width: fit-content; max-width: 100%; padding: 12px 10px 10px; text-align: center; animation: rise .18s ease-out; } .hud > :is(.sel, .sel.bld, .place) { grid-area: low; padding: 14px; position: relative; }
   .hud > .map:not(.big) { width: var(--map); height: var(--map); padding: 4px; }
+  /* Ohne Auswahl ist das Feld unten links niedrig: Ziele und Funk nutzen den Platz darüber */
+  .hud[data-low="leer"]:not(:has(.groups > :not([hidden]))) .notes { margin-bottom: -76px; position: relative; }
   .hud[data-low] .dock { display: grid; } .hud[data-low] .side { display: flex; }
   .hud [hidden] { display: none !important; }
   .res { gap: 14px; padding: 0 18px; } .chip:not([hidden]) ~ .chip { padding-left: 4px; } .chip { font-size: 18px; gap: 8px; } .salt { font-size: 19px; min-width: 92px; }

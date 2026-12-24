@@ -101,11 +101,18 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
     }
     css(tipEl, 'transform', `translate(${Math.round(x)}px,${Math.round(y)}px)`);
   }
+  // Ein Knopf, der unter der ruhenden Maus erscheint (etwa beim Start der Partie), zeigt noch keinen Kasten
+  let mausBewegt = false;
+  const bewegt = (e: PointerEvent) => { if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) mausBewegt = true; };
+  addEventListener('pointermove', bewegt, true);
   /** Maus: beim Überfahren. Tastatur: bei Fokus. Finger: langes Drücken, der Klick danach zählt nicht. */
   function tip<T extends HTMLElement>(el: T, get: () => Tip, touch = false): T {
     let held = false;
     const quiet = (e: PointerEvent) => e.pointerType === 'mouse';
-    el.addEventListener('pointerenter', e => { if (quiet(e) && !ctl.touch) { clearTimeout(tipTimer); tipTimer = window.setTimeout(() => showTip(el, get), tipFor ? 0 : 220); } });
+    let wartet = false;
+    const zeige = (e: PointerEvent) => { if (!quiet(e) || ctl.touch) return; if (!mausBewegt) { wartet = true; return; } wartet = false; clearTimeout(tipTimer); tipTimer = window.setTimeout(() => showTip(el, get), tipFor ? 0 : 220); };
+    el.addEventListener('pointerenter', zeige);
+    el.addEventListener('pointermove', e => { if (wartet) zeige(e); });
     el.addEventListener('pointerleave', e => { if (quiet(e)) hideTip(); });
     el.addEventListener('focus', () => { if (!ctl.touch && el.matches(':focus-visible')) showTip(el, get); });
     el.addEventListener('blur', hideTip);
@@ -249,7 +256,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
   const crewBadge = h('span', { class: 'badge', hidden: true });
   const bCrew = tip(btn(kindIcon('bauwagen'), UNITS.bauwagen.name, () => ctl.nextBuilder(), 'main crew'), () => ({ t: UNITS.bauwagen.name, key: 'D', d: 'Springt zum nächsten ohne Arbeit und zeigt, was es bauen kann.', rows: [['Ohne Arbeit', String(ctl.freeBuilders().length)], ['Insgesamt', String(ctl.builders().length)]] }));
   bCrew.append(crewBadge);
-  const bHome = tip(btn('basis', 'Basis', () => { ctl.ctx.sound.ui('click'); ctl.home(); }), () => ({ t: 'Basis', d: 'Springt zu deiner Basis.' }));
+  const bHome = tip(btn('basis', 'Basis', () => { ctl.ctx.sound.ui('click'); ctl.home(); }), () => ({ t: 'Basis', d: 'Springt zu deiner Basis, ohne Basis zu deiner Truppe.' }));
   bIdle.append(idleBadge);
   const dock = h('nav', { class: 'dock panel', 'aria-label': 'Schnellzugriff' }, bCrew, bIdle, bArmy, bHome);
 
@@ -694,7 +701,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
     },
     dispose() {
       wide.removeEventListener('change', onWide); ro.disconnect(); hideTip();
-      removeEventListener('pointerdown', outside, true); for (const n of ['pointerup', 'pointercancel'] as const) removeEventListener(n, released, true);
+      removeEventListener('pointermove', bewegt, true); removeEventListener('pointerdown', outside, true); for (const n of ['pointerup', 'pointercancel'] as const) removeEventListener(n, released, true);
       for (const n of ['blur', 'resize'] as const) removeEventListener(n, hideTip);
       removeEventListener('keydown', onKey, true); clearTimeout(wreckTimer);
       for (const k of [...open.keys()]) drop(k);
