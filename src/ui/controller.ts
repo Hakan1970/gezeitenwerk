@@ -132,17 +132,20 @@ export class Controller {
   pick(sx: number, sy: number, minR: number): Pick {
     const res: Pick = { own: null, ownB: null, enemy: null, salt: null, wreck: null, house: null };
     let bo = 1, bb = 1, be = 1, bs = 1, bw = 1, bh = 1;
+    let zuB = Infinity, zuE = Infinity, daneben = false; // Abstand zu Gebäude und Einheit; Einheit nur dank des Fingerspielraums getroffen
     for (const e of this.state.entities.values()) {
       if (!this.seen(e)) continue;
       const p = this.project(e);
       if (!p.visible) continue;
       // Bereits gewählte Einheiten enger fassen, damit kurze Wege daneben möglich bleiben
       const min = e.side === ich && this.selected.has(e.id) ? minR * 0.6 : minR;
-      const s = Math.hypot(p.x - sx, p.y - sy) / Math.max(p.r * (e.isBuilding ? 1 : 1.25), min);
+      const weg = Math.hypot(p.x - sx, p.y - sy), s = weg / Math.max(p.r * (e.isBuilding ? 1 : 1.25), min);
       if (e.side === gegner) { const v = e.isBuilding ? s * 1.2 : s; if (s < 1 && v < be) { be = v; res.enemy = e; } }
-      else if (e.isBuilding) { if (s < bb) { bb = s; res.ownB = e; } }
-      else if (s < bo) { bo = s; res.own = e; }
+      else if (e.isBuilding) { if (s < bb) { bb = s; zuB = weg; res.ownB = e; } }
+      else if (s < bo) { bo = s; zuE = weg; daneben = weg > p.r * 1.25; res.own = e; }
     }
+    // Am kleinen Handy ist der Fingerspielraum so groß wie ein Gebäude: Wer dessen Mitte trifft, meint nicht die Einheit daneben
+    if (daneben && zuB < zuE) res.own = null;
     // Baufahrzeuge stehen dicht an der Baustelle: Wer näher an ihr tippt, meint sie und nicht das Fahrzeug daneben
     if (res.own && builder(res.own) && res.ownB && res.ownB.progress < 1 && bb < bo && this.crew().length) res.own = null;
     for (const n of this.state.salts.values()) {
