@@ -1,5 +1,9 @@
 import { falsch, funk } from './funk';
-import type { MissionDef } from './types';
+import type { Condition, MissionDef } from './types';
+
+const KEINE_PIONIERE: Condition = { type: 'not', of: { type: 'have', kind: 'pioniere', count: 1 } };
+/** letzte Schicht: Auch der Ersatz ist gefallen, und kein anderer Pionier ist mehr da */
+const ZUG_ODER_PIONIERE_WEG: Condition = { type: 'any', of: [{ type: 'zug', id: '904', ist: 'kaputt' }, { type: 'all', of: [{ type: 'dead', tag: 'ersatz' }, KEINE_PIONIERE] }] };
 
 /** Varnholt: Major Grat und Hedda Rusk brauchen zwölf Lüfter und suchen einen Lokführer */
 export const VARNHOLT: MissionDef[] = [
@@ -231,7 +235,7 @@ export const VARNHOLT: MissionDef[] = [
         { type: 'spawn', side: 1, units: { panzer: 2, schuetzen: 2 }, at: [-44, 34], order: 'angriff', to: [16, 18] },
       ] },
       // Ohne Pioniere ließe sich der Stollen nie öffnen, und Nachschub gibt es hier nicht
-      { id: 'ersatz', when: { type: 'all', of: [{ type: 'after', trigger: 'stollen', seconds: 2 }, { type: 'not', of: { type: 'have', kind: 'pioniere', count: 1 } }, { type: 'not', of: { type: 'objective', id: 'graben', status: 'erfuellt' } }] }, actions: [
+      { id: 'ersatz', when: { type: 'all', of: [{ type: 'after', trigger: 'stollen', seconds: 2 }, KEINE_PIONIERE, { type: 'not', of: { type: 'objective', id: 'graben', status: 'erfuellt' } }] }, actions: [
         { type: 'spawn', side: 0, units: { pioniere: 2 }, at: [6, 26], tag: 'ersatz' },
         funk('hedda', 'Niemand gräbt mehr! Ich nehme zwei Trupps von den Wagen. Passt auf sie auf, das sind die letzten.'),
       ] },
@@ -475,9 +479,9 @@ export const VARNHOLT: MissionDef[] = [
       { side: 1, kind: 'kraftwerk', at: [22, 56] },
     ],
     objectives: [
-      { id: 'gleis1', text: 'Repariere mit Pionieren das Gleis vor dem Zug', done: { type: 'arbeit', kind: 'pioniere', at: [0, -27], r: 8, seconds: 90 }, fail: { type: 'zug', id: '904', ist: 'kaputt' }, marker: { at: [0, -27], r: 8 } },
-      { id: 'stollen', text: 'Leg Ladungen in den alten Stollen unter der Festung', hidden: true, done: { type: 'arbeit', kind: 'pioniere', at: [-21, 10], r: 7, seconds: 100 }, fail: { type: 'zug', id: '904', ist: 'kaputt' }, marker: { at: [-21, 10], r: 7 } },
-      { id: 'gleis2', text: 'Räume die Trümmer der Festung und repariere das Gleis', hidden: true, done: { type: 'arbeit', kind: 'pioniere', at: [0, 25], r: 8, seconds: 110 }, fail: { type: 'zug', id: '904', ist: 'kaputt' }, marker: { at: [0, 25], r: 8 } },
+      { id: 'gleis1', text: 'Repariere mit Pionieren das Gleis vor dem Zug', done: { type: 'arbeit', kind: 'pioniere', at: [0, -27], r: 8, seconds: 90 }, fail: ZUG_ODER_PIONIERE_WEG, marker: { at: [0, -27], r: 8 } },
+      { id: 'stollen', text: 'Leg Ladungen in den alten Stollen unter der Festung', hidden: true, done: { type: 'arbeit', kind: 'pioniere', at: [-21, 10], r: 7, seconds: 100 }, fail: ZUG_ODER_PIONIERE_WEG, marker: { at: [-21, 10], r: 7 } },
+      { id: 'gleis2', text: 'Räume die Trümmer der Festung und repariere das Gleis', hidden: true, done: { type: 'arbeit', kind: 'pioniere', at: [0, 25], r: 8, seconds: 110 }, fail: ZUG_ODER_PIONIERE_WEG, marker: { at: [0, 25], r: 8 } },
       { id: 'weiche', text: 'Nimm die letzte Weiche und halte sie fünfzehn Sekunden', hidden: true, done: { type: 'hold', at: [7, 64], r: 11, seconds: 15 }, fail: { type: 'any', of: [{ type: 'zug', id: '904', ist: 'neben' }, { type: 'zug', id: '904', ist: 'kaputt' }] }, marker: { at: [7, 64], r: 11 } },
       { id: 'durch', text: 'Zug 904 kommt durch', hidden: true, done: { type: 'zug', id: '904', ist: 'ziel' }, fail: { type: 'any', of: [{ type: 'zug', id: '904', ist: 'neben' }, { type: 'zug', id: '904', ist: 'kaputt' }] } },
       { id: 'heil', text: 'Der Zug nimmt kaum Schaden', optional: true, done: { type: 'objective', id: 'durch', status: 'erfuellt' }, fail: { type: 'zugschaden', id: '904', unter: 0.7 } },
@@ -486,6 +490,11 @@ export const VARNHOLT: MissionDef[] = [
       { id: 'start', when: { type: 'time', at: 1 }, actions: [
         { type: 'fahr', id: '904', tempo: 3, bis: 0.31, hp: 4200 },
         funk('grat', 'Erst die Posten am Gleis, dann die Pioniere. Und bleibt in der Nähe des Zuges, dort wird geflickt.'),
+      ] },
+      // Alle drei Arbeiten brauchen Pioniere, und Nachschub gibt es hier nicht
+      { id: 'ersatz', when: { type: 'all', of: [{ type: 'after', trigger: 'start', seconds: 1 }, KEINE_PIONIERE, { type: 'not', of: { type: 'objective', id: 'gleis2', status: 'erfuellt' } }] }, actions: [
+        { type: 'spawn', side: 0, units: { pioniere: 2 }, at: [-4, -44], tag: 'ersatz' },
+        funk('hedda', 'Niemand gräbt mehr! Ich nehme zwei Trupps von den Wagen. Passt auf sie auf, das sind die letzten.'),
       ] },
       { id: 'gegen1', when: { type: 'time', at: 50 }, actions: [
         { type: 'spawn', side: 1, units: { geleit: 2, schuetzen: 2 }, at: [42, -18], order: 'angriff', to: [0, -34] },

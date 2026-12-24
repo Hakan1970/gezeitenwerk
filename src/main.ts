@@ -221,7 +221,8 @@ function begin(r: GameRoute, game: Game, veil: HTMLElement): void {
     raf = requestAnimationFrame(frame);
     bremse.grenze = coarse ? settings.fps : 0;
     if (!bremse.dran(now)) return;
-    const dt = Math.min((now - last) / 1000, 0.1);
+    // Unter Last trägt das erste Bild einen Zeitstempel von vor dem Start, dann liefe die Uhr rückwärts
+    const dt = Math.min(Math.max(now - last, 0) / 1000, 0.1);
     last = now;
     const live = !ui.paused && !document.hidden;
     if (live) { acc += dt * (takt ? takt.tempo() : ui.speed); since += dt; }
