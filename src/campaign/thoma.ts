@@ -77,14 +77,14 @@ export const THOMA: MissionDef[] = [
         funk('thoma', 'Mit Lampen kommt man bei mir durch, Herr Major. Mit Panzern nicht.'),
       ] },
       { id: 'w3', when: { type: 'time', at: 260 }, actions: [
-        { type: 'spawn', side: 1, units: { panzer: 2, sturm: 2, moerser: 1 }, at: [42, -24], order: 'angriff', to: [-34, 0] },
+        { type: 'spawn', side: 1, units: { panzer: 3, sturm: 2, moerser: 2 }, at: [42, -24], order: 'angriff', to: [-34, 0] },
       ] },
       { id: 'befehl', when: { type: 'time', at: 320 }, actions: [
         falsch('brandt', 'Hier Brandt. Öffnen Sie das Tor, Kommandantin. Der Pass wird aufgegeben.'),
         funk('thoma', 'Schriftlich, Herr Oberst. Und läuten Sie nicht dabei.'),
       ] },
       { id: 'w4', when: { type: 'time', at: 350 }, actions: [
-        { type: 'spawn', side: 1, units: { panzer: 3, raketen: 2 }, at: [42, 20], order: 'angriff', to: [-34, 0] },
+        { type: 'spawn', side: 1, units: { panzer: 4, raketen: 3 }, at: [42, 20], order: 'angriff', to: [-34, 0] },
         { type: 'spawn', side: 1, units: { schuetzen: 2, moerser: 1 }, at: [40, -24], order: 'angriff', to: [-34, 0] },
       ] },
       { id: 'sturm', when: { type: 'time', at: 420 }, actions: [
@@ -160,15 +160,15 @@ export const THOMA: MissionDef[] = [
     triggers: [
       { id: 'w1', when: { type: 'time', at: 12 }, actions: [
         funk('thoma', 'Da sind sie. Die Wagen bleiben hinten. Wir stehen hier, bis der letzte Hund eingestiegen ist.'),
-        { type: 'spawn', side: 1, units: { schuetzen: 3, panzer: 1 }, at: [58, -6], order: 'angriff', to: [22, 0] },
+        { type: 'spawn', side: 1, units: { schuetzen: 2, panzer: 1 }, at: [58, -6], order: 'angriff', to: [22, 0] },
       ] },
       { id: 'w2', when: { type: 'time', at: 44 }, actions: [
-        { type: 'spawn', side: 1, units: { panzer: 2, schuetzen: 2 }, at: [58, 8], order: 'angriff', to: [22, 0] },
+        { type: 'spawn', side: 1, units: { panzer: 1, schuetzen: 2 }, at: [58, 8], order: 'angriff', to: [22, 0] },
       ] },
       { id: 'ab1', when: { type: 'objective', id: 'eins', status: 'erfuellt' }, actions: [
         { type: 'reveal', objective: 'zwei' }, { type: 'scout', at: [-14, 0], r: 16 },
         funk('thoma', 'Alle drin. Erste Mauer aufgeben, zurück zur zweiten! Und niemand rennt.'),
-        { type: 'spawn', side: 1, units: { panzer: 2, raketen: 1 }, at: [60, 0], order: 'angriff' },
+        { type: 'spawn', side: 1, units: { panzer: 1, raketen: 1 }, at: [60, 0], order: 'angriff' },
       ] },
       { id: 'mauer2', when: { type: 'objective', id: 'zwei', status: 'erfuellt' }, actions: [
         { type: 'reveal', objective: 'halt' },
@@ -177,7 +177,7 @@ export const THOMA: MissionDef[] = [
       ] },
       { id: 'seite', when: { type: 'after', trigger: 'mauer2', seconds: 28 }, actions: [
         funk('thoma', 'Von der Seite auch noch. Der Turm bleibt auf der Straße, der Rest dreht sich um.'),
-        { type: 'spawn', side: 1, units: { schuetzen: 3, moerser: 1 }, at: [36, -36], order: 'angriff', to: [-12, -4] },
+        { type: 'spawn', side: 1, units: { schuetzen: 2, moerser: 1 }, at: [36, -36], order: 'angriff', to: [-12, -4] },
       ] },
       { id: 'ab2', when: { type: 'objective', id: 'halt', status: 'erfuellt' }, actions: [
         { type: 'reveal', objective: 'heim' }, { type: 'ausgang', tag: 'wagen', at: [-64, 0], r: 9 },

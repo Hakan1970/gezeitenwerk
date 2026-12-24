@@ -2,6 +2,7 @@ import type { ChefId, FactionId, SpeakerId } from '../shared/types';
 import { HALMARK } from './halmark';
 import { EPILOG } from './epilog';
 import { KRAHL } from './krahl';
+import { RABENAU } from './rabenau';
 import { SERRANO } from './serrano';
 import { THALVOR } from './thalvor';
 import { THOMA } from './thoma';
@@ -77,6 +78,12 @@ export const GENERALE: ChapterDef[] = [
     intro: 'Ragna Thoma bewacht das Eisentor, den höchsten Pass im Land. Sie hat dort elf Winter verbracht, drei Öfen verschlissen und ein Wachbuch geführt, in dem alles steht, was vorbeikam. Es hat nie jemand hineingesehen. Dann beginnt der Krieg, und auf einmal wollen alle durch ihr Tor.',
     outro: 'Thoma sitzt wieder am Eisentor, neben einem neuen Ofen. Das Wachbuch hat sie dem Ausschuss nicht gegeben, nur gezeigt. Dreimal steht darin ein schwarzer Wagen, der zur gesperrten Winterstrecke abbiegt. Zurückgekommen ist er nie. Am Ende der Zeile hat sie ein Fragezeichen gemacht, das erste in elf Jahren.',
     beweis: { titel: 'Das Wachbuch', text: 'Dritter, neunter und siebenundzwanzigster Tag, jeweils drei Uhr nachts: ein schwarzer Wagen ohne Nummer, Richtung Winterstrecke. Die Strecke ist seit neun Jahren gesperrt. Zurück kam er nie.' },
+  },
+  {
+    id: 'rabenau', player: 'halmark', chef: 'rabenau', title: 'Der Jäger', missions: RABENAU,
+    intro: 'Till Rabenau war Förster, bevor er Soldat wurde, und er sieht darin keinen großen Unterschied. Er führt aus der offenen Tür eines Hubschraubers, friert ohne Klage und liest im Schnee wie andere in der Zeitung. Am sechsten Tag fehlt ihm eine Streife. Sie hat etwas gesehen, das es nicht geben kann.',
+    outro: 'Rabenau hat zwei Fotografien abgegeben und dazu einen Bleistift. Man möge bitte selbst den Schatten nachziehen. Hinter dem Ausschuss hängt jetzt ein Bild vom Rabenkar. Es zeigt eine Felswand, sechs Meter hoch, sauber gemalt. Und zwei Schienen, die daran nicht aufhören.',
+    beweis: { titel: 'Das Luftbild', text: 'Rabenkar, siebenundzwanzigster Tag: Der Schatten der Felswand fällt zur falschen Seite. Es ist ein bemaltes Tor, sechs Meter hoch. Zwei Schienen der Winterstrecke führen hinein.' },
   },
 ];
 /** So viele Beweisstücke gibt es, wenn alle Kommandanten ihre Geschichte haben */
