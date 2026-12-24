@@ -295,7 +295,7 @@ export class Controller {
     this.notify('Alle Laster sind bei der Arbeit.');
   }
   home(): void {
-    const b = this.own(e => e.kind === 'kommando')[0] ?? this.own(e => e.isBuilding && e.kind !== 'haus')[0] ?? this.own(() => true)[0];
+    const b = this.own(e => e.kind === 'kommando')[0] ?? (this.state.mission && !this.mayBuild('kraftwerk') ? this.units()[0] : undefined) ?? this.own(e => e.isBuilding && e.kind !== 'haus')[0] ?? this.own(() => true)[0];
     if (b) this.cam.goTo(b);
   }
   centre(l: Entity[]): void { if (l.length) this.cam.goTo({ x: l.reduce((s, e) => s + e.x, 0) / l.length, z: l.reduce((s, e) => s + e.z, 0) / l.length }); }

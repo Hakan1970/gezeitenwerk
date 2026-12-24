@@ -3,7 +3,7 @@ import type { MissionDef } from './types';
 
 /** Geheime letzte Mission: Alle neun Kommandanten zusammen gegen Wagen 14, in der Nacht vor dem Frieden */
 export const FINALE_MISSION: MissionDef = {
-  id: 'wagen-vierzehn', title: 'Wagen 14', region: 'Haltepunkt 47, vor Sonnenaufgang', mapPos: { x: 44, y: 68 },
+  id: 'wagen-vierzehn', title: 'Wagen 14', region: 'Haltepunkt 47', mapPos: { x: 44, y: 68 },
   teaser: 'Neun Kommandanten, eine Nacht. Fang den zweiten Wagen, bevor er den Krieg neu beginnt.',
   erzaehler: 'Oben auf der Weißen Pfanne stehen ein Tisch, drei Stühle und drei Fahnen. Der Friede ist für elf Uhr bestellt. Sechzig Meter darunter macht jemand Licht in einem Eisenbahnwagen und stellt ein Mikrofon auf.',
   briefing: [

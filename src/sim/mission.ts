@@ -507,6 +507,8 @@ export class MissionRun {
       case 'gerettet': return [this.state.grube?.gerettet ?? 0, c.count];
       // „drei kommen an und keiner bleibt zurück“: gezählt wird die Ankunft
       case 'all': { const an = c.of.find((o) => o.type === 'angekommen'); if (an) return this.count(an); }
+      // „bis zum Ende und keiner entkommt“ lässt sich nicht zählen
+      if (c.of.some((o) => o.type === 'not')) return null;
       return c.of.length === 1 ? this.count(c.of[0]!) : many(c.of.filter((o) => this.test(o)).length, c.of.length);
       default: return null;
     }

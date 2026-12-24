@@ -34,10 +34,11 @@ import { gegner, ich } from '../shared/seite';
 /** Startblick: Basis, sonst die eigene Truppe, sonst die Kartenmitte */
 function lookAt(ctx: UIContext): { x: number; z: number } {
   const st = ctx.game.state, own: Entity[] = [...st.entities.values()].filter(e => e.side === ich);
-  const hq = own.find(e => e.kind === 'kommando') ?? own.find(e => e.isBuilding && e.kind !== 'haus');
+  const hq = own.find(e => e.kind === 'kommando') ?? (st.mission && !st.mission.allowed.buildings.length ? undefined : own.find(e => e.isBuilding && e.kind !== 'haus'));
   if (hq || !own.length) return hq ?? { x: st.map.size / 2, z: st.map.size / 2 };
-  const mid = { x: own.reduce((s, e) => s + e.x, 0) / own.length, z: own.reduce((s, e) => s + e.z, 0) / own.length };
-  return own.reduce((a, b) => (Math.hypot(b.x - mid.x, b.z - mid.z) < Math.hypot(a.x - mid.x, a.z - mid.z) ? b : a));
+  const einheiten = own.filter(e => !e.isBuilding), l = einheiten.length ? einheiten : own;
+  const mid = { x: l.reduce((s, e) => s + e.x, 0) / l.length, z: l.reduce((s, e) => s + e.z, 0) / l.length };
+  return l.reduce((a, b) => (Math.hypot(b.x - mid.x, b.z - mid.z) < Math.hypot(a.x - mid.x, a.z - mid.z) ? b : a));
 }
 
 /** Während einer Zwischensequenz: keine Auswahlringe, keine Bauvorschau */
