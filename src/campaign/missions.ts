@@ -1,9 +1,11 @@
 import type { ChefId, FactionId, SpeakerId } from '../shared/types';
+import { FLINZ } from './flinz';
 import { HALMARK } from './halmark';
 import { EPILOG } from './epilog';
 import { KRAHL } from './krahl';
 import { RABENAU } from './rabenau';
 import { SERRANO } from './serrano';
+import { STAHR } from './stahr';
 import { THALVOR } from './thalvor';
 import { THOMA } from './thoma';
 import type { MissionDef } from './types';
@@ -84,6 +86,18 @@ export const GENERALE: ChapterDef[] = [
     intro: 'Till Rabenau war Förster, bevor er Soldat wurde, und er sieht darin keinen großen Unterschied. Er führt aus der offenen Tür eines Hubschraubers, friert ohne Klage und liest im Schnee wie andere in der Zeitung. Am sechsten Tag fehlt ihm eine Streife. Sie hat etwas gesehen, das es nicht geben kann.',
     outro: 'Rabenau hat zwei Fotografien abgegeben und dazu einen Bleistift. Man möge bitte selbst den Schatten nachziehen. Hinter dem Ausschuss hängt jetzt ein Bild vom Rabenkar. Es zeigt eine Felswand, sechs Meter hoch, sauber gemalt. Und zwei Schienen, die daran nicht aufhören.',
     beweis: { titel: 'Das Luftbild', text: 'Rabenkar, siebenundzwanzigster Tag: Der Schatten der Felswand fällt zur falschen Seite. Es ist ein bemaltes Tor, sechs Meter hoch. Zwei Schienen der Winterstrecke führen hinein.' },
+  },
+  {
+    id: 'stahr', player: 'varnholt', chef: 'stahr', title: 'Der Amboss', missions: STAHR,
+    intro: 'Gerold Stahr hat dreißig Jahre am Schmiedehammer gestanden, bevor man ihm eine Uniform gab. Er baut Panzer, wie andere Tresore bauen, und redet mit ihnen freundlicher als mit den meisten Menschen. An einer Straßensperre findet er ein Stück Glocke im Graben. Und Stahr hört jedem Metall an, woher es kommt.',
+    outro: 'Die Gussform steht jetzt in Stahrs Werkstatt, neben dem Kaffee. Zwei Kerben, zwei Glocken. Die eine hängt im Wagen 13 und läutet hell. Er hat dem Ausschuss vorgesummt, wie die andere klingen muss: einen halben Ton tiefer. Der Schriftführer hat gefragt, wie man das schreibt.',
+    beweis: { titel: 'Die Gussform', text: 'Gießerei Sommerau: zwei Kerben, also zwei Güsse. Die zweite Bahnglocke enthält Blei und klingt einen halben Ton tiefer. Daran lässt sich der zweite Sender erkennen.' },
+  },
+  {
+    id: 'flinz', player: 'varnholt', chef: 'flinz', title: 'Unter Tage', missions: FLINZ,
+    intro: 'Mara Flinz ist Markscheiderin. Sie vermisst Stollen, auch solche, die seit sechzig Jahren keiner mehr betreten hat, und zeichnet Karten, auf die sich alle verlassen. Dem Himmel traut sie nicht. Am achten Tag bebt unter einem leeren Grubenfeld der Boden, und auf keiner ihrer Karten steht, warum.',
+    outro: 'Flinz hat die gefundene Karte neben ihre eigenen gelegt, und sie passt genau. Ein Tunnel vom Rabenkar bis unter den Haltepunkt 47, gebaut im Sommer vor dem Krieg. Sie hat ihn eingezeichnet, mit roter Tinte. Es ist die erste Linie auf ihren Karten, die sie nicht selbst vermessen hat.',
+    beweis: { titel: 'Die Grubenkarte', text: 'Ein Bahntunnel vom Rabenkar bis unter den Haltepunkt 47, gebaut im Sommer vor dem Krieg. In der Ecke steht ein Kürzel der Grubenaufsicht von Varnholt, der Name ist abgeschnitten.' },
   },
 ];
 /** So viele Beweisstücke gibt es, wenn alle Kommandanten ihre Geschichte haben */
