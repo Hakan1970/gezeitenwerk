@@ -224,3 +224,21 @@ it('auf normal gewinnt der Test-Bot mindestens zwei von drei Missionen', async (
   console.log(runs.map((r) => `normal ${r.id}: ${r.won ? 'Sieg' : 'NIEDERLAGE'} nach ${r.time} s, ${r.lost} Verluste`).join('\n'));
   expect(runs.filter((r) => r.won).length).toBeGreaterThanOrEqual(Math.floor((MISSIONS.length * 2) / 3));
 }, 240000);
+
+it('jede Mission ist auf schwer zu schaffen: Der Test-Bot gewinnt spätestens im zwölften Versuch', async () => {
+  const nie: string[] = [];
+  for (const m of MISSIONS) {
+    let versuch = 0;
+    while (versuch < 12 && !playMission(m.id, 'schwer', 2400, false, [], versuch % 2, versuch * 17).won) { versuch++; await luft(); }
+    if (versuch === 12) nie.push(m.id);
+    await luft();
+  }
+  expect(nie).toEqual([]);
+}, 240000);
+
+it('schwer stellt nie weniger Gegner auf als mittel und mittel nie weniger als leicht', () => {
+  for (const m of MISSIONS) {
+    const n = LEVELS.map((difficulty) => new World({ seed: 1, difficulty, mission: m.id, zuschlag: true }).units.filter((u) => u.side === 1).length);
+    expect(n, m.id).toEqual([...n].sort((a, b) => a - b));
+  }
+});

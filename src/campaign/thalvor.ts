@@ -273,7 +273,7 @@ export const THALVOR: MissionDef[] = [
       { speaker: 'kolb', text: 'Den Krieg gab es schon halb. Er hat nur dafür gesorgt, dass keiner mehr zurückfragt. Und ich habe ihm den Wagen angehängt.' },
       { speaker: 'arn', text: 'Und ich habe das Signal gestellt. Fahren Sie nach Quarn, Kolb. Ich telefoniere. Mit meiner eigenen Stimme.' },
     ],
-    par: 330, seed: 14, player: 'thalvor', enemy: 'thalvor', tageszeit: 'nacht', jahreszeit: 'herbst', start: { player: 'keine', enemy: 'keine' }, salt: 0, ai: { on: false },
+    par: 330, seed: 14, player: 'thalvor', enemy: 'thalvor', tageszeit: 'nacht', jahreszeit: 'herbst', start: { player: 'keine', enemy: 'keine' }, salt: 0, zuschlag: { mittel: 0.08, schwer: 0.2 }, ai: { on: false },
     allowed: { buildings: [], units: [] },
     gleise: [{ id: 'nord', ab: 0.36, seite: 1, laenge: 36 }, { id: 'sued', ab: 0.36, richtung: -1, seite: 1, laenge: 36 }],
     weichen: [{ gleis: 'nord', at: [2, -30], r: 9 }, { gleis: 'sued', at: [-1, 30], r: 9 }],

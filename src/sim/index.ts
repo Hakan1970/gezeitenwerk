@@ -8,7 +8,7 @@ export { snapBuild } from './world';
 const MAX_TICKS = 20 * 3600 * 12;
 
 export function createGame(opts: NewGameOptions): Game {
-  return new World(opts);
+  return new World(opts.mission === undefined ? opts : { ...opts, zuschlag: true });
 }
 
 export const createDuell = (opts: NewGameOptions): DuellGame => new World({ ...opts, duell: true, mission: undefined });

@@ -270,6 +270,7 @@ export class World implements Game {
   /** letzter Treffer je Seite, für den Computer */
   readonly alarm: [Alarm, Alarm] = [{ t: NEVER, x: 0, z: 0 }, { t: NEVER, x: 0, z: 0 }];
   readonly difficulty: Difficulty;
+  readonly zuschlag: boolean;
 
   private events: GameEvent[] = [];
   private lastWarn = [NEVER, NEVER];
@@ -316,7 +317,7 @@ export class World implements Game {
   constructor(private readonly opts: NewGameOptions) {
     const def = opts.mission === undefined ? null : missionById(opts.mission);
     if (def === undefined) throw new Error(`Unbekannte Mission: ${opts.mission}`);
-    const seed = def ? def.seed : opts.seed, level = def?.ai.level?.[opts.difficulty] ?? opts.difficulty;
+    const seed = def ? def.seed : opts.seed, level = (opts.zuschlag && opts.difficulty === 'schwer' ? def?.ai.schwer : undefined) ?? def?.ai.level?.[opts.difficulty] ?? opts.difficulty;
     const w = generateMap(seed, def ? def.karte ?? 'paesse' : opts.map, !def && opts.big ? BIG : SMALL, def ? null : RICH[opts.difficulty]);
     if (def?.gleise) legeGleise(w.map, def.gleise, w.salts);
     if (def?.viadukt) graebeTal(w.map, def.viadukt);
@@ -324,7 +325,7 @@ export class World implements Game {
     this.nav = createNav(this.n);
     this.head = new Int32Array(this.cells * this.cells);
     this.track = new Uint8Array(this.n * this.n);
-    this.difficulty = opts.difficulty;
+    this.difficulty = opts.difficulty; this.zuschlag = opts.zuschlag === true;
     this.income = [1, opts.duell ? 1 : INCOME[level]];
     this.starts = w.starts;
     const factions: [FactionId, FactionId] = def ? [def.player, def.enemy] : [opts.player ?? 'halmark', opts.enemy ?? 'varnholt'];

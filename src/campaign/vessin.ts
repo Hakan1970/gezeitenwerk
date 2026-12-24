@@ -278,7 +278,7 @@ export const VESSIN: MissionDef[] = [
       { speaker: 'brandt', text: 'Wagen 13 steht seit sechs Tagen leer auf einem toten Gleis.' },
       { speaker: 'vessin', text: 'Eben. Es hat zweimal geläutet, Herr Oberst. Zwei verschiedene Glocken.' },
     ],
-    par: 300, seed: 7, karte: 'stadt', player: 'halmark', chef: 'vessin', enemy: 'halmark', tageszeit: 'abend', jahreszeit: 'herbst', start: { player: 'keine', enemy: 'keine' }, salt: 0, ai: { on: false },
+    par: 300, seed: 7, karte: 'stadt', player: 'halmark', chef: 'vessin', enemy: 'halmark', tageszeit: 'abend', jahreszeit: 'herbst', start: { player: 'keine', enemy: 'keine' }, salt: 0, zuschlag: { mittel: 0.04, schwer: 0.12 }, ai: { on: false },
     allowed: { buildings: [], units: [] },
     anfang: 'lampen', schluss: 'glocken',
     szenen: [

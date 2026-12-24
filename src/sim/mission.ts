@@ -57,6 +57,8 @@ export class MissionRun {
   private holds = new Map<Condition, { t: number; tick: number }>();
   private spots = new Map<string, Vec2>();
   private counted: Set<string>;
+  /** angesparte Bruchteile einer Einheit für die Zuschläge auf mittel und schwer, siehe strength() */
+  private rest = { mittel: 0, schwer: 0 };
   private beute: Set<string>;
   /** Arbeitssekunden je arbeit-Bedingung und der Schritt, in dem zuletzt gezählt wurde */
   private werk = new Map<Condition, { t: number; tick: number }>();
@@ -667,7 +669,18 @@ export class MissionRun {
   /** Anzahl nach Schwierigkeit; eigene Einheiten, Einzelstücke und einzeln gezählte Marken bleiben, wie sie sind */
   private strength(side: Side, n: number, tag?: string): number {
     if (side === 0 || n <= 1 || (tag !== undefined && this.counted.has(tag))) return n;
-    return Math.max(n, Math.floor(n * FOES[this.w.difficulty] + 0.5));
+    const stufe = this.w.difficulty, neu = this.w.zuschlag ? this.def.zuschlag : undefined, ueblich = (d: Difficulty): number => Math.max(n, Math.floor(n * FOES[d] + 0.5));
+    if (!neu || stufe === 'leicht') return ueblich(stufe);
+    const mittel = neu.mittel === undefined ? ueblich('normal') : n + this.dazu('mittel', n * neu.mittel);
+    if (stufe === 'normal') return mittel;
+    // schwer baut auf mittel auf und ist deshalb nie leichter
+    return neu.schwer === undefined ? Math.max(mittel, ueblich('schwer')) : mittel + this.dazu('schwer', n * neu.schwer);
+  }
+  /** ganze Einheiten aus einem Zuschlag; der Bruchteil wandert in die nächste Gruppe */
+  private dazu(stufe: 'mittel' | 'schwer', mehr: number): number {
+    const summe = this.rest[stufe] + mehr, ganz = Math.floor(summe + 1e-9);
+    this.rest[stufe] = summe - ganz;
+    return ganz;
   }
 
   private act(a: Action): void {

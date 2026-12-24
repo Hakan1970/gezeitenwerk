@@ -23,7 +23,7 @@ export const KRAHL: MissionDef[] = [
       { speaker: 'grat', text: 'Die waren sehr scharf darauf, es wiederzubekommen.' },
       { speaker: 'krahl', text: 'Vierzehn Mann für ein Wrack. Das lohnt sich nicht, wenn es ein Wrack ist. Ich behalte die Teile, Herr Major. Teile reden, man muss sie nur lange genug ansehen.' },
     ],
-    par: 300, seed: 22, player: 'varnholt', chef: 'krahl', enemy: 'thalvor', tageszeit: 'morgen', jahreszeit: 'winter', start: { player: 'keine', enemy: 'keine' }, salt: 0, ai: { on: false },
+    par: 300, seed: 22, player: 'varnholt', chef: 'krahl', enemy: 'thalvor', tageszeit: 'morgen', jahreszeit: 'winter', start: { player: 'keine', enemy: 'keine' }, salt: 0, zuschlag: { mittel: 0.05, schwer: 0.1 }, ai: { on: false },
     allowed: { buildings: [], units: [] },
     anfang: 'feld', schluss: 'filz',
     szenen: [
