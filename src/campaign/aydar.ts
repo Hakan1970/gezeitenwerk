@@ -247,6 +247,7 @@ export const AYDAR: MissionDef[] = [
       { side: 1, kind: 'kaserne', at: [-4, 46], tag: 'filiale', schutz: true },
       { side: 1, kind: 'lage', at: [56, 2], tag: 'kasse', schutz: true },
       { side: 1, kind: 'kraftwerk', at: [66, 18] },
+      { side: 1, kind: 'kraftwerk', at: [66, -14] },
       { side: 1, kind: 'turm', at: [44, 12] },
       { side: 1, kind: 'turm', at: [44, -10] },
       { side: 1, kind: 'schuetzen', at: [-8, -38], count: 2, order: 'posten' },
@@ -255,8 +256,8 @@ export const AYDAR: MissionDef[] = [
       { side: 1, kind: 'panzer', at: [0, 8], count: 1, order: 'posten' },
       { side: 1, kind: 'soeldner', at: [-8, 40], count: 1, order: 'posten' },
       { side: 1, kind: 'raketen', at: [-2, 40], count: 2, order: 'posten' },
-      { side: 1, kind: 'panzer', at: [48, 0], count: 2, order: 'posten' },
-      { side: 1, kind: 'soeldner', at: [50, 6], count: 2, order: 'posten' },
+      { side: 1, kind: 'panzer', at: [48, 0], count: 1, order: 'posten' },
+      { side: 1, kind: 'soeldner', at: [50, 6], count: 1, order: 'posten' },
     ],
     objectives: [
       { id: 'filialen', text: 'Nimm die drei Filialen mit Pionieren ein', done: { type: 'erobert', tag: 'filiale' }, marker: { at: [6, 4], r: 10 } },
