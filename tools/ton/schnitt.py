@@ -19,7 +19,7 @@ def zahlwort(n):
 
 ziffern = lambda t: re.sub(r'\d+', lambda m: zahlwort(int(m[0])) if len(m[0]) < 6 else m[0], re.sub(r'(?<=\d)\.(?=\d)', '', t))
 glatt = lambda t: re.sub('[^a-zäöüß]', '', ziffern(t.lower()))
-gleich = lambda a, b: difflib.SequenceMatcher(None, glatt(a), glatt(b)).ratio()
+gleich = lambda a, b: difflib.SequenceMatcher(None, glatt(a), glatt(b), autojunk=False).ratio()
 
 
 ohr = None
