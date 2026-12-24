@@ -198,7 +198,7 @@ export const STAHR: MissionDef[] = [
       { speaker: 'grat', text: 'Das heißt, man kann sie unterscheiden?' },
       { speaker: 'stahr', text: 'Wagen 13 läutet hell. Der andere läutet dunkel. Und den hellen haben Sie schon, Herr Major.' },
     ],
-    par: 720, seed: 3, karte: 'revier', player: 'varnholt', chef: 'stahr', enemy: 'thalvor', tageszeit: 'abend', jahreszeit: 'herbst', start: { player: 'basis', enemy: 'basis' }, salt: 3600, ai: { on: true, level: { schwer: 'normal' } },
+    par: 720, seed: 3, karte: 'revier', player: 'varnholt', chef: 'stahr', enemy: 'thalvor', tageszeit: 'abend', jahreszeit: 'herbst', start: { player: 'basis', enemy: 'basis' }, salt: 3600, ai: { on: true, level: { normal: 'leicht', schwer: 'normal' } },
     allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'lage', 'schmiede', 'turm', 'stollen'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'sturm', 'brand', 'panzer', 'moerser', 'flak', 'werkstatt', 'bohrer', 'bastion', 'flakburg', 'schlacke', 'lkw'] },
     anfang: 'schornstein', schluss: 'klang',
     szenen: [
@@ -232,7 +232,7 @@ export const STAHR: MissionDef[] = [
       { side: 1, kind: 'schmiede', at: [20, -13], tag: 'giesserei', schutz: true },
       { side: 1, kind: 'schuetzen', at: [10, -14], count: 3, order: 'posten' },
       { side: 1, kind: 'raketen', at: [16, -22], count: 1, order: 'posten' },
-      { side: 1, kind: 'panzer', at: [12, -4], count: 3, order: 'posten' },
+      { side: 1, kind: 'panzer', at: [12, -4], count: 2, order: 'posten' },
       { side: 1, kind: 'soeldner', at: [22, -4], count: 1, order: 'posten' },
       { side: 1, kind: 'raketen', at: [26, -20], count: 2, order: 'posten' },
     ],
@@ -252,7 +252,7 @@ export const STAHR: MissionDef[] = [
       { id: 'drin', when: { type: 'objective', id: 'giesserei', status: 'erfuellt' }, actions: [
         { type: 'reveal', objective: 'form' },
         funk('stahr', 'Wir sind drin. Die Form sitzt fest im Boden. Drei Trupps mit Hebeln, und keiner benutzt Sprengstoff!'),
-        { type: 'spawn', side: 1, units: { panzer: 2, geleit: 2 }, at: [36, -36], order: 'angriff', to: [20, -13] },
+        { type: 'spawn', side: 1, units: { panzer: 1, geleit: 2 }, at: [36, -36], order: 'angriff', to: [20, -13] },
       ] },
       { id: 'gegen', when: { type: 'after', trigger: 'drin', seconds: 40 }, actions: [
         falsch('grat', 'Hier Grat. Stahr, zerschlagen Sie die Form, bevor sie dem Feind in die Hände fällt.'),

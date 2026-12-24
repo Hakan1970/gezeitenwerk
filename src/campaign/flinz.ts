@@ -100,7 +100,7 @@ export const FLINZ: MissionDef[] = [
       { speaker: 'flinz', text: 'Hubschrauber von Thalvor. Die wollen den Schacht zuwerfen. Ich habe zwei Flakburgen und sehr schlechte Laune.' },
     ],
     tips: [
-      'Flakburgen beherrschen den Himmel weit im Umkreis. Stell sie links und rechts vom Schacht auf.',
+      'Flakburgen beherrschen den Himmel weit im Umkreis. Bring sie als Erstes links und rechts neben den Schacht.',
       'Raketentrupps treffen Hubschrauber und Panzer. Halte sie beim Schacht.',
       'Pioniere reparieren auch den Stolleneingang. Lass sie dort stehen.',
     ],
@@ -135,22 +135,23 @@ export const FLINZ: MissionDef[] = [
     ],
     place: [
       { side: 0, kind: 'stollen', at: [-30, 0], tag: 'schacht' },
-      { side: 0, kind: 'flakburg', at: [-24, 8], count: 1 },
-      { side: 0, kind: 'flakburg', at: [-24, -8], count: 1 },
-      { side: 0, kind: 'flak', at: [-32, 10], count: 1 },
-      { side: 0, kind: 'raketen', at: [-22, 2], count: 3 },
-      { side: 0, kind: 'schuetzen', at: [-20, -2], count: 3 },
-      { side: 0, kind: 'panzer', at: [-18, 4], count: 1 },
+      { side: 0, kind: 'flakburg', at: [-58, 12], count: 1 },
+      { side: 0, kind: 'flakburg', at: [-58, -12], count: 1 },
+      { side: 0, kind: 'flak', at: [-60, 4], count: 1 },
+      { side: 0, kind: 'raketen', at: [-56, 4], count: 3 },
+      { side: 0, kind: 'schuetzen', at: [-56, -4], count: 3 },
+      { side: 0, kind: 'panzer', at: [-54, 0], count: 1 },
       { side: 0, kind: 'pioniere', at: [-34, 4], count: 2 },
     ],
     objectives: [
+      { id: 'stellung', text: 'Bring die Truppe zum Schacht', done: { type: 'inZone', at: [-30, 0], r: 13, count: 6 }, marker: { at: [-30, 0], r: 13 } },
       { id: 'halten', text: 'Halte den Schacht, bis alle vierzig oben sind', done: { type: 'time', at: 300 }, fail: { type: 'dead', tag: 'schacht' }, clock: 300, marker: { at: [-30, 0], r: 10 } },
       { id: 'burgen', text: 'Beide Flakburgen überstehen die Nacht', optional: true, done: { type: 'all', of: [{ type: 'objective', id: 'halten', status: 'erfuellt' }, { type: 'have', kind: 'flakburg', count: 2 }] } },
     ],
     triggers: [
-      { id: 'w1', when: { type: 'time', at: 14 }, actions: [
+      { id: 'w1', when: { type: 'time', at: 24 }, actions: [
         funk('flinz', 'Zwei Stück, tief, von Osten. Lasst sie nah heran, dann lohnt es sich.'),
-        { type: 'spawn', side: 1, units: { heli: 3 }, at: [40, 0], order: 'angriff', to: [-30, 0] },
+        { type: 'spawn', side: 1, units: { heli: 2 }, at: [40, 0], order: 'angriff', to: [-30, 0] },
       ] },
       { id: 'w2', when: { type: 'time', at: 60 }, actions: [
         { type: 'spawn', side: 1, units: { heli: 3, geleit: 3 }, at: [40, -34], order: 'angriff', to: [-30, 0] },
@@ -177,7 +178,7 @@ export const FLINZ: MissionDef[] = [
         { type: 'spawn', side: 1, units: { heli: 3, panzer: 2, raketen: 1 }, at: [38, -30], order: 'angriff', to: [-30, 0] },
       ] },
       { id: 'w5', when: { type: 'time', at: 250 }, actions: [
-        { type: 'spawn', side: 1, units: { heli: 4, panzer: 1, geleit: 2 }, at: [40, 6], order: 'angriff', to: [-30, 0] },
+        { type: 'spawn', side: 1, units: { heli: 3, panzer: 1, geleit: 1 }, at: [40, 6], order: 'angriff', to: [-30, 0] },
       ] },
     ],
   },
