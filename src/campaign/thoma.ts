@@ -150,6 +150,8 @@ export const THOMA: MissionDef[] = [
       { side: 0, kind: 'turm', at: [-42, 8] },
       { side: 0, kind: 'kraftwerk', at: [-60, 12] },
     ],
+    // die „Reihe Schlitten“ aus der Anfangsszene; Wracks sperren keinen Weg, ohne Salz gibt es nichts zu bergen
+    wracks: [-13, -8.5, -4, 4, 8.5, 13].map((z) => ({ kind: 'lkw' as const, side: 0 as const, at: [34, z] as [number, number], salz: 0 })),
     objectives: [
       { id: 'eins', text: 'Halte die erste Mauer, bis alle eingestiegen sind', done: { type: 'time', at: 70 }, fail: { type: 'dead', tag: 'wagen', count: 3 }, clock: 70, marker: { at: [24, 0], r: 13 } },
       { id: 'zwei', text: 'Bring drei Wagen hinter die zweite Mauer', hidden: true, done: { type: 'inZone', at: [-20, 0], r: 12, count: 3, tag: 'wagen' }, fail: { type: 'dead', tag: 'wagen', count: 3 }, marker: { at: [-20, 0], r: 12 } },

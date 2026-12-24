@@ -135,8 +135,8 @@ export const FLINZ: MissionDef[] = [
     ],
     place: [
       { side: 0, kind: 'stollen', at: [-30, 0], tag: 'schacht' },
-      { side: 0, kind: 'flakburg', at: [-58, 12], count: 1 },
-      { side: 0, kind: 'flakburg', at: [-58, -12], count: 1 },
+      { side: 0, kind: 'flakburg', at: [-58, 12], count: 1, tag: 'burg' },
+      { side: 0, kind: 'flakburg', at: [-58, -12], count: 1, tag: 'burg' },
       { side: 0, kind: 'flak', at: [-60, 4], count: 1 },
       { side: 0, kind: 'raketen', at: [-56, 4], count: 3 },
       { side: 0, kind: 'schuetzen', at: [-56, -4], count: 3 },
@@ -146,7 +146,7 @@ export const FLINZ: MissionDef[] = [
     objectives: [
       { id: 'stellung', text: 'Bring die Truppe zum Schacht', done: { type: 'inZone', at: [-30, 0], r: 13, count: 6 }, marker: { at: [-30, 0], r: 13 } },
       { id: 'halten', text: 'Halte den Schacht, bis alle vierzig oben sind', done: { type: 'time', at: 300 }, fail: { type: 'dead', tag: 'schacht' }, clock: 300, marker: { at: [-30, 0], r: 10 } },
-      { id: 'burgen', text: 'Beide Flakburgen überstehen die Nacht', optional: true, done: { type: 'all', of: [{ type: 'objective', id: 'halten', status: 'erfuellt' }, { type: 'have', kind: 'flakburg', count: 2 }] } },
+      { id: 'burgen', text: 'Beide Flakburgen überstehen die Nacht', optional: true, done: { type: 'objective', id: 'halten', status: 'erfuellt' }, fail: { type: 'dead', tag: 'burg', count: 1 } },
     ],
     triggers: [
       { id: 'w1', when: { type: 'time', at: 24 }, actions: [

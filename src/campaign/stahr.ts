@@ -31,8 +31,8 @@ export const STAHR: MissionDef[] = [
       {
         id: 'koloss',
         bilder: [
-          { dauer: 6.4, blick: { tag: 'amboss' }, dist: [22, 15], neigung: [14, 12], drehung: [-40, -10] },
-          { dauer: 6.6, blick: { tag: 'amboss' }, nach: [-34, 0], dist: [18, 44], neigung: [14, 26], drehung: [-10, 20] },
+          { dauer: 6.4, blick: { tag: 'amboss' }, dist: [23, 18], neigung: [22, 18], drehung: [116, 100] },
+          { dauer: 6.6, blick: { tag: 'amboss' }, nach: [-34, 0], dist: [18, 44], neigung: [18, 26], drehung: [100, 70] },
         ],
         zeilen: [
           { ab: 0.5, speaker: 'stahr', text: 'Hören Sie das? Zwölf Zylinder, und jeder ist gut gelaunt.' },
@@ -50,7 +50,7 @@ export const STAHR: MissionDef[] = [
     ],
     place: [
       { side: 0, kind: 'bastion', at: [-58, 0], count: 1, tag: 'amboss', zaeh: 1.4 },
-      { side: 0, kind: 'werkstatt', at: [-64, 2], count: 2 },
+      { side: 0, kind: 'werkstatt', at: [-64, 2], count: 2, tag: 'ruest' },
       { side: 0, kind: 'panzer', at: [-54, 5], count: 2 },
       { side: 0, kind: 'schuetzen', at: [-54, -4], count: 3 },
       { side: 0, kind: 'sturm', at: [-56, 8], count: 2 },
@@ -69,7 +69,7 @@ export const STAHR: MissionDef[] = [
       { id: 'eins', text: 'Brich die erste Sperre auf', done: { type: 'hold', at: [-24, 2], r: 10, seconds: 3 }, fail: { type: 'dead', tag: 'amboss' }, marker: { at: [-24, 2], r: 10 } },
       { id: 'zwei', text: 'Brich die zweite Sperre auf', hidden: true, done: { type: 'hold', at: [6, 0], r: 14, seconds: 3 }, fail: { type: 'dead', tag: 'amboss' }, marker: { at: [6, 0], r: 14 } },
       { id: 'durch', text: 'Bring den Amboss bis Grenzfeld', hidden: true, done: { type: 'inZone', at: [52, 0], r: 11, count: 1, tag: 'amboss' }, fail: { type: 'dead', tag: 'amboss' }, marker: { at: [52, 0], r: 11 } },
-      { id: 'heil', text: 'Beide Rüstwagen kommen durch', optional: true, done: { type: 'all', of: [{ type: 'objective', id: 'durch', status: 'erfuellt' }, { type: 'have', kind: 'werkstatt', count: 2 }] } },
+      { id: 'heil', text: 'Beide Rüstwagen kommen durch', optional: true, done: { type: 'objective', id: 'durch', status: 'erfuellt' }, fail: { type: 'dead', tag: 'ruest', count: 1 } },
     ],
     triggers: [
       { id: 'los', when: { type: 'time', at: 1 }, actions: [
