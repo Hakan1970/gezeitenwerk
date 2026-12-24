@@ -141,7 +141,7 @@ export const VARNHOLT: MissionDef[] = [
       { speaker: 'grat', text: 'Unter der Lawine lagen noch einundvierzig. Halmark hat mitgegraben, mit bloßen Händen. Leute, die auf Lampen schießen lassen, graben nicht.' },
       { speaker: 'hedda', text: 'Wer hat dann mit uns geredet?' },
     ],
-    par: 420, seed: 14, player: 'varnholt', enemy: 'halmark', tageszeit: 'nacht', jahreszeit: 'winter', start: { player: 'keine', enemy: 'keine' }, salt: 0, ai: { on: false },
+    par: 420, seed: 14, player: 'varnholt', enemy: 'halmark', tageszeit: 'nacht', jahreszeit: 'winter', start: { player: 'keine', enemy: 'keine' }, salt: 0, zuschlag: { schwer: 0.3 }, ai: { on: false },
     allowed: { buildings: [], units: [] },
     anfang: 'senke', schluss: 'lampe',
     szenen: [
@@ -392,7 +392,7 @@ export const VARNHOLT: MissionDef[] = [
       { speaker: 'hedda', text: 'Vielleicht. Halt die Lampe an, Jaro. Und fahr langsamer, wenn du kannst.' },
       { speaker: 'jaro', text: 'Das kann ich eben nicht. Nächster Halt ist Quarn. Um elf Uhr neunundfünfzig sind wir am Viadukt.' },
     ],
-    par: 480, seed: 29, player: 'varnholt', enemy: 'thalvor', tageszeit: 'nacht', jahreszeit: 'herbst', start: { player: 'keine', enemy: 'keine' }, salt: 0, ai: { on: false },
+    par: 480, seed: 29, player: 'varnholt', enemy: 'thalvor', tageszeit: 'nacht', jahreszeit: 'herbst', start: { player: 'keine', enemy: 'keine' }, salt: 0, zuschlag: { schwer: 0.12 }, ai: { on: false },
     allowed: { buildings: [], units: [] },
     gleise: [{ id: 'tot', ab: 0.82, seite: 1, laenge: 32 }],
     zugbasis: { zug: '904', r: 13, anteil: 0.025 },

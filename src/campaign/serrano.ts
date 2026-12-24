@@ -232,7 +232,7 @@ export const SERRANO: MissionDef[] = [
       { speaker: 'serrano', text: 'Geschwärzt. Mit so dickem Stift, dass man sieht, wie eilig er es hatte.' },
       { speaker: 'arn', text: 'Dann läutet irgendwo noch eine.' },
     ],
-    par: 720, seed: 4, karte: 'stadt', player: 'thalvor', chef: 'serrano', enemy: 'thalvor', tageszeit: 'nacht', jahreszeit: 'herbst', start: { player: 'basis', enemy: 'keine' }, salt: 4200, ai: { on: false },
+    par: 720, seed: 4, karte: 'stadt', player: 'thalvor', chef: 'serrano', enemy: 'thalvor', tageszeit: 'nacht', jahreszeit: 'herbst', start: { player: 'basis', enemy: 'keine' }, salt: 4200, zuschlag: { mittel: 0.08, schwer: 0.14 }, ai: { on: false },
     allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'lage', 'flugplatz', 'turm', 'mast'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'soeldner', 'geleit', 'panzer', 'flak', 'drohne', 'heli', 'abfang', 'raketer', 'jet', 'frachter', 'lkw'] },
     anfang: 'rauch', schluss: 'durchschlag',
     szenen: [

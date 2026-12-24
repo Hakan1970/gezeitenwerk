@@ -205,7 +205,12 @@ export interface MissionDef {
   /** basis: übliche Startbasis; keine: nur, was unter place steht */
   start: { player: 'basis' | 'keine'; enemy: 'basis' | 'keine' };
   salt: number;
-  ai: { on: boolean; level?: Partial<Record<Difficulty, Difficulty>> };
+  ai: { on: boolean; level?: Partial<Record<Difficulty, Difficulty>>; /** Stufe des Computers auf schwer, wenn die Mission mit zuschlag läuft */ schwer?: Difficulty };
+  /**
+   * Eigene Gegnerzahl statt des üblichen Faktors der Stufe, als Anteil der Zahl auf leicht:
+   * mittel kommt auf leicht obendrauf, schwer auf mittel. Was fehlt, bleibt beim üblichen Faktor.
+   */
+  zuschlag?: { mittel?: number; schwer?: number };
   allowed: { buildings: BuildingKind[]; units: UnitKind[] };
   place: Placement[];
   wracks?: WrackDef[];

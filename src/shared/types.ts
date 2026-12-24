@@ -486,6 +486,8 @@ export interface NewGameOptions {
   duell?: boolean;
   /** Ergebnisse früherer Missionen (MissionState.merke) */
   folgen?: string[];
+  /** Mission mit eigener Gegnerzahl (MissionDef.zuschlag). Fehlt in älteren Ständen, die deshalb mit den alten Zahlen weiterlaufen. */
+  zuschlag?: boolean;
 }
 
 /** Was die Bedienung der Darstellung pro Bild mitgibt */

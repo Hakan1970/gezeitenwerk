@@ -109,7 +109,7 @@ export const FLINZ: MissionDef[] = [
       { speaker: 'hedda', text: 'Vom vorigen Sommer? Da war noch gar kein Krieg.' },
       { speaker: 'flinz', text: 'Eben. Da hat jemand sehr früh angefangen, sich zu verstecken.' },
     ],
-    par: 330, seed: 5, player: 'varnholt', chef: 'flinz', enemy: 'thalvor', tageszeit: 'nacht', jahreszeit: 'herbst', start: { player: 'keine', enemy: 'keine' }, salt: 0, ai: { on: false },
+    par: 330, seed: 5, player: 'varnholt', chef: 'flinz', enemy: 'thalvor', tageszeit: 'nacht', jahreszeit: 'herbst', start: { player: 'keine', enemy: 'keine' }, salt: 0, zuschlag: { schwer: 0.18 }, ai: { on: false },
     allowed: { buildings: [], units: [] },
     anfang: 'himmel', schluss: 'schwelle',
     szenen: [

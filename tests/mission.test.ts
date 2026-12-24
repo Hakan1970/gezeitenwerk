@@ -9,7 +9,7 @@ import { mine, run, solidAt } from './helpers';
 
 let count = 0;
 /** Kleine Testmission; ohne weitere Angaben ein Läufer ohne Basis und ein unerreichbares Ziel */
-function mission(part: Partial<MissionDef>, difficulty: Difficulty = 'leicht'): World {
+function mission(part: Partial<MissionDef>, difficulty: Difficulty = 'leicht', zuschlag = false): World {
   const id = `test${count++}`;
   MISSIONS.push({
     id, title: '', region: '', mapPos: { x: 0, y: 0 }, teaser: '', briefing: [], tips: [], debriefing: [], par: 1,
@@ -17,7 +17,7 @@ function mission(part: Partial<MissionDef>, difficulty: Difficulty = 'leicht'): 
     allowed: { buildings: [], units: [] }, place: [{ side: 0, kind: 'spaeher', at: [-60, 0], tag: 'held' }],
     objectives: [{ id: 'nie', text: '', done: { type: 'time', at: 1e6 } }], triggers: [], ...part,
   });
-  return new World({ seed: 999, difficulty, mission: id });
+  return new World({ seed: 999, difficulty, mission: id, zuschlag });
 }
 const goal = (done: Condition, more: Partial<ObjectiveDef> = {}): ObjectiveDef => ({ id: 'ziel', text: '', done, ...more });
 const status = (w: World, id = 'ziel'): string | undefined => w.state.mission!.objectives.find((o) => o.id === id)?.status;
@@ -120,6 +120,19 @@ describe('Schwierigkeit', () => {
     expect(counts('leicht')).toEqual([4, 2, 2, 1, 4, 2, 3, 1]);
     expect(counts('normal')).toEqual([4, 2, 3, 1, 4, 2, 4, 1]);
     expect(counts('schwer')).toEqual([4, 2, 4, 1, 4, 2, 5, 1]);
+  });
+  it('eigene Gegnerzahl: schwer kommt auf mittel obendrauf, Bruchteile wandern in die nächste Gruppe', () => {
+    const zahl = (difficulty: Difficulty, zuschlag: MissionDef['zuschlag'], neu = true): number[] => {
+      const w = mission({ zuschlag, place: [{ side: 0, kind: 'spaeher', at: [-60, 0], count: 4 }, ...(['panzer', 'raketen', 'schuetzen'] as const).map((kind, i) => ({ side: 1 as const, kind, at: [40, i * 15 - 15] as [number, number], count: 2 }))], objectives: [NEVER] }, difficulty, neu);
+      return (['panzer', 'raketen', 'schuetzen'] as const).map((k) => mine(w, 1, k).length);
+    };
+    expect(zahl('leicht', { mittel: 0.25, schwer: 0.25 })).toEqual([2, 2, 2]);
+    expect(zahl('normal', { mittel: 0.25, schwer: 0.25 })).toEqual([2, 3, 2]);
+    expect(zahl('schwer', { mittel: 0.25, schwer: 0.25 })).toEqual([2, 4, 2]);
+    expect(zahl('normal', { schwer: 0.25 })).toEqual([3, 3, 3]);
+    expect(zahl('schwer', { schwer: 0.25 })).toEqual([3, 4, 3]);
+    // ältere Spielstände kennen den Zuschlag nicht
+    expect(zahl('schwer', { mittel: 0, schwer: 0 }, false)).toEqual([4, 4, 4]);
   });
 });
 

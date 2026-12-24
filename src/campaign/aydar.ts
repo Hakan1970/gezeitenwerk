@@ -23,7 +23,7 @@ export const AYDAR: MissionDef[] = [
       { speaker: 'arn', text: 'Niemand will nichts, Aydar.' },
       { speaker: 'aydar', text: 'Sie sagten, sie hätten schon. In bar, das Doppelte. Von einer Kasse, die ich nicht kenne. Und ich kenne alle Kassen.' },
     ],
-    par: 260, seed: 21, player: 'thalvor', chef: 'aydar', enemy: 'halmark', tageszeit: 'morgen', jahreszeit: 'herbst', start: { player: 'keine', enemy: 'keine' }, salt: 0, ai: { on: false },
+    par: 260, seed: 21, player: 'thalvor', chef: 'aydar', enemy: 'halmark', tageszeit: 'morgen', jahreszeit: 'herbst', start: { player: 'keine', enemy: 'keine' }, salt: 0, zuschlag: { schwer: 0.32 }, ai: { on: false },
     allowed: { buildings: [], units: [] },
     anfang: 'kasse', schluss: 'doppelt',
     szenen: [
@@ -111,7 +111,7 @@ export const AYDAR: MissionDef[] = [
       { speaker: 'kolb', text: 'Und die Söldner der Revision?' },
       { speaker: 'aydar', text: 'Verträge über sechzig Tage. Der Krieg soll aber nur dreißig dauern, das weiß bei der Revision jeder. Wozu bezahlt man jemanden für die Zeit danach?' },
     ],
-    par: 300, seed: 5, player: 'thalvor', chef: 'aydar', enemy: 'thalvor', tageszeit: 'abend', jahreszeit: 'herbst', start: { player: 'keine', enemy: 'keine' }, salt: 0, ai: { on: false },
+    par: 300, seed: 5, player: 'thalvor', chef: 'aydar', enemy: 'thalvor', tageszeit: 'abend', jahreszeit: 'herbst', start: { player: 'keine', enemy: 'keine' }, salt: 0, zuschlag: { schwer: 0.38 }, ai: { on: false },
     allowed: { buildings: [], units: [] },
     anfang: 'zwoelf', schluss: 'vertrag',
     szenen: [

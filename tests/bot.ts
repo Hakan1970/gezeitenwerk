@@ -577,10 +577,11 @@ export class Bot {
 }
 
 export interface BotRun { won: boolean; time: number; goals: Record<string, string>; lost: number }
-export function playMission(id: string, difficulty: Difficulty, limit = 2400, idle = false, folgen: string[] = [], wahl = 1): BotRun {
+/** ab: so viele Takte rührt sich der Bot am Anfang nicht; damit läuft dieselbe Mission jedes Mal etwas anders */
+export function playMission(id: string, difficulty: Difficulty, limit = 2400, idle = false, folgen: string[] = [], wahl = 1, ab = 0): BotRun {
   const g = createGame({ seed: 1, difficulty, mission: id, folgen }), bot = new Bot(g);
   bot.wahl = wahl;
-  while (g.state.winner === null && g.state.time < limit - TICK) { g.step(); if (!idle) bot.step(); }
+  while (g.state.winner === null && g.state.time < limit - TICK) { g.step(); if (!idle && g.state.tick > ab) bot.step(); }
   return {
     won: g.state.winner === 0, time: Math.round(g.state.time), lost: g.state.players[0].stats.lost,
     goals: Object.fromEntries(g.state.mission!.objectives.map((o) => [o.id, o.status])),

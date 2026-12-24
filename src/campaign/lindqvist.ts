@@ -23,7 +23,7 @@ export const LINDQVIST: MissionDef[] = [
       { speaker: 'arn', text: 'Was denn?' },
       { speaker: 'lindqvist', text: 'Sie, Frau Direktorin. Sie geben einen Befehl. Jemand hat Ihre Stimme geübt. Elfmal hintereinander, mit Räuspern.' },
     ],
-    par: 260, seed: 15, player: 'thalvor', chef: 'lindqvist', enemy: 'varnholt', tageszeit: 'nacht', jahreszeit: 'herbst', wetter: 'nebel', start: { player: 'keine', enemy: 'keine' }, salt: 0, ai: { on: false },
+    par: 260, seed: 15, player: 'thalvor', chef: 'lindqvist', enemy: 'varnholt', tageszeit: 'nacht', jahreszeit: 'herbst', wetter: 'nebel', start: { player: 'keine', enemy: 'keine' }, salt: 0, zuschlag: { schwer: 0.46 }, ai: { on: false },
     allowed: { buildings: [], units: [] },
     sender: 'sender', anfang: 'kopfhoerer', schluss: 'elfmal',
     szenen: [

@@ -198,7 +198,7 @@ export const STAHR: MissionDef[] = [
       { speaker: 'grat', text: 'Das heißt, man kann sie unterscheiden?' },
       { speaker: 'stahr', text: 'Wagen 13 läutet hell. Der andere läutet dunkel. Und den hellen haben Sie schon, Herr Major.' },
     ],
-    par: 720, seed: 3, karte: 'revier', player: 'varnholt', chef: 'stahr', enemy: 'thalvor', tageszeit: 'abend', jahreszeit: 'herbst', start: { player: 'basis', enemy: 'basis' }, salt: 3600, ai: { on: true, level: { normal: 'leicht', schwer: 'normal' } },
+    par: 720, seed: 3, karte: 'revier', player: 'varnholt', chef: 'stahr', enemy: 'thalvor', tageszeit: 'abend', jahreszeit: 'herbst', start: { player: 'basis', enemy: 'basis' }, salt: 3600, zuschlag: { schwer: 0.25 }, ai: { on: true, level: { normal: 'leicht', schwer: 'normal' }, schwer: 'leicht' },
     allowed: { buildings: ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'lage', 'schmiede', 'turm', 'stollen'], units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'sturm', 'brand', 'panzer', 'moerser', 'flak', 'werkstatt', 'bohrer', 'bastion', 'flakburg', 'schlacke', 'lkw'] },
     anfang: 'schornstein', schluss: 'klang',
     szenen: [
