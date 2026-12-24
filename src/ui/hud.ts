@@ -608,7 +608,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
       if (e.kind === 'laster') gatherer = true;
       if (builder(e)) crew = true;
     }
-    return { eco: build || train || works, grid: build || wired, gather: gatherer && (build || train || works), crew };
+    return { eco: build || train || works, grid: build || wired && me.powerMade > 0, gather: gatherer && (build || train || works), crew };
   }
 
   // ---- Zahlen ----------------------------------------------------------------

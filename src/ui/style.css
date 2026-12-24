@@ -514,7 +514,7 @@ table { border-collapse: collapse; width: 100%; font-size: 15px; } th, td { padd
   /* Auswahl statt kleiner Karte, sonst schiebt sie sich über die Daumenleiste */
   .hud:is([data-low="bld"], [data-low="units"]) .map:not(.big) { visibility: hidden; } .sel:not(.bld) { grid-column: 1 / 3; }
   /* neben den Karten ist nur Platz für einen Alarm */
-  .hud[data-low="bld"] .toasts { grid-column: 1 / -1; } .hud[data-low="bld"] .toast { flex-wrap: wrap; } .hud[data-low="bld"] .toast:not(.alarm) { display: none; }
+  .hud[data-low="bld"] .toasts { grid-column: 1 / -1; } .toast { flex-wrap: wrap; } .toast .ic { display: none; } .toast > span { flex: 1 1 76px; } .hud[data-low="bld"] .toast:not(.alarm) { display: none; }
 }
 /* Quer mit Adressleiste bleiben kaum 300 Pixel Höhe: Daumenleiste in einer Reihe */
 @media (orientation: landscape) and (max-height: 319px) {
