@@ -1,8 +1,10 @@
 import type { ChefId, FactionId, SpeakerId } from '../shared/types';
 import { FLINZ } from './flinz';
 import { HALMARK } from './halmark';
+import { AYDAR } from './aydar';
 import { EPILOG } from './epilog';
 import { KRAHL } from './krahl';
+import { LINDQVIST } from './lindqvist';
 import { RABENAU } from './rabenau';
 import { SERRANO } from './serrano';
 import { STAHR } from './stahr';
@@ -98,6 +100,18 @@ export const GENERALE: ChapterDef[] = [
     intro: 'Mara Flinz ist Markscheiderin. Sie vermisst Stollen, auch solche, die seit sechzig Jahren keiner mehr betreten hat, und zeichnet Karten, auf die sich alle verlassen. Dem Himmel traut sie nicht. Am achten Tag bebt unter einem leeren Grubenfeld der Boden, und auf keiner ihrer Karten steht, warum.',
     outro: 'Flinz hat die gefundene Karte neben ihre eigenen gelegt, und sie passt genau. Ein Tunnel vom Rabenkar bis unter den Haltepunkt 47, gebaut im Sommer vor dem Krieg. Sie hat ihn eingezeichnet, mit roter Tinte. Es ist die erste Linie auf ihren Karten, die sie nicht selbst vermessen hat.',
     beweis: { titel: 'Die Grubenkarte', text: 'Ein Bahntunnel vom Rabenkar bis unter den Haltepunkt 47, gebaut im Sommer vor dem Krieg. In der Ecke steht ein Kürzel der Grubenaufsicht von Varnholt, der Name ist abgeschnitten.' },
+  },
+  {
+    id: 'aydar', player: 'thalvor', chef: 'aydar', title: 'Werkschutz', missions: AYDAR,
+    intro: 'Cem Aydar führt den Werkschutz der Thalvor-Gruppe. Er bezahlt gut, verlangt viel und kennt von jedem seiner Leute den Vornamen und den Kontostand. Am fünften Tag des Krieges wollen vier Männer seinen Lohn nicht haben. Sie sagen, sie hätten schon.',
+    outro: 'Aydar hat dem Ausschuss die Liste vorgelesen, alle hundertvierzig Namen, und danach die Unterschrift. In Tiefenrod hat man sie sofort erkannt. Losch hat den Krieg bestellt. Aber einer hat ihn weiterbezahlt, als er längst vorbei war. Aydar hat allen auf der Liste eine Stelle angeboten. Neunzig haben angenommen.',
+    beweis: { titel: 'Die Lohnliste', text: 'Hundertvierzig Söldner, bezahlt bis Wochen nach Kriegsende. Verwendungszweck: Begleitung Wagen 14. Unterschrieben von Kommissar Weller, der Tiefenrod verkauft hat und seitdem verschwunden ist.' },
+  },
+  {
+    id: 'lindqvist', player: 'thalvor', chef: 'lindqvist', title: 'Rauschen', missions: LINDQVIST,
+    intro: 'Iva Lindqvist sitzt in einem Raum ohne Fenster und hört. Jeder Funkspruch zwischen Halmark und Varnholt geht durch ihre Kopfhörer, und sie erkennt Menschen an der Art, wie sie schweigen. Am siebten Tag hört sie auf vier Frequenzen gar nichts mehr. Das macht sie misstrauischer als jeder Befehl.',
+    outro: 'Lindqvist hat dem Ausschuss das Band vorgespielt. Oberst Brandt saß dabei und hat sich selbst einen Befehl geben hören, der erst in zwei Tagen fällig war. Danach war es lange still. Lindqvist hat die Stille aufgenommen. Sie sagt, sie sei sehr aufschlussreich gewesen.',
+    beweis: { titel: 'Das Band von übermorgen', text: 'Ein fertiger Funkspruch mit Oberst Brandts Stimme, datiert auf den Tag der Friedensunterschrift am Haltepunkt 47: „Alle Geschütze auf den Haltepunkt. Feuer.“' },
   },
 ];
 /** So viele Beweisstücke gibt es, wenn alle Kommandanten ihre Geschichte haben */

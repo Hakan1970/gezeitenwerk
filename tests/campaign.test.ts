@@ -36,7 +36,7 @@ it('eigene Kampagnen der Kommandanten: drei Missionen, ihr Können und ein Bewei
     expect(c.missions).toHaveLength(3);
     for (const m of c.missions) {
       expect([m.player, m.chef]).toEqual([c.player, c.chef]);
-      if (!['achtzehn-uhr', 'luftfracht', 'zweite-ausfertigung'].includes(m.id)) expect(m.enemy).not.toBe(m.player);
+      if (!['achtzehn-uhr', 'luftfracht', 'zweite-ausfertigung', 'kuendigung', 'lohnliste', 'sendeschluss'].includes(m.id)) expect(m.enemy).not.toBe(m.player);
       const w = start(m);
       expect(w.state.chefs).toEqual([c.chef, null]);
     }
