@@ -1,4 +1,4 @@
-import { ALLE, BEWEISE, CHAPTERS, GENERALE } from '../campaign/missions';
+import { ALLE, BEWEISE, CHAPTERS, FINALE, GENERALE } from '../campaign/missions';
 import { EPILOG } from '../campaign/epilog';
 import { ERZAEHLER } from '../campaign/sprechtext';
 import { CHEFS, chefsOf, FACTIONS } from '../shared/data';
@@ -8,7 +8,7 @@ import { attr, cls, h, mmss } from './dom';
 import { handText, handWidth, ring } from './hand';
 import { icon } from './icons';
 import { portrait } from './portraits';
-import { allesGeschafft, beweise, chapterOf, currentMission, doneIn, finished, introSeen, lastChapter, lockOf, medals, sawIntro } from './progress';
+import { allesGeschafft, beweise, chapterOf, currentMission, doneIn, finaleOffen, finished, introSeen, lastChapter, lockOf, medals, sawIntro } from './progress';
 import { medalRow, screen, type Nav, type Route } from './screen';
 import { flag, sicon } from './screen-icons';
 
@@ -33,12 +33,14 @@ export function toMission(id: string): Route {
 const schlussszene = (): Route => ({ s: 'game', mode: 'kampagne', opts: { seed: EPILOG.seed, difficulty: 'leicht', player: EPILOG.player, enemy: EPILOG.enemy, mission: EPILOG.id } });
 
 /** Akte der Beweisstücke: ein Feld je Kommandant, gefundene lassen sich aufklappen */
-function akte(): HTMLElement {
+function akte(zumFinale: () => void): HTMLElement {
   const da = beweise();
   return h('section', { class: 'akte' }, h('h3', {}, 'Beweisstücke', h('span', {}, `${da.length} von ${BEWEISE}`)),
     h('span', { class: 'pips', 'aria-hidden': 'true' }, ...Array.from({ length: BEWEISE }, (_, i) => h('i', { class: i < da.length ? 'on' : '' }))),
     da.length ? null : h('p', { class: 'soft' }, 'Jeder Kommandant findet am Ende seiner Geschichte ein Stück. Zusammen ergeben sie etwas, das in keiner der drei Kampagnen steht.'),
-    ...da.map(c => h('details', {}, h('summary', {}, c.beweis!.titel), h('p', { class: 'soft' }, c.beweis!.text))));
+    ...da.map(c => h('details', {}, h('summary', {}, c.beweis!.titel), h('p', { class: 'soft' }, c.beweis!.text))),
+    finaleOffen() ? h('button', { type: 'button', class: 'btn prime', click: zumFinale }, h('span', {}, `Letzte Mission: ${FINALE.title}`), sicon('weiter'))
+      : da.length ? h('p', { class: 'soft' }, da.length === BEWEISE - 1 ? 'Noch ein Stück, dann ist das Bild vollständig.' : `Noch ${BEWEISE - da.length} Stücke, dann ist das Bild vollständig.`) : null);
 }
 
 export function buildCampaign(nav: Nav, r: Extract<Route, { s: 'campaign' }>): HTMLElement {
@@ -46,7 +48,7 @@ export function buildCampaign(nav: Nav, r: Extract<Route, { s: 'campaign' }>): H
   const open = (id: string) => nav.go(toMission(id));
 
   function draw(): void {
-    const ch = ALLE.find(c => c.id === r.chapter) ?? lastChapter(), own = FACTIONS[ch.player];
+    const gewollt = ALLE.find(c => c.id === r.chapter) ?? lastChapter(), ch = gewollt === FINALE && !finaleOffen() ? CHAPTERS[0]! : gewollt, own = FACTIONS[ch.player];
     r.chapter = ch.id;
     let sel = ch.missions.find(m => m.id === r.mission) ?? currentMission(ch);
     [...tabs.children].forEach((t, i) => { const on = CHAPTERS[i]!.player === ch.player; t.setAttribute('aria-selected', String(on)); (t as HTMLElement).tabIndex = on ? 0 : -1; });
@@ -76,14 +78,14 @@ export function buildCampaign(nav: Nav, r: Extract<Route, { s: 'campaign' }>): H
     const mark = () => ch.missions.forEach((m, i) => { const on = m === sel; cls(nodes[i]!, 'on', on); cls(rows[i]!, 'on', on); attr(rows[i]!.firstElementChild!, 'aria-expanded', String(on)); attr(nodes[i]!, 'aria-pressed', String(on)); });
     mark();
     // Hauptgeschichte des Volks oder die eigene Geschichte eines Kommandanten
-    const wechsel = (id: string) => { r.chapter = id; r.mission = undefined; draw(); stage.querySelector<HTMLElement>('.wer [aria-pressed="true"]')?.focus({ preventScroll: true }); };
+    const wechsel = (id: string) => { r.chapter = id; r.mission = undefined; draw(); stage.querySelector<HTMLElement>('.wer [aria-pressed="true"], .mis.on .btn')?.focus({ preventScroll: true }); };
     const person = (face: Element, name: string, c: (typeof ALLE)[number] | undefined) => h('button', { type: 'button', disabled: !c, 'aria-pressed': String(c === ch), click: () => c && wechsel(c.id) },
       face, h('span', {}, h('b', {}, name), h('span', {}, c ? (finished(c) ? 'Geschafft' : `${doneIn(c)} von ${c.missions.length}`) : 'Folgt später')));
     const wer = h('div', { class: 'wer', role: 'group', 'aria-label': 'Geschichte wählen' }, person(flag(ch.player), 'Hauptkampagne', CHAPTERS.find(c => c.player === ch.player)),
       ...[...chefsOf(ch.player)].map(id => ({ id, c: GENERALE.find(g => g.chef === id) })).sort((a, b) => Number(!a.c) - Number(!b.c)).map(({ id, c }) => person(portrait(id), CHEFS[id].name, c)));
     const chef = ch.chef && CHEFS[ch.chef];
     stage.replaceChildren(wer,
-      h('div', { class: 'camp-w' }, h('h2', {}, ch.title), chef ? h('p', {}, h('b', {}, `${chef.name}, „${chef.beiname}“.`), ` ${chef.info} ${[...chef.plus, ...chef.minus].join('. ')}.`) : h('p', {}, h('b', {}, own.style), ` ${own.info}`)),
+      h('div', { class: 'camp-w' }, h('h2', {}, ch.title), chef ? h('p', {}, h('b', {}, `${chef.name}, „${chef.beiname}“.`), ` ${chef.info} ${[...chef.plus, ...chef.minus].join('. ')}.`) : ch === FINALE ? h('p', {}, 'Alle neun Beweisstücke liegen auf dem Tisch. In dieser Mission kämpfen alle Kommandanten zusammen.') : h('p', {}, h('b', {}, own.style), ` ${own.info}`)),
       h('div', { class: 'sheet-p paper' },
         h('p', { class: 'print' }, h('b', {}, `Lagekarte ${own.name}`), h('span', {}, 'Höhen in Metern')),
         h('div', { class: 'chart' }, pic, ...nodes)),
@@ -91,8 +93,8 @@ export function buildCampaign(nav: Nav, r: Extract<Route, { s: 'campaign' }>): H
         h('div', { class: 'row tales' },
           h('button', { type: 'button', class: 'btn quiet', click: () => nav.go({ s: 'story', chapter: ch.id, part: 'intro' }) }, icon('buch'), h('span', {}, 'Einleitung lesen')),
           finished(ch) ? h('button', { type: 'button', class: 'btn quiet', click: () => nav.go({ s: 'story', chapter: ch.id, part: 'outro' }) }, icon('buch'), h('span', {}, 'Ausgang lesen')) : null,
-          !chef && allesGeschafft() ? h('button', { type: 'button', class: 'btn prime', click: () => nav.go(schlussszene()) }, h('span', {}, 'Schlussszene ansehen'), sicon('weiter')) : null),
-        akte()));
+          !chef && ch !== FINALE && allesGeschafft() ? h('button', { type: 'button', class: 'btn prime', click: () => nav.go(schlussszene()) }, h('span', {}, 'Schlussszene ansehen'), sicon('weiter')) : null),
+        akte(() => wechsel(FINALE.id))));
   }
   CHAPTERS.forEach((c, i) => {
     const n = doneIn(c), all = c.missions.length, t = h('button', {
@@ -109,11 +111,11 @@ export function buildCampaign(nav: Nav, r: Extract<Route, { s: 'campaign' }>): H
 
 /** Einleitung oder Ausgang einer Kampagne als eigene Seite */
 export function buildStory(nav: Nav, r: Extract<Route, { s: 'story' }>): HTMLElement {
-  const ch = ALLE.find(c => c.id === r.chapter) ?? CHAPTERS[0]!, first = ch.missions[0]!, ids = ch.missions.map(m => m.id), wen = (c: typeof ch) => (c.chef ? CHEFS[c.chef].name : FACTIONS[c.player].name), name = wen(ch);
+  const ch = ALLE.find(c => c.id === r.chapter) ?? CHAPTERS[0]!, first = ch.missions[0]!, ids = ch.missions.map(m => m.id), wen = (c: typeof ch) => (c === FINALE ? c.title : c.chef ? CHEFS[c.chef].name : FACTIONS[c.player].name), name = wen(ch);
   const intro = r.part === 'intro', begin = intro && lockOf(first.id) === 'offen';
   // Nach dem Ende bietet sich die erste Seite an, die man noch nicht zu Ende gespielt hat
-  const next = intro ? undefined : (ch.chef ? GENERALE : CHAPTERS).find(c => c !== ch && !finished(c));
-  const ende = !intro && !ch.chef && allesGeschafft(), fund = intro ? undefined : ch.beweis;
+  const next = intro || ch === FINALE ? undefined : ch.chef && finaleOffen() && !finished(FINALE) ? FINALE : (ch.chef ? GENERALE : CHAPTERS).find(c => c !== ch && !finished(c));
+  const ende = !intro && !ch.chef && ch !== FINALE && allesGeschafft(), fund = intro ? undefined : ch.beweis;
   const pic = h('div', { class: 'story-p', 'aria-hidden': 'true' });
   pic.innerHTML = chartSvg(frameFor(ids), { ids, done: intro ? 0 : ids.length });
   nav.sound.tell(ERZAEHLER, intro ? ch.intro : ch.outro);
@@ -124,7 +126,7 @@ export function buildStory(nav: Nav, r: Extract<Route, { s: 'story' }>): HTMLEle
     else if (next) nav.path({ s: 'campaign', chapter: next.id });
     else nav.back();
   };
-  return screen(nav, ch.chef ? name : intro ? `Kampagne ${name}` : `Kampagne ${name} abgeschlossen`, 'story', [h('div', { class: 'story-c paper', style: `--c:${FACTIONS[ch.player].color}` }, pic, h('div', { class: 'story-t' }, h('h2', {}, ch.chef ? portrait(ch.chef) : flag(ch.player), h('span', {}, ch.title)), h('p', {}, intro ? ch.intro : ch.outro),
+  return screen(nav, ch.chef || ch === FINALE ? name : intro ? `Kampagne ${name}` : `Kampagne ${name} abgeschlossen`, 'story', [h('div', { class: 'story-c paper', style: `--c:${FACTIONS[ch.player].color}` }, pic, h('div', { class: 'story-t' }, h('h2', {}, ch.chef ? portrait(ch.chef) : flag(ch.player), h('span', {}, ch.title)), h('p', {}, intro ? ch.intro : ch.outro),
     fund ? h('div', { class: 'fund' }, h('span', {}, `Beweisstück ${beweise().length} von ${BEWEISE}`), h('b', {}, fund.titel), h('p', {}, fund.text)) : null,
     h('button', { type: 'button', class: 'btn prime big', click: on }, h('span', {}, begin ? 'Zum ersten Briefing' : ende ? 'Zur Schlussszene' : next ? `Weiter mit ${wen(next)}` : 'Zur Karte'), sicon('weiter'))))]);
 }

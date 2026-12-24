@@ -1,4 +1,4 @@
-import { ALLE, CHAPTERS, GENERALE, MISSIONS, missionById, type ChapterDef } from '../campaign/missions';
+import { ALLE, BEWEISE, CHAPTERS, FINALE, GENERALE, MISSIONS, missionById, type ChapterDef } from '../campaign/missions';
 import { EPILOG } from '../campaign/epilog';
 import type { MissionDef } from '../campaign/types';
 import type { MissionState } from '../shared/types';
@@ -30,7 +30,8 @@ export const anyProgress = (): boolean => Object.keys(progress.missions).length 
 export type MissionLock = 'gesperrt' | 'offen' | 'geschafft';
 export function lockOf(id: string): MissionLock {
   if (progress.missions[id]) return 'geschafft';
-  const ms = chapterOf(id).missions, i = ms.findIndex(m => m.id === id);
+  const c = chapterOf(id), ms = c.missions, i = ms.findIndex(m => m.id === id);
+  if (c === FINALE && !finaleOffen()) return 'gesperrt';
   return i <= 0 || progress.missions[ms[i - 1]!.id] ? 'offen' : 'gesperrt';
 }
 export const doneIn = (c: ChapterDef): number => c.missions.filter(m => progress.missions[m.id]).length;
@@ -39,6 +40,8 @@ export const finished = (c: ChapterDef): boolean => c.missions.length > 0 && don
 export const allesGeschafft = (): boolean => CHAPTERS.every(finished);
 /** Geschichten der Kommandanten, deren Beweisstück gefunden ist */
 export const beweise = (): ChapterDef[] => GENERALE.filter(finished);
+/** alle Beweisstücke gefunden: Die geheime letzte Mission ist frei */
+export const finaleOffen = (): boolean => beweise().length >= BEWEISE;
 /** zuletzt gespielte Kampagne, sonst die erste */
 export const lastChapter = (): ChapterDef => ALLE.find(c => c.id === progress.last) ?? CHAPTERS[0]!;
 /** merkt sich die Kampagne, zu der diese Mission gehört */

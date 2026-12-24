@@ -1,4 +1,5 @@
 import type { ChefId, FactionId, SpeakerId } from '../shared/types';
+import { FINALE_MISSION } from './finale';
 import { FLINZ } from './flinz';
 import { HALMARK } from './halmark';
 import { AYDAR } from './aydar';
@@ -116,7 +117,13 @@ export const GENERALE: ChapterDef[] = [
 ];
 /** So viele Beweisstücke gibt es, wenn alle Kommandanten ihre Geschichte haben */
 export const BEWEISE = 9;
-export const ALLE: ChapterDef[] = [...CHAPTERS, ...GENERALE];
+/** Geheime letzte Mission: erscheint erst, wenn alle Beweisstücke gefunden sind */
+export const FINALE: ChapterDef = {
+  id: 'wagen-14', player: 'halmark', title: 'Wagen 14', missions: [FINALE_MISSION],
+  intro: 'Neun Beweisstücke liegen auf einem Tisch, und um den Tisch sitzen neun Leute, die sich noch vor sechs Wochen beschossen haben. Es gab zwei Sender. Es gab zwei Wagen. Der zweite steht in einem Tunnel unter dem Haltepunkt 47, er läutet dunkel, und er gehört einem Mann, der sehr freundlich grüßt. Übermorgen wird dort oben der Friede unterschrieben.',
+  outro: 'Der Friede wurde um elf Uhr unterschrieben, mit sechs Minuten Verspätung, weil ein Füller nicht schrieb. Niemand hat von der Nacht davor erzählt. Im Bahnmuseum stehen heute zwei schwarze Wagen nebeneinander, dreizehn und vierzehn. In jedem hängt eine Glocke, eine hell, eine dunkel. Kinder dürfen daran läuten. Es passiert nichts, wenn man es tut. Genau darum ging es.',
+};
+export const ALLE: ChapterDef[] = [...CHAPTERS, ...GENERALE, FINALE];
 
 /** alle Missionen in Spielreihenfolge */
 export const MISSIONS: MissionDef[] = ALLE.flatMap((c) => c.missions);

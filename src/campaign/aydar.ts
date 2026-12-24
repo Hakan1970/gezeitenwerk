@@ -54,10 +54,10 @@ export const AYDAR: MissionDef[] = [
       { side: 0, kind: 'soeldner', at: [-56, -4], count: 2 },
       { side: 0, kind: 'schuetzen', at: [-58, 6], count: 1 },
       { side: 1, kind: 'schuetzen', at: [-38, 30], count: 2, order: 'posten' },
-      { side: 1, kind: 'spaeher', at: [-34, 26], count: 2, order: 'posten' },
-      { side: 1, kind: 'schuetzen', at: [0, 2], count: 3, order: 'posten' },
-      { side: 1, kind: 'raketen', at: [4, -4], count: 2, order: 'posten' },
-      { side: 1, kind: 'panzer', at: [32, -20], count: 3, order: 'posten' },
+      { side: 1, kind: 'spaeher', at: [-34, 26], count: 1, order: 'posten' },
+      { side: 1, kind: 'schuetzen', at: [0, 2], count: 2, order: 'posten' },
+      { side: 1, kind: 'raketen', at: [4, -4], count: 1, order: 'posten' },
+      { side: 1, kind: 'panzer', at: [32, -20], count: 2, order: 'posten' },
       { side: 1, kind: 'jaeger', at: [40, -26], count: 1, order: 'posten' },
       { side: 1, kind: 'schuetzen', at: [36, -30], count: 2, order: 'posten' },
     ],
@@ -78,7 +78,7 @@ export const AYDAR: MissionDef[] = [
         funk('aydar', 'Unterschreiben, abzählen, danke. Der Westposten kommt mit. Weiter zur Mitte.'),
       ] },
       { id: 'raub', when: { type: 'after', trigger: 'eins', seconds: 18 }, actions: [
-        { type: 'spawn', side: 1, units: { spaeher: 3, schuetzen: 2 }, at: [-10, 52], order: 'angriff' },
+        { type: 'spawn', side: 1, units: { spaeher: 2, schuetzen: 1 }, at: [-10, 52], order: 'angriff' },
       ] },
       { id: 'zwei', when: { type: 'objective', id: 'p2', status: 'erfuellt' }, actions: [
         { type: 'reveal', objective: 'p3' }, { type: 'scout', at: [36, -26], r: 10 },
@@ -87,7 +87,7 @@ export const AYDAR: MissionDef[] = [
         funk('aydar', 'Frau Direktorin streicht vieles, aber nie am Zahltag. Und sie läutet nicht dazu. Weiter.'),
       ] },
       { id: 'raub2', when: { type: 'after', trigger: 'zwei', seconds: 20 }, actions: [
-        { type: 'spawn', side: 1, units: { spaeher: 2, panzer: 2 }, at: [50, 30], order: 'angriff' },
+        { type: 'spawn', side: 1, units: { spaeher: 2, panzer: 1 }, at: [50, 30], order: 'angriff' },
       ] },
     ],
   },
