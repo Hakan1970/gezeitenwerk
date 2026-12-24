@@ -102,6 +102,24 @@ describe('Weiße Lampen: Stollen freiräumen', () => {
   });
 });
 
+describe('Die letzte Schicht: ohne Pioniere geht es nicht weiter', () => {
+  const leute = (w: World) => w.units.filter((u) => u.side === 0 && u.kind === 'pioniere' && !u.dead);
+  it('sind alle Pioniere gefallen, kommen einmal zwei neue; fallen auch die, ist die Mission verloren', () => {
+    const w = start(missionById('letzte-schicht')!);
+    w.step();
+    while (w.state.mission!.szene) { w.command(0, { type: 'weiter' }); w.step(); }
+    run(w, 3);
+    expect(leute(w)).toHaveLength(2);
+    for (const u of leute(w)) w.kill(u, 1);
+    run(w, 1);
+    expect(leute(w)).toHaveLength(2);
+    expect(w.state.winner).toBeNull();
+    for (const u of leute(w)) w.kill(u, 1);
+    run(w, 1);
+    expect(w.state.winner).toBe(1);
+  });
+});
+
 describe.each(MISSIONS.map((m) => [m.id, m] as const))('Mission %s', (_, m) => {
   it('verweist nur auf vorhandene Ziele, Auslöser und Marken', () => {
     const goals = m.objectives.map((o) => o.id), triggers = m.triggers.map((t) => t.id), acts = [...m.triggers.flatMap((t) => t.actions), ...(m.szenen ?? []).flatMap((s) => s.aktionen ?? [])];

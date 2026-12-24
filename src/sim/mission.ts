@@ -1,6 +1,6 @@
 import { atan2, hypot } from '../shared/mathe';
 import type { BuildingKind, Difficulty, FactionId, Kind, Last, MissionState, ObjectiveState, Side, UnitKind, Vec2 } from '../shared/types';
-import { TICK, isUnitKind } from '../shared/data';
+import { TICK, isUnitKind, madeAt } from '../shared/data';
 import type { Action, Bild, Blick, Condition, MissionDef, ObjectiveDef, Spot, Szene, WrackDef } from '../campaign/types';
 import { wagenOrt } from '../shared/gleise';
 import { SMALL, TILE, uv } from './map';
@@ -452,10 +452,18 @@ export class MissionRun {
 
   private lost(): boolean {
     if (this.goals.some((g) => !g.state.optional && g.state.status === 'gescheitert')) return true;
-    const mine = (es: Ent[]): boolean => es.some((e) => e.side === 0);
-    if (this.def.start.player === 'basis') return !mine(this.w.buildings);
+    const bauten = this.w.buildings.filter((e) => e.side === 0), truppe = this.truppe().some(([u]) => u.side === 0);
+    // Ein übernommenes Missionsgebäude, das nichts ausbilden kann, ist keine Basis: Allein damit ginge es nie zu Ende
+    const basis = bauten.some((e) => !e.beute || this.state.allowed.units.some((k) => madeAt(k, e.kind)));
+    if (this.def.start.player === 'basis') return !basis && !(bauten.length > 0 && truppe);
     // Ohne Startbasis zählen die Einheiten; eine unterwegs gegründete Basis hält die Mission am Leben, solange sie ausbilden darf
-    return !mine(this.w.units) && !(this.state.allowed.units.length > 0 && mine(this.w.buildings));
+    return !truppe && !(this.state.allowed.units.length > 0 && basis);
+  }
+
+  /** Alle Einheiten mit ihrem Standort, auch die in Häusern und Fahrzeugen: Die stehen nicht in der Liste der Welt */
+  private truppe(): [Ent, Ent][] {
+    const an = (o: Ent): [Ent, Ent][] => o.riders.map((u) => [u, o]);
+    return [...this.w.units.flatMap((u): [Ent, Ent][] => [[u, u], ...an(u)]), ...this.w.buildings.flatMap(an)];
   }
 
   private list(): void { this.state.objectives = this.goals.filter((g) => g.known && !g.fort).map((g) => g.state); }
@@ -614,8 +622,8 @@ export class MissionRun {
   private owned(c: Condition & { type: 'have' }): number {
     const { kind, side = 0 } = c, p = c.at && this.spot(c.at), r = c.r ?? 14;
     let n = 0;
-    for (const e of isUnitKind(kind) ? this.w.units : this.w.buildings) {
-      if (e.side === side && e.kind === kind && e.progress >= 1 && (!p || hypot(e.x - p.x, e.z - p.z) <= r)) n++;
+    for (const [e, ort] of isUnitKind(kind) ? this.truppe() : this.w.buildings.map((b): [Ent, Ent] => [b, b])) {
+      if (e.side === side && e.kind === kind && e.progress >= 1 && (!p || hypot(ort.x - p.x, ort.z - p.z) <= r)) n++;
     }
     return n;
   }
