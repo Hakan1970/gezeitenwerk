@@ -124,8 +124,7 @@ describe('Superwaffen: Wirkung und Gegenmittel', () => {
 
 describe('Superwaffen: Computer und Spielstand', () => {
   it.each(VOLK)('der Computer von %s baut und benutzt seine', (f) => {
-    // je nach Verlauf fällt die Partie vorher: über 32 Startwerte setzt Thalvor sie in rund 60 % der Partien ein
-    const used = [1, 2, 3, 4, 5, 6, 7, 8].some((seed) => (duel(f, f === 'halmark' ? 'varnholt' : 'halmark', seed).powers[superOf(f)] ?? 0) > 0);
+    const used = [1, 2, 3, 4].some((seed) => (duel(f, f === 'halmark' ? 'varnholt' : 'halmark', seed).powers[superOf(f)] ?? 0) > 0);
     expect(used).toBe(true);
   }, 60000);
   it('Truppen des Computers räumen die Bahn des Steinschlags', () => {

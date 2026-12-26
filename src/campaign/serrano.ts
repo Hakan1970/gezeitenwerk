@@ -54,7 +54,7 @@ export const SERRANO: MissionDef[] = [
       },
     ],
     place: [
-      { side: 0, kind: 'transport', at: [-62, 0], count: 3, tag: 'fracht', zaeh: 2.8 },
+      { side: 0, kind: 'transport', at: [-62, 0], count: 3, tag: 'fracht', zaeh: 2.2 },
       { side: 0, kind: 'heli', at: [-58, -8], count: 2 },
       { side: 1, kind: 'schuetzen', at: [-30, -18], count: 2, order: 'posten' },
       { side: 1, kind: 'flak', at: [-6, -30], count: 1, order: 'posten' },
@@ -67,10 +67,10 @@ export const SERRANO: MissionDef[] = [
       { side: 1, kind: 'schuetzen', at: [54, 10], count: 1, order: 'streife', route: [[50, 22], [44, -4]] },
     ],
     objectives: [
-      { id: 'nord', text: 'Liefere Öl zum Nordposten', done: { type: 'arbeit', kind: 'transport', at: [-30, -56], r: 11, seconds: 30 }, fail: { type: 'any', of: [{ type: 'time', at: 100 }, { type: 'dead', tag: 'fracht' }] }, clock: 100, marker: { at: [-30, -56], r: 11 } },
-      { id: 'sued', text: 'Liefere Brot zum Südposten', hidden: true, done: { type: 'arbeit', kind: 'transport', at: [14, 60], r: 11, seconds: 30 }, fail: { type: 'any', of: [{ type: 'time', at: 230 }, { type: 'dead', tag: 'fracht' }] }, clock: 230, marker: { at: [14, 60], r: 11 } },
-      { id: 'ost', text: 'Liefere Batterien zum Ostposten', hidden: true, done: { type: 'arbeit', kind: 'transport', at: [60, -4], r: 11, seconds: 30 }, fail: { type: 'any', of: [{ type: 'time', at: 380 }, { type: 'dead', tag: 'fracht' }] }, clock: 380, marker: { at: [60, -4], r: 11 } },
-      { id: 'heim', text: 'Bring die verweigerte Kiste zurück zum Startplatz', hidden: true, done: { type: 'arbeit', kind: 'transport', at: [-60, 0], r: 11, seconds: 4 }, fail: { type: 'dead', tag: 'fracht' }, marker: { at: [-60, 0], r: 11 } },
+      { id: 'nord', text: 'Liefere Öl zum Nordposten', done: { type: 'arbeit', kind: 'transport', at: [-30, -56], r: 8, seconds: 30 }, fail: { type: 'any', of: [{ type: 'time', at: 100 }, { type: 'dead', tag: 'fracht' }] }, clock: 100, marker: { at: [-30, -56], r: 8 } },
+      { id: 'sued', text: 'Liefere Brot zum Südposten', hidden: true, done: { type: 'arbeit', kind: 'transport', at: [14, 60], r: 8, seconds: 30 }, fail: { type: 'any', of: [{ type: 'time', at: 230 }, { type: 'dead', tag: 'fracht' }] }, clock: 230, marker: { at: [14, 60], r: 8 } },
+      { id: 'ost', text: 'Liefere Batterien zum Ostposten', hidden: true, done: { type: 'arbeit', kind: 'transport', at: [60, -4], r: 8, seconds: 30 }, fail: { type: 'any', of: [{ type: 'time', at: 380 }, { type: 'dead', tag: 'fracht' }] }, clock: 380, marker: { at: [60, -4], r: 8 } },
+      { id: 'heim', text: 'Bring die verweigerte Kiste zurück zum Startplatz', hidden: true, done: { type: 'arbeit', kind: 'transport', at: [-60, 0], r: 9, seconds: 4 }, fail: { type: 'dead', tag: 'fracht' }, marker: { at: [-60, 0], r: 9 } },
       { id: 'heil', text: 'Alle drei Transporthubschrauber kommen heim', optional: true, done: { type: 'objective', id: 'heim', status: 'erfuellt' }, fail: { type: 'dead', tag: 'fracht', count: 1 } },
     ],
     triggers: [

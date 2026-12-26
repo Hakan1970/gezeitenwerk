@@ -164,8 +164,6 @@ export const dirAngle = (dir: number): number => (dir * Math.PI) / 2;
 
 /** kommando zuletzt: teuer, aber so lässt sich eine zweite Basis gründen */
 export const BUILD_ORDER: BuildingKind[] = ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'lage', 'turm', 'bunker', 'minen', 'stollen', 'mast', 'flugplatz', 'hubplatz', 'geschuetz', 'schmiede', 'kommando', 'blockwerk', 'grubenkopf', 'schwarmhof'];
-/** Hubschrauber brauchen mehr Platz als ihr Rumpf: halber Abstand, bei dem Rotoren und Heck einander nicht berühren. Radius bleibt für Treffer und Reichweite. */
-export const LUFTRAUM: Partial<Record<Kind, number>> = { heli: 3.35, transport: 3.45, kundschafter: 2.8 };
 /** Reiseflughöhe in Metern, nur für Darstellung und Bedienung; die Regeln kennen nur Entity.alt */
 export const liftOf = (e: { kind?: Kind; alt?: number }): number => (e.alt ?? 0) * (!e.kind || !isUnitKind(e.kind) || UNITS[e.kind].armor !== 'luft' ? 0 : isJet(e.kind) ? 8.5 : e.kind === 'drohne' || e.kind === 'kundschafter' ? 7 : 6);
 export const isUnitKind = (k: Kind): k is UnitKind => k in UNITS;
@@ -438,4 +436,4 @@ export const costOf = (f: FactionId, k: UnitKind, rabatt = 1, chef: ChefId | nul
 };
 
 /** Bei jeder Änderung an Regeln, Werten, Karten oder Missionen erhöhen: alte Spielstände passen dann nicht mehr. */
-export const SAVE_VERSION = 30;
+export const SAVE_VERSION = 29;
