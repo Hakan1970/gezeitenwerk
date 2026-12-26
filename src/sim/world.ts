@@ -4,7 +4,7 @@ import type {
   NewGameOptions, PlayerState, SaltNode, SaveGame, SuperId, Side, TechId, UnitKind, Vec2, Wreck,
 } from '../shared/types';
 import {
-  AUSTREIBEN, AUSTREIBEN_RUHE, AUSTREIBEN_SPERRE, BUNKER_DICHT, KAPER_HP, KAPER_ZEIT, kaperbar, AIR_REPAIR, FIRE_FAHRZEUG, FIRE_GEBAEUDE, FIRE_SECONDS, FIRE_TRUPP, MARK_BONUS, MINES, MINE_REACH, MINE_SHELL, SIEGE_FROM, SIEGE_MAX, SIEGE_STEP, STOER_DAMAGE, AUSBAU, dirAngle, BUILDINGS, EIGEN, CAPTURE_CREW, CAPTURE_TIME, EXTRA_BUILDER, FACTIONS, POWERS, HARD_YIELD, PADS, RELOAD, JETS, isJet, FLUG_SALZ, FLUG_PAUSE, WERFER_SALVE, WERFER_PAUSE, CHEFS, unitsOf, madeAt, SEATS, GARRISON_HIT, SALT_REGROW, SAVE_VERSION, START_BUILDERS, START_SALT, STEALTH_SIGHT, TICK, UNITS, UNIT_CAP, WRECK_SECONDS, WRECK_SHARE,
+  LUFTRAUM, AUSTREIBEN, AUSTREIBEN_RUHE, AUSTREIBEN_SPERRE, BUNKER_DICHT, KAPER_HP, KAPER_ZEIT, kaperbar, AIR_REPAIR, FIRE_FAHRZEUG, FIRE_GEBAEUDE, FIRE_SECONDS, FIRE_TRUPP, MARK_BONUS, MINES, MINE_REACH, MINE_SHELL, SIEGE_FROM, SIEGE_MAX, SIEGE_STEP, STOER_DAMAGE, AUSBAU, dirAngle, BUILDINGS, EIGEN, CAPTURE_CREW, CAPTURE_TIME, EXTRA_BUILDER, FACTIONS, POWERS, HARD_YIELD, PADS, RELOAD, JETS, isJet, FLUG_SALZ, FLUG_PAUSE, WERFER_SALVE, WERFER_PAUSE, CHEFS, unitsOf, madeAt, SEATS, GARRISON_HIT, SALT_REGROW, SAVE_VERSION, START_BUILDERS, START_SALT, STEALTH_SIGHT, TICK, UNITS, UNIT_CAP, WRECK_SECONDS, WRECK_SHARE,
   RANK_AT, RANK_BONUS, RICH, RANK_REGEN, TECHS, TECH_COST, TECH_IDS, TECH_TIME, boostOf, costOf, defOf, isUnitKind, techOf, buildsKind, isSonderbau, type Boost, type UnitDef, type WeaponDef,
 } from '../shared/data';
 import { missionById } from '../campaign/missions';
@@ -203,6 +203,10 @@ const VORSPRUNG = 3, BREMSE = 0.6;
 const HARVEST_RATE = 5, SLOTS = 8;
 /** so weit laufen Pioniere von selbst zu Beschädigten */
 const MEND_WALK = 15;
+/** Abstand der Mittelpunkte, ab dem sich zwei Einheiten berühren; zwei Hubschrauber halten den ihrer Rotoren */
+const naechste = (a: { kind: Kind; radius: number }, b: { kind: Kind; radius: number }): number => { const p = LUFTRAUM[a.kind], q = LUFTRAUM[b.kind]; return p && q ? p + q : a.radius + b.radius; };
+/** halber Platz in der Aufstellung einer Gruppe */
+const raum = (u: Ent): number => LUFTRAUM[u.kind] ?? u.radius;
 /** Arbeitsabstand eines Baufahrzeugs ab Rand der Grundfläche */
 const BUILD_REACH = 3.2;
 /** Bergen: Abstand zum Wrack, Salz je Sekunde und Umkreis, in dem danach das nächste an die Reihe kommt */
@@ -553,22 +557,22 @@ export class World implements Game {
 
   /** Mission: Einheit auf die nächste freie, vom Hauptgebiet aus erreichbare Stelle setzen, ohne andere zu überlappen */
   placeUnit(kind: UnitKind, side: Side, x: number, z: number): Ent {
-    const p = this.platz(x, z, UNITS[kind].radius);
+    const p = this.platz(x, z, { kind, radius: UNITS[kind].radius });
     return this.addUnit(kind, side, p.x, p.z);
   }
   /** Mission: Einheit ohne Fahrt an einen anderen Ort stellen */
   setze(u: Ent, x: number, z: number): void {
-    const p = this.platz(x, z, u.radius);
+    const p = this.platz(x, z, u);
     u.x = u.px = u.ox = p.x; u.z = u.pz = u.oz = p.z;
   }
   /** nächste freie Stelle, die mit dem Rest der Karte verbunden ist */
-  private platz(x: number, z: number, r: number): Vec2 {
+  private platz(x: number, z: number, u: { kind: Kind; radius: number }): Vec2 {
     const main = this.nav.mainComp();
     for (let k = 0; k < 300; k++) {
       const a = k * 2.399963, d = Math.sqrt(k) * 1.2;
       const px = this.clamp(x + sin(a) * d), pz = this.clamp(z + cos(a) * d), t = tileIndex(this.state.map, px, pz);
       if (this.nav.solid[t] || this.nav.comp[t] !== main) continue;
-      if (this.units.some((o) => !o.dead && hypot(o.x - px, o.z - pz) < o.radius + r + 0.25)) continue;
+      if (this.units.some((o) => !o.dead && hypot(o.x - px, o.z - pz) < naechste(o, u) + 0.25)) continue;
       return { x: px, z: pz };
     }
     const t = this.nav.nearestFree(x, z, main);
@@ -1107,7 +1111,7 @@ export class World implements Game {
             if (j <= i || j >= units.length) continue;
             const b = units[j]!;
             if ((a.air || b.air) && !(this.rotor(a) && this.rotor(b))) continue;
-            const r = a.radius + b.radius;
+            const r = naechste(a, b);
             let dx = b.x - a.x, dz = b.z - a.z;
             const d2 = dx * dx + dz * dz;
             if (a.side !== b.side && a.trupp !== b.trupp && (a.trupp ? this.crush(b, a) : this.crush(a, b))) continue;
@@ -2408,20 +2412,20 @@ export class World implements Game {
   }
 
   /** Freier Standplatz in der Nähe: nicht im Fels und nicht dort, wo schon jemand steht oder hinwill */
-  private freeSpot(x: number, z: number, u: Ent, taken: { x: number; z: number; r: number }[], group?: Set<number>): Vec2 {
+  private freeSpot(x: number, z: number, u: Ent, taken: { x: number; z: number; u: Ent }[], group?: Set<number>): Vec2 {
     const comp = u.air ? -1 : this.nav.comp[this.nav.nearestFree(u.x, u.z)]!;
-    for (let k = 0, n = u.radius > 2 ? 240 : 90; k < n; k++) {
+    for (let k = 0, n = raum(u) > 2 ? 240 : 90; k < n; k++) {
       const a = k * 2.399963, d = Math.sqrt(k) * 1.35;
       const px = this.clamp(x + sin(a) * d), pz = this.clamp(z + cos(a) * d);
       const t = tileIndex(this.state.map, px, pz);
       if (!u.air && (this.nav.solid[t] || this.nav.comp[t] !== comp)) continue;
       let ok = true;
-      for (const o of taken) if (hypot(o.x - px, o.z - pz) < o.r + u.radius + 0.25) { ok = false; break; }
+      for (const o of taken) if (hypot(o.x - px, o.z - pz) < naechste(o.u, u) + 0.25) { ok = false; break; }
       if (ok) for (let i = 0; i < this.units.length; i++) {
         const o = this.units[i]!;
         if (o === u || o.side !== u.side || o.air !== u.air || o.kind === 'laster' || (group && group.has(o.id))) continue;
         const ax = o.walking ? o.dx : o.x, az = o.walking ? o.dz : o.z;
-        if (Math.abs(ax - px) < 4 && hypot(ax - px, az - pz) < o.radius + u.radius + 0.25) { ok = false; break; }
+        if (Math.abs(ax - px) < 8 && hypot(ax - px, az - pz) < naechste(o, u) + 0.25) { ok = false; break; }
       }
       if (ok) return { x: px, z: pz };
     }
@@ -2791,26 +2795,26 @@ export class World implements Game {
     const rows = Math.ceil(us.length / cols);
     const group = new Set(us.map((u) => u.id));
     const main = us.filter((u) => u.speed < FAST_SPEED), pace = attack && main.length ? Math.max(...main.map((u) => u.speed)) : Infinity;
-    const taken: { x: number; z: number; r: number }[] = [];
+    const taken: { x: number; z: number; u: Ent }[] = [];
     const zug = us.length > 1 && !air.length ? ++this.zuege : 0;
     let back = 0;
     const depth: number[] = [];
     for (let r = 0; r < rows; r++) {
       let m = 0;
-      for (const u of us.slice(r * cols, (r + 1) * cols)) m = Math.max(m, u.radius);
+      for (const u of us.slice(r * cols, (r + 1) * cols)) m = Math.max(m, raum(u));
       depth.push(back + m); back += m * 2 + 0.5;
     }
     for (let r = 0; r < rows; r++) {
       const row = us.slice(r * cols, (r + 1) * cols);
       row.sort((a, b) => (a.x * -fz + a.z * fx) - (b.x * -fz + b.z * fx) || a.id - b.id);
       let width = -0.5;
-      for (const u of row) width += u.radius * 2 + 0.5;
+      for (const u of row) width += raum(u) * 2 + 0.5;
       let side = -width / 2;
       for (const u of row) {
-        const lat = us.length === 1 ? 0 : side + u.radius, lon = us.length === 1 ? 0 : back / 2 - depth[r]!;
-        side += u.radius * 2 + 0.5;
+        const lat = us.length === 1 ? 0 : side + raum(u), lon = us.length === 1 ? 0 : back / 2 - depth[r]!;
+        side += raum(u) * 2 + 0.5;
         const s = this.freeSpot(x - fz * lat + fx * lon, z + fx * lat + fz * lon, u, taken, group);
-        taken.push({ x: s.x, z: s.z, r: u.radius });
+        taken.push({ x: s.x, z: s.z, u });
         u.order = attack && u.kind !== 'laster' && u.kind !== 'bauwagen' ? Order.AttackMove : Order.Move;
         u.state = 'move'; u.targetId = null; u.goal = s; u.hold = false; u.pace = pace; u.zug = zug; u.takt = 1; u.jobs = [];
         u.firing = u.chasing = false; u.repath = 0;
