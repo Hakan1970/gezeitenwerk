@@ -224,7 +224,7 @@ export function machineMaterial(sh: Shared, soldat = false): THREE.MeshPhongMate
         if (vMask.w > .19) { float q = fract((vMask.w - .2) * 45. + vTint.w);
           diffuseColor.rgb *= mix(mix(1.35, .35, smoothstep(.5 - w, .5 + w, abs(q * 2. - 1.))), .8, smoothstep(.4, 1., w)); }`}`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (vTint.w < -.5) normal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));')
-      .replace('#include <specularmap_fragment>', 'float specularStrength = vMask.z * 1.1 + gLk * step(2.5, gVk) * .12;')
+      .replace('#include <specularmap_fragment>', 'float specularStrength = vMask.z * (vMask.z > .83 ? .4 : 1.1) + gLk * step(2.5, gVk) * .12;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(1., .43, .11) * uFenster * step(abs(vMask.z - .77), .004) * step(gVk, 3.5) * step(-.5, vTint.w) * (.7 + .5 * gD.r);\ntotalEmissiveRadiance += gVk > 3.5 ? vec3(1.6, .28, .04) * smoothstep(.60, .74, gD.g) * step(vTint.w, 1.5) * vTint.w * (1. - smoothstep(.4, 2.2, vLP.y)) : diffuseColor.rgb * vMask.y * max(vTint.w, 0.) * 1.5;' + (soldat ? '' : `\nif (gVk < 3.5 && abs(vMask.w - ${SCHEINWERFER}) < .003) totalEmissiveRadiance += vec3(3.2, 2.5, 1.5) * gwLicht;`))
       .replace('/*POST*/', /* glsl */ `
         vec3 gN = inverseTransformDirection(normal, viewMatrix);
@@ -232,6 +232,8 @@ export function machineMaterial(sh: Shared, soldat = false): THREE.MeshPhongMate
         vec3 gR = reflect(-gV, gN);
         vec3 gSky = mix(vec3(.55,.30,.17), vec3(.62,.78,.92), smoothstep(-.25, .7, gR.y));
         gl_FragColor.rgb += gSky * diffuseColor.rgb * vMask.z * .45 * uGlanz;
+        // Scheiben von Fahrzeugen und Hubschraubern (KANZEL) spiegeln den Himmel, statt wie Fenster zu leuchten
+        if (gVk < 3.5) gl_FragColor.rgb += mix(vec3(.05, .07, .1), vec3(.42, .62, .85), smoothstep(-.1, .8, gR.y)) * step(abs(vMask.z - .86), .004) * (.07 + .3 * pow(1. - max(dot(gN, gV), 0.), 2.)) * uGlanz;
         gl_FragColor.rgb += vec3(.55,.62,.72) * pow(1. - max(dot(gN, gV), 0.), 3.) * ${soldat ? '.10' : '.07'} * (2.6 - 1.6 * uGlanz); // nachts hebt der helle Saum Einheiten vom Boden ab
         ${soldat ? `// getarnt: heller, kühler Saum. Der Körper bleibt ganz, sonst sieht man die eigenen Leute nicht (die gegnerischen zeichnet niemand)
         if (vTint.w > 1.5) gl_FragColor.rgb = gl_FragColor.rgb * 1.12 + vec3(.03, .07, .08) + vec3(.35, .75, .85) * pow(1. - max(dot(gN, gV), 0.), 2.) * (.55 + .15 * sin(uTime * 2.4 + vWP.y * 3.));` : ''}`);

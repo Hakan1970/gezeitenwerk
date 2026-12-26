@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Geo, ball, box, cyl, rng, torus, type Mat } from './geo';
-import { DARK, GLAS, GUMMI, HOLZ, LACK, LACK2, LAMPE, LOCH, SCHEIN, STAHL, TEAM, WAFFE } from './units';
+import { DARK, GLAS, KANZEL, GUMMI, HOLZ, LACK, LACK2, LAMPE, LOCH, SCHEIN, STAHL, TEAM, WAFFE } from './units';
 
 /* Fluggeräte und Spezialfahrzeuge der drei Völker samt den Gebäuden, aus denen sie kommen. Blick nach +z, Einheit Meter. */
 export type LuftPart = 'schirm' | 'abfang' | 'raketer' | 'frachter' | 'transport' | 'kundschafter';
@@ -36,7 +36,7 @@ function luft(r: Partial<Record<NeuPart, THREE.BufferGeometry>>): void {
   { // Abfangjäger: Nadel mit einem Triebwerk, kleine Flügel weit hinten, Entenflügel vorn, ein hohes Leitwerk
     const g = new Geo();
     g.add(box(0.5, 0.5, 3.4, 0.17, 0.85, 0.9), HELL, 0, 0.95, -0.35); g.add(cyl(0.015, 0.25, 2.0, 9), HELL, 0, 0.95, 2.3, PI / 2); g.add(cyl(0.015, 0.09, 0.7, 7), DARK, 0, 0.95, 3.15, PI / 2);
-    g.add(box(0.36, 0.32, 1.1, 0.13, 0.65, 0.6), GLAS, 0, 1.24, 0.95); g.add(box(0.24, 0.2, 2.0, 0.06, 0.7, 0.9), HELL, 0, 1.22, -0.6);
+    g.add(box(0.36, 0.32, 1.1, 0.13, 0.65, 0.6), KANZEL, 0, 1.24, 0.95); g.add(box(0.24, 0.2, 2.0, 0.06, 0.7, 0.9), HELL, 0, 1.22, -0.6);
     for (const s of LR) {
       g.add(box(0.2, 0.36, 1.3, 0.05), LACK2, s * 0.32, 0.92, 0); g.add(box(0.17, 0.3, 0.04, 0), LOCH, s * 0.32, 0.92, 0.66);
       platte(g, HELL, s, [[0.24, 0.1], [1.75, -1.55], [1.75, -2.0], [0.24, -1.75]], 0.98, 0.07); platte(g, TEAM, s, [[1.15, -0.88], [1.78, -1.57], [1.78, -2.02], [1.15, -1.93]], 0.995, 0.1);
@@ -48,7 +48,7 @@ function luft(r: Partial<Record<NeuPart, THREE.BufferGeometry>>): void {
   { // Raketenflieger: gedrungen, gerade Flügel, zwei Triebwerke auf dem Rücken, dicke Raketenkörbe
     const g = new Geo();
     g.add(box(0.8, 0.78, 3.6, 0.2, 0.82, 0.92), LACK, 0, 1.0, -0.1); g.add(ball(0.39, 9, 6), LACK2, 0, 0.98, 1.75, 0, 0, 0, 1, 0.95, 1.5); g.beam(WAFFE, 0, 0.75, 1.9, 0, 0.75, 2.55, 0.06, 0.06, 6);
-    g.add(box(0.6, 0.5, 1.0, 0.16, 0.7, 0.62), GLAS, 0, 1.48, 0.95); g.add(box(4.5, 0.13, 0.95, 0.04), LACK, 0, 0.92, 0.05);
+    g.add(box(0.6, 0.5, 1.0, 0.16, 0.7, 0.62), KANZEL, 0, 1.48, 0.95); g.add(box(4.5, 0.13, 0.95, 0.04), LACK, 0, 0.92, 0.05);
     for (const s of LR) {
       g.add(box(0.75, 0.15, 0.97, 0.03), TEAM, s * 1.9, 0.925, 0.05);
       g.add(cyl(0.3, 0.26, 1.35, 10), LACK2, s * 0.52, 1.56, -0.95, PI / 2); g.add(cyl(0.24, 0.24, 0.04, 10), LOCH, s * 0.52, 1.56, -0.26, PI / 2); g.add(cyl(0.2, 0.2, 0.05, 10), TRIEB, s * 0.52, 1.56, -1.64, PI / 2);
@@ -60,25 +60,25 @@ function luft(r: Partial<Record<NeuPart, THREE.BufferGeometry>>): void {
   }
   { // Frachtflugzeug: dicker Rumpf, Flügel obenauf, T-Leitwerk, Laderampe am Heck (Propeller extra)
     const g = new Geo();
-    g.add(box(1.45, 1.4, 3.9, 0.38, 0.86, 0.96), HELL, 0, 1.2, 0.15); g.add(ball(0.68, 10, 6), HELL, 0, 1.14, 2.1, 0, 0, 0, 1, 0.95, 1.05); g.add(box(1.0, 0.36, 0.5, 0.1, 0.8, 0.6), GLAS, 0, 1.58, 2.24, 0.35);
+    g.add(box(1.45, 1.4, 3.9, 0.38, 0.86, 0.96), HELL, 0, 1.2, 0.15); g.add(ball(0.68, 10, 6), HELL, 0, 1.14, 2.1, 0, 0, 0, 1, 0.95, 1.05); g.add(box(1.0, 0.36, 0.5, 0.1, 0.8, 0.6), KANZEL, 0, 1.58, 2.24, 0.35);
     g.add(box(1.1, 0.8, 1.7, 0.2, 0.6, 0.7), HELL, 0, 1.5, -2.2, -0.2); g.add(box(1.0, 0.08, 1.3, 0), LACK2, 0, 0.9, -2.2, -0.42); g.add(box(1.47, 0.24, 3.0, 0.02), TEAM, 0, 1.12, 0);
     g.add(box(5.6, 0.16, 1.05, 0.05), HELL, 0, 1.98, 0.3); g.add(box(1.0, 0.2, 1.3, 0.05), HELL, 0, 1.92, 0.3);
     for (const s of LR) {
       g.add(box(0.8, 0.18, 1.07, 0.03), TEAM, s * 2.4, 1.985, 0.3); g.add(cyl(0.22, 0.26, 1.35, 9), LACK2, s * 1.5, 1.85, 0.75, PI / 2); g.add(ball(0.13, 6, 4), WARN, s * 1.5, 1.85, 1.5);
       g.add(box(0.3, 0.42, 1.2, 0.08), LACK2, s * 0.78, 0.5, -0.1); for (const z of [-0.4, 0.2]) g.add(cyl(0.2, 0.2, 0.14, 8), GUMMI, s * 0.85, 0.2, z, 0, 0, PI / 2);
-      for (let i = 0; i < 4; i++) g.add(box(0.04, 0.2, 0.2, 0), GLAS, s * 0.69, 1.55, 1.1 - i * 0.55);
+      for (let i = 0; i < 4; i++) g.add(box(0.04, 0.2, 0.2, 0), KANZEL, s * 0.69, 1.55, 1.1 - i * 0.55);
     }
     g.add(box(0.12, 1.4, 0.95, 0.03, 1, 0.75), TEAM, 0, 2.4, -2.75, -0.25); g.add(box(2.4, 0.09, 0.6, 0.02), HELL, 0, 3.06, -2.95); bein(g, 0, 1.75, 0.17);
     r.frachter = g.build(0);
   }
   { // Transporthubschrauber: langer Kasten mit Rampe, zwei Rotortürme hintereinander (Rotoren extra)
     const g = new Geo();
-    g.add(box(1.5, 1.45, 4.6, 0.26, 0.86, 0.97), LACK, 0, 1.18, -0.1); g.add(box(1.3, 1.0, 0.8, 0.26, 0.8, 0.6), LACK, 0, 1.0, 2.4); g.add(box(1.16, 0.6, 0.55, 0.12, 0.76, 0.6), GLAS, 0, 1.45, 2.36, 0.25);
+    g.add(box(1.5, 1.45, 4.6, 0.26, 0.86, 0.97), LACK, 0, 1.18, -0.1); g.add(box(1.3, 1.0, 0.8, 0.26, 0.8, 0.6), LACK, 0, 1.0, 2.4); g.add(box(1.16, 0.6, 0.55, 0.12, 0.76, 0.6), KANZEL, 0, 1.45, 2.36, 0.25);
     g.add(box(0.6, 0.55, 1.0, 0.12, 0.7, 0.75), LACK2, 0, 2.05, 1.75); g.add(box(0.7, 1.35, 1.2, 0.14, 0.7, 0.72), TEAM, 0, 2.3, -2.1); g.add(box(1.52, 0.2, 2.6, 0.02), TEAM, 0, 1.35, 0.2);
     for (const z of [1.75, -2.1]) g.add(cyl(0.1, 0.14, 0.4, 7), DARK, 0, z > 0 ? 2.42 : 3.1, z);
     for (const s of LR) {
       g.add(cyl(0.22, 0.24, 1.1, 9), LACK2, s * 0.52, 2.08, -2.0, PI / 2); g.add(cyl(0.17, 0.17, 0.04, 8), LOCH, s * 0.52, 2.08, -1.43, PI / 2); g.add(box(0.3, 0.4, 3.0, 0.12), LACK2, s * 0.8, 0.62, -0.3);
-      for (let i = 0; i < 4; i++) g.add(cyl(0.14, 0.14, 0.04, 8), GLAS, s * 0.73, 1.62, 0.7 - i * 0.6, 0, 0, PI / 2);
+      for (let i = 0; i < 4; i++) g.add(cyl(0.14, 0.14, 0.04, 8), KANZEL, s * 0.73, 1.62, 0.7 - i * 0.6, 0, 0, PI / 2);
       g.add(box(0.06, 0.85, 0.7, 0), LOCH, s * 0.75, 1.3, 1.45); g.beam(WAFFE, s * 0.7, 1.15, 1.45, s * 1.4, 1.1, 1.6, 0.05, 0.04, 5); // Türschütze
       for (const z of [1.1, -1.6]) { g.add(cyl(0.2, 0.2, 0.16, 8), GUMMI, s * 0.82, 0.2, z, 0, 0, PI / 2); }
     }
@@ -87,7 +87,7 @@ function luft(r: Partial<Record<NeuPart, THREE.BufferGeometry>>): void {
   }
   { // Aufklärungshubschrauber: Glaskugel, offener Gitterausleger, Kufen, Kamerakugel über dem Rotor
     const g = new Geo();
-    g.add(ball(0.72, 11, 8), GLAS, 0, 1.05, 0.75, 0, 0, 0, 0.95, 0.95, 1.1); g.add(box(0.8, 0.8, 1.0, 0.16, 0.8, 0.8), LACK, 0, 1.1, -0.1); g.add(box(0.85, 0.12, 1.5, 0.03), TEAM, 0, 0.6, 0.55); g.add(box(0.1, 0.8, 0.08, 0), LACK, 0, 1.25, 1.42, -0.5);
+    g.add(ball(0.72, 11, 8), KANZEL, 0, 1.05, 0.75, 0, 0, 0, 0.95, 0.95, 1.1); g.add(box(0.8, 0.8, 1.0, 0.16, 0.8, 0.8), LACK, 0, 1.1, -0.1); g.add(box(0.85, 0.12, 1.5, 0.03), TEAM, 0, 0.6, 0.55); g.add(box(0.1, 0.8, 0.08, 0), LACK, 0, 1.25, 1.42, -0.5);
     g.add(box(0.6, 0.4, 0.7, 0.06), DARK, 0, 1.6, -0.25);
     const e: [number, number][] = [[-0.26, 1.0], [0.26, 1.0], [0, 1.45]]; // Dreigurtträger
     for (const [x, y] of e) g.beam(STAHL, x, y, -0.5, x * 0.4, 1.28 + (y - 1.2) * 0.35, -3.0, 0.045, 0.03, 4);
@@ -102,7 +102,7 @@ function luft(r: Partial<Record<NeuPart, THREE.BufferGeometry>>): void {
 function schwer(r: Partial<Record<NeuPart, THREE.BufferGeometry>>): void {
   { // Belagerungsgeschütz: lange flache Lafette mit Erdsporn, offene Wiege darauf, Granaten am Heck (Ketten, Rohr extra)
     const g = new Geo();
-    g.add(box(1.7, 0.6, 5.2, 0.12), LACK2, 0, 0.78, 0); g.add(box(2.6, 0.18, 5.0, 0.04), LACK, 0, 1.15, 0); g.add(box(1.5, 0.75, 0.95, 0.1, 0.86, 0.72), LACK, -0.45, 1.6, 2.0); g.add(box(1.2, 0.34, 0.06, 0), GLAS, -0.45, 1.72, 2.46, -0.2);
+    g.add(box(1.7, 0.6, 5.2, 0.12), LACK2, 0, 0.78, 0); g.add(box(2.6, 0.18, 5.0, 0.04), LACK, 0, 1.15, 0); g.add(box(1.5, 0.75, 0.95, 0.1, 0.86, 0.72), LACK, -0.45, 1.6, 2.0); g.add(box(1.2, 0.34, 0.06, 0), KANZEL, -0.45, 1.72, 2.46, -0.2);
     g.add(box(2.7, 0.75, 0.2, 0.03), STAHL, 0, 0.55, -3.0, 0.35); for (const s of LR) { g.beam(DARK, s * 0.8, 1.1, -2.3, s * 0.8, 0.7, -2.95, 0.1, 0.08, 5); g.add(box(0.05, 0.2, 3.4, 0), TEAM, s * 1.32, 1.12, -0.2); g.add(box(0.2, 0.15, 0.06, 0), SCHEIN, s * 0.95, 1.3, 2.52); }
     for (let i = 0; i < 3; i++) { g.add(cyl(0.16, 0.16, 0.65, 8), { c: '#6d6a45', metal: 0.2 }, 0.45 + i * 0.36, 1.42, -2.2, PI / 2); g.add(cyl(0.02, 0.16, 0.3, 8), WARN, 0.45 + i * 0.36, 1.42, -1.73, PI / 2); }
     g.beam(WARN, -0.95, 1.2, -2.0, -0.95, 2.4, -2.0, 0.1, 0.08, 5); g.beam(WARN, -0.95, 2.4, -2.0, 0.2, 2.7, -1.75, 0.07, 0.05, 4);
@@ -115,9 +115,9 @@ function schwer(r: Partial<Record<NeuPart, THREE.BufferGeometry>>): void {
   }
   { // Raketenwerfer: Lastwagen mit gepanzerter Kabine, hinten der Schwenkkasten (Räder, Kasten extra)
     const g = new Geo();
-    g.add(box(0.95, 0.32, 5.0, 0.05), DARK, 0, 0.78, -0.2); g.add(box(1.9, 1.15, 1.35, 0.12, 0.9, 0.8), LACK, 0, 1.45, 1.75); g.add(box(1.55, 0.4, 0.06, 0), GLAS, 0, 1.7, 2.37, -0.2); g.add(box(1.7, 0.12, 1.0, 0.03), TEAM, 0, 2.05, 1.68);
+    g.add(box(0.95, 0.32, 5.0, 0.05), DARK, 0, 0.78, -0.2); g.add(box(1.9, 1.15, 1.35, 0.12, 0.9, 0.8), LACK, 0, 1.45, 1.75); g.add(box(1.55, 0.4, 0.06, 0), KANZEL, 0, 1.7, 2.37, -0.2); g.add(box(1.7, 0.12, 1.0, 0.03), TEAM, 0, 2.05, 1.68);
     g.add(box(2.0, 0.14, 3.3, 0.03), LACK2, 0, 1.03, -0.85); g.add(cyl(0.75, 0.8, 0.2, 12), DARK, 0, 1.18, -1.0); g.add(box(1.5, 0.42, 0.4, 0.05), LACK, 0, 1.3, 0.62);
-    for (const s of LR) { g.add(box(0.06, 0.4, 0.6, 0), GLAS, s * 0.92, 1.66, 1.8); g.add(box(0.05, 0.16, 2.6, 0), TEAM, s * 1.02, 1.03, -0.9); g.add(box(0.2, 0.16, 0.06, 0), SCHEIN, s * 0.66, 1.08, 2.46); g.beam(STAHL, s * 0.8, 0.95, -2.5, s * 1.15, 0.12, -2.6, 0.08, 0.06, 5); g.add(cyl(0.18, 0.2, 0.08, 7), DARK, s * 1.15, 0.08, -2.6); }
+    for (const s of LR) { g.add(box(0.06, 0.4, 0.6, 0), KANZEL, s * 0.92, 1.66, 1.8); g.add(box(0.05, 0.16, 2.6, 0), TEAM, s * 1.02, 1.03, -0.9); g.add(box(0.2, 0.16, 0.06, 0), SCHEIN, s * 0.66, 1.08, 2.46); g.beam(STAHL, s * 0.8, 0.95, -2.5, s * 1.15, 0.12, -2.6, 0.08, 0.06, 5); g.add(cyl(0.18, 0.2, 0.08, 7), DARK, s * 1.15, 0.08, -2.6); }
     r.werfer = g.build(0.3);
     const k = new Geo(); // Drehpunkt unten hinten, Rohre nach +z
     k.add(box(1.9, 0.9, 2.7, 0.04), LACK, 0, 0.62, 0.45); k.add(box(1.95, 0.12, 0.5, 0), TEAM, 0, 1.04, 0.1); k.add(box(1.94, 0.94, 0.12, 0), LACK2, 0, 0.62, 1.4); k.add(box(0.9, 0.35, 0.9, 0.04), DARK, 0, 0.1, 0);
@@ -127,7 +127,7 @@ function schwer(r: Partial<Record<NeuPart, THREE.BufferGeometry>>): void {
   { // Bohrpanzer: hoher kantiger Rumpf auf breiten Ketten, Abraumband auf dem Rücken, zwei Schlote (Ketten, Bohrkopf extra)
     const g = new Geo();
     g.add(box(2.1, 0.9, 4.0, 0.14), LACK2, 0, 0.95, -0.4); g.add(box(2.5, 1.0, 3.0, 0.2, 0.78, 0.84), LACK, 0, 1.8, -0.6); g.add(cyl(1.2, 1.0, 0.8, 14), STAHL, 0, 1.3, 1.55, PI / 2); g.add(torus(1.2, 0.1, 16), WARN, 0, 1.3, 1.95);
-    g.add(box(0.95, 0.55, 0.8, 0.08, 0.8, 0.8), LACK, -0.5, 2.5, 0.2); g.add(box(0.75, 0.26, 0.06, 0), { ...GLAS, c: '#d0a040', glow: 0.25 }, -0.5, 2.55, 0.6, -0.15); g.add(box(0.9, 0.06, 1.1, 0), TEAM, -0.4, 2.33, -0.9);
+    g.add(box(0.95, 0.55, 0.8, 0.08, 0.8, 0.8), LACK, -0.5, 2.5, 0.2); g.add(box(0.75, 0.26, 0.06, 0), { ...KANZEL, c: '#d0a040', glow: 0.25 }, -0.5, 2.55, 0.6, -0.15); g.add(box(0.9, 0.06, 1.1, 0), TEAM, -0.4, 2.33, -0.9);
     g.add(box(0.7, 0.14, 3.2, 0.03), GUMMI, 0.6, 2.42, -1.1, 0.14); for (let i = 0; i < 4; i++) g.add(box(0.42, 0.24, 0.36, 0.05), { c: '#5d4a3b', metal: 0, flat: true }, 0.6, 2.42 + i * 0.1, -0.1 - i * 0.7, 0.14, i);
     for (const s of LR) {
       g.beam(DARK, s * 0.95, 2.1, -1.7, s * 0.95, 3.3, -1.85, 0.13, 0.12, 7); g.add(box(0.7, 0.14, 4.1, 0.03), LACK, s * 1.45, 1.12, -0.35); g.add(box(0.05, 0.36, 2.2, 0), TEAM, s * 1.82, 1.0, -0.4);
@@ -142,7 +142,7 @@ function schwer(r: Partial<Record<NeuPart, THREE.BufferGeometry>>): void {
   { // Flakburg: Muldenkipper mit mannshohen Rädern, statt der Mulde ein Geschützturm (Räder, Turm, Rohre extra)
     const g = new Geo();
     g.add(box(1.5, 0.55, 4.6, 0.08), DARK, 0, 1.15, 0); g.add(box(2.9, 0.22, 3.0, 0.04), LACK, 0, 1.72, -0.85); g.add(box(2.6, 1.0, 1.0, 0.1, 0.94, 0.9), LACK2, 0, 1.5, 1.8); g.add(box(1.7, 0.6, 0.06, 0), LOCH, 0.1, 1.45, 2.32); for (let i = 0; i < 5; i++) g.add(box(0.1, 0.56, 0.04, 0), STAHL, -0.55 + i * 0.33, 1.45, 2.36);
-    g.add(box(1.0, 0.9, 1.0, 0.1, 0.88, 0.86), LACK, -0.8, 2.4, 1.6); g.add(box(0.8, 0.42, 0.06, 0), GLAS, -0.8, 2.5, 2.08, -0.12); g.add(box(1.1, 0.1, 1.1, 0), TEAM, -0.8, 2.88, 1.58);
+    g.add(box(1.0, 0.9, 1.0, 0.1, 0.88, 0.86), LACK, -0.8, 2.4, 1.6); g.add(box(0.8, 0.42, 0.06, 0), KANZEL, -0.8, 2.5, 2.08, -0.12); g.add(box(1.1, 0.1, 1.1, 0), TEAM, -0.8, 2.88, 1.58);
     for (const s of LR) { for (let i = 0; i < 5; i++) g.add(box(0.08, 0.3, 0.32, 0), i % 2 ? DARK : WARN, s * 1.45, 1.72, 0.3 - i * 0.55); g.add(box(0.26, 0.2, 0.06, 0), SCHEIN, s * 1.1, 1.75, 2.34); g.beam(STAHL, s * 0.6, 0.5, 2.5, s * 0.6, 1.9, 2.4, 0.04, 0.04, 4); }
     g.add(box(1.3, 0.1, 0.12, 0), WARN, 0.6, 2.2, 2.2); g.beam(DARK, 1.0, 2.0, 1.4, 1.0, 3.1, 1.3, 0.1, 0.1, 6);
     r.flakburg = g.build(0.35);
@@ -154,7 +154,7 @@ function schwer(r: Partial<Record<NeuPart, THREE.BufferGeometry>>): void {
   }
   { // Schlackenwagen: Kettenwagen mit Kippbock, darin hängt der glühende Kübel (Ketten, Kübel extra)
     const g = new Geo();
-    g.add(box(1.6, 0.6, 4.2, 0.1), LACK2, 0, 0.72, 0); g.add(box(2.4, 0.16, 4.0, 0.03), LACK, 0, 1.06, 0); g.add(box(1.9, 0.95, 0.95, 0.12, 0.88, 0.76), LACK, 0, 1.6, 1.45); g.add(box(1.4, 0.24, 0.06, 0), { ...GLAS, c: '#d08a30', glow: 0.2 }, 0, 1.75, 1.87, -0.22); g.add(box(1.5, 0.05, 0.6, 0), TEAM, 0, 2.1, 1.42);
+    g.add(box(1.6, 0.6, 4.2, 0.1), LACK2, 0, 0.72, 0); g.add(box(2.4, 0.16, 4.0, 0.03), LACK, 0, 1.06, 0); g.add(box(1.9, 0.95, 0.95, 0.12, 0.88, 0.76), LACK, 0, 1.6, 1.45); g.add(box(1.4, 0.24, 0.06, 0), { ...KANZEL, c: '#d08a30', glow: 0.2 }, 0, 1.75, 1.87, -0.22); g.add(box(1.5, 0.05, 0.6, 0), TEAM, 0, 2.1, 1.42);
     g.add(box(2.2, 1.5, 0.12, 0.02), ROST, 0, 1.8, 0.72); // Hitzeschild
     for (const s of LR) { g.add(box(0.2, 1.4, 1.1, 0.04, 1, 0.3), ROST, s * 1.12, 1.8, -0.75); g.add(cyl(0.2, 0.2, 0.3, 9), STAHL, s * 1.18, 2.35, -0.75, 0, 0, PI / 2); g.beam(STAHL, s * 1.0, 1.2, -1.9, s * 1.05, 1.7, -1.1, 0.09, 0.07, 5); g.add(box(0.05, 0.2, 2.6, 0), TEAM, s * 1.22, 1.06, 0); g.add(box(0.2, 0.15, 0.06, 0), SCHEIN, s * 0.75, 1.25, 1.98); }
     r.schlacke = g.build(0.3);
