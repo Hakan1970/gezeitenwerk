@@ -8,6 +8,7 @@ import type { Ground } from './ground';
 import { Batch, VOLK, WRACK, bauDepth, ghostMaterial, soldatDepth } from './materials';
 import { STUFEN_LICHT, lichtVon } from './scheinwerfer';
 import { MINEN } from './buildings';
+import { Modelle, type Modell, type Teil } from './modelle';
 import { DIM, EXTRA, buildParts, type PartName } from './models';
 
 import { gegner, ich } from '../shared/seite';
@@ -31,6 +32,8 @@ const TOP: Record<Kind, number> = { blockwerk: 7.4, grubenkopf: 10.4, schwarmhof
   abfang: 2.8, raketer: 2.6, frachter: 3.6, transport: 4, kundschafter: 3.4, belagerer: 3.9, werfer: 3.4, bohrer: 4, flakburg: 4.6, schlacke: 3.6, hubplatz: 4.6, geschuetz: 5.6, schmiede: 8.4,
   werkstatt: 3.6, sanitaeter: 2.5, jaeger: 2.4, brand: 2.5, sprenger: 2.4, drohne: 2, soeldner: 2.5, bunker: 3, minen: 1.1, stollen: 3.6, mast: 8, lkw: 3.2, elite: 2.5 };
 
+/** ab dieser Feinheit zeichnen geladene Modelle ihre leichte Fassung */
+const GROB = 0.1;
 const VOELKER: readonly FactionId[] = ['halmark', 'varnholt', 'thalvor'];
 /** erforschte Stufen an den eigenen Waffen, für die Kreise um Drohne und Störmast */
 const sonder = (state: GameState, side: 0 | 1) => boostOf('spezial', state.players[side].tech.spezial, state.factions[side]);
@@ -146,11 +149,12 @@ export class Army {
   /** Farbe eines eben gestorbenen Objekts, sonst die seiner Seite */
   farbVon(id: number, side: number): number { return this.vis.get(id)?.farb ?? side; }
 
-  constructor(mat: THREE.Material, soldat: THREE.Material, seiten: readonly FactionId[], private readonly dec: Decals, private readonly bars: Bars, private readonly fx: Effects, private readonly ground: Ground) {
+  constructor(mat: THREE.Material, soldat: THREE.Material, private readonly modelle: Modelle, seiten: readonly FactionId[], private readonly dec: Decals, private readonly bars: Bars, private readonly fx: Effects, private readonly ground: Ground) {
     const volk = (this.volk = [...seiten, ...VOELKER]);
     this.farbe = volk.map((f) => { const k = new THREE.Color(FACTIONS[f].color); return [k.r, k.g, k.b]; });
     // Varnholts Rot wird am Modell tiefer, sonst verschwimmt es mit dem Sand
     this.tints = this.farbe.map((c, i) => { const v = volk[i]!, d = v === 'varnholt'; return [Math.min(c[0]!, 0.98) + VOLK[v], c[1]! * (d ? 0.42 : 1), c[2]! * (d ? 0.4 : 1)]; });
+    this.group.add(modelle.group); for (const f of seiten) modelle.holen(f);
     const geos = buildParts();
     for (const k of Object.keys(geos) as PartName[]) {
       const s = SOLDATEN.includes(k);
@@ -185,6 +189,12 @@ export class Army {
   put(part: PartName, tint: number[], glow: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx): void {
     L.compose(P.set(x, y, z), Q.setFromEuler(EU.set(rx, ry, rz, 'YXZ')), S.set(sx, sy, sz));
     this.parts[part].push(W.multiplyMatrices(E, L), tint, glow);
+  }
+
+  /** wie put, für ein Teil eines geladenen Modells */
+  private setz(m: Modell, t: Teil, tint: number[], glow: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): void {
+    L.compose(P.set(x, y, z), Q.setFromEuler(EU.set(rx, ry, rz, 'YXZ')), S.setScalar(1));
+    m.push(t, this.feinheit > GROB, W.multiplyMatrices(E, L), tint, glow);
   }
 
   private getVis(e: Entity): Vis {
@@ -222,6 +232,7 @@ export class Army {
     else if (kind === 'werfer' && v) { v.gun = (v.gun + 1) % 8; side = -0.69 + (v.gun % 4) * 0.46; fwd = 0.9; up = 1.28 + 0.55 + 1.9 * Math.sin(v.up); }
     else if (kind === 'flakburg' && v) { v.gun = (v.gun + 1) % 4; side = BURG[v.gun]!; fwd = 2.6 * Math.cos(v.up); up = 2.6 + 2.8 * Math.sin(v.up); }
     else if (kind === 'schlacke') { fwd = 0.2; up = 3.1; }
+    else if (kind === 'panzer' && v && this.modelle.holen(this.volk[v.farb]!)) { const m = this.modelle.holen(this.volk[v.farb]!)!, p = w!.gun[4]; side = m.rohr[0]; fwd = m.turm[2] + m.rohr[2] + m.muendung * Math.cos(p); up = m.turm[1] + m.rohr[1] + m.muendung * Math.sin(p); }
     else if (w) { const g = w.gun, p = kind === 'haubitze' ? 0.5 : kind === 'belagerer' ? 0.62 : g[4]; fwd = w.tz + g[1] + g[3] * Math.cos(p); up = w.ty + g[0] + g[3] * Math.sin(p); }
     else if (kind === 'spaeher') { fwd = 0.95; up = 1.68; } else if (kind === 'jaeger') { fwd = 4.1; up = 1.25; }
     else if (kind === 'moerser') { fwd = -0.15; up = 2.75; } else if (kind === 'geleit') { fwd = 2.0; up = 2.05; }
@@ -354,6 +365,7 @@ export class Army {
     this.ghost(state, view, time);
     if (view.aim && !szene) this.zielen(view.aim, time);
     for (const k in this.parts) this.parts[k as PartName].flush();
+    this.modelle.flush();
     this.bars.flush();
   }
 
@@ -391,11 +403,11 @@ export class Army {
     // Auspuff: kräftiger Qualm beim Anfahren, sonst nur ab und zu ein Hauch
     if (kind !== 'spaeher' && Math.random() < dt * (v.speed - was > dt * 2 ? 16 : moving ? 1.6 : 0.5)) this.fx.part(x - fx * r + rx * r * 0.45, y + 1.15, z - fz * r + rz * r * 0.45, -fx * 0.8, 1.3, -fz * 0.8, 1.1, 0.13, 0.55, 0.16, 0.15, 0.15, 0.34, 0, 0);
     const jig = Math.sin(time * 31 + e.id) * (moving ? 0.012 : 0.004);
-    const extra = ANBAU[kind], volk = this.volk[v.farb];
-    if (extra && volk !== 'halmark') this.put(volk === 'thalvor' ? 'verkleidung' : 'panzerung', tint, 1, 0, extra[2] + jig, 0, nk, 0, v.fb, extra[0], 1, extra[1]);
+    const extra = ANBAU[kind], volk = this.volk[v.farb]!, modell = kind === 'panzer' ? this.modelle.holen(volk) : null;
+    if (extra && !modell && volk !== 'halmark') this.put(volk === 'thalvor' ? 'verkleidung' : 'panzerung', tint, 1, 0, extra[2] + jig, 0, nk, 0, v.fb, extra[0], 1, extra[1]);
 
     if (extra && e.tier) {
-      if (e.tier > 1) this.put('zusatz', tint, 1, 0, extra[2] + jig, 0, nk, 0, v.fb, extra[0], 1, extra[1]);
+      if (e.tier > 1 && !modell) this.put('zusatz', tint, 1, 0, extra[2] + jig, 0, nk, 0, v.fb, extra[0], 1, extra[1]);
       this.stufen(e.tier, tint, 0, extra[2] + 0.42 + jig, -extra[1] * 0.52);
       if (e.tier > 3) this.put('antenne', tint, 1, extra[0] * 0.38, extra[2] + 0.2 + jig, -extra[1] * 0.42, -0.12 - nk * 3, 0, 0, 0.8, 0.8, 0.8);
     }
@@ -405,6 +417,14 @@ export class Army {
       // Ohne Ziel sucht der Turm langsam die Umgebung ab
       v.work += ((!moving && e.targetId === null && kind !== 'haubitze' && kind !== 'belagerer' ? 1 : 0) - v.work) * Math.min(dt * 1.4, 1);
       const blick = aim + v.work * 0.42 * Math.sin(time * 0.37 + e.id * 2.3) * Math.sin(time * 0.11 + e.id);
+      if (modell) {
+        const m = modell, [rx, ry, rz] = m.rohr, sb = Math.sin(blick), cb = Math.cos(blick), kz = rz - rec * w.kick, spur = m.spur;
+        for (const sd of LR) this.setz(m, sd > 0 ? 'ketteL' : 'ketteR', tint, m.weg(v.spin - sd * v.turn * spur), 0, 0, 0);
+        this.setz(m, 'wanne', tint, 1, 0, jig, 0, nk, 0, v.fb);
+        this.setz(m, 'turm', tint, 1, m.turm[0], m.turm[1] + jig, m.turm[2], nk * 0.6, blick);
+        this.setz(m, 'rohr', tint, 1, m.turm[0] + rx * cb + kz * sb, m.turm[1] + ry + jig, m.turm[2] + kz * cb - rx * sb, -w.gun[4], blick);
+        return y;
+      }
       const [kx, ky, kz] = w.ks, pitch = 0.26 * kz;
       for (const o of w.ketten) for (const sd of LR) this.put('kette', tint, 60 + sd * (((v.spin - sd * v.turn * o) / pitch) % 40), sd * o, 0, 0, 0, sd < 0 ? Math.PI : 0, 0, kx, ky, kz);
       // Der Rückstoß drückt die Wanne gegen die Schussrichtung
@@ -649,6 +669,18 @@ export class Army {
     // Turm, Kette und Rad fliegen beim Volltreffer hoch und fallen erst dann an ihren Platz
     const fl = Math.min(alt / WURF, 1), um = 1 - fl, bogen = 4 * fl * um;
     const kind = w.kind, a = w.id % 3, q = WAGEN[kind], s = w.id % 2 ? 1 : -1;
+    const m = kind === 'panzer' ? this.modelle.holen(this.volk[w.side]!) : null;
+    if (m) { // wie unten, mit den Teilen des geladenen Modells
+      const seite = (sd: number): Teil => (sd > 0 ? 'ketteL' : 'ketteR'), dreh = 1.45 * fl, b = m.spur * s;
+      this.setz(m, 'wanne', WT, g, 0, 0, 0, 0, 0, 0.03 * s);
+      this.setz(m, seite(-s), WT, 0, 0, 0, 0);
+      this.setz(m, seite(s), WT, 0, b + s * 0.95 * fl - b * Math.cos(dreh), 0.2 * fl + bogen * 0.8 - b * Math.sin(dreh), -0.3 * fl, 0, 0, dreh);
+      if (a === 0) { this.setz(m, 'turm', WT, g + bogen, m.turm[0] - s * 0.5 * fl, m.turm[1] + 0.18 * fl + bogen * 4.2, m.turm[2] - 0.7 * fl, -0.3 * fl - um * fl * 5, 2.4 * fl, 0.42 * s * fl + bogen * 1.3 * s); return; }
+      const yaw = a === 1 ? 0.5 : -0.8, sb = Math.sin(yaw), cb = Math.cos(yaw), [rx, ry, rz] = m.rohr;
+      this.setz(m, 'turm', WT, g, m.turm[0], m.turm[1] - 0.06, m.turm[2], 0.07, yaw, 0.05);
+      this.setz(m, 'rohr', WT, 1, m.turm[0] + rx * cb + rz * sb, m.turm[1] + ry - 0.1, m.turm[2] + rz * cb - rx * sb, 0.16, yaw);
+      return;
+    }
     if (q) {
       const [kx, ky, kz] = q.ks, lift = -0.16;
       this.put(kind as PartName, WT, g, 0, 0, 0, 0, 0, 0.03 * s);
@@ -955,6 +987,7 @@ export class Army {
 
   dispose(): void {
     for (const k in this.parts) this.parts[k as PartName].dispose();
+    this.modelle.dispose();
     for (const k in this.ghosts) this.ghosts[k as BuildingKind].traverse((o) => { if (o instanceof THREE.Mesh) (o.geometry as THREE.BufferGeometry).dispose(); });
     this.ghostMat.dispose(); this.depth.dispose(); this.bau.dispose(); this.vis.clear();
   }

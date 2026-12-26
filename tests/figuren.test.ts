@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { Army } from '../src/render/army';
+import { Modelle } from '../src/render/modelle';
 import { UNITS } from '../src/shared/data';
 import type { UnitKind, ViewState } from '../src/shared/types';
 import { World } from '../src/sim/world';
@@ -11,7 +12,7 @@ const stumm = (): never => new Proxy((() => undefined) as object, { get: (_, k) 
 const s = new World({ seed: 1, difficulty: 'leicht' }).state, mat = new THREE.MeshBasicMaterial();
 const e = [...s.entities.values()].find((u) => u.side === 0 && !u.isBuilding)!;
 for (const id of [...s.entities.keys()]) if (id !== e.id) s.entities.delete(id);
-const army = new Army(mat, mat, s.factions, stumm(), stumm(), stumm(), stumm());
+const army = new Army(mat, mat, new Modelle({} as never, 1), s.factions, stumm(), stumm(), stumm(), stumm());
 let gezeichnet: { x: number; z: number }[] = [];
 for (const p of Object.values(army.parts)) if (p.geo.getAttribute('iPose')) {
   const push = p.push.bind(p);

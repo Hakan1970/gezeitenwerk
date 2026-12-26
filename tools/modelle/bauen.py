@@ -2,7 +2,7 @@
 
 Aufruf: python tools/modelle/bauen.py <ordner mit modelle/> [<id> ...]   (braucht numpy, pillow, scipy)
 
-Je Modell entstehen in src/render/modelle: <id>.bin (Netz in zwei Feinheiten, quantisiert) sowie <id>_farbe.webp, <id>_normal.webp
+Je Modell entstehen in src/render/modelle: <id>.bin (Netz in zwei Feinheiten, Ketten in einer, quantisiert) sowie <id>_farbe.webp, <id>_normal.webp
 und <id>_maske.webp (Rot = Teamfarbe, Grün = Rauheit, Blau = Leuchten).
 Netzteile: wanne, turm, rohr, ketteL, ketteR. Kettenglieder tragen den Weg zum nächsten Glied (lauf), Räder ihre Achse (achse).
 """
@@ -99,6 +99,9 @@ def baue(wurzel, mid):
     kette = np.char.startswith(K0, 'track')
     baum = cKDTree(P0[kette])
     lauf0 = L0[kette]
+    unten = P0[kette][:, 1] < np.percentile(P0[kette][:, 1], 15)
+    if np.median(lauf0[unten][:, 2]) > 0:
+        lauf0 = -lauf0      # beim Vorwärtsfahren läuft die Kette unten nach hinten
     kopf = {'teile': {}, 'gelenk': {k: [round(float(x) * MASS, 4) for x in voll.gelenk[k]] for k in ('turret', 'barrel')}}
     roh = P0[K0 == 'barrel']
     kopf['muendung'] = round(float(roh[:, 2].max() - voll.gelenk['barrel'][2]) * MASS, 4)
@@ -124,6 +127,8 @@ def baue(wurzel, mid):
                 A[K == k] = g.gelenk[k][1:]
         teil = np.array([teil_von(k) for k in K])
         for n in TEILE:
+            if n.startswith('kette') and stufe == 1:
+                continue      # feine Ketten kosten drei Viertel der Dreiecke und fallen im Spiel nicht auf
             f = F[(teil[F] == n).all(1)]
             nr, neu = np.unique(f, return_inverse=True)
             f = neu.reshape(-1, 3)
