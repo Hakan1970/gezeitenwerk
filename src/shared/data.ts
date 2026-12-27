@@ -178,6 +178,8 @@ export const MAPS: Record<MapKind, { name: string; info: string }> = {
   revier: { name: 'Altes Bergbaurevier', info: 'Halden, Tagebaue und Fördertürme. Erz macht Kampffahrzeuge günstiger.' },
   stadt: { name: 'Handelsstadt', info: 'Straßen und Häuser, in denen sich Trupps verschanzen. Die Frachtlager bringen laufend Nachschub.' },
 };
+/** Um so viel weiter decken Bodenfahrzeuge nachts mit Scheinwerfern auf, für alle Seiten gleich */
+export const SCHEINWERFER_SICHT = 1.25;
 export const TAGESZEITEN: Record<Tageszeit, string> = { morgen: 'Morgen', mittag: 'Mittag', abend: 'Abend', nacht: 'Nacht' };
 export const JAHRESZEITEN: Record<Jahreszeit, string> = { fruehling: 'Frühling', sommer: 'Sommer', herbst: 'Herbst', winter: 'Winter' };
 export const WETTER: Record<WetterArt, { name: string; info: string; /** Sichtfaktor auf dem Höhepunkt, für beide Seiten gleich */ sicht: number }> = {
@@ -436,4 +438,4 @@ export const costOf = (f: FactionId, k: UnitKind, rabatt = 1, chef: ChefId | nul
 };
 
 /** Bei jeder Änderung an Regeln, Werten, Karten oder Missionen erhöhen: alte Spielstände passen dann nicht mehr. */
-export const SAVE_VERSION = 29;
+export const SAVE_VERSION = 30;

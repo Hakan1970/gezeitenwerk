@@ -39,6 +39,11 @@ export interface Shared {
   uZug: { value: THREE.Vector4 };
   /** Spiegelung des Himmels und Helligkeit von Rauch und Staub, nachts gering */
   uGlanz: { value: number };
+  /** 0..1: bei Dunkelheit heller, was Truppen aufgedeckt haben */
+  uNacht: { value: number };
+  /** Scheinwerferlicht von oben (lichtfeld.ts) und sein Ausschnitt der Karte: Ecke x/z, 1/Breite, 1/Tiefe; 0 = keine Lampe an */
+  uLicht: { value: THREE.Texture | null };
+  uLichtRaum: { value: THREE.Vector4 };
   /** 1 = feinste Körnung und Risse im Boden, 0 = ohne */
   uKorn: { value: number };
 }
@@ -85,7 +90,7 @@ export function noiseTexture(): THREE.DataTexture {
 
 /** Kriegsnebel + Dunst; wird in jedes Material eingesetzt */
 export const FOW_GLSL = /* glsl */ `
-uniform sampler2D uFow; uniform vec3 uFern; uniform float uFenster; uniform float uSize; uniform vec3 uHaze; uniform float uTime; uniform sampler2D uNoise; uniform vec4 uDunst; uniform vec4 uZug;
+uniform sampler2D uFow; uniform vec3 uFern; uniform float uFenster; uniform float uSize; uniform vec3 uHaze; uniform float uTime; uniform sampler2D uNoise; uniform vec4 uDunst; uniform vec4 uZug; uniform float uNacht;
 #ifndef GW_DUNST
 #define GW_DUNST 1.
 #endif
@@ -111,7 +116,19 @@ vec3 gwFow(vec3 c, vec3 p){
   float l = dot(c, vec3(.3,.55,.15));
   vec3 dim = mix(vec3(l), c, .5) * vec3(.34,.42,.56) + vec3(.004,.010,.020);
   vec3 un = uHaze * (.75 + .9 * texture2D(uNoise, p.xz * .008 + uTime * .0025).r);
-  return mix(un, mix(dim, c, lit), seen);
+  // Nachts hebt sich das Sichtfeld der eigenen Leute deutlich ab, Erkundetes bleibt lesbar
+  return mix(un, mix(dim * (1. + .7 * uNacht), c * (1. + .4 * uNacht), lit), seen);
+}`;
+
+/** Licht der Scheinwerfer auf einer Fläche: was ihnen zugewandt ist, wird hell, Rückseiten und alles über Kühlerhöhe bleiben dunkel */
+const LAMPEN_GLSL = /* glsl */ `
+uniform sampler2D uLicht; uniform vec4 uLichtRaum;
+vec3 gwLampen(vec3 farbe, vec3 n, vec3 p){
+  if (uLichtRaum.z <= 0.) return vec3(0.);
+  vec4 t = texture2D(uLicht, (p.xz - uLichtRaum.xy) * uLichtRaum.zw);
+  if (t.r < .004) return vec3(0.);
+  float k = t.r / (1. + .55 * t.r), h = p.y - t.a / t.r; vec3 l = normalize(vec3(-t.g / t.r, .42, -t.b / t.r));
+  return farbe * vec3(1., .87, .68) * k * (.12 + max(dot(n, l), 0.)) * (1. - smoothstep(1.3, 3.8, h));
 }`;
 
 const VERT_POS = /* glsl */ `
@@ -142,8 +159,8 @@ export function patch<T extends THREE.Material>(mat: T, sh: Shared, key: string,
       .replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform float uTime;')
       .replace('#include <project_vertex>', '#include <project_vertex>\n' + VERT_POS);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\n' + FOW_GLSL)
-      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n/*POST*/\ngl_FragColor.rgb = gwFow(gl_FragColor.rgb, vWP);');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\n' + FOW_GLSL + LAMPEN_GLSL)
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n/*POST*/\ngl_FragColor.rgb += gwLampen(diffuseColor.rgb, inverseTransformDirection(normal, viewMatrix), vWP);\ngl_FragColor.rgb = gwFow(gl_FragColor.rgb, vWP);');
     extra?.(s);
   };
   mat.customProgramCacheKey = () => key;

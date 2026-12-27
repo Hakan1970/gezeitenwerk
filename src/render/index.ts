@@ -10,6 +10,7 @@ import { Fow, Ground } from './ground';
 import { HAZE, SUN, machineMaterial, noiseTexture, type Shared, type StimmungName } from './materials';
 import { Punkte } from './punkte';
 import { Stadt } from './stadt';
+import { Lichtfeld } from './lichtfeld';
 import { lichtVon } from './scheinwerfer';
 import { Wetter } from './wetter';
 import { Zonen } from './zones';
@@ -37,7 +38,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   const noise = noiseTexture(), fow = new Fow(map.n);
   const sh: Shared = {
     uFow: { value: fow.tex }, uNoise: { value: noise }, uSize: { value: map.size }, uTime: { value: 0 }, uSun: { value: SUN }, uHaze: { value: HAZE }, uFern: { value: new THREE.Color() }, uFenster: { value: 0 }, uSchnee: { value: schneeAuf(state.map.kind, state.umwelt.jahreszeit) },
-    uDunst: { value: new THREE.Vector4() }, uZug: { value: new THREE.Vector4(0, 0, 1, 0) }, uGlanz: { value: 1 }, uKorn: { value: 1 },
+    uDunst: { value: new THREE.Vector4() }, uZug: { value: new THREE.Vector4(0, 0, 1, 0) }, uGlanz: { value: 1 }, uKorn: { value: 1 }, uNacht: { value: 0 }, uLicht: { value: null }, uLichtRaum: { value: new THREE.Vector4() },
   };
   const sun = new THREE.DirectionalLight(0xffc68c, 4.1);
   sun.castShadow = true; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.camera.near = 1; sun.shadow.camera.far = 170;
@@ -47,6 +48,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
 
   const mat = machineMaterial(sh), soldat = machineMaterial(sh, true), ground = new Ground(map, sh, state.salts.values(), state.umwelt.jahreszeit, coarse), dec = new Decals(sh, map), bars = new Bars(), fx = new Effects(sh, map, dec);
   const army = new Army(mat, soldat, new Modelle(sh, coarse), state.factions, dec, bars, fx, ground);
+  const feld = new Lichtfeld(sh, coarse);
   const zonen = new Zonen(map, army, dec, fx);
   fx.druck = (x, z, s) => army.stoss(x, z, s);
   const hart = (k?: Kind): boolean => !!k && !trupp(k);
@@ -130,7 +132,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
     // Die Richtung hängt nur an Tages- und Jahreszeit, das Wetter ändert sie nie: die Schatten bleiben ruhig liegen
     if (!SUN.equals(l.sonne) || !lr.lengthSq()) { SUN.copy(l.sonne); lr.set(0, 1, 0).cross(SUN).normalize(); lu.crossVectors(SUN, lr); shadowR = 0; schattenR = -1; }
     sun.color.copy(l.farbe); sun.intensity = l.kraft; sun.shadow.radius = l.weich; sun.shadow.intensity = l.schatten; sky.color.copy(l.himmel); sky.groundColor.copy(l.boden); sky.intensity = l.umgebung; fill.intensity = l.gegen;
-    gl.toneMappingExposure = l.belichtung; HAZE.copy(l.dunst); sh.uFern.value.copy(l.ferne); sh.uFenster.value = l.fenster; sh.uGlanz.value = l.glanz;
+    gl.toneMappingExposure = l.belichtung; HAZE.copy(l.dunst); sh.uFern.value.copy(l.ferne); sh.uFenster.value = l.fenster; sh.uGlanz.value = l.glanz; sh.uNacht.value = l.nacht;
   };
   beleuchten(state, 0);
   const aimSun = () => {
@@ -161,17 +163,21 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   };
   const seen = (x: number, z: number) => state.fog[tileIndex(map, x, z)] === 2 || (!!state.mission?.szene && Math.hypot(x - camera.x, z - camera.z) < 70);
 
-  /** Licht vor Fahrzeugen: ein Kegel und ein Schein am Kühler auf dem Boden, keine echten Lichter */
+  /** Je Fahrzeug zwei Lampen: Licht auf Boden und Hindernissen (lichtfeld.ts), dazu ein Hauch Strahl in der Luft und der Glanz der Gläser */
   const scheinwerfer = (st: GameState, alpha: number) => {
-    let n = 0;
+    let n = 0; const dunst = 0.07 + 0.5 * wetter.licht.dichte;
     for (const e of st.entities.values()) {
       if (e.isBuilding || trupp(e.kind)) continue;
       const a = lichtVon(e, st, wetter.licht.lampen); if (a <= 0) continue;
       const x = e.px + (e.x - e.px) * alpha, z = e.pz + (e.z - e.pz) * alpha;
       if (x < vx0 - 9 || x > vx1 + 9 || z < vz0 - 9 || z > vz1 + 9 || (e.side === gegner && (e.hidden || !seen(x, z)))) continue;
-      const w = e.pheading + Math.atan2(Math.sin(e.heading - e.pheading), Math.cos(e.heading - e.pheading)) * alpha, s = Math.sin(w), c = Math.cos(w), r = st.mission?.licht && e.side === ich ? 5.2 : 4.2;
-      dec.onGround(SHAPE.kegel, x + s * (e.radius + r - 0.5), z + c * (e.radius + r - 0.5), r, w, 1, 0.86, 0.58, 0.54 * a);
-      dec.onGround(SHAPE.glow, x + s * (e.radius + 0.9), z + c * (e.radius + 0.9), 1.7, 0, 1, 0.8, 0.46, 0.36 * a);
+      const w = e.pheading + Math.atan2(Math.sin(e.heading - e.pheading), Math.cos(e.heading - e.pheading)) * alpha, s = Math.sin(w), c = Math.cos(w), [quer, hoch, vor] = army.lampen(e), y = heightAt(map, x, z);
+      for (const q of [-quer, quer]) {
+        const lx = x + s * vor + c * q, lz = z + c * vor - s * q, r = 4.5;
+        feld.lampe(lx, y, lz, s, c, 1.7 * a);
+        dec.put(SHAPE.kegel, lx + s * r, y + hoch, lz + c * r, r, w, 0, 0, 1, 0.9, 0.74, dunst * a);
+        dec.put(SHAPE.glow, lx + s * 0.06, y + hoch, lz + c * 0.06, 0.36, 0, 0, 0.9, 1, 0.94, 0.82, 0.95 * a);
+      }
       if (++n >= 60) break;
     }
   };
@@ -220,7 +226,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       if (wetter.licht.lampen > 0.02 || st.mission?.licht) scheinwerfer(st, alpha);
       dec.flush(dt); wetter.draw(camera, cam3, cssW, cssH);
       if (shadowR !== schattenR || bild++ % STUFEN[stufe]!.jedes === 0) { gl.shadowMap.needsUpdate = true; schattenR = shadowR; }
-      gl.info.reset(); gl.render(scene, cam3);
+      gl.info.reset(); feld.male(gl, vx0, vx1, vz0, vz1); gl.render(scene, cam3);
     },
 
     stimmung(name) { fest = { ...fest, tageszeit: name }; wetter.sofort(); },
@@ -337,7 +343,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       if (disposed) return;
       disposed = true;
       canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onBack);
-      viadukt.dispose(); eis.dispose(); zuege.dispose(); stadt.dispose(); punkte.dispose(); wetter.dispose(); army.dispose(); ground.dispose(); dec.dispose(); bars.dispose(); fx.dispose(); mat.dispose(); soldat.dispose(); noise.dispose(); fow.tex.dispose();
+      feld.dispose(); viadukt.dispose(); eis.dispose(); zuege.dispose(); stadt.dispose(); punkte.dispose(); wetter.dispose(); army.dispose(); ground.dispose(); dec.dispose(); bars.dispose(); fx.dispose(); mat.dispose(); soldat.dispose(); noise.dispose(); fow.tex.dispose();
       sun.shadow.dispose(); sun.dispose(); scene.clear(); gl.dispose(); gl.forceContextLoss();
     },
   };

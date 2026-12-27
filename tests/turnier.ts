@@ -1,18 +1,18 @@
 /**
  * Turnier Computer gegen Computer, um die Völker auszubalancieren. Kein Teil der Testsuite.
- *   npx vite-node tests/turnier.ts <Volk A> <Volk B> [Karten = 12] [Stufe = normal] [erste Karte = 1] [Gelände = paesse] [Wetter = klar]
+ *   npx vite-node tests/turnier.ts <Volk A> <Volk B> [Karten = 12] [Stufe = normal] [erste Karte = 1] [Gelände = paesse] [Wetter = klar] [Tageszeit = abend]
  * Die Jahreszeit richtet sich nach dem Wetter. Jede Karte wird mit getauschten Seiten zweimal gespielt.
  */
 import { FACTIONS, JAHRESZEITEN, UNITS, wetterFuer } from '../src/shared/data';
-import type { Difficulty, FactionId, Jahreszeit, MapKind, UnitKind, WetterArt } from '../src/shared/types';
+import type { Difficulty, FactionId, Jahreszeit, MapKind, Tageszeit, UnitKind, WetterArt } from '../src/shared/types';
 import { duel } from './duel';
 
-const [a, b, maps = '12', level = 'normal', first = '1', land = 'paesse', wetter = 'klar'] = process.argv.slice(process.argv.findIndex((x) => x in FACTIONS)) as [FactionId, FactionId, string?, Difficulty?, string?, MapKind?, WetterArt?];
+const [a, b, maps = '12', level = 'normal', first = '1', land = 'paesse', wetter = 'klar', tageszeit = 'abend'] = process.argv.slice(process.argv.findIndex((x) => x in FACTIONS)) as [FactionId, FactionId, string?, Difficulty?, string?, MapKind?, WetterArt?, Tageszeit?];
 const jahreszeit = (Object.keys(JAHRESZEITEN) as Jahreszeit[]).find((z) => wetterFuer(land, z).includes(wetter));
 if (!jahreszeit) throw new Error(`${wetter} gibt es auf ${land} nicht`);
 const wins = { a: 0, b: 0, offen: 0, links: 0 }, times: number[] = [], sum: [Record<string, number>, Record<string, number>] = [{}, {}], powers: Record<string, number> = {}, halten = [0, 0], orte = { wechsel: 0, haeuser: 0, ruinen: 0 };
 for (let seed = +first; seed < +first + +maps; seed++) for (const swap of [false, true]) {
-  const d = swap ? duel(b, a, seed, level, 2700, land, true, { wetter, jahreszeit }) : duel(a, b, seed, level, 2700, land, true, { wetter, jahreszeit }), won = d.winner === null ? 'offen' : (d.winner === 0) !== swap ? 'a' : 'b';
+  const d = swap ? duel(b, a, seed, level, 2700, land, true, { wetter, jahreszeit, tageszeit }) : duel(a, b, seed, level, 2700, land, true, { wetter, jahreszeit, tageszeit }), won = d.winner === null ? 'offen' : (d.winner === 0) !== swap ? 'a' : 'b';
   wins[won]++; if (d.winner === 0) wins.links++;
   times.push(d.time / 60);
   d.trained.forEach((t, s) => { for (const k in t) { const o = sum[swap ? 1 - s : s]!; o[k] = (o[k] ?? 0) + t[k]!; } });
