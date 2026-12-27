@@ -275,6 +275,9 @@ export class Effects {
   shake = 0;
   /** Kamera, für die Stärke des Ruckelns */
   cx = 0; cz = 0; cd = 40;
+  /** Achsen des Bildes in der Welt, damit Erdfontänen in Flugrichtung zeigen */
+  readonly rechts = new THREE.Vector3(1, 0, 0);
+  readonly hoch = new THREE.Vector3(0, 1, 0);
   /** Druckwelle eines Einschlags am Boden, z. B. damit Fahrzeuge in der Nähe wanken */
   druck: ((x: number, z: number, s: number) => void) | null = null;
 
@@ -282,26 +285,30 @@ export class Effects {
     this.q = new Quads(['aP', 'aC', 'aX'], PMAX, premul(
       /* glsl */ `attribute vec4 aP, aC, aX; varying vec2 vU; varying vec4 vC; varying vec4 vX; varying vec3 vWP;
       void main(){ vec4 v = viewMatrix * vec4(aP.xyz, 1.); float c = cos(aX.y), s = sin(aX.y);
-        v.xy += mat2(c, s, -s, c) * position.xy * aP.w; v.z += aP.w * .4; vU = position.xy; vC = aC; vX = aX; vWP = aP.xyz; gl_Position = projectionMatrix * v; }`,
+        v.xy += mat2(c, s, -s, c) * (position.xy * vec2(1., aX.x < 0. ? 3.6 : 1.)) * aP.w; v.z += aP.w * .4; vU = position.xy; vC = aC; vX = aX; vWP = aP.xyz; gl_Position = projectionMatrix * v; }`,
       /* glsl */ `varying vec2 vU; varying vec4 vC; varying vec4 vX; varying vec3 vWP; ${FOW_GLSL}
       void main(){ float l = length(vU); if (l > 1.) discard;
         float n = texture2D(uNoise, vU * .16 + vec2(vX.z, vX.z * 1.7)).r;
         float puff = smoothstep(0., .55, (1. - l) - (1. - n) * .55 * (.4 + vX.w));
-        float glow = pow(1. - l, 2.2);
-        float a = mix(puff, glow, vX.x) * vC.a;
-        vec3 c = vC.rgb * mix(.72 + .42 * smoothstep(.8, -.8, vU.x * .5 - vU.y + (n - .5)), 1., vX.x);
+        float glow = pow(1. - l, 2.2), add = max(vX.x, 0.), feuer = step(.28, vX.x) * step(vX.x, .45);
+        float a = mix(puff, glow, add * (1. - feuer)) * vC.a;
+        vec3 c = vC.rgb * mix(.72 + .42 * smoothstep(.8, -.8, vU.x * .5 - vU.y + (n - .5)), 1., add);
+        // Feuer: innen weißglühend, nach außen und mit dem Alter rot und rußig
+        float h = 1.25 * (1. - l) + (n - .5) * 1.5 + .4 - vX.w * .95;
+        c = mix(c, mix(mix(vec3(.20, .05, .02), vec3(1., .40, .05), smoothstep(.05, .5, h)), vec3(1., .90, .56), smoothstep(.55, 1.1, h)), feuer);
         gl_FragColor = vec4(gwFow(c, vWP), 1.); ${TAIL.replace('}', '')}
         gl_FragColor.rgb = mix(gl_FragColor.rgb, c, step(.2, vX.x));
-        gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1. - vX.x)); }`, { ...sh }), 6);
+        gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1. - add)); }`, { ...sh }), 6);
     for (let i = 0; i < SMAX; i++) this.shots.push({ on: false, kind: 'spaeher', x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, t: 0, dur: 1, arc: 0, boom: 0, trail: 0, seen: true, hart: false });
   }
   get mesh(): THREE.Mesh { return this.q.mesh; }
 
-  part(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, s0: number, s1: number, r: number, g: number, b: number, a: number, add: number, grav: number): void {
+  /** add: 0 deckend, 1 leuchtend, um 0.35 Feuer mit eigenem Farbverlauf, -1 langer Strahl in Flugrichtung */
+  part(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, s0: number, s1: number, r: number, g: number, b: number, a: number, add: number, grav: number, warte = 0): void {
     let i = this.n;
     if (i >= PMAX * this.budget) i = Math.floor(Math.random() * i); else this.n++;
     const p = this.p, o = i * PF;
-    p[o] = x; p[o + 1] = y; p[o + 2] = z; p[o + 3] = vx; p[o + 4] = vy; p[o + 5] = vz; p[o + 6] = 0; p[o + 7] = life; p[o + 8] = s0; p[o + 9] = s1;
+    p[o] = x; p[o + 1] = y; p[o + 2] = z; p[o + 3] = vx; p[o + 4] = vy; p[o + 5] = vz; p[o + 6] = -warte; p[o + 7] = life; p[o + 8] = s0; p[o + 9] = s1;
     p[o + 10] = r; p[o + 11] = g; p[o + 12] = b; p[o + 13] = a; p[o + 14] = add; p[o + 15] = grav;
   }
   smoke(x: number, y: number, z: number, s: number, dark: number): void {
@@ -310,6 +317,15 @@ export class Effects {
   }
   fire(x: number, y: number, z: number, s: number): void {
     this.part(x, y, z, rand(-0.2, 0.4), rand(1.2, 2.2), rand(-0.2, 0.2), rand(0.35, 0.6), s * 0.8, s * 0.3, 1, 0.48, 0.1, 0.9, 0.4, 0);
+  }
+  /** Öliger Qualm eines brennenden Wracks, steigt hoch auf und zieht mit dem Wind */
+  qualm(x: number, y: number, z: number, s: number): void {
+    const c = rand(0.05, 0.11);
+    this.part(x, y, z, rand(0.7, 1.5), rand(2.6, 3.8), rand(-0.5, 0.1), rand(2.2, 3.4), s * 0.5, s * 1.9, c * 1.05, c, c * 0.98, 0.7, 0, 0.9);
+  }
+  /** Stichflamme aus dem offenen Turmkranz */
+  stichflamme(x: number, y: number, z: number, s: number): void {
+    this.part(x + rand(-0.2, 0.2), y, z + rand(-0.2, 0.2), rand(-0.5, 0.5), rand(6, 10) * s, rand(-0.5, 0.5), rand(0.25, 0.45), 0.4 * s, 1.1 * s, 1, 0.5, 0.1, 0.95, 0.35, 0);
   }
   dust(x: number, y: number, z: number, s: number): void {
     this.part(x, y + 0.15, z, rand(-0.5, 0.5), rand(0.3, 0.9), rand(-0.5, 0.5), rand(0.7, 1.3), s * 0.35, s, 0.62, 0.42, 0.28, 0.3, 0, 0.2);
@@ -366,17 +382,22 @@ export class Effects {
   /** h: Höhe über Grund, in der Luft ohne Staub und Brandfleck */
   explode(x: number, z: number, s: number, h = 0): void {
     const g = heightAt(this.map, x, z), y = g + h + 0.4 * s;
-    this.part(x, y + 0.3, z, 0, 0, 0, 0.16, 2.2 * s, 3.2 * s, 1, 0.72, 0.36, 0.9, 1, 0);
-    const n = Math.round(5 + s * 3);
+    this.part(x, y + 0.3, z, 0, 0, 0, 0.16, 2.4 * s, 3.6 * s, 1, 0.78, 0.42, 1, 1, 0);
+    // Feuerball, daraus löst sich etwas später dunkler Rauch
+    const n = Math.round((5 + s * 3) * (0.4 + 0.6 * this.budget));
     for (let i = 0; i < n; i++) {
-      const a = rand(0, 6.28), v = rand(0.6, 2.6) * s;
-      this.part(x + Math.cos(a) * 0.3 * s, y, z + Math.sin(a) * 0.3 * s, Math.cos(a) * v, rand(1, 3.4) * s, Math.sin(a) * v, rand(0.3, 0.6), 0.62 * s, 1.15 * s, 1.0, rand(0.34, 0.62), 0.1, 0.95, 0.35, 0);
-      this.part(x, y, z, Math.cos(a) * v * 1.3, rand(1.2, 3) * s, Math.sin(a) * v * 1.3, rand(0.9, 1.8), 0.6 * s, 1.9 * s, 0.10, 0.085, 0.085, 0.6, 0, 0.6);
+      const a = rand(0, 6.28), v = rand(0.6, 2.8) * s;
+      this.part(x + Math.cos(a) * 0.3 * s, y, z + Math.sin(a) * 0.3 * s, Math.cos(a) * v, rand(1, 4.2) * s, Math.sin(a) * v, rand(0.35, 0.8), 0.65 * s, 1.6 * s, 1, 0.5, 0.1, 0.95, 0.35, 0);
+      const c = rand(0.06, 0.13);
+      this.part(x + Math.cos(a) * 0.4 * s, y + 0.5 * s, z + Math.sin(a) * 0.4 * s, Math.cos(a) * v, rand(1.4, 3.4) * s, Math.sin(a) * v, rand(1.1, 2.3), 0.6 * s, 1.9 * s, c * 1.08, c, c * 0.96, 0.66, 0, 0.6, rand(0.08, 0.3));
     }
     this.spark(x, y, z, Math.round(5 + s * 4), 7 + s * 2);
     if (h > 2) return;
     for (let i = 0; i < 3 + s * 2; i++) this.dust(x + rand(-1, 1) * s, g, z + rand(-1, 1) * s, 1.6 * s);
     this.brocken(x, g + 0.3, z, s);
+    // Dreck spritzt in langen Strahlen hoch und fällt zurück
+    const m = Math.round((4 + s * 4) * (0.4 + 0.6 * this.budget)), k = 0.55 + 0.35 * s;
+    for (let i = 0; i < m; i++) { const a = (i + rand(0, 0.8)) * (6.28 / m), v = rand(1.5, 6) * k, e = rand(0.75, 1.15); this.part(x + Math.cos(a) * 0.3 * s, g + 0.3, z + Math.sin(a) * 0.3 * s, Math.cos(a) * v, rand(7, 13) * k, Math.sin(a) * v, rand(0.55, 0.95), 0.13 * s, 0.42 * s, 0.25 * e, 0.17 * e, 0.11 * e, 1, -1, -17); }
     this.dec.krater(x, z, 1.25 * s);
     this.dec.timed(SHAPE.glow, x, z, 2.6 * s, 3.4 * s, 0.35, 1, 0.66, 0.3, 0.6);
     this.dec.timed(SHAPE.glow, x, z, 0.8 * s, 0.7 * s, 3.2, 1, 0.34, 0.08, 0.4);
@@ -512,13 +533,16 @@ export class Effects {
     for (let i = 0; i < this.n; i++) {
       const o = i * PF, k = (p[o + 6]! += dt) / p[o + 7]!;
       if (k >= 1) { this.n--; p.copyWithin(o, this.n * PF, this.n * PF + PF); i--; continue; }
+      if (k < 0) continue; // kommt erst noch
       p[o + 4]! += p[o + 15]! * dt;
       const f = 1 - Math.min(dt * 1.6, 0.5); p[o + 3]! *= f; p[o + 5]! *= f; if (p[o + 15]! > -1) p[o + 4]! *= f;
       p[o]! += p[o + 3]! * dt; p[o + 1]! += p[o + 4]! * dt; p[o + 2]! += p[o + 5]! * dt;
-      const add = p[o + 14]!, sz = p[o + 8]! + (p[o + 9]! - p[o + 8]!) * (add ? k : 1 - (1 - k) * (1 - k));
-      const a = p[o + 13]! * (add ? 1 - k * k : Math.min(k * 9, 1) * (1 - k));
+      const add = p[o + 14]!, sz = p[o + 8]! + (p[o + 9]! - p[o + 8]!) * (add > 0 ? k : 1 - (1 - k) * (1 - k));
+      const a = p[o + 13]! * (add > 0 ? 1 - k * k : Math.min(k * 9, 1) * (1 - (add ? k * k : k)));
       const j = q.n++, seed = (p[o + 7]! * 37.7) % 1;
-      q.set(0, j, p[o]!, p[o + 1]!, p[o + 2]!, sz); q.set(1, j, p[o + 10]!, p[o + 11]!, p[o + 12]!, a); q.set(2, j, add, seed * 6.28 + k * 0.5, seed, k);
+      q.set(0, j, p[o]!, p[o + 1]!, p[o + 2]!, sz); q.set(1, j, p[o + 10]!, p[o + 11]!, p[o + 12]!, a); let w = seed * 6.28 + k * 0.5;
+      if (add < 0) { D.set(p[o + 3]!, p[o + 4]!, p[o + 5]!); w = Math.atan2(-D.dot(this.rechts), D.dot(this.hoch)); }
+      q.set(2, j, add, w, seed, k);
     }
     q.flush();
     this.shake *= Math.exp(-dt * 6);

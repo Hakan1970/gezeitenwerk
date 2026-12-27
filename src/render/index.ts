@@ -202,7 +202,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       let ox = 0, oy = 0, oz = 0;
       if (fx.shake > 0.004 && !calm?.matches) { const t = sh.uTime.value; ox = Math.sin(t * 71) * fx.shake * 0.5; oy = Math.sin(t * 93 + 1) * fx.shake * 0.45; oz = Math.cos(t * 64) * fx.shake * 0.4; }
       placeCamera(ox, oy, oz); footprint(); aimSun(); ground.cull(vx0, vx1, vz0, vz1);
-      fx.cx = camera.x; fx.cz = camera.z; fx.cd = camera.dist;
+      fx.cx = camera.x; fx.cz = camera.z; fx.cd = camera.dist; fx.rechts.setFromMatrixColumn(cam3.matrixWorld, 0); fx.hoch.setFromMatrixColumn(cam3.matrixWorld, 1);
 
       fx.update(sim, army.parts.geschoss, army.parts.rakete, army.parts.truemmer, army.tints);
       // Auf dem Handy bei weitem Zoom wachsen Soldaten leicht, sonst sind die Waffen kaum zwei Pixel breit

@@ -114,6 +114,10 @@ const SPRUNG = 2.4;
 const FMAX = 64, FF = 8;
 /** Flugzeit abgesprengter Teile am Wrack */
 const WURF = 1;
+/** Flugzeit eines abgesprengten Turms und wie lange ein Wrack sichtbar brennt */
+const TURMFLUG = 1.5, BRAND = 28;
+/** Bei zwei von drei Wracks reißt es den Turm ab */
+const turmAb = (w: Wreck): boolean => w.id % 3 !== 1 && w.kind in WAGEN;
 
 const E = new THREE.Matrix4(), L = new THREE.Matrix4(), W = new THREE.Matrix4(), Q = new THREE.Quaternion(), EU = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
 const WHITE = [1, 1, 1];
@@ -723,26 +727,47 @@ export class Army {
       // leicht verkantet, eingesackt und zum Schluss im Sand verschwindend
       this.basis(w.x, y - 0.12 - weg * weg * 1.5, w.z, w.heading, nx + Math.sin(w.id * 2.3) * 0.1, nz + Math.cos(w.id * 3.1) * 0.1);
       const glut = clamp(1 - alt / 22, 0, 1) * (0.8 + 0.2 * Math.sin(time * 5 + w.id)); WT[1] = weg;
-      this.wrack(w, glut, alt);
-      if (WAGEN[w.kind] && w.id % 3 === 0 && alt >= WURF && alt - dt < WURF) for (let i = 0; i < 6; i++) this.fx.dust(w.x + (Math.random() - 0.5) * 2, y, w.z + (Math.random() - 0.5) * 2, 1.7); // der Turm schlägt auf
+      this.tief = 0.12 + weg * weg * 1.5;
+      this.wrack(w, glut, alt, map);
+      const ab = turmAb(w), menge = ruhe * (0.4 + 0.6 * this.fx.budget);
+      if (ab && dt > 0 && alt < TURMFLUG + dt) {
+        const t = this.turmOrt;
+        if (alt >= TURMFLUG) { for (let i = 0; i < 8; i++) this.fx.dust(t.x + (Math.random() - 0.5) * 2.4, y, t.z + (Math.random() - 0.5) * 2.4, 1.9); this.fx.spark(t.x, t.y, t.z, 5, 4); this.fx.bump(t.x, t.z, 0.08); } // der Turm schlägt auf
+        else { if (Math.random() < dt * 26 * menge) this.fx.qualm(t.x, t.y, t.z, 0.6); if (alt < 0.9 && Math.random() < dt * 24 * menge) this.fx.fire(t.x, t.y, t.z, 0.8); }
+        if (alt < 0.6) for (let i = dt * 40 * menge; i > Math.random(); i--) this.fx.stichflamme(w.x, y + 1.2, w.z, 1);
+      }
       this.dec.put(SHAPE.disc, w.x, y + 0.07, w.z, r * 2.1, 0, nx, nz, 0.1, 0.085, 0.08, 0.7 * (1 - weg));
-      const f = (1 - alt / WRECK_SECONDS) * ruhe;
-      if (Math.random() < dt * (0.8 + 5 * f * f)) this.fx.smoke(w.x + (Math.random() - 0.5) * r, y + 1.1, w.z + (Math.random() - 0.5) * r, 0.6 + 0.9 * f, 0.55 + 0.4 * f);
-      if (alt < 14 && Math.random() < dt * 6 * ruhe) this.fx.fire(w.x + (Math.random() - 0.5) * r, y + 1, w.z + (Math.random() - 0.5) * r, 0.75);
+      const f = 1 - alt / WRECK_SECONDS, brand = clamp(1 - alt / BRAND, 0, 1), oben = y + TOP[w.kind] * 0.52 - weg;
+      if (Math.random() < dt * (0.8 + 6 * f * f) * menge) this.fx.qualm(w.x + (Math.random() - 0.5) * r, oben + 0.2, w.z + (Math.random() - 0.5) * r, 0.5 + 0.6 * f * f);
+      if (brand > 0) {
+        if (Math.random() < dt * (4 + 14 * brand) * menge) this.fx.fire(w.x + (Math.random() - 0.5) * r * 0.9, oben, w.z + (Math.random() - 0.5) * r * 0.9, 0.6 + 0.6 * brand);
+        this.dec.put(SHAPE.glow, w.x, y + 0.1, w.z, r * 2.6, 0, nx, nz, 1, 0.42, 0.1, brand * (0.3 + 0.08 * Math.sin(time * 11 + w.id) + 0.05 * Math.sin(time * 23)));
+      }
     }
   }
-  private wrack(w: Wreck, g: number, alt: number): void {
+  /** wie tief das Wrack, das gerade gezeichnet wird, im Boden sitzt, und wo sein abgesprengter Turm ist */
+  private tief = 0;
+  private readonly turmOrt = new THREE.Vector3();
+  /** Der Turm überschlägt sich in hohem Bogen und bleibt neben der Wanne liegen; W dreht danach um den Turmkranz bei (0, ty, tz) */
+  private turmflug(w: Wreck, alt: number, ty: number, tz: number, map: GameState['map']): number {
+    const k = Math.min(alt / TURMFLUG, 1), s = w.id % 2 ? 1 : -1, ketten = WAGEN[w.kind]!.ketten, o = this.turmOrt.set(-s * (ketten[ketten.length - 1]! + 1.75) * k, 0, tz - 0.9 * k).applyMatrix4(E);
+    const boden = heightAt(map, o.x, o.z) - this.tief + 0.42; // schief auf dem Kranz, halb im Sand
+    o.y = (o.y + ty) * (1 - k) + boden * k + 4 * k * (1 - k) * 5.6;
+    Q.setFromEuler(EU.set(-0.3 - (1 - k) * k * 5 - (1 - k) * (1 - k) * -0.3, w.heading + 2.4 * k, s * (0.32 * k + 6.283 * k), 'YXZ'));
+    W.compose(o, Q, S.setScalar(1));
+    return 4 * k * (1 - k);
+  }
+  private wrack(w: Wreck, g: number, alt: number, map: GameState['map']): void {
     // Turm, Kette und Rad fliegen beim Volltreffer hoch und fallen erst dann an ihren Platz
     const fl = Math.min(alt / WURF, 1), um = 1 - fl, bogen = 4 * fl * um;
-    const kind = w.kind, a = w.id % 3, q = WAGEN[kind], s = w.id % 2 ? 1 : -1, m = this.modelle.holen(this.volk[w.side]!, kind);
+    const kind = w.kind, a = w.id % 3, flug = turmAb(w), q = WAGEN[kind], s = w.id % 2 ? 1 : -1, m = this.modelle.holen(this.volk[w.side]!, kind);
     if (m) {
-      const luft = UNITS[kind].armor === 'luft', t = m.k.turm[0], ab = a === 0 && !!t && !!q;
+      const luft = UNITS[kind].armor === 'luft', t = m.k.turm[0], ab = flug && !!t;
       m.h.turm = a === 1 ? 0.5 : -0.8; m.h.heben = -0.14; m.h.wahl = ab ? 1 : 0; if (kind === 'laster') m.h.rueck = 0;
       this.setz(m, WT, g, 0, luft ? -0.3 : -0.12, 0, luft ? 0.18 : 0.02, 0, (luft ? 0.3 : 0.04) * s);
-      if (ab) { // der Turm fliegt hoch und bleibt schief auf der Wanne liegen; gedreht wird um sein Lager
-        m.h.wahl = 2; Q.setFromEuler(EU.set(-0.3 * fl - um * fl * 5, 2.4 * fl, 0.42 * s * fl + bogen * 1.3 * s, 'YXZ')); P.set(-t[0], -t[1], -t[2]).applyQuaternion(Q);
-        P.x += t[0] - s * 0.5 * fl; P.y += t[1] + 0.18 * fl + bogen * 4.2; P.z += t[2] - 0.7 * fl;
-        L.compose(P, Q, S.setScalar(1)); m.push(this.feinheit > GROB, W.multiplyMatrices(E, L), WT, g + bogen);
+      if (ab) {
+        const hell = this.turmflug(w, alt, t[1], t[2], map); m.h.wahl = 2; // gedreht wird um das Lager des Turms
+        m.push(this.feinheit > GROB, W.multiply(L.makeTranslation(-t[0], -t[1], -t[2])), WT, g + hell);
       }
       return;
     }
@@ -752,8 +777,8 @@ export class Army {
       // eine Kette ist abgesprungen und liegt neben der Wanne
       q.ketten.forEach((o, i) => { for (const sd of LR) if (i || sd !== s) this.put('kette', WT, 60, sd * o, 0, 0, 0, sd < 0 ? Math.PI : 0, 0, kx, ky, kz); });
       this.put('kette', WT, 60, s * (q.ketten[q.ketten.length - 1]! + 0.95 * fl), 0.2 + bogen * 0.8, -0.3, 0, 0.25 * s, 1.45 * fl, kx, ky * 0.6, kz * 0.9);
-      if (a === 0) { this.put(q.turm, WT, g + bogen, -s * 0.5 * fl, q.ty + 0.18 * fl + bogen * 4.2, q.tz - 0.7 * fl, -0.3 * fl - um * fl * 5, 2.4 * fl, 0.42 * s * fl + bogen * 1.3 * s); return; } // Turm abgehoben, Rohr weggerissen
-      const yaw = (a === 1 ? 0.5 : -0.8), f = q.gun[1] - 0.2;
+      if (flug) { const hell = this.turmflug(w, alt, q.ty, q.tz, map); this.parts[q.turm].push(W, WT, g + hell); return; } // Turm abgehoben, Rohr weggerissen
+      const yaw = 0.5, f = q.gun[1] - 0.2;
       this.put(q.turm, WT, g, 0, q.ty - 0.06, q.tz, 0.07, yaw, 0.05);
       this.put('rohr', WT, 1, Math.sin(yaw) * f, q.ty + q.gun[0] - 0.1, q.tz + Math.cos(yaw) * f, -lift, yaw, 0, q.gun[2], q.gun[2], q.gun[3]);
       return;
