@@ -9,7 +9,12 @@ import { patch, type Shared } from './materials';
 import { bild, entpackt } from './modelle';
 
 /** Landschaften, die schon umgestellt sind */
-export const NATUR: ReadonlySet<MapKind> = new Set<MapKind>(['hochgebirge']);
+export interface Stil { /** Ton der Felsen */ fels: string; /** Bilder für Hang und Boden */ hang: string; boden: string; /** Bäume und Büsche je 160 x 160 m */ baeume: number; buesche: number; horste: number; /** Anteil Fichten: true = gemischter Wald */ fichten: boolean }
+export const STIL: Partial<Record<MapKind, Stil>> = {
+  hochgebirge: { fels: 'vec3(.70, .76, .84)', hang: 'fels', boden: 'geroell', baeume: 640, buesche: 240, horste: 700, fichten: true },
+  paesse: { fels: 'vec3(1.12, .76, .54)', hang: 'bank', boden: 'schotter', baeume: 110, buesche: 260, horste: 900, fichten: false },
+};
+export const NATUR: ReadonlySet<MapKind> = new Set(Object.keys(STIL) as MapKind[]);
 
 const DATEI = import.meta.glob<string>('./natur/*', { eager: true, query: '?url', import: 'default' });
 const ort = (n: string): string => { const u = DATEI[`./natur/${n}`]; if (!u) throw new Error(n); return u; };
@@ -31,18 +36,18 @@ export class Natur {
   felsStoff!: THREE.Material; blattStoff!: THREE.Material; blattTiefe!: THREE.Material;
   private zu = false;
   private readonly weg: { dispose(): void }[] = [];
-  constructor(private readonly sh: Shared, private readonly halb: boolean, private readonly tone: { fels: string }) { for (const u of Object.values(this.boden) as THREE.IUniform[]) this.weg.push(u.value as THREE.Texture); }
+  constructor(private readonly sh: Shared, private readonly halb: boolean, readonly stil: Stil) { for (const u of Object.values(this.boden) as THREE.IUniform[]) this.weg.push(u.value as THREE.Texture); }
 
   async laden(): Promise<boolean> {
     const farbig = async (n: string) => { const t = await bild(ort(n), this.halb); t.colorSpace = THREE.SRGBColorSpace; return t; };
     const kachel = (t: THREE.Texture) => { if (this.halb) t.anisotropy = 1; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
     const [daten, fF, fN, pF, bF, bN, gF, gN, sN] = await Promise.all([entpackt(ort('felsen.bin')), farbig('felsen_farbe.webp'), bild(ort('felsen_form.webp'), this.halb), farbig('pflanzen.webp'),
-      farbig('fels_farbe.webp'), bild(ort('fels_form.webp'), this.halb), farbig('geroell_farbe.webp'), bild(ort('geroell_form.webp'), this.halb), bild(ort('schnee_form.webp'), false)]);
+      farbig(`${this.stil.hang}_farbe.webp`), bild(ort(`${this.stil.hang}_form.webp`), this.halb), farbig(`${this.stil.boden}_farbe.webp`), bild(ort(`${this.stil.boden}_form.webp`), this.halb), bild(ort('schnee_form.webp'), false)]);
     const alle = [fF, fN, pF, bF, bN, gF, gN, sN]; this.weg.push(...alle);
     if (this.zu) { for (const t of alle) t.dispose(); return false; }
     this.boden.uFelsF.value = kachel(bF); this.boden.uFelsN.value = kachel(bN); this.boden.uGerF.value = kachel(gF); this.boden.uGerN.value = kachel(gN); this.boden.uSchneeN.value = kachel(sN);
     this.lies(daten);
-    this.felsStoff = felsMaterial(this.sh, fF, fN, this.tone.fels); this.blattStoff = blattMaterial(this.sh, pF);
+    this.felsStoff = felsMaterial(this.sh, fF, fN, this.stil.fels); this.blattStoff = blattMaterial(this.sh, pF);
     this.blattTiefe = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: pF, alphaTest: 0.35, side: THREE.DoubleSide });
     this.geos.fichte = fichte(this.halb ? 8 : 11); this.geos.kiefer = kiefer(); this.geos.latsche = latsche(); this.geos.horst = horst();
     this.weg.push(this.felsStoff, this.blattStoff, this.blattTiefe, ...Object.values(this.geos), ...this.steine.map((s) => s.geo));

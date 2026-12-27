@@ -134,6 +134,11 @@ def boden(ordner):
     speichern(form('marble_cliff_06'), 'fels_form.webp', 82)
     speichern(farbe('aerial_rocks_01', .38, .46, 1.1), 'geroell_farbe.webp', 80)
     speichern(form('aerial_rocks_01'), 'geroell_form.webp', 82)
+    # trockenes Hochland: geschichteter Fels und Schotter behalten mehr von ihrer Farbe
+    speichern(farbe('cliff_side', .8, .5, 1.05), 'bank_farbe.webp', 80)
+    speichern(form('cliff_side'), 'bank_form.webp', 82)
+    speichern(farbe('rocky_trail', .6, .5), 'schotter_farbe.webp', 78)
+    speichern(form('rocky_trail'), 'schotter_form.webp', 78)
     speichern(form('snow_02', 1.2)[::2, ::2], 'schnee_form.webp', 82)
 
 

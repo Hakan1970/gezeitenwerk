@@ -128,12 +128,28 @@ export function bodenShader(map: GameMap, zeit: Jahreszeit): { key: string; kopf
   return {
     key: `gw-terrain-${k}-${zeit}-${wege ? 1 : 0}`,
     kopf: (wege ? '\nuniform sampler2D uWege;' : '') + (NATUR.has(k) ? '\nuniform sampler2D uFelsF, uFelsN, uGerF, uGerN, uSchneeN;' : ''),
-    farbe: (NATUR.has(k) ? NATUR_BODEN : TERRAIN_COLOR).replace('/*LAND*/', (NATUR.has(k) ? '' : LAND[k]) + ZEIT[zeit].replaceAll('ZK', KRAFT[k] ?? '1.') + (teer ? PFLASTER : ''))
+    farbe: (NATUR.has(k) ? naturBoden(k) : TERRAIN_COLOR).replace('/*SALZ*/', SALZ).replace('/*LAND*/', (NATUR.has(k) ? '' : LAND[k]) + ZEIT[zeit].replaceAll('ZK', KRAFT[k] ?? '1.') + (teer ? PFLASTER : ''))
       .replace('/*KORN*/', (KORN[k] ?? '') + weg).replace('/*FELS*/', FELS[k] ?? '')
       .replace('/*WEG*/', wege ? ' * (1. - weg * .6)' : '')
       .replace('/*SCHNEE*/', schnee(wege ? (teer ? ' * (1. - weg * mix(.2, .8, fahr * (1. - smoothstep(1.5, 2.2, wa + (nB.r - .5)))))' : ' * (1. - weg * .6)') : '', k === 'hochgebirge')),
   };
 }
+
+const SALZ = /* glsl */ `
+// Salzpfanne: heller Teller mit ausgefranstem Rand und Schwundrissen
+pfanne = smoothstep(.34, .60, vInfo.z + (nB.r - .5) * .55 + (nC.r - .5) * .16) * (1. - rock);
+if (pfanne > .01) {
+  vec2 q = gp * .62 + (nB.ba - .5) * .7, qi = floor(q), qf = q - qi; float d1 = 9., d2 = 9.;
+  if (uKorn > .5) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 o = vec2(float(x), float(y)), k = qi + o, h = fract(sin(vec2(dot(k, vec2(127.1, 311.7)), dot(k, vec2(269.5, 183.3)))) * 43758.5453);
+    float d = length(o + .15 + h * .7 - qf); if (d < d1) { d2 = d1; d1 = d; } else d2 = min(d2, d);
+  }
+  float e = uKorn > .5 ? d2 - d1 : 1., fw = fwidth(q.x) + fwidth(q.y), riss = 1. - smoothstep(.02, .07 + fw, e), wulst = smoothstep(.04, .10, e) * (1. - smoothstep(.10, .26, e));
+  vec3 sa = mix(vec3(.74,.67,.58), vec3(.93,.90,.86), smoothstep(.25, .7, nB.g + (nC.r - .5) * .4));
+  sa = mix(sa * (1. + wulst * .12), vec3(.42,.32,.23), riss * .75 * (1. - smoothstep(.25, .8, fw)));
+  sa = mix(sa, vec3(.78,.60,.55), smoothstep(.55, .8, nA.r) * .35);
+  erde = mix(erde, sa, pfanne); gwN = normalize(mix(gwN, vec3(0., 1., 0.), pfanne * .7));
+}`;
 
 const TERRAIN_COLOR = /* glsl */ `
 vec2 gp = vWP.xz; float gH = vWP.y;
@@ -147,7 +163,7 @@ rock = max(rock, smoothstep(.30, .85, vInfo.y + (nB.r - .5) * .5 + (nC.r - .5) *
 // Trockener Boden: Staub, rötliche Erde, Schotterfelder, Matten aus altem Gras
 vec3 erde = mix(vec3(.42,.30,.195), vec3(.62,.485,.335), smoothstep(.30, .70, nA.g * .6 + nB.r * .4));
 erde = mix(erde, vec3(.47,.275,.18), smoothstep(.55, .8, nA.r) * .5);
-float schotter = smoothstep(.50, .66, nA.b * .35 + nB.g * .65 + (.5 - vInfo.x) * .5) * (1. - rock);
+float pfanne = 0., schotter = smoothstep(.50, .66, nA.b * .35 + nB.g * .65 + (.5 - vInfo.x) * .5) * (1. - rock);
 erde = mix(erde, mix(vec3(.30,.245,.20), vec3(.55,.46,.37), smoothstep(.35, .65, nC.g)), schotter * .72);
 float halm = smoothstep(.52, .72, nA.g * .4 + nB.b * .2 + nC.b * .45) * (1. - schotter);
 erde = mix(erde, vec3(.46,.40,.20), halm * .55);
@@ -157,20 +173,7 @@ erde *= mix(1., .62 + .76 * nD.g, .2 + schotter * .55);
 /*LAND*/
 gwN = normalize(gwN + vec3(nC.b - .5, 0., nC.a - .5) * (.30 + rock * .6 + schotter * .3) + vec3(nD.b - .5, 0., nD.a - .5) * (.05 + schotter * .35));
 /*KORN*/
-// Salzpfanne: heller Teller mit ausgefranstem Rand und Schwundrissen
-float pfanne = smoothstep(.34, .60, vInfo.z + (nB.r - .5) * .55 + (nC.r - .5) * .16) * (1. - rock);
-if (pfanne > .01) {
-  vec2 q = gp * .62 + (nB.ba - .5) * .7, qi = floor(q), qf = q - qi; float d1 = 9., d2 = 9.;
-  if (uKorn > .5) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    vec2 o = vec2(float(x), float(y)), k = qi + o, h = fract(sin(vec2(dot(k, vec2(127.1, 311.7)), dot(k, vec2(269.5, 183.3)))) * 43758.5453);
-    float d = length(o + .15 + h * .7 - qf); if (d < d1) { d2 = d1; d1 = d; } else d2 = min(d2, d);
-  }
-  float e = uKorn > .5 ? d2 - d1 : 1., fw = fwidth(q.x) + fwidth(q.y), riss = 1. - smoothstep(.02, .07 + fw, e), wulst = smoothstep(.04, .10, e) * (1. - smoothstep(.10, .26, e));
-  vec3 sa = mix(vec3(.74,.67,.58), vec3(.93,.90,.86), smoothstep(.25, .7, nB.g + (nC.r - .5) * .4));
-  sa = mix(sa * (1. + wulst * .12), vec3(.42,.32,.23), riss * .75 * (1. - smoothstep(.25, .8, fw)));
-  sa = mix(sa, vec3(.78,.60,.55), smoothstep(.55, .8, nA.r) * .35);
-  erde = mix(erde, sa, pfanne); gwN = normalize(mix(gwN, vec3(0., 1., 0.), pfanne * .7));
-}
+/*SALZ*/
 // Fels in waagerechten Schichten: jede Bank mit eigener Farbe, dunkle Fugen dazwischen
 float lage = gH * 1.35 + (nB.r - .5) * .7 + (nA.r - .5) * 1.6, bank = floor(lage), lf = lage - bank, hs = fract(sin(bank * 12.9898) * 43758.5453);
 vec3 rk = hs < .3 ? vec3(.37,.215,.15) : hs < .55 ? vec3(.54,.39,.27) : hs < .8 ? vec3(.32,.24,.195) : vec3(.68,.56,.43);
@@ -197,12 +200,13 @@ vec4 nC = texture2D(uNoise, mat2(.602,-.799,.799,.602) * gp * .31), nD = nC;
 vec3 wN = normalize(vWN), gwN = wN;
 float schotter = 0., halm = 0., pfanne = 0.;
 // Geröll: zwei Maßstäbe, damit sich kein Muster wiederholt
-vec2 ug = mat2(.94,.34,-.34,.94) * gp * .042;
+vec2 ug = mat2(.94,.34,-.34,.94) * gp * GROESSE;
 vec4 gN = texture2D(uGerN, ug); vec3 gF = texture2D(uGerF, ug).rgb, gW = vec3(.24 + .4 * nB.g); if (uKorn > .5) gW = texture2D(uGerF, mat2(.5,-.866,.866,.5) * gp * .0131).rgb; // uKorn 0: Handys und einfache Stufen sparen Bildzugriffe
-vec3 erde = gF * (.9 + 1.5 * gW.g) * mix(vec3(.62,.66,.70), vec3(.80,.80,.76), nA.g);
-erde = mix(erde, erde * vec3(.80,.98,.58), smoothstep(.45, .68, nA.g * .45 + nB.b * .15 + nB.r * .4) * .8); // Matten
+vec3 erde = gF * (.9 + 1.5 * gW.g) * mix(ERDE, nA.g);
+erde = mix(erde, erde * MATTE, smoothstep(.45, .68, nA.g * .45 + nB.b * .15 + nB.r * .4) * .8); // Matten
 gwN = normalize(gwN + vec3(gN.r - .5, 0., .5 - gN.g) * 1.5);
 float tiefe = gN.b;
+/*STAUB*/
 // Fels
 float rock = smoothstep(.13, .27, 1. - wN.y + (nB.r - .5) * .14 + (tiefe - .5) * .06);
 rock = max(rock, smoothstep(.45, .95, vInfo.y + (nB.r - .5) * .6 + (nC.r - .5) * .3) * .8);
@@ -214,9 +218,10 @@ vec3 rk = vec3(.3);
     if (bw.x > .04) { ws += bw.x; vec4 t = textureGrad(uFelsN, ux, dx.xy, dx.zw); c += bw.x * textureGrad(uFelsF, ux, dx.xy, dx.zw).rgb; n += bw.x * vec3(0., t.g - .5, t.r - .5); h += bw.x * t.b; }
     if (bw.z > .04) { ws += bw.z; vec4 t = textureGrad(uFelsN, uz, dz.xy, dz.zw); c += bw.z * textureGrad(uFelsF, uz, dz.xy, dz.zw).rgb; n += bw.z * vec3(t.r - .5, t.g - .5, 0.); h += bw.z * t.b; }
     if (bw.y > .04) { ws += bw.y; vec4 t = textureGrad(uFelsN, uy, dy.xy, dy.zw); c += bw.y * textureGrad(uFelsF, uy, dy.xy, dy.zw).rgb; n += bw.y * vec3(t.r - .5, 0., .5 - t.g); h += bw.y * t.b; }
-    c /= max(ws, .01); n /= max(ws, .01); h /= max(ws, .01); rk = c * mix(vec3(.50,.55,.61), vec3(.80,.82,.84), smoothstep(.3, .7, nB.r * .6 + nA.r * .4)); gwN = normalize(mix(gwN, normalize(wN + n * 1.9), rock)); tiefe = mix(tiefe, h, rock); } }
+    c /= max(ws, .01); n /= max(ws, .01); h /= max(ws, .01); rk = c * mix(HANG, smoothstep(.3, .7, nB.r * .6 + nA.r * .4)); gwN = normalize(mix(gwN, normalize(wN + n * 1.9), rock)); tiefe = mix(tiefe, h, rock); } }
 float slope = 1. - wN.y;
 /*LAND*/
+/*SALZ*/
 vec3 gc = mix(erde, rk, rock);
 gc *= mix(.62, 1.10, smoothstep(.18, .72, vInfo.x));
 gc *= .88 + .2 * smoothstep(.3, .62, texture2D(uNoise, gp * .0042 + uTime * .0011).r); // Wolkenschatten
@@ -228,3 +233,16 @@ if (uSchnee > 0.) {
   gc = mix(gc * (1. - .25 * smoothstep(0., .5, sl) * (1. - sl)), sc, sl); gwN = normalize(mix(gwN, normalize(wN + vec3(nB.b - .5, 0., nB.a - .5) * .42 + vec3(nC.b - .5, 0., nC.a - .5) * .16 + vec3(sN.r - .5, 0., .5 - sN.g) * .8 + vec3(.55, 0., .83) * cos(wr * 6.2832) * .05), sl * .92));
 }
 diffuseColor.rgb = gc;`;
+
+/** Töne je Landschaft: [Erde dunkel, hell], Matten, [Hang dunkel, hell], Maßstab des Bodenbilds */
+const TON: Partial<Record<MapKind, [erde: string, matte: string, hang: string, groesse: string]>> = {
+  hochgebirge: ['vec3(.62,.66,.70), vec3(.80,.80,.76)', 'vec3(.80,.98,.58)', 'vec3(.50,.55,.61), vec3(.80,.82,.84)', '.042'],
+  paesse: ['vec3(.98,.68,.46), vec3(1.22,.94,.67)', 'vec3(.80,.86,.52)', 'vec3(.80,.49,.33), vec3(1.16,.84,.60)', '.085'],
+};
+const naturBoden = (k: MapKind): string => { const [erde, matte, hang, groesse] = TON[k]!; return NATUR_BODEN.replace('ERDE', erde).replace('MATTE', matte).replace('HANG', hang).replace('GROESSE', groesse).replace('/*STAUB*/', STAUB[k] ?? ''); };
+/** Feiner Staub liegt in weiten Feldern über dem Schotter, nur die größeren Steine schauen heraus */
+const STAUB: Partial<Record<MapKind, string>> = {
+  paesse: /* glsl */ `{ float st = smoothstep(.30, .58, nA.r * .5 + nB.g * .35 + nC.g * .15) * (1. - .75 * smoothstep(.55, .85, tiefe));
+  vec3 sand = mix(vec3(.50,.355,.23), vec3(.70,.545,.375), smoothstep(.25, .75, nA.g * .5 + nB.r * .5)) * (.84 + .32 * nC.r);
+  erde = mix(erde * 1.12, sand, st * .86); gwN = normalize(mix(gwN, normalize(wN + vec3(nC.b - .5, 0., nC.a - .5) * .3), st * .8)); }`,
+};

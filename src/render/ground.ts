@@ -7,7 +7,7 @@ import { bodenShader } from './bodenfarben';
 import { NEU, angleichen, baueDeko, baueWasser, dekoMaterial, mitSchnee, wegeTextur, type Deko } from './landschaft';
 import { patch, upload, type Shared } from './materials';
 import { buildProps } from './models';
-import { NATUR, Natur, type Fels, type Pflanze } from './natur';
+import { STIL, Natur, type Fels, type Pflanze } from './natur';
 
 /** Stützstellen jenseits des Kartenrands für das Randgebirge */
 const MARGIN = [92, 78, 66, 56, 47, 40, 34, 29, 24.5, 20.5, 17, 13.5, 10.5, 8, 5.5, 3.5, 1.6];
@@ -130,9 +130,9 @@ export class Ground {
   fertig = true;
 
   constructor(map: GameMap, sh: Shared, salts: Iterable<SaltNode>, jahreszeit: Jahreszeit = 'sommer', halb = false) {
-    const aus = [...ausfahrten(map), ...strassenEnden(map)], eben = randhoehe(map, aus), schoen = NATUR.has(map.kind), boden = schoen ? relief(map, eben) : eben, felder = [...salts], still = dekoMaterial(sh, false), sway = dekoMaterial(sh, true);
+    const aus = [...ausfahrten(map), ...strassenEnden(map)], eben = randhoehe(map, aus), stil = STIL[map.kind], boden = stil ? relief(map, eben, aus) : eben, felder = [...salts], still = dekoMaterial(sh, false), sway = dekoMaterial(sh, true);
     this.trash.push(still, sway);
-    if (schoen) this.natur = new Natur(sh, halb, { fels: 'vec3(.70, .76, .84)' });
+    if (stil) this.natur = new Natur(sh, halb, stil);
     this.terrain = this.makeTerrain(map, sh, halb, boden, felder, jahreszeit);
     this.group.add(this.terrain);
     const bahn = buildBahn(map, boden, aus), wasser = baueWasser(map, sh);
@@ -278,7 +278,7 @@ export class Ground {
     const waende: { x: number; z: number; b: number }[] = [], arten = [...von('wand'), ...von('hang'), ...von('stufe')];
     for (let i = 0, viele = Math.floor(((S + 60) / 3) ** 2 * 1.4); i < viele; i++) {
       const x = -30 + q() * (S + 60), z = -30 + q() * (S + 42), e = 2.2, gx = boden(x - e, z) - boden(x + e, z), gz = boden(x, z - e) - boden(x, z + e), st = Math.hypot(gx, gz) / (2 * e);
-      if (st < 0.5 || !zu(x, z) || einschnitt(aus, x, z) < 12) continue;
+      if (st < 0.5 || !zu(x, z) || einschnitt(aus, x, z) < 14 || schienenAbstand(map, x, z) < 9) continue;
       const dx = gx / (st * 2 * e), dz = gz / (st * 2 * e), f = arten[Math.floor(q() * arten.length)]!, [mb, mh, mt] = f.mass;
       let s = 0; for (const v of [1.15, 0.9, 0.7, 0.55, 0.42, 0.32]) { // so groß, wie der Hang es verbirgt
         const t = (mt * v) / 2, b = (mb * v) / 2, fuss = boden(x + dx * t * 0.7, z + dz * t * 0.7), h = mh * v - 0.12 * mh * v;
@@ -289,7 +289,7 @@ export class Ground {
       auf(f.geo, { x, y: boden(x + dx * t * 0.7, z + dz * t * 0.7) - mh * s * 0.12, z, rot: Math.atan2(dx, dz), kipp: 0, s });
       for (let j = 0; j < 3; j++) { const sx = x + dx * (t + q() * 2) - dz * (q() - 0.5) * mb * s, sz = z + dz * (t + q() * 2) + dx * (q() - 0.5) * mb * s; if (zu(sx, sz)) stein(klein, sx, sz, 0.5 + q() * 1.3); }
     }
-    for (const r of map.rocks) { const k = rng(r.seed)(); if (waende.some((w) => Math.hypot(w.x - r.x, w.z - r.z) < w.b * 0.3)) continue; stein(k < 0.45 ? mittel : klein, r.x, r.z, r.r * (k < 0.45 ? 2.5 : 1.7)); }
+    for (const r of map.rocks) { const k = rng(r.seed)(); if (waende.some((w) => Math.hypot(w.x - r.x, w.z - r.z) < w.b * 0.3)) continue; stein(k < 0.45 ? mittel : klein, r.x, r.z, Math.min(r.r * (k < 0.45 ? 2.5 : 1.7), 3.6)); }
     // Geröll auf freiem Boden bleibt flach, es sperrt nichts
     for (let i = 0; i < Math.min((S * S) / 60, 700); i++) { const x = q() * S, z = q() * S; if (Math.sin(x * 0.13) + Math.cos(z * 0.11 + 1) + q() > 0.7 && frei(x, z, 0.6)) stein(klein, x, z, 0.25 + q() * q() * 0.75, 0.45); }
 
@@ -297,15 +297,15 @@ export class Ground {
     const steil = (x: number, z: number) => Math.hypot(boden(x + 1, z) - boden(x - 1, z), boden(x, z + 1) - boden(x, z - 1)) / 2;
     /** Mindestabstand über ein Raster, sonst wird das Setzen auf großen Karten langsam */
     const eng = (x: number, z: number, d: number) => { const kx = Math.floor(x / 3), kz = Math.floor(z / 3); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = kisten.get((kx + a) * 4096 + kz + b); if (l) for (let i = 0; i < l.length; i += 2) if (Math.hypot(l[i]! - x, l[i + 1]! - z) < d) return true; } const s = kx * 4096 + kz, l = kisten.get(s); if (l) l.push(x, z); else kisten.set(s, [x, z]); return false; };
-    const baeume = 640 * flaeche;
+    const tief = tiefland(map), baeume = n.stil.baeume * flaeche;
     for (let i = 0; i < 9000 * flaeche && pfl.fichte.length + pfl.kiefer.length < baeume; i++) {
       const x = -26 + q() * (S + 52), z = -26 + q() * (S + 34), wald = Math.sin(x * 0.11 + 1.7 * Math.sin(z * 0.06)) + Math.cos(z * 0.13 + 0.8) + q() * 0.7;
       if (wald < 0.25 || !zu(x, z) || steil(x, z) > 1.15 || !frei(x, z, 0.9) || einschnitt(aus, x, z) < 5 || waende.some((w) => Math.hypot(w.x - x, w.z - z) < w.b * 0.34) || eng(x, z, 1.25)) continue;
-      const art = Math.sin(x * 0.05 + z * 0.07) + q() * 0.8 > 0.75 ? 'kiefer' : 'fichte'; pfl[art].push({ x, y: boden(x, z) - 0.12, z, rot: q() * 6.28, kipp: (q() - 0.5) * 0.07, s: 0.55 + q() * 0.35 + 0.35 * q() * q() });
+      const art = !n.stil.fichten || Math.sin(x * 0.05 + z * 0.07) + q() * 0.8 > 0.75 ? 'kiefer' : 'fichte'; pfl[art].push({ x, y: boden(x, z) - 0.12, z, rot: q() * 6.28, kipp: (q() - 0.5) * 0.07, s: 0.55 + q() * 0.35 + 0.35 * q() * q() });
     }
     for (let i = 0; i < 3200 * flaeche; i++) {
-      const x = -14 + q() * (S + 28), z = -14 + q() * (S + 28), horste = Math.sin(x * 0.17 + 2 + Math.sin(z * 0.09)) + Math.cos(z * 0.15 + x * 0.06) + q() * 1.3; if (!frei(x, z, 0.7) || einschnitt(aus, x, z) < 5 || steil(x, z) > 1) continue;
-      const hang = zu(x, z), art = hang && q() < 0.35 ? 'latsche' : 'horst', l = pfl[art]; if ((horste < 1.2 && q() < 0.88) || l.length > (art === 'horst' ? 700 : 240) * flaeche || (zeit === 'winter' && art === 'horst' && q() < 0.5)) continue;
+      const x = -14 + q() * (S + 28), z = -14 + q() * (S + 28), horste = Math.sin(x * 0.17 + 2 + Math.sin(z * 0.09)) + Math.cos(z * 0.15 + x * 0.06) + q() * 1.3; if (!frei(x, z, 0.7) || einschnitt(aus, x, z) < 5 || steil(x, z) > 1 || (!NEU.has(map.kind) && boden(x, z) < tief + 0.2)) continue; // auf dem Salz wächst nichts
+      const hang = zu(x, z), art = hang && q() < 0.35 ? 'latsche' : 'horst', l = pfl[art]; if ((horste < 1.2 && q() < 0.88) || l.length > (art === 'horst' ? n.stil.horste : n.stil.buesche) * flaeche || (zeit === 'winter' && art === 'horst' && q() < 0.5)) continue;
       l.push({ x, y: boden(x, z) - 0.05, z, rot: q() * 6.28, kipp: 0, s: art === 'horst' ? 0.7 + q() * 0.7 : 0.6 + q() * 0.6 });
     }
     const mt = new THREE.Matrix4(), dr = new THREE.Quaternion(), eu = new THREE.Euler(), p = new THREE.Vector3(), sc = new THREE.Vector3();
@@ -373,7 +373,7 @@ function teile(cs: number[], w: number, idx: Uint32Array): Stueck[] {
 const gesperrt = (map: GameMap) => (x: number, z: number): boolean => { const ix = Math.floor(x / map.tile), iz = Math.floor(z / map.tile); return ix < 0 || iz < 0 || ix >= map.n || iz >= map.n || map.blocked[iz * map.n + ix] === 1; };
 
 /** Grate und Rinnen auf gesperrtem Fels, nur fürs Auge: begehbarer Boden und sein Saum bleiben, wie die Regeln ihn kennen */
-function relief(map: GameMap, eben: (x: number, z: number) => number): (x: number, z: number) => number {
+function relief(map: GameMap, eben: (x: number, z: number) => number, aus: Ausfahrt[]): (x: number, z: number) => number {
   const m = map.n + 1, innen = new Float32Array(m * m), zu = (x: number, z: number) => x < 0 || z < 0 || x >= map.n || z >= map.n || map.blocked[z * map.n + x] === 1;
   for (let z = 0; z < m; z++) for (let x = 0; x < m; x++) innen[z * m + x] = zu(x, z) && zu(x - 1, z) && zu(x, z - 1) && zu(x - 1, z - 1) ? 1 : 0;
   const grat = (x: number, z: number) => 1 - Math.abs(Math.sin(x + 1.3 * Math.sin(z * 0.7)) * Math.cos(z * 0.9 + 0.8 * Math.sin(x * 0.6)));
@@ -382,7 +382,9 @@ function relief(map: GameMap, eben: (x: number, z: number) => number): (x: numbe
   const rund = (ix: number, iz: number, tx: number, tz: number) => { let s = 0; for (let b = 0; b < 4; b++) { const z = Math.min(Math.max(iz + b - 1, 0), map.n), wz = w(tz, b); for (let a = 0; a < 4; a++) s += map.heights[z * m + Math.min(Math.max(ix + a - 1, 0), map.n)]! * wz * w(tx, a); } return s; };
   return (x, z) => {
     const h = eben(x, z), fx = Math.min(Math.max(x / map.tile, 0), map.n - 1e-4), fz = Math.min(Math.max(z / map.tile, 0), map.n - 1e-4), ix = Math.floor(fx), iz = Math.floor(fz), tx = fx - ix, tz = fz - iz, i = iz * m + ix;
-    const k = (innen[i]! * (1 - tx) + innen[i + 1]! * tx) * (1 - tz) + (innen[i + m]! * (1 - tx) + innen[i + m + 1]! * tx) * tz; if (k < 0.01) return h;
+    let k = (innen[i]! * (1 - tx) + innen[i + 1]! * tx) * (1 - tz) + (innen[i + m]! * (1 - tx) + innen[i + m + 1]! * tx) * tz; if (k < 0.01) return h;
+    // Gleise und Straßen behalten ihren Einschnitt
+    const frei = glatt((Math.min(einschnitt(aus, x, z), schienenAbstand(map, x, z)) - 6) / 6); if (frei <= 0) return h; k *= frei;
     const draussen = Math.max(-x, x - map.size, -z, z - map.size, 0), g = grat(x * 0.31, z * 0.31) * 1.5 + grat(z * 0.67 + 4, x * 0.67) * 0.75 - 1.1;
     return h + (draussen > 0 ? 0 : (rund(ix, iz, tx, tz) - h) * k) + g * k * k * (1 + Math.min(draussen / 12, 1.6));
   };
