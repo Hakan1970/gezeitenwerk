@@ -3,6 +3,7 @@ import { MAX_ZOOM, MIN_ZOOM, TICK, UNITS, isUnitKind, liftOf, schneeAuf } from '
 import { heightAt, tileIndex } from '../shared/terrain';
 import { START, STUFEN, Takt, auto } from './takt';
 import type { CameraState, GameEvent, GameState, Kind, Quality, Renderer, Umwelt, Vec2 } from '../shared/types';
+import { Modelle } from './modelle';
 import { Army } from './army';
 import { Bars, Decals, Effects, SHAPE } from './fx';
 import { Fow, Ground } from './ground';
@@ -45,7 +46,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   const fill = new THREE.DirectionalLight(0x9db8e8, 0.65); fill.position.set(0.5, 0.6, 1); scene.add(fill);
 
   const mat = machineMaterial(sh), soldat = machineMaterial(sh, true), ground = new Ground(map, sh, state.salts.values(), state.umwelt.jahreszeit), dec = new Decals(sh, map), bars = new Bars(), fx = new Effects(sh, map, dec);
-  const army = new Army(mat, soldat, state.factions, dec, bars, fx, ground);
+  const army = new Army(mat, soldat, new Modelle(sh, coarse), state.factions, dec, bars, fx, ground);
   const zonen = new Zonen(map, army, dec, fx);
   fx.druck = (x, z, s) => army.stoss(x, z, s);
   const hart = (k?: Kind): boolean => !!k && !trupp(k);
