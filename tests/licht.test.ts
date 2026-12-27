@@ -39,6 +39,7 @@ describe('Licht', () => {
     }
     for (const w of Object.values(WETTER)) expect(w.dichte).toBeLessThanOrEqual(0.45);
   });
+  it('hellt Aufgedecktes nur nachts auf', () => { for (const t of TAGE) expect(licht(t).nacht).toBe(t === 'nacht' ? 1 : 0); });
   it('kennt jede Tageszeit', () => expect(Object.keys(STIMMUNG).sort()).toEqual([...TAGE].sort()));
 });
 

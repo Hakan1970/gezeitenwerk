@@ -434,6 +434,14 @@ export class Army {
     this.setz(m, tint, 1, 0, jig, kind === 'bohrer' ? v.work * 0.1 : 0, v.nick + v.fa, kind === 'belagerer' ? aim * a : 0, v.fb); // das Belagerungsgeschütz hat keinen Turm, es dreht sich ganz
   }
 
+  private readonly lampe: [number, number, number] = [0, 0, 0];
+  /** Scheinwerfer eines Fahrzeugs: seitlicher Abstand, Höhe über dem Boden, Abstand nach vorn */
+  lampen(e: Entity): readonly [number, number, number] {
+    const v = this.vis.get(e.id), m = v ? this.modelle.holen(this.volk[v.farb]!, e.kind) : null;
+    if (m?.lampen) return m.lampen;
+    const l = this.lampe; l[0] = e.radius * 0.45; l[1] = 0.75; l[2] = m ? m.k.mass[2] * 0.46 : e.radius; return l;
+  }
+
   /** Lampen des Gebäudes, das building() eben berechnet hat; unter null die Bauhöhe */
   private glut = 1;
   private hausModell(e: Entity, v: Vis, heading: number, tint: number[], lack: boolean, dt: number, time: number): void {

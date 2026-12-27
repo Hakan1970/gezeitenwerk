@@ -9,6 +9,8 @@ export interface Licht {
   sonne: THREE.Vector3;
   farbe: THREE.Color; himmel: THREE.Color; boden: THREE.Color; dunst: THREE.Color; ferne: THREE.Color;
   kraft: number; umgebung: number; gegen: number; belichtung: number; fenster: number; glanz: number; lampen: number; weich: number;
+  /** 1 bei Nacht: aufgedecktes Gelände wird heller gezeigt */
+  nacht: number;
   /** Deckkraft der Schatten 0..1 */
   schatten: number;
   /** Farbe und Dichte des Dunstes in der Luft */
@@ -50,7 +52,7 @@ const misch = (k: number, ziel: number) => 1 + (ziel - 1) * k;
 
 const leer = (): Licht => ({
   sonne: new THREE.Vector3(), farbe: new THREE.Color(), himmel: new THREE.Color(), boden: new THREE.Color(), dunst: new THREE.Color(), ferne: new THREE.Color(), schwebe: new THREE.Color(),
-  kraft: 0, umgebung: 0, gegen: 0, belichtung: 1, fenster: 0, glanz: 1, lampen: 0, weich: 1, schatten: 1, dichte: 0,
+  kraft: 0, umgebung: 0, gegen: 0, belichtung: 1, fenster: 0, glanz: 1, lampen: 0, weich: 1, nacht: 0, schatten: 1, dichte: 0,
 });
 
 /** Licht zu Tageszeit, Jahreszeit und Wetter. Abend im Sommer bei klarem Himmel ist unverändert STIMMUNG.abend. */
@@ -60,7 +62,7 @@ export function lichtFuer(u: Pick<Umwelt, 'tageszeit' | 'jahreszeit' | 'wetter' 
   l.farbe.set(s.farbe); l.farbe.setRGB(l.farbe.r * j.sonne[0], l.farbe.g * j.sonne[1], l.farbe.b * j.sonne[2]);
   l.himmel.set(s.himmel); l.himmel.setRGB(l.himmel.r * j.himmel[0], l.himmel.g * j.himmel[1], l.himmel.b * j.himmel[2]);
   l.boden.set(s.boden); l.dunst.setRGB(...s.dunst); l.ferne.setRGB(...s.ferne); l.schwebe.setRGB(...s.schwebe);
-  l.kraft = s.kraft * j.kraft; l.umgebung = s.umgebung; l.gegen = s.gegen; l.belichtung = s.belichtung; l.fenster = s.fenster; l.glanz = s.glanz; l.lampen = s.lampen; l.weich = s.weich; l.schatten = 1; l.dichte = 0;
+  l.kraft = s.kraft * j.kraft; l.umgebung = s.umgebung; l.gegen = s.gegen; l.belichtung = s.belichtung; l.fenster = s.fenster; l.glanz = s.glanz; l.lampen = s.lampen; l.weich = s.weich; l.nacht = u.tageszeit === 'nacht' ? 1 : 0; l.schatten = 1; l.dichte = 0;
   const k = u.wetter === 'klar' ? 0 : Math.min(Math.max(u.staerke, 0), 1);
   if (u.wetter === 'klar' || k <= 0) return l;
   const w = WETTER[u.wetter];

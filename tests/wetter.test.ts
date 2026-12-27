@@ -60,6 +60,19 @@ describe('Wetter', () => {
     w.refreshFog(0);
     expect(w.tileSeen(0, 80, 110)).toBe(2);
   });
+  it('lässt Bodenfahrzeuge nachts mit Scheinwerfern weiter sehen, beide Seiten gleich, Trupps nicht', () => {
+    const w = flat({ tageszeit: 'nacht' }), tag = flat({ tageszeit: 'mittag' }), rand = UNITS.panzer.sight + 3;
+    for (const v of [w, tag]) { v.addUnit('panzer', 0, 50, 80); v.addUnit('panzer', 1, 110, 80); v.addUnit('schuetzen', 0, 50, 130); v.refreshFog(0); v.refreshFog(1); }
+    expect([w.tileSeen(0, 50 + rand, 80), w.tileSeen(1, 110 - rand, 80)]).toEqual([2, 2]);
+    expect([tag.tileSeen(0, 50 + rand, 80), tag.tileSeen(1, 110 - rand, 80)]).toEqual([0, 0]);
+    expect(w.tileSeen(0, 50 + rand, 130)).not.toBe(2);
+  });
+  it('gibt in der Nachtfahrt ohne Licht keine weitere Sicht', () => {
+    const w = flat({ tageszeit: 'nacht' }), rand = UNITS.panzer.sight + 3, licht = { an: false };
+    w.addUnit('panzer', 0, 50, 80); (w.state as { mission: unknown }).mission = { licht };
+    w.refreshFog(0); expect(w.tileSeen(0, 50 + rand, 80)).toBe(0);
+    licht.an = true; w.refreshFog(0); expect(w.tileSeen(0, 50 + rand, 80)).toBe(2);
+  });
   it('macht den Nebel des Krieges nicht teurer', () => {
     const w = flat(NEBEL);
     for (let i = 0; i < 120; i++) w.addUnit('schuetzen', 0, 30 + (i % 12) * 8, 30 + Math.floor(i / 12) * 10);
@@ -76,7 +89,7 @@ describe('Wetter', () => {
 describe('Speichern mit Wetter, Punkten und Häusern', () => {
   const stand = (g: World): string => JSON.stringify([g.state.time, g.state.players, g.state.umwelt, g.state.points, [...g.state.houses.values()], [...g.state.fog], [...g.units, ...g.buildings].map((e) => ({ ...e, riders: e.riders.map((r) => ({ ...r, host: e.id })) }))]);
   for (const [map, wetter] of [['stadt', 'nebel'], ['oase', 'sandsturm'], ['hochgebirge', 'schneesturm'], ['revier', 'nebel']] as const) it(`${map} im ${WETTER[wetter].name} ergibt nach dem Laden denselben Zustand`, () => {
-    const a = createGame({ seed: 3, difficulty: 'schwer', map, wetter, jahreszeit: 'winter', tageszeit: 'nacht', player: 'halmark', enemy: 'thalvor' }) as World, bot = rival(a, 'schwer');
+    const a = createGame({ seed: 2, difficulty: 'schwer', map, wetter, jahreszeit: 'winter', tageszeit: 'nacht', player: 'halmark', enemy: 'thalvor' }) as World, bot = rival(a, 'schwer');
     expect(a.state.points.length).toBeGreaterThan(0);
     let besetzt = 0, wechsel = 0;
     while (a.state.time < 420 && a.state.winner === null) {

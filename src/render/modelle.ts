@@ -141,6 +141,19 @@ function netz(daten: ArrayBuffer, o: number, t: NetzKopf): THREE.BufferGeometry 
   return g;
 }
 
+/** Wo die Scheinwerfer sitzen: Mitte der als Licht markierten Punkte im vorderen Viertel */
+function lampenAn(daten: ArrayBuffer, ab: number, k: Kopf): Ort | null {
+  const t = k.netz.a, p = new Int16Array(daten, ab + t.pos, t.punkte * 4), g = new Uint8Array(daten, ab + t.glied, t.punkte * 4);
+  let vorn = -1e9; for (let i = 0; i < t.punkte; i++) vorn = Math.max(vorn, g[i * 4]! % 128 < 1 ? p[i * 4 + 2]! * t.skala : -1e9);
+  let n = 0, x = 0, y = 0, z = 0;
+  for (let i = 0; i < t.punkte; i++) {
+    const v = p[i * 4 + 2]! * t.skala, q = Math.abs(p[i * 4]! * t.skala);
+    if (g[i * 4]! || !((g[i * 4 + 3]! >> 1) & 1) || v < vorn * 0.5 || q < 0.2) continue;
+    n++; x += q; y += p[i * 4 + 1]! * t.skala; z = Math.max(z, v);
+  }
+  return n ? [x / n, y / n, z] : null;
+}
+
 /** Haltung eines Exemplars; push() liest sie und setzt sie danach zurück */
 export interface Haltung { turm: number; heben: number; rueck: number; lenk: number; wahl: number; links: number; rechts: number; zeile: number; zweite: number }
 
@@ -150,6 +163,8 @@ export class Modell {
   private readonly stapel: Batch[] = [];
   private readonly haltung: [THREE.InstancedBufferAttribute, THREE.InstancedBufferAttribute][] = [];
   private readonly runde: number;
+  /** vordere Lampen am Modell: seitlicher Abstand zur Mitte, Höhe, vorn; null = keine bemalten Gläser */
+  readonly lampen: Ort | null;
   private readonly weg: { dispose(): void }[];
   constructor(readonly k: Kopf, daten: ArrayBuffer, ab: number, sh: Shared, bilder: THREE.Texture[], group: THREE.Group, name: string) {
     const roh = k.bewegung === undefined ? new Uint16Array(12) : new Uint16Array(daten, ab + k.bewegung, k.spalten * k.zeilen * 12);
@@ -157,6 +172,7 @@ export class Modell {
     const fuelle = (o: Ort[], n: number): THREE.Vector3[] => Array.from({ length: n }, (_, i) => new THREE.Vector3(...(o[i] ?? [0, 0, 0])));
     const mehr = { uFeld: { value: feld }, uKette: { value: k.glied || 1 }, uTurm: { value: fuelle(k.turm, 4) }, uRohr: { value: fuelle(k.rohr, 8) }, uHell: { value: k.art === 'gebaeude' ? (name.startsWith('varnholt') ? 2.2 : 1.35) : 1.6 } };
     const stoff = material(sh, k, bilder[0]!, bilder[1]!, mehr), schatten = tiefe(k, mehr), cap = MENGE[k.art];
+    this.lampen = k.art === 'fahrzeug' ? lampenAn(daten, ab, k) : null;
     this.runde = (k.glied || 0.1) * RUNDE; this.weg = [feld, stoff, schatten, ...bilder];
     for (const s of ['a', 'b'] as const) {
       const geo = netz(daten, ab, k.netz[s]);
