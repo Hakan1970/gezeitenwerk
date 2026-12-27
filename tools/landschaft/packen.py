@@ -121,6 +121,38 @@ def pflanzen(ordner, boden):
     speichern(a, 'pflanzen.webp', 84, exact=True)
 
 
+def laub(ordner, boden):
+    """Laub, Palmwedel, Gras und Rinde für warme Landschaften, aufgeteilt wie pflanzen.webp"""
+    K = 512
+    bild = Image.new('RGBA', (K * 2, K * 2))
+
+    def hell(n, g, f):
+        a = np.asarray(Image.open(os.path.join(ordner, n + '.png')).convert('RGBA')).astype(np.float32)
+        a[..., :3] = np.clip((a[..., :3] / 255) ** g * 255 * f, 0, 255)
+        t = Image.fromarray(a.astype(np.uint8))
+        return t.crop(t.getbbox()).resize((K - 12, K - 12), Image.LANCZOS)
+
+    def zweig(lagen):
+        """Kleine Büschel versetzt übereinander, damit der Umriss ausfranst: (Bild, Drehung, Größe, x, y, Helligkeit)"""
+        G = K - 12
+        out = Image.new('RGBA', (G, G))
+        for n, dreh, gr, x, y, f in lagen:
+            b = hell(n, .8, f).rotate(dreh, Image.BICUBIC, expand=True)
+            b = b.resize((int(b.width * gr), int(b.height * gr)), Image.LANCZOS)
+            t = Image.new('RGBA', (G, G))
+            t.paste(b, (int(G * x - b.width / 2), int(G * y - b.height / 2)))
+            out.alpha_composite(t)
+        return out
+    bild.paste(zweig([('laub_1', 200, .5, .5, .55, .8), ('laub_1', 20, .42, .27, .66, 1.05), ('laub_1', 110, .4, .73, .7, 1.1), ('laub_1', 290, .44, .34, .33, 1.25), ('laub_1', 0, .42, .68, .36, 1.35), ('laub_1', 250, .3, .5, .16, 1.4)]), (6, 6))
+    bild.paste(zweig([('laub_1', 90, .5, .46, .5, .85), ('laub_1', 160, .38, .76, .56, 1.1), ('laub_1', 45, .4, .24, .4, 1.2), ('laub_1', 300, .36, .4, .78, 1.05), ('laub_1', 10, .44, .6, .25, 1.35)]), (K + 6, 6))
+    bild.paste(hell('palmwedel', 1., 1.), (6, K + 6))
+    gras = Image.open(os.path.join(ordner, 'gras.png')).convert('RGBA')
+    bild.paste(gras.crop(gras.getbbox()).resize((K - 12, 330), Image.LANCZOS), (K + 6, K + 6))
+    bild.paste(Image.open(os.path.join(boden, 'rinde.jpg')).convert('RGBA').resize((K, K), Image.LANCZOS).crop((0, 0, K, 150)), (K, 2 * K - 150))
+    a = np.asarray(bild).astype(np.float32) / 255
+    speichern(np.dstack([fuellen(a[..., :3], a[..., 3] > .5), a[..., 3]]), 'laub.webp', 84, exact=True)
+
+
 def boden(ordner):
     def form(n, st=1.):
         no, h = lin(os.path.join(ordner, n + '_nor_gl_1k.jpg')), lin(os.path.join(ordner, n + '_Displacement_1k.jpg'), 'L')
@@ -139,10 +171,15 @@ def boden(ordner):
     speichern(form('cliff_side'), 'bank_form.webp', 82)
     speichern(farbe('rocky_trail', .6, .5), 'schotter_farbe.webp', 78)
     speichern(form('rocky_trail'), 'schotter_form.webp', 78)
+    speichern(farbe('sand_01', .5, .5, 1.1), 'sand_farbe.webp', 78)
+    speichern(form('sand_01'), 'sand_form.webp', 78)
+    speichern(farbe('leafy_grass', .7, .5), 'wiese_farbe.webp', 76)
+    speichern(form('leafy_grass'), 'wiese_form.webp', 76)
     speichern(form('snow_02', 1.2)[::2, ::2], 'schnee_form.webp', 82)
 
 
 if __name__ == '__main__':
     felsen(sys.argv[1])
     pflanzen(sys.argv[2], sys.argv[3])
+    laub(sys.argv[2], sys.argv[3])
     boden(sys.argv[3])

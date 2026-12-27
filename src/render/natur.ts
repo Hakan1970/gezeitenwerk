@@ -3,16 +3,22 @@
  * Solange die Bilder laden, zeigt der Boden einen Ersatz; misslingt es, setzt ground.ts die gebauten Körper.
  */
 import * as THREE from 'three';
-import type { MapKind } from '../shared/types';
+import type { Jahreszeit, MapKind } from '../shared/types';
 import { rng } from './geo';
 import { patch, type Shared } from './materials';
 import { bild, entpackt } from './modelle';
 
 /** Landschaften, die schon umgestellt sind */
-export interface Stil { /** Ton der Felsen */ fels: string; /** Bilder für Hang und Boden */ hang: string; boden: string; /** Bäume und Büsche je 160 x 160 m */ baeume: number; buesche: number; horste: number; /** Anteil Fichten: true = gemischter Wald */ fichten: boolean }
+export interface Stil { /** Ton der Felsen */ fels: string; /** Bilder für Hang und Boden */ hang: string; boden: string; /** Bäume und Büsche je 160 x 160 m */ baeume: number; buesche: number; horste: number; /** true = Fichten und Kiefern gemischt */ fichten?: boolean;
+  /** Bild mit Zweigen: Nadeln oder Laub samt Palmwedel */ zweige: 'pflanzen' | 'laub'; /** Ton der Grashorste, Ton des Laubs */ gras?: string; laub?: string; /** Anteil der Felswände und Findlinge, sonst alle */ wenigFels?: number }
 export const STIL: Partial<Record<MapKind, Stil>> = {
-  hochgebirge: { fels: 'vec3(.70, .76, .84)', hang: 'fels', boden: 'geroell', baeume: 640, buesche: 240, horste: 700, fichten: true },
-  paesse: { fels: 'vec3(1.12, .76, .54)', hang: 'bank', boden: 'schotter', baeume: 110, buesche: 260, horste: 900, fichten: false },
+  hochgebirge: { fels: 'vec3(.70, .76, .84)', hang: 'fels', boden: 'geroell', baeume: 640, buesche: 240, horste: 700, fichten: true, zweige: 'pflanzen' },
+  paesse: { fels: 'vec3(1.12, .76, .54)', hang: 'bank', boden: 'schotter', baeume: 110, buesche: 260, horste: 900, zweige: 'pflanzen' },
+  pfanne: { fels: 'vec3(1.08, .94, .80)', hang: 'bank', boden: 'sand', baeume: 0, buesche: 130, horste: 420, zweige: 'laub', gras: 'vec3(.92, .84, .62)', laub: 'vec3(.98, .80, .66)' },
+  schlucht: { fels: 'vec3(1.22, .66, .42)', hang: 'bank', boden: 'schotter', baeume: 0, buesche: 240, horste: 640, zweige: 'laub', gras: 'vec3(.92, .80, .54)', laub: 'vec3(.92, .74, .56)' },
+  oase: { fels: 'vec3(1.62, .92, .60)', hang: 'bank', boden: 'sand', baeume: 0, buesche: 150, horste: 300, zweige: 'laub', gras: 'vec3(.92, .86, .58)' },
+  revier: { fels: 'vec3(.62, .58, .56)', hang: 'fels', boden: 'schotter', baeume: 0, buesche: 160, horste: 620, zweige: 'laub', gras: 'vec3(.74, .68, .52)', laub: 'vec3(.96, .82, .66)', wenigFels: 0.7 },
+  stadt: { fels: 'vec3(.92, .88, .80)', hang: 'fels', boden: 'wiese', baeume: 0, buesche: 240, horste: 900, zweige: 'laub', gras: 'vec3(.80, .88, .52)', wenigFels: 0.45 },
 };
 export const NATUR: ReadonlySet<MapKind> = new Set(Object.keys(STIL) as MapKind[]);
 
@@ -20,7 +26,7 @@ const DATEI = import.meta.glob<string>('./natur/*', { eager: true, query: '?url'
 const ort = (n: string): string => { const u = DATEI[`./natur/${n}`]; if (!u) throw new Error(n); return u; };
 
 export type Fels = 'wand' | 'hang' | 'stufe' | 'block' | 'klotz' | 'stein' | 'brocken';
-export type Pflanze = 'fichte' | 'kiefer' | 'latsche' | 'horst';
+export type Pflanze = 'fichte' | 'kiefer' | 'latsche' | 'horst' | 'busch' | 'baum' | 'birke' | 'palme' | 'schilf';
 export interface Stein { art: Fels; geo: THREE.BufferGeometry; mass: [number, number, number] }
 /** Von den beiden Sätzen kleiner Steine genügen wenige Formen, jede kostet einen Zeichenaufruf */
 const HOECHSTENS: Partial<Record<Fels, number>> = { stein: 3, brocken: 2, block: 0 };
@@ -32,24 +38,26 @@ const punkt = (r: number, g: number, b: number): THREE.DataTexture => { const t 
 export class Natur {
   readonly boden: Bodenbilder = { uFelsF: { value: punkt(110, 110, 110) }, uFelsN: { value: punkt(128, 128, 128) }, uGerF: { value: punkt(105, 105, 95) }, uGerN: { value: punkt(128, 128, 128) }, uSchneeN: { value: punkt(128, 128, 128) } };
   readonly steine: Stein[] = [];
-  readonly geos = {} as Record<Pflanze, THREE.BufferGeometry>;
+  readonly geos: Partial<Record<Pflanze, THREE.BufferGeometry>> = {};
   felsStoff!: THREE.Material; blattStoff!: THREE.Material; blattTiefe!: THREE.Material;
   private zu = false;
   private readonly weg: { dispose(): void }[] = [];
-  constructor(private readonly sh: Shared, private readonly halb: boolean, readonly stil: Stil) { for (const u of Object.values(this.boden) as THREE.IUniform[]) this.weg.push(u.value as THREE.Texture); }
+  constructor(private readonly sh: Shared, private readonly halb: boolean, readonly stil: Stil, private readonly zeit: Jahreszeit) { for (const u of Object.values(this.boden) as THREE.IUniform[]) this.weg.push(u.value as THREE.Texture); }
 
   async laden(): Promise<boolean> {
     const farbig = async (n: string) => { const t = await bild(ort(n), this.halb); t.colorSpace = THREE.SRGBColorSpace; return t; };
     const kachel = (t: THREE.Texture) => { if (this.halb) t.anisotropy = 1; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
-    const [daten, fF, fN, pF, bF, bN, gF, gN, sN] = await Promise.all([entpackt(ort('felsen.bin')), farbig('felsen_farbe.webp'), bild(ort('felsen_form.webp'), this.halb), farbig('pflanzen.webp'),
+    const [daten, fF, fN, pF, bF, bN, gF, gN, sN] = await Promise.all([entpackt(ort('felsen.bin')), farbig('felsen_farbe.webp'), bild(ort('felsen_form.webp'), this.halb), farbig(`${this.stil.zweige}.webp`),
       farbig(`${this.stil.hang}_farbe.webp`), bild(ort(`${this.stil.hang}_form.webp`), this.halb), farbig(`${this.stil.boden}_farbe.webp`), bild(ort(`${this.stil.boden}_form.webp`), this.halb), bild(ort('schnee_form.webp'), false)]);
     const alle = [fF, fN, pF, bF, bN, gF, gN, sN]; this.weg.push(...alle);
     if (this.zu) { for (const t of alle) t.dispose(); return false; }
     this.boden.uFelsF.value = kachel(bF); this.boden.uFelsN.value = kachel(bN); this.boden.uGerF.value = kachel(gF); this.boden.uGerN.value = kachel(gN); this.boden.uSchneeN.value = kachel(sN);
     this.lies(daten);
-    this.felsStoff = felsMaterial(this.sh, fF, fN, this.stil.fels); this.blattStoff = blattMaterial(this.sh, pF);
+    this.felsStoff = felsMaterial(this.sh, fF, fN, this.stil.fels); this.blattStoff = blattMaterial(this.sh, pF, this.stil, this.zeit);
     this.blattTiefe = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: pF, alphaTest: 0.35, side: THREE.DoubleSide });
-    this.geos.fichte = fichte(this.halb ? 8 : 11); this.geos.kiefer = kiefer(); this.geos.latsche = latsche(); this.geos.horst = horst();
+    this.geos.horst = horst();
+    if (this.stil.zweige === 'laub') Object.assign(this.geos, { busch: busch(), baum: laubbaum(this.halb ? 18 : 26), birke: birke(), palme: palme(this.halb ? 11 : 15), schilf: schilf() });
+    else Object.assign(this.geos, { fichte: fichte(this.halb ? 8 : 11), kiefer: kiefer(), latsche: latsche() });
     this.weg.push(this.felsStoff, this.blattStoff, this.blattTiefe, ...Object.values(this.geos), ...this.steine.map((s) => s.geo));
     return true;
   }
@@ -85,8 +93,8 @@ function felsMaterial(sh: Shared, farbe: THREE.Texture, form: THREE.Texture, ton
  * Zweige, Gras und Rinde aus einem Bild. Die Normalen zeigen aus der Krone heraus, damit ein Baum als Körper Licht und Schatten bekommt.
  * Kleiner werdende Bilder verlieren Deckung, darum wächst die Deckkraft mit der Verkleinerung.
  */
-function blattMaterial(sh: Shared, bilder: THREE.Texture): THREE.MeshLambertMaterial {
-  return patch(new THREE.MeshLambertMaterial({ map: bilder, vertexColors: true, side: THREE.DoubleSide, alphaToCoverage: true }), sh, 'gw-natur-blatt', (s) => {
+function blattMaterial(sh: Shared, bilder: THREE.Texture, stil: Stil, zeit: Jahreszeit): THREE.MeshLambertMaterial {
+  return patch(new THREE.MeshLambertMaterial({ map: bilder, vertexColors: true, side: THREE.DoubleSide, alphaToCoverage: true }), sh, `gw-natur-blatt-${stil.zweige}-${zeit}-${stil.gras ?? ''}-${stil.laub ?? ''}`, (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vOben; varying float vTon;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vOben = normalize(mat3(instanceMatrix) * normal).y; vTon = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
@@ -97,7 +105,7 @@ function blattMaterial(sh: Shared, bilder: THREE.Texture): THREE.MeshLambertMate
         float gA = gF.a * (1. + max(gL, 0.) * .16); gA = clamp((gA - .40) / max(fwidth(gA), .0001) + .5, 0., 1.); if (gA < .1) discard;
         diffuseColor = vec4(gF.rgb, gA);`)
       .replace('#include <color_fragment>', /* glsl */ `bool rinde = vMapUv.y > .853 && vMapUv.x > .5; float gHell = dot(gF.rgb, vec3(.3, .55, .15));
-        if (!rinde) diffuseColor.rgb *= vMapUv.y < .5 ? mix(vec3(.62, .82, .70), vec3(.92, 1.0, .74), vTon) : vMapUv.x < .5 ? mix(vec3(.50, .72, .56), vec3(.72, .86, .60), vTon) : vec3(.74, .72, .60);
+        if (!rinde) diffuseColor.rgb *= vMapUv.y < .5 ? ${stil.zweige === 'laub' ? `${stil.laub ?? 'vec3(1.)'} * ${LAUBTON[zeit]}` : 'mix(vec3(.62, .82, .70), vec3(.92, 1.0, .74), vTon)'} : vMapUv.x < .5 ? ${stil.zweige === 'laub' ? 'mix(vec3(.80, .72, .74), vec3(1.06, .86, .80), vTon)' : 'mix(vec3(.50, .72, .56), vec3(.72, .86, .60), vTon)'} : ${stil.gras ?? 'vec3(.74, .72, .60)'};
         diffuseColor.rgb *= vColor.rgb;
         if (uSchnee > 0. && !rinde) { float sn = texture2D(uNoise, vWP.xz * .37 + vWP.y * vec2(.21, .13)).g * .55 + texture2D(uNoise, vWP.xz * .11).r * .25 + gHell * 1.1;
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62,.655,.70), smoothstep(.52, .74, sn + (uSchnee - .3) * .42 + (vColor.g - .8) * .5) * smoothstep(.1, .6, vOben) * .85); }`)
@@ -105,9 +113,15 @@ function blattMaterial(sh: Shared, bilder: THREE.Texture): THREE.MeshLambertMate
   });
 }
 
+/** Laub je Jahreszeit; im Winter hängt nur noch dürres Laub an den Zweigen */
+const LAUBTON: Record<Jahreszeit, string> = {
+  sommer: 'mix(vec3(.78, .92, .60), vec3(1.05, 1.06, .72), vTon)', fruehling: 'mix(vec3(.98, 1.16, .62), vec3(1.20, 1.26, .74), vTon)',
+  herbst: 'mix(vec3(1.75, .98, .42), vec3(1.95, 1.38, .50), vTon)', winter: 'mix(vec3(1.05, .80, .66), vec3(1.25, .98, .80), vTon)',
+};
+
 /* ---- Bäume aus Zweigkarten ---- */
 type UV = [u0: number, v0: number, u1: number, v1: number];
-const AST: Record<'fichteA' | 'fichteB' | 'kiefer' | 'gras', UV> = { fichteA: [0, 0, 0.5, 0.488], fichteB: [0.5, 0, 1, 0.488], kiefer: [0, 0.5, 0.5, 0.988], gras: [0.506, 0.506, 0.994, 0.826] };
+const AST: Record<'fichteA' | 'fichteB' | 'kiefer' | 'gras' | 'laubA' | 'laubB' | 'wedel', UV> = { laubA: [0.006, 0.006, 0.494, 0.494], laubB: [0.506, 0.006, 0.994, 0.494], wedel: [0.006, 0.506, 0.494, 0.994], fichteA: [0, 0, 0.5, 0.488], fichteB: [0.5, 0, 1, 0.488], kiefer: [0, 0.5, 0.5, 0.988], gras: [0.506, 0.506, 0.994, 0.826] };
 class Karten {
   private readonly p: number[] = []; private readonly n: number[] = []; private readonly u: number[] = []; private readonly c: number[] = []; private readonly ix: number[] = [];
   /** cy: Mitte der Krone, von dort zeigen die Normalen nach außen */
@@ -128,6 +142,30 @@ class Karten {
     const c = Math.cos(a) * breit / 2, s = Math.sin(a) * breit / 2, [u0, v0, u1, v1] = uv;
     const A = this.ecke(x0 - c, y, z0 - s, u0, v1, hell * unten), B = this.ecke(x0 + c, y, z0 + s, u1, v1, hell * unten), C = this.ecke(x0 + c, y + h, z0 + s, u1, v0, hell), D = this.ecke(x0 - c, y + h, z0 - s, u0, v0, hell);
     this.ix.push(A, B, C, A, C, D);
+  }
+  /** Büschel: Karte um einen Punkt der Krone, Blick nach außen und etwas nach oben */
+  bueschel(uv: UV, x: number, y: number, z: number, gr: number, a: number, neig: number, hell: number): void {
+    const [u0, v0, u1, v1] = uv, c = Math.cos(a), s = Math.sin(a), cn = Math.cos(neig), sn = Math.sin(neig), h = gr / 2;
+    const P = (q: number, t: number, u: number, v: number) => this.ecke(x - s * q * h - c * sn * t * h, y + cn * t * h, z + c * q * h - s * sn * t * h, u, v, hell * (0.8 + 0.2 * t));
+    const A = P(-1, -1, u0, v1), B = P(1, -1, u1, v1), C = P(1, 1, u1, v0), D = P(-1, 1, u0, v0); this.ix.push(A, C, B, A, D, C);
+  }
+  /** Palmwedel: steigt aus der Krone und biegt sich nach unten, beide Hälften hängen wie ein Dach */
+  wedel(x0: number, y0: number, z0: number, a: number, steig: number, len: number, breit: number, hell: number): void {
+    const c = Math.cos(a), s = Math.sin(a), [u0, v0, u1, v1] = AST.wedel, um = (u0 + u1) / 2, reihen: number[][] = [];
+    for (let i = 0; i <= 4; i++) {
+      const t = i / 4, r = len * t * (1 - 0.2 * t), y = y0 + steig * len * t - len * 0.62 * t * t, v = v1 + (v0 - v1) * t;
+      reihen.push([-1, 0, 1].map((q) => this.ecke(x0 + c * r - s * q * breit / 2, y - Math.abs(q) * breit * (0.12 + 0.16 * t), z0 + s * r + c * q * breit / 2, q < 0 ? u0 : q ? u1 : um, v, hell * (0.72 + 0.28 * t) * (q ? 1 : 0.92))));
+    }
+    for (let i = 0; i < 4; i++) for (const j of [0, 1]) { const A = reihen[i]![j]!, B = reihen[i]![j + 1]!, C = reihen[i + 1]![j]!, D = reihen[i + 1]![j + 1]!; this.ix.push(A, B, D, A, D, C); }
+  }
+  /** Stamm entlang einer Linie aus Punkten mit Halbmesser */
+  rohr(punkte: readonly (readonly [number, number, number, number])[], hell: number, seiten = 5): void {
+    let alt: number[] = [];
+    for (const [i, [x, y, z, r]] of punkte.entries()) {
+      const neu = Array.from({ length: seiten + 1 }, (_, k) => { const a = (k / seiten) * 6.2832, e = this.ecke(x + Math.cos(a) * r, y, z + Math.sin(a) * r, 0.52 + (k / seiten) * 0.4, i % 2 ? 0.87 : 0.99, hell), o = e * 3; this.n[o] = Math.cos(a); this.n[o + 1] = 0.1; this.n[o + 2] = Math.sin(a); return e; });
+      for (let k = 0; k < seiten && alt.length; k++) this.ix.push(alt[k]!, neu[k]!, neu[k + 1]!, alt[k]!, neu[k + 1]!, alt[k + 1]!);
+      alt = neu;
+    }
   }
   stamm(y0: number, y1: number, r0: number, r1: number, hell: number, seiten = 5): void {
     for (let i = 0; i < seiten; i++) {
@@ -168,5 +206,41 @@ function latsche(): THREE.BufferGeometry {
 function horst(): THREE.BufferGeometry {
   const k = new Karten(-1, 1.6), q = rng(3);
   for (let j = 0; j < 4; j++) k.steh(AST.gras, -0.04, j * 0.785 + q() * 0.3, 0.52 + q() * 0.16, 0.95 + q() * 0.25, 1.35, (q() - 0.5) * 0.3, (q() - 0.5) * 0.3);
+  return k.fertig();
+}
+/** Laubbaum: mehrere ungleiche Kronenteile aus Büscheln, die kreuz und quer stehen, damit der Umriss ausfranst */
+function laubbaum(viele: number): THREE.BufferGeometry {
+  const k = new Karten(2.5, 0.5), q = rng(12), teile = [[0.1, 3.15, 0, 0.95], [-0.95, 2.5, 0.35, 0.72], [0.95, 2.35, 0.45, 0.68], [0.2, 2.3, -0.95, 0.74]] as const;
+  k.rohr([[0, -0.4, 0, 0.2], [0.04, 0.9, 0, 0.15], [0.08, 2.6, 0, 0.08]], 1.3);
+  for (const [x, y, z] of teile.slice(1)) k.rohr([[0.03, 1.0, 0, 0.08], [x * 0.8, y, z * 0.8, 0.03]], 1.2, 3);
+  for (const [x, y, z, r] of teile) {
+    const n = Math.round((viele * r) / 3.09); k.bueschel(AST.laubA, x, y, z, r * 1.9, q() * 3, 0.1, 0.5); k.bueschel(AST.laubB, x, y - r * 0.2, z, r * 1.9, 1.6 + q(), 0.9, 0.55);
+    for (let i = 0; i < n; i++) { const hoch = 0.95 - (1.35 * (i + 0.5)) / n, a = i * 2.39996 + x, f = Math.sqrt(1 - hoch * hoch) * r * (0.6 + q() * 0.45); k.bueschel(i % 2 ? AST.laubA : AST.laubB, x + Math.cos(a) * f, y + hoch * r * 0.75, z + Math.sin(a) * f, r * (1.45 + q() * 0.6), a + (q() - 0.5) * 1.9, hoch * 0.9 + (q() - 0.5) * 0.9, 0.78 + 0.42 * Math.max(hoch, 0)); }
+  }
+  return k.fertig();
+}
+/** Birke: schlank, heller Stamm, lockere Krone */
+function birke(): THREE.BufferGeometry {
+  const k = new Karten(2.9, 0.4), q = rng(31); k.rohr([[0, -0.4, 0, 0.1], [0.05, 1.4, 0.02, 0.08], [0.12, 4.1, 0.05, 0.02]], 2.6, 4);
+  for (let i = 0; i < 11; i++) { const t = i / 10, a = i * 2.4, r = (0.3 + 0.55 * q()) * (1 - t * 0.75); k.bueschel(i % 2 ? AST.laubA : AST.laubB, 0.08 + Math.cos(a) * r, 1.6 + t * 2.5, Math.sin(a) * r, 1.4 - t * 0.5 + q() * 0.3, a + (q() - 0.5) * 2, (q() - 0.3) * 1.1, 0.8 + 0.4 * t); }
+  return k.fertig();
+}
+function busch(): THREE.BufferGeometry {
+  const k = new Karten(0, 0.8), q = rng(9);
+  for (let i = 0; i < 7; i++) { const a = i * 2.4, r = i ? 0.36 : 0; k.bueschel(i % 2 ? AST.laubA : AST.laubB, Math.cos(a) * r, 0.28 + q() * 0.2, Math.sin(a) * r, 0.95 + q() * 0.5, a + (q() - 0.5) * 1.6, i ? 0.3 + q() * 0.7 : 1.2, 0.85 + q() * 0.25); }
+  return k.fertig();
+}
+/** Dattelpalme mit gebogenem Stamm */
+function palme(wedel: number): THREE.BufferGeometry {
+  const k = new Karten(3.6, 0.7), q = rng(4), P = (t: number) => [0.9 * t * t, 4.7 * t - 0.4, 0.25 * t * t] as const;
+  k.rohr([0, 0.08, 0.3, 0.55, 0.8, 1].map((t, i) => [...P(t), i === 0 ? 0.26 : 0.19 - 0.05 * t] as const), 1.5, 6);
+  const [x, y, z] = P(1);
+  for (let i = 0; i < wedel; i++) { const t = i / (wedel - 1); k.wedel(x, y - 0.05, z, i * 2.39996 + q() * 0.25, 0.02 + 0.95 * t, 2.7 - 0.5 * t + q() * 0.25, 1.15, 0.78 + 0.4 * t); }
+  return k.fertig();
+}
+/** Hohes Gras am Ufer */
+function schilf(): THREE.BufferGeometry {
+  const k = new Karten(-1, 1.2), q = rng(8);
+  for (let j = 0; j < 5; j++) k.steh(AST.gras, -0.05, j * 0.63 + q() * 0.3, 0.95 + q() * 0.45, 0.95 + q() * 0.3, 1.45, (q() - 0.5) * 0.5, (q() - 0.5) * 0.5, 0.45);
   return k.fertig();
 }

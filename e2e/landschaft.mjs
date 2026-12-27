@@ -29,7 +29,7 @@ for (const land of lande.length ? lande : ['paesse']) {
     for (let z = 14; z < m.n - 14; z += 2) for (let x = 12; x < m.n - 12; x += 2) { let c = 0; for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) c += m.blocked[(z + a) * m.n + x + b]; c = Math.min(c, R * R * 2.2) - Math.hypot(x - m.n / 2, z - m.n / 2) * 0.4; if (c > best) { best = c; fx = x * m.tile; fz = z * m.tile; } }
     // eine kleine Kolonne als Maßstab
     const trupp = [...s.entities.values()].filter((e) => e.side === 0 && !e.isBuilding);
-    return { basis: [hq.x + 4, hq.z - 6, 46], fels: [fx, fz, 48], nah: [fx + 3, fz + 5, 26], rand: [m.size * 0.4, 9, 50], dicht: [fx, fz, 17], ecke: [m.size - 12, 14, 56], weit: [m.size / 2, m.size / 2, 74], trupp: trupp.length };
+    return { basis: [hq.x + 4, hq.z - 6, 46], fels: [fx, fz, 48], nah: [fx + 3, fz + 5, 26], rand: [m.size * 0.4, 9, 50], dicht: [fx, fz, 17], wald: [m.size * 0.4 - 14, 2, 30], ecke: [m.size - 12, 14, 56], see: m.water[0] ? [m.water[0].x, m.water[0].z + 6, 44] : [m.size / 2, m.size / 2, 50], ort: m.houses[0] ? [m.houses[0].x, m.houses[0].z + 4, 46] : [m.size / 2, m.size / 2, 50], weit: [m.size / 2, m.size / 2, 74], trupp: trupp.length };
   });
   for (const b of blicke) {
     await page.evaluate(async ([x, z, d]) => {
