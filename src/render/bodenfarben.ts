@@ -124,12 +124,12 @@ if (uSchnee > 0.) {
 export function bodenShader(map: GameMap, zeit: Jahreszeit): { key: string; kopf: string; farbe: string } {
   const k = map.kind, wege = map.roads.length > 0, teer = k === 'stadt';
   const rand = '(1. - smoothstep(6., 20., length(max(max(-gp, gp - uSize), 0.))))';
-  const weg = wege ? (teer ? ASPHALT : PISTE.replace('PC', NATUR.has(k) ? '(gF * 1.15 * vec3(.86,.84,.80))' : PISTENFARBE[k] ?? 'vec3(.45,.36,.26)')).replaceAll('WR', rand) : '';
+  const weg = wege ? (teer ? ASPHALT : PISTE.replace('PC', NATUR.has(k) && k !== 'oase' ? '(gF * 1.15 * vec3(.86,.84,.80))' : PISTENFARBE[k] ?? 'vec3(.45,.36,.26)')).replaceAll('WR', rand) : '';
   return {
     key: `gw-terrain-${k}-${zeit}-${wege ? 1 : 0}`,
     kopf: (wege ? '\nuniform sampler2D uWege;' : '') + (NATUR.has(k) ? '\nuniform sampler2D uFelsF, uFelsN, uGerF, uGerN, uSchneeN;' : ''),
-    farbe: (NATUR.has(k) ? naturBoden(k) : TERRAIN_COLOR).replace('/*SALZ*/', SALZ).replace('/*LAND*/', (NATUR.has(k) ? '' : LAND[k]) + ZEIT[zeit].replaceAll('ZK', KRAFT[k] ?? '1.') + (teer ? PFLASTER : ''))
-      .replace('/*KORN*/', (KORN[k] ?? '') + weg).replace('/*FELS*/', FELS[k] ?? '')
+    farbe: (NATUR.has(k) ? naturBoden(k) : TERRAIN_COLOR).replace('/*SALZ*/', SALZ).replace('/*LAND*/', (NATUR.has(k) ? NATUR_LAND[k] ?? '' : LAND[k]) + ZEIT[zeit].replaceAll('ZK', KRAFT[k] ?? '1.') + (teer ? PFLASTER : ''))
+      .replace('/*KORN*/', (NATUR.has(k) ? '' : KORN[k] ?? '') + weg).replace('/*FELS*/', (NATUR.has(k) ? NATUR_FELS[k] : FELS[k]) ?? '')
       .replace('/*WEG*/', wege ? ' * (1. - weg * .6)' : '')
       .replace('/*SCHNEE*/', schnee(wege ? (teer ? ' * (1. - weg * mix(.2, .8, fahr * (1. - smoothstep(1.5, 2.2, wa + (nB.r - .5)))))' : ' * (1. - weg * .6)') : '', k === 'hochgebirge')),
   };
@@ -210,6 +210,7 @@ float tiefe = gN.b;
 // Fels
 float rock = smoothstep(.13, .27, 1. - wN.y + (nB.r - .5) * .14 + (tiefe - .5) * .06);
 rock = max(rock, smoothstep(.45, .95, vInfo.y + (nB.r - .5) * .6 + (nC.r - .5) * .3) * .8);
+/*LAND*/
 /*KORN*/
 vec3 rk = vec3(.3);
 { vec2 ux = vec2(gp.y, -gH) * .078, uz = vec2(gp.x, -gH) * .078, uy = gp * .078; vec3 bw = pow(abs(wN), vec3(4.)); bw.y *= .6 * step(.5, uKorn); bw /= bw.x + bw.y + bw.z; if (uKorn < .5) { bw = max(bw - .4, 0.); bw /= max(bw.x + bw.z, .01); }
@@ -220,7 +221,7 @@ vec3 rk = vec3(.3);
     if (bw.y > .04) { ws += bw.y; vec4 t = textureGrad(uFelsN, uy, dy.xy, dy.zw); c += bw.y * textureGrad(uFelsF, uy, dy.xy, dy.zw).rgb; n += bw.y * vec3(t.r - .5, 0., .5 - t.g); h += bw.y * t.b; }
     c /= max(ws, .01); n /= max(ws, .01); h /= max(ws, .01); rk = c * mix(HANG, smoothstep(.3, .7, nB.r * .6 + nA.r * .4)); gwN = normalize(mix(gwN, normalize(wN + n * 1.9), rock)); tiefe = mix(tiefe, h, rock); } }
 float slope = 1. - wN.y;
-/*LAND*/
+/*FELS*/
 /*SALZ*/
 vec3 gc = mix(erde, rk, rock);
 gc *= mix(.62, 1.10, smoothstep(.18, .72, vInfo.x));
@@ -237,12 +238,28 @@ diffuseColor.rgb = gc;`;
 /** Töne je Landschaft: [Erde dunkel, hell], Matten, [Hang dunkel, hell], Maßstab des Bodenbilds */
 const TON: Partial<Record<MapKind, [erde: string, matte: string, hang: string, groesse: string]>> = {
   hochgebirge: ['vec3(.62,.66,.70), vec3(.80,.80,.76)', 'vec3(.80,.98,.58)', 'vec3(.50,.55,.61), vec3(.80,.82,.84)', '.042'],
+  pfanne: ['vec3(.90,.76,.62), vec3(1.16,1.02,.88)', 'vec3(.90,.90,.74)', 'vec3(.74,.62,.52), vec3(1.16,1.02,.88)', '.060'],
+  schlucht: ['vec3(1.0,.58,.36), vec3(1.26,.80,.52)', 'vec3(.82,.84,.52)', 'vec3(.94,.46,.29), vec3(1.26,.76,.50)', '.085'],
+  oase: ['vec3(1.0,.76,.50), vec3(1.2,.94,.66)', 'vec3(1.)', 'vec3(1.34,.70,.42), vec3(1.72,1.06,.70)', '.060'],
+  revier: ['vec3(.70,.64,.58), vec3(.96,.88,.78)', 'vec3(.9,.92,.7)', 'vec3(.7), vec3(1.)', '.075'],
+  stadt: ['vec3(.80,.86,.50), vec3(1.06,1.08,.66)', 'vec3(.80,.94,.62)', 'vec3(.74,.70,.62), vec3(1.02,.98,.88)', '.110'],
   paesse: ['vec3(.98,.68,.46), vec3(1.22,.94,.67)', 'vec3(.80,.86,.52)', 'vec3(.80,.49,.33), vec3(1.16,.84,.60)', '.085'],
 };
 const naturBoden = (k: MapKind): string => { const [erde, matte, hang, groesse] = TON[k]!; return NATUR_BODEN.replace('ERDE', erde).replace('MATTE', matte).replace('HANG', hang).replace('GROESSE', groesse).replace('/*STAUB*/', STAUB[k] ?? ''); };
 /** Feiner Staub liegt in weiten Feldern über dem Schotter, nur die größeren Steine schauen heraus */
+const staub = (dunkel: string, hell: string, deckt = '.86') => /* glsl */ `{ float st = smoothstep(.30, .58, nA.r * .5 + nB.g * .35 + nC.g * .15) * (1. - .75 * smoothstep(.55, .85, tiefe));
+  vec3 sand = mix(vec3(${dunkel}), vec3(${hell}), smoothstep(.25, .75, nA.g * .5 + nB.r * .5)) * (.84 + .32 * nC.r);
+  erde = mix(erde * 1.12, sand, st * ${deckt}); gwN = normalize(mix(gwN, normalize(wN + vec3(nC.b - .5, 0., nC.a - .5) * .3), st * .8)); }`;
 const STAUB: Partial<Record<MapKind, string>> = {
-  paesse: /* glsl */ `{ float st = smoothstep(.30, .58, nA.r * .5 + nB.g * .35 + nC.g * .15) * (1. - .75 * smoothstep(.55, .85, tiefe));
-  vec3 sand = mix(vec3(.50,.355,.23), vec3(.70,.545,.375), smoothstep(.25, .75, nA.g * .5 + nB.r * .5)) * (.84 + .32 * nC.r);
-  erde = mix(erde * 1.12, sand, st * .86); gwN = normalize(mix(gwN, normalize(wN + vec3(nC.b - .5, 0., nC.a - .5) * .3), st * .8)); }`,
+  paesse: staub('.50,.355,.23', '.70,.545,.375'), schlucht: staub('.50,.27,.145', '.70,.42,.245'), pfanne: staub('.52,.455,.375', '.72,.655,.565', '.7'),
+};
+/** Eigene Zeichnung der Landschaft (Dünen, Kohle, Felder) behält die Körnung des Bodenbilds */
+const mitBild = (k: MapKind, kraft: string) => LAND[k] + `\nerde *= mix(1., .28 + 3.3 * dot(gF, vec3(.3, .5, .2)), ${kraft});\n`;
+const NATUR_LAND: Partial<Record<MapKind, string>> = {
+  oase: mitBild('oase', '.55') + KORN.oase!, revier: mitBild('revier', '.95'), stadt: mitBild('stadt', '.9'),
+};
+const NATUR_FELS: Partial<Record<MapKind, string>> = {
+  oase: 'rk = mix(rk, erde, gruen * .8);',
+  revier: 'float rkh = .30 + 3.1 * dot(rk, vec3(.333));' + FELS.revier! + 'rk *= rkh;',
+  stadt: 'rk = mix(rk, erde * .9, smoothstep(.30, .62, wN.y * .55 + nB.g * .35 + nC.r * .12));',
 };
