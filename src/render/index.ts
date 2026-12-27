@@ -22,7 +22,7 @@ const rad = Math.PI / 180;
 const trupp = (k: Kind) => isUnitKind(k) && UNITS[k].armor === 'trupp';
 
 /** Zusätzlich zum Vertrag: Kennzahlen für Messungen */
-export interface RenderStats { calls: number; triangles: number; quality: Quality; stufe: number; fps: number }
+export interface RenderStats { calls: number; triangles: number; quality: Quality; stufe: number; fps: number; laedt: number }
 
 export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Renderer & { stats(): RenderStats; stimmung(name: StimmungName): void; umwelt(u: Partial<Umwelt> | null): void } {
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
@@ -331,7 +331,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       V.applyMatrix4(cam3.projectionMatrix);
       return { x: left + (V.x * 0.5 + 0.5) * cssW, y: top + (0.5 - V.y * 0.5) * cssH, visible: front && Math.abs(V.x) <= 1.05 && Math.abs(V.y) <= 1.05 };
     },
-    stats: () => ({ calls: gl.info.render.calls, triangles: gl.info.render.triangles, quality, stufe, fps: takt.fps }),
+    stats: () => ({ calls: gl.info.render.calls, triangles: gl.info.render.triangles, quality, stufe, fps: takt.fps, laedt: army.offen }),
 
     dispose() {
       if (disposed) return;
