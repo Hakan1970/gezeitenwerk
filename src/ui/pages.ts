@@ -29,6 +29,10 @@ export function buildSaves(nav: Nav, note?: string): HTMLElement {
     h('p', { class: 'soft' }, 'Das Spiel sichert jede Minute und beim Verlassen automatisch. In Missionen legt es außerdem Checkpoints an, du findest sie auf der Lagekarte und in der Pause. Die drei festen Plätze belegst du im Pausemenü. Alle Stände liegen nur in diesem Browser.')]);
 }
 
+/** Fremde Vorlagen, deren Lizenz den Namen im Spiel verlangt: Werk, Urheber, Fundstelle */
+const URHEBER = [['Polish soldier', 'buh', 'https://sketchfab.com/3d-models/fb96a663fc4a4246a57ca85de3228c00'], ['Ghillie Suit Sniper', 'SpatialNeglect', 'https://sketchfab.com/3d-models/b49a99c29e65494d966d3b314c60d61d']] as const;
+const link = (text: string, href: string): HTMLElement => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
+
 export function buildGuide(nav: Nav, r: Extract<Route, { s: 'guide' }>): HTMLElement {
   const touch = matchMedia('(pointer: coarse)').matches;
   const units = h('section', { class: 'block' });
@@ -42,7 +46,8 @@ export function buildGuide(nav: Nav, r: Extract<Route, { s: 'guide' }>): HTMLEle
   return screen(nav, 'Anleitung', 'guide', [
     h('div', { class: 'col' }, h('section', { class: 'block' }, h('h2', {}, 'So wird gespielt'), howTo(touch)),
       h('section', { class: 'block' }, h('h2', {}, 'Gebäude'), h('ul', { class: 'lex' }, ...BUILD_ORDER.map(k => { const d = BUILDINGS[k]; return h('li', {}, icon(kindIcon(k)), h('div', {}, h('b', {}, d.name), h('span', {}, d.info + (d.volk ? ` Nur bei ${FACTIONS[d.volk].name}.` : '') + (d.needs ? ` Braucht das Gebäude „${d.needs.map(n => BUILDINGS[n].name).join('“ und „')}“.` : ''))), h('span', { class: 'cost' }, icon('salz'), String(d.cost))); })))),
-    units],
+    units, h('section', { class: 'block' }, h('h2', {}, 'Urheber'), ...URHEBER.map(([werk, von, ort]) => h('p', { class: 'soft' }, 'Die Soldaten beruhen zum Teil auf ', link(`„${werk}“`, ort), ` von ${von}, `, link('CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'), ', verändert.')),
+      h('p', { class: 'soft' }, 'Oberflächen der Modelle: Poly Haven (CC0). Geräusche, Musik der Partien und Stimmen: elevenlabs.io. Schrift: Barlow von Jeremy Tribby (SIL Open Font License).'))],
   [h('button', { type: 'button', class: 'btn prime', click: () => nav.go({ s: 'game', mode: 'tutorial', opts: { ...TUTORIAL } }) }, sicon('lehre'), h('span', {}, 'Tutorial spielen'))]);
 }
 
