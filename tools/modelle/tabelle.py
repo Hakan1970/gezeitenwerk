@@ -18,7 +18,7 @@ FAHRZEUGE = {
         'laster': ('foerderlaster', 5.3, {'ladung': ['cargo_salt'], 'feld': ['lid_open']}), 'jaeger': ('jagdpanzer', 4.7, {'turm': ['barrel'], 'rohr': ['barrel'], 'rueck': ['barrel_recoil']}),
         'lkw': ('lkw', 5.0, {}), 'haubitze': ('panzerhaubitze', 5.0, {**turm('turret', 'barrel', ['barrel_recoil']), 'feld': ['deploy']}),
         'werfer': ('raketenwerfer', 5.0, {'turm': ['launcher_yaw'], 'mund': ['launcher_pitch'], 'feld': ['deploy']}),
-        'werkstatt': ('ruestwagen', 4.7, {'feld': ['deploy']}),
+        'werkstatt': ('ruestwagen', 4.7, {'feld': ['deploy']}), 'spaeher': ('spaehwagen', 3.7, turm()),
     },
     'varnholt': {
         'panzer': ('kampfpanzer', 5.1, turm()), 'bauwagen': ('baufahrzeug', 4.4, {'feld': ['deploy', 'work_loop'], 'dreh': {'bucket_wheel': 'x'}}),

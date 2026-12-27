@@ -1,6 +1,6 @@
 # Quellen der Modelle
 
-65 Modelle in `src/render/modelle`, gebaut mit Blender und von `bauen.py` für das Spiel verkleinert. Die Zuordnung zu den Einheiten und Gebäuden steht in `tabelle.py`. Was dort fehlt, zeichnet weiter der Baukasten in `src/render/army.ts`.
+66 Modelle in `src/render/modelle`, gebaut mit Blender und von `bauen.py` für das Spiel verkleinert. Die Zuordnung zu den Einheiten und Gebäuden steht in `tabelle.py`. Was dort fehlt, zeichnet weiter der Baukasten in `src/render/army.ts`.
 
 Neu erzeugen: `python tools/modelle/bauen.py <Ordner des Blender-Projekts> [<volk>_<art> …]` (braucht `bpy`).
 
