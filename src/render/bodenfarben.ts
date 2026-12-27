@@ -1,4 +1,5 @@
 import type { GameMap, Jahreszeit, MapKind } from '../shared/types';
+import { NATUR } from './natur';
 
 /* Farbgebung des Bodens: ein gemeinsamer Shader mit Einschüben je Landschaft, Jahreszeit und Straßenart. */
 
@@ -123,12 +124,13 @@ if (uSchnee > 0.) {
 export function bodenShader(map: GameMap, zeit: Jahreszeit): { key: string; kopf: string; farbe: string } {
   const k = map.kind, wege = map.roads.length > 0, teer = k === 'stadt';
   const rand = '(1. - smoothstep(6., 20., length(max(max(-gp, gp - uSize), 0.))))';
-  const weg = wege ? (teer ? ASPHALT : PISTE.replace('PC', PISTENFARBE[k] ?? 'vec3(.45,.36,.26)')).replaceAll('WR', rand) : '';
+  const weg = wege ? (teer ? ASPHALT : PISTE.replace('PC', NATUR.has(k) ? '(gF * 1.15 * vec3(.86,.84,.80))' : PISTENFARBE[k] ?? 'vec3(.45,.36,.26)')).replaceAll('WR', rand) : '';
   return {
     key: `gw-terrain-${k}-${zeit}-${wege ? 1 : 0}`,
-    kopf: wege ? '\nuniform sampler2D uWege;' : '',
-    farbe: TERRAIN_COLOR.replace('/*LAND*/', LAND[k] + ZEIT[zeit].replaceAll('ZK', KRAFT[k] ?? '1.') + (teer ? PFLASTER : ''))
+    kopf: (wege ? '\nuniform sampler2D uWege;' : '') + (NATUR.has(k) ? '\nuniform sampler2D uFelsF, uFelsN, uGerF, uGerN, uSchneeN;' : ''),
+    farbe: (NATUR.has(k) ? NATUR_BODEN : TERRAIN_COLOR).replace('/*LAND*/', (NATUR.has(k) ? '' : LAND[k]) + ZEIT[zeit].replaceAll('ZK', KRAFT[k] ?? '1.') + (teer ? PFLASTER : ''))
       .replace('/*KORN*/', (KORN[k] ?? '') + weg).replace('/*FELS*/', FELS[k] ?? '')
+      .replace('/*WEG*/', wege ? ' * (1. - weg * .6)' : '')
       .replace('/*SCHNEE*/', schnee(wege ? (teer ? ' * (1. - weg * mix(.2, .8, fahr * (1. - smoothstep(1.5, 2.2, wa + (nB.r - .5)))))' : ' * (1. - weg * .6)') : '', k === 'hochgebirge')),
   };
 }
@@ -181,4 +183,48 @@ vec3 gc = mix(erde, rk, rock);
 gc *= mix(.70, 1.10, smoothstep(.18, .72, vInfo.x));
 gc *= .88 + .2 * smoothstep(.3, .62, texture2D(uNoise, gp * .0042 + uTime * .0011).r); // Wolkenschatten
 /*SCHNEE*/
+diffuseColor.rgb = gc;`;
+
+/**
+ * Boden aus Bildern: Geröll und Matten von oben, Fels an den Hängen von der Seite aufgelegt, Schnee füllt die Tiefen.
+ * Rauschen mischt nur noch große Flächen, die Einzelheiten kommen aus den Bildern.
+ */
+const NATUR_BODEN = /* glsl */ `
+vec2 gp = vWP.xz; float gH = vWP.y;
+vec4 nA = texture2D(uNoise, gp * .0137);
+vec4 nB = texture2D(uNoise, mat2(.819,.574,-.574,.819) * gp * .071);
+vec4 nC = texture2D(uNoise, mat2(.602,-.799,.799,.602) * gp * .31), nD = nC;
+vec3 wN = normalize(vWN), gwN = wN;
+float schotter = 0., halm = 0., pfanne = 0.;
+// Geröll: zwei Maßstäbe, damit sich kein Muster wiederholt
+vec2 ug = mat2(.94,.34,-.34,.94) * gp * .042;
+vec4 gN = texture2D(uGerN, ug); vec3 gF = texture2D(uGerF, ug).rgb, gW = vec3(.24 + .4 * nB.g); if (uKorn > .5) gW = texture2D(uGerF, mat2(.5,-.866,.866,.5) * gp * .0131).rgb; // uKorn 0: Handys und einfache Stufen sparen Bildzugriffe
+vec3 erde = gF * (.9 + 1.5 * gW.g) * mix(vec3(.62,.66,.70), vec3(.80,.80,.76), nA.g);
+erde = mix(erde, erde * vec3(.80,.98,.58), smoothstep(.45, .68, nA.g * .45 + nB.b * .15 + nB.r * .4) * .8); // Matten
+gwN = normalize(gwN + vec3(gN.r - .5, 0., .5 - gN.g) * 1.5);
+float tiefe = gN.b;
+// Fels
+float rock = smoothstep(.13, .27, 1. - wN.y + (nB.r - .5) * .14 + (tiefe - .5) * .06);
+rock = max(rock, smoothstep(.45, .95, vInfo.y + (nB.r - .5) * .6 + (nC.r - .5) * .3) * .8);
+/*KORN*/
+vec3 rk = vec3(.3);
+{ vec2 ux = vec2(gp.y, -gH) * .078, uz = vec2(gp.x, -gH) * .078, uy = gp * .078; vec3 bw = pow(abs(wN), vec3(4.)); bw.y *= .6 * step(.5, uKorn); bw /= bw.x + bw.y + bw.z; if (uKorn < .5) { bw = max(bw - .4, 0.); bw /= max(bw.x + bw.z, .01); }
+  vec4 dx = vec4(dFdx(ux), dFdy(ux)), dz = vec4(dFdx(uz), dFdy(uz)), dy = vec4(dFdx(uy), dFdy(uy));
+  if (rock > .01) { vec3 c = vec3(0.), n = vec3(0.); float h = 0., ws = 0.;
+    if (bw.x > .04) { ws += bw.x; vec4 t = textureGrad(uFelsN, ux, dx.xy, dx.zw); c += bw.x * textureGrad(uFelsF, ux, dx.xy, dx.zw).rgb; n += bw.x * vec3(0., t.g - .5, t.r - .5); h += bw.x * t.b; }
+    if (bw.z > .04) { ws += bw.z; vec4 t = textureGrad(uFelsN, uz, dz.xy, dz.zw); c += bw.z * textureGrad(uFelsF, uz, dz.xy, dz.zw).rgb; n += bw.z * vec3(t.r - .5, t.g - .5, 0.); h += bw.z * t.b; }
+    if (bw.y > .04) { ws += bw.y; vec4 t = textureGrad(uFelsN, uy, dy.xy, dy.zw); c += bw.y * textureGrad(uFelsF, uy, dy.xy, dy.zw).rgb; n += bw.y * vec3(t.r - .5, 0., .5 - t.g); h += bw.y * t.b; }
+    c /= max(ws, .01); n /= max(ws, .01); h /= max(ws, .01); rk = c * mix(vec3(.50,.55,.61), vec3(.80,.82,.84), smoothstep(.3, .7, nB.r * .6 + nA.r * .4)); gwN = normalize(mix(gwN, normalize(wN + n * 1.9), rock)); tiefe = mix(tiefe, h, rock); } }
+float slope = 1. - wN.y;
+/*LAND*/
+vec3 gc = mix(erde, rk, rock);
+gc *= mix(.62, 1.10, smoothstep(.18, .72, vInfo.x));
+gc *= .88 + .2 * smoothstep(.3, .62, texture2D(uNoise, gp * .0042 + uTime * .0011).r); // Wolkenschatten
+if (uSchnee > 0.) {
+  float sv = nA.r * .42 + nB.r * .38 + nC.r * .10 + (vInfo.x - .5) * .30 + (tiefe - .5) * mix(.34, .22, rock) - clamp((gH - 2.) * .03, 0., .2), sm = (.32 + .45 * uSchnee + .2 * smoothstep(.85, 1., uSchnee)) * smoothstep(0., .2, uSchnee);
+  float sl = smoothstep(-.035, .045, sm - sv) * smoothstep(.62, .78, mix(wN.y, gwN.y, .55) + (nB.g - .5) * .16 + uSchnee * .06)/*WEG*/;
+  float wr = dot(gp, vec2(.55, .83)) * .34 + (nB.r - .5) * 3.4; vec4 sN = vec4(.5); if (uKorn > .5) sN = texture2D(uSchneeN, gp * .13); vec3 sc = mix(vec3(.45,.505,.60), vec3(.655,.675,.705), smoothstep(.25, .85, nA.b * .25 + nB.g * .45 + vInfo.x * .2 + sN.b * .25));
+  sc *= mix(.80, 1.04, smoothstep(.2, .7, vInfo.x));
+  gc = mix(gc * (1. - .25 * smoothstep(0., .5, sl) * (1. - sl)), sc, sl); gwN = normalize(mix(gwN, normalize(wN + vec3(nB.b - .5, 0., nB.a - .5) * .42 + vec3(nC.b - .5, 0., nC.a - .5) * .16 + vec3(sN.r - .5, 0., .5 - sN.g) * .8 + vec3(.55, 0., .83) * cos(wr * 6.2832) * .05), sl * .92));
+}
 diffuseColor.rgb = gc;`;

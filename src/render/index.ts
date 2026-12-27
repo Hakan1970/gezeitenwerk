@@ -45,7 +45,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   scene.add(sky, sun, sun.target);
   const fill = new THREE.DirectionalLight(0x9db8e8, 0.65); fill.position.set(0.5, 0.6, 1); scene.add(fill);
 
-  const mat = machineMaterial(sh), soldat = machineMaterial(sh, true), ground = new Ground(map, sh, state.salts.values(), state.umwelt.jahreszeit), dec = new Decals(sh, map), bars = new Bars(), fx = new Effects(sh, map, dec);
+  const mat = machineMaterial(sh), soldat = machineMaterial(sh, true), ground = new Ground(map, sh, state.salts.values(), state.umwelt.jahreszeit, coarse), dec = new Decals(sh, map), bars = new Bars(), fx = new Effects(sh, map, dec);
   const army = new Army(mat, soldat, new Modelle(sh, coarse), state.factions, dec, bars, fx, ground);
   const zonen = new Zonen(map, army, dec, fx);
   fx.druck = (x, z, s) => army.stoss(x, z, s);
@@ -186,6 +186,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       quality = q; stufe = q === 'auto' ? Math.min(Math.max(zuletzt ?? frei.start, frei.best), STUFEN.length - 1) : START[q];
       takt.neu(bilder); applyQuality();
     },
+    fertig: () => ground.fertig,
     messwert: () => ({ fps: gemessen, stufe, von: STUFEN.length }),
 
     render(st, view, alpha, dt) {
