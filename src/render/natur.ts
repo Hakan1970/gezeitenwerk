@@ -70,7 +70,8 @@ export class Natur {
 
 /** Gescannter Fels, von der Landschaft getönt; Schnee liegt auf allem, was nach oben schaut */
 function felsMaterial(sh: Shared, farbe: THREE.Texture, form: THREE.Texture, ton: string): THREE.MeshLambertMaterial {
-  return patch(new THREE.MeshLambertMaterial({ map: farbe, normalMap: form, normalScale: new THREE.Vector2(1.1, -1.1) }), sh, 'gw-natur-fels-' + ton, (s) => {
+  // Die Felsen sind unten offen: Schatten von der Vorderseite, sonst bleibt am Fuß ein heller Streifen
+  return patch(new THREE.MeshLambertMaterial({ map: farbe, normalMap: form, normalScale: new THREE.Vector2(1.1, -1.1), shadowSide: THREE.DoubleSide }), sh, 'gw-natur-fels-' + ton, (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vFuss;').replace('#include <project_vertex>', '#include <project_vertex>\nvFuss = vWP.y - instanceMatrix[3].y;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSchnee; varying float vFuss;')
       .replace('#include <map_fragment>', 'vec4 gD = texture2D(uNoise, vWP.xz * .07 + vWP.y * vec2(.05, .03));\ndiffuseColor.rgb = texture2D(map, vMapUv).rgb * ' + ton + ' * (.78 + .44 * gD.r);')
