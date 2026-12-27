@@ -7,9 +7,12 @@ import { bodenShader } from './bodenfarben';
 import { NEU, angleichen, baueDeko, baueWasser, dekoMaterial, mitSchnee, wegeTextur, type Deko } from './landschaft';
 import { patch, upload, type Shared } from './materials';
 import { buildProps } from './models';
+import { STIL, Natur, type Fels, type Pflanze } from './natur';
 
 /** Stützstellen jenseits des Kartenrands für das Randgebirge */
 const MARGIN = [92, 78, 66, 56, 47, 40, 34, 29, 24.5, 20.5, 17, 13.5, 10.5, 8, 5.5, 3.5, 1.6];
+/** Dichtere Stützstellen für Landschaften mit Felsrelief */
+const MARGIN_FEIN = [92, 80, 69, 60, 52, 46, 41, 37, 33.5, 30.5, 27.5, 25, 22.5, 20, 17.5, 15, 12.5, 10, 8, 6, 4.2, 2.6, 1.3];
 const glatt = (t: number) => { const c = t < 0 ? 0 : t > 1 ? 1 : t; return c * c * (3 - 2 * c); };
 
 /** Randgebirge der neuen Landschaften: Höhe über dem Kartenrand, o = Abstand vom Rand */
@@ -116,14 +119,21 @@ export class Ground {
   readonly group = new THREE.Group();
   private readonly trash: { dispose(): void }[] = [];
   private readonly props: { mesh: THREE.InstancedMesh; all: Float32Array; pad: number }[] = [];
+  /** Kacheln des Geländes mit ihren Grenzen; gezeichnet werden nur die im Bild */
+  private stuecke: Stueck[] = [];
   private bx0 = 1; private bx1 = 0; private bz0 = 1; private bz1 = 0;
   readonly small: THREE.InstancedMesh[] = [];
   readonly terrain: THREE.Mesh;
+  private readonly natur: Natur | null = null;
+  private readonly geraeumt: [number, number, number][] = [];
+  /** false, solange Bilder und Felsen dieser Landschaft noch laden */
+  fertig = true;
 
-  constructor(map: GameMap, sh: Shared, salts: Iterable<SaltNode>, jahreszeit: Jahreszeit = 'sommer') {
-    const aus = [...ausfahrten(map), ...strassenEnden(map)], boden = randhoehe(map, aus), felder = [...salts], still = dekoMaterial(sh, false), sway = dekoMaterial(sh, true);
+  constructor(map: GameMap, sh: Shared, salts: Iterable<SaltNode>, jahreszeit: Jahreszeit = 'sommer', halb = false) {
+    const aus = [...ausfahrten(map), ...strassenEnden(map)], eben = randhoehe(map, aus), stil = STIL[map.kind], boden = stil ? relief(map, eben, aus) : eben, felder = [...salts], still = dekoMaterial(sh, false), sway = dekoMaterial(sh, true);
     this.trash.push(still, sway);
-    this.terrain = this.makeTerrain(map, sh, boden, felder, jahreszeit);
+    if (stil) this.natur = new Natur(sh, halb, stil);
+    this.terrain = this.makeTerrain(map, sh, halb, boden, felder, jahreszeit);
     this.group.add(this.terrain);
     const bahn = buildBahn(map, boden, aus), wasser = baueWasser(map, sh);
     if (wasser) { this.group.add(wasser); this.trash.push(wasser.geometry, wasser.material as THREE.Material); }
@@ -133,23 +143,29 @@ export class Ground {
     m.onBeforeShadow = () => bahn.geo.setDrawRange(0, bahn.schatten); m.onAfterShadow = () => bahn.geo.setDrawRange(0, Infinity);
     }
     this.trash.push(bahn.geo);
-    this.makeProps(map, boden, felder, still, sway, jahreszeit, aus);
+    const n = this.natur; if (!n) { this.makeProps(map, boden, felder, still, sway, jahreszeit, aus); return; }
+    this.trash.push(n); this.fertig = false;
+    void n.laden().then((da) => { if (da) this.setzeNatur(map, boden, felder, jahreszeit, aus, n); }, () => this.makeProps(map, boden, felder, still, sway, jahreszeit, aus)).then(() => {
+      for (const g of this.geraeumt.splice(0)) this.raeume(...g);
+      this.bx0 = 1; this.bx1 = 0; this.fertig = true;
+    });
   }
 
-  private makeTerrain(map: GameMap, sh: Shared, boden: (x: number, z: number) => number, felder: SaltNode[], jahreszeit: Jahreszeit): THREE.Mesh {
+  private makeTerrain(map: GameMap, sh: Shared, halb: boolean, boden: (x: number, z: number) => number, felder: SaltNode[], jahreszeit: Jahreszeit): THREE.Mesh {
     const cs: number[] = [];
-    for (const m of MARGIN) cs.push(-m);
-    for (let i = 0; i <= map.n; i++) cs.push(i * map.tile);
-    for (let i = MARGIN.length - 1; i >= 0; i--) cs.push(map.size + MARGIN[i]!);
+    const fein = this.natur && !halb ? 2 : 1, rand = this.natur && !halb ? MARGIN_FEIN : MARGIN;
+    for (const m of rand) cs.push(-m);
+    for (let i = 0; i <= map.n * fein; i++) cs.push((i * map.tile) / fein);
+    for (let i = rand.length - 1; i >= 0; i--) cs.push(map.size + rand[i]!);
     const w = cs.length, pos = new Float32Array(w * w * 3), nor = new Float32Array(w * w * 3), info = new Float32Array(w * w * 4), neu = NEU.has(map.kind);
-    const t = map.tile, tief = tiefland(map);
+    const t = map.tile, nt = t / fein, tief = tiefland(map);
     for (let iz = 0, o = 0; iz < w; iz++) for (let ix = 0; ix < w; ix++, o++) {
       const x = cs[ix]!, z = cs[iz]!;
       const h = boden(x, z);
       pos[o * 3] = x; pos[o * 3 + 1] = h; pos[o * 3 + 2] = z;
-      const dx = boden(x - t, z) - boden(x + t, z), dz = boden(x, z - t) - boden(x, z + t);
-      const l = Math.hypot(dx, 2 * t, dz);
-      nor[o * 3] = dx / l; nor[o * 3 + 1] = (2 * t) / l; nor[o * 3 + 2] = dz / l;
+      const dx = boden(x - nt, z) - boden(x + nt, z), dz = boden(x, z - nt) - boden(x, z + nt);
+      const l = Math.hypot(dx, 2 * nt, dz);
+      nor[o * 3] = dx / l; nor[o * 3 + 1] = (2 * nt) / l; nor[o * 3 + 2] = dz / l;
       // Mulden (0) und Kuppen (1) für falsche Umgebungsverdeckung
       const r = t * 2.5;
       const avg = (boden(x - r, z) + boden(x + r, z) + boden(x, z - r) + boden(x, z + r)) / 4;
@@ -189,6 +205,7 @@ export class Ground {
     if (wege) this.trash.push(wege);
     const mat = patch(new THREE.MeshLambertMaterial(), sh, land.key, (s) => {
       if (wege) s.uniforms.uWege = { value: wege };
+      if (this.natur) Object.assign(s.uniforms, this.natur.boden);
       s.vertexShader = s.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec4 aInfo; varying vec4 vInfo; varying vec3 vWN;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInfo = aInfo; vWN = normal;');
@@ -198,7 +215,7 @@ export class Ground {
         .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gwN, 0.)).xyz);');
     });
     const mesh = new THREE.Mesh(g, mat);
-    mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false;
+    mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; if (this.natur) this.stuecke = teile(cs, w, idx);
     mesh.renderOrder = 1; // nach Gebäuden und Fahrzeugen: verdeckter Boden wird gar nicht erst berechnet
     this.trash.push(g, mat);
     return mesh;
@@ -250,8 +267,61 @@ export class Ground {
     }
   }
 
+  /** Gescannte Felsen, Wände an den Hängen und Nadelbäume setzen */
+  private setzeNatur(map: GameMap, boden: (x: number, z: number) => number, felder: SaltNode[], zeit: Jahreszeit, aus: Ausfahrt[], n: Natur): void {
+    const q = rng(map.rocks.length * 17 + map.n), S = map.size, frei = platz(map, felder), zu = gesperrt(map);
+    type Put = { x: number; y: number; z: number; rot: number; kipp: number; s: number };
+    const lagen = new Map<THREE.BufferGeometry, Put[]>(), auf = (g: THREE.BufferGeometry, p: Put) => { const l = lagen.get(g); if (l) l.push(p); else lagen.set(g, [p]); };
+    const von = (a: Fels) => n.steine.filter((s) => s.art === a), klein = [...von('stein'), ...von('brocken')], mittel = [...von('klotz'), ...von('block'), ...von('stein')];
+    const stein = (l: typeof klein, x: number, z: number, weit: number, tief = 0.28) => { const f = l[Math.floor(q() * l.length)]!, s = weit / Math.max(f.mass[0], f.mass[2]); auf(f.geo, { x, y: boden(x, z) - f.mass[1] * s * tief - 0.05, z, rot: q() * 6.28, kipp: (q() - 0.5) * 0.35, s }); };
+    // Felswände: Blick hangabwärts, der Rücken muss ganz im Hang stecken und der Fuß auf gesperrtem Boden stehen
+    const waende: { x: number; z: number; b: number }[] = [], arten = [...von('wand'), ...von('hang'), ...von('stufe')];
+    for (let i = 0, viele = Math.floor(((S + 60) / 3) ** 2 * 1.4); i < viele; i++) {
+      const x = -30 + q() * (S + 60), z = -30 + q() * (S + 42), e = 2.2, gx = boden(x - e, z) - boden(x + e, z), gz = boden(x, z - e) - boden(x, z + e), st = Math.hypot(gx, gz) / (2 * e);
+      if (st < 0.5 || !zu(x, z) || einschnitt(aus, x, z) < 14 || schienenAbstand(map, x, z) < 9) continue;
+      const dx = gx / (st * 2 * e), dz = gz / (st * 2 * e), f = arten[Math.floor(q() * arten.length)]!, [mb, mh, mt] = f.mass;
+      let s = 0; for (const v of [1.15, 0.9, 0.7, 0.55, 0.42, 0.32]) { // so groß, wie der Hang es verbirgt
+        const t = (mt * v) / 2, b = (mb * v) / 2, fuss = boden(x + dx * t * 0.7, z + dz * t * 0.7), h = mh * v - 0.12 * mh * v;
+        if ([-0.6, 0, 0.6].every((k) => boden(x - dx * t - dz * b * k, z - dz * t + dx * b * k) + 0.1 > fuss + h * 0.95) && [-0.9, -0.45, 0, 0.45, 0.9].every((k) => zu(x + dx * (t + 0.4) - dz * b * k, z + dz * (t + 0.4) + dx * b * k))) { s = v * (0.94 + q() * 0.12); break; }
+      }
+      if (!s || waende.some((w) => Math.hypot(w.x - x, w.z - z) < (w.b + mb * s) * 0.36)) continue;
+      const t = (mt * s) / 2; waende.push({ x, z, b: mb * s });
+      auf(f.geo, { x, y: boden(x + dx * t * 0.7, z + dz * t * 0.7) - mh * s * 0.12, z, rot: Math.atan2(dx, dz), kipp: 0, s });
+      for (let j = 0; j < 3; j++) { const sx = x + dx * (t + q() * 2) - dz * (q() - 0.5) * mb * s, sz = z + dz * (t + q() * 2) + dx * (q() - 0.5) * mb * s; if (zu(sx, sz)) stein(klein, sx, sz, 0.5 + q() * 1.3); }
+    }
+    for (const r of map.rocks) { const k = rng(r.seed)(); if (waende.some((w) => Math.hypot(w.x - r.x, w.z - r.z) < w.b * 0.3)) continue; stein(k < 0.45 ? mittel : klein, r.x, r.z, Math.min(r.r * (k < 0.45 ? 2.5 : 1.7), 3.6)); }
+    // Geröll auf freiem Boden bleibt flach, es sperrt nichts
+    for (let i = 0; i < Math.min((S * S) / 60, 700); i++) { const x = q() * S, z = q() * S; if (Math.sin(x * 0.13) + Math.cos(z * 0.11 + 1) + q() > 0.7 && frei(x, z, 0.6)) stein(klein, x, z, 0.25 + q() * q() * 0.75, 0.45); }
+
+    const pfl: Record<Pflanze, Put[]> = { fichte: [], kiefer: [], latsche: [], horst: [] }, flaeche = (S / 160) ** 2, kisten = new Map<number, number[]>();
+    const steil = (x: number, z: number) => Math.hypot(boden(x + 1, z) - boden(x - 1, z), boden(x, z + 1) - boden(x, z - 1)) / 2;
+    /** Mindestabstand über ein Raster, sonst wird das Setzen auf großen Karten langsam */
+    const eng = (x: number, z: number, d: number) => { const kx = Math.floor(x / 3), kz = Math.floor(z / 3); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = kisten.get((kx + a) * 4096 + kz + b); if (l) for (let i = 0; i < l.length; i += 2) if (Math.hypot(l[i]! - x, l[i + 1]! - z) < d) return true; } const s = kx * 4096 + kz, l = kisten.get(s); if (l) l.push(x, z); else kisten.set(s, [x, z]); return false; };
+    const tief = tiefland(map), baeume = n.stil.baeume * flaeche;
+    for (let i = 0; i < 9000 * flaeche && pfl.fichte.length + pfl.kiefer.length < baeume; i++) {
+      const x = -26 + q() * (S + 52), z = -26 + q() * (S + 34), wald = Math.sin(x * 0.11 + 1.7 * Math.sin(z * 0.06)) + Math.cos(z * 0.13 + 0.8) + q() * 0.7;
+      if (wald < 0.25 || !zu(x, z) || steil(x, z) > 1.15 || !frei(x, z, 0.9) || einschnitt(aus, x, z) < 5 || waende.some((w) => Math.hypot(w.x - x, w.z - z) < w.b * 0.34) || eng(x, z, 1.25)) continue;
+      const art = !n.stil.fichten || Math.sin(x * 0.05 + z * 0.07) + q() * 0.8 > 0.75 ? 'kiefer' : 'fichte'; pfl[art].push({ x, y: boden(x, z) - 0.12, z, rot: q() * 6.28, kipp: (q() - 0.5) * 0.07, s: 0.55 + q() * 0.35 + 0.35 * q() * q() });
+    }
+    for (let i = 0; i < 3200 * flaeche; i++) {
+      const x = -14 + q() * (S + 28), z = -14 + q() * (S + 28), horste = Math.sin(x * 0.17 + 2 + Math.sin(z * 0.09)) + Math.cos(z * 0.15 + x * 0.06) + q() * 1.3; if (!frei(x, z, 0.7) || einschnitt(aus, x, z) < 5 || steil(x, z) > 1 || (!NEU.has(map.kind) && boden(x, z) < tief + 0.2)) continue; // auf dem Salz wächst nichts
+      const hang = zu(x, z), art = hang && q() < 0.35 ? 'latsche' : 'horst', l = pfl[art]; if ((horste < 1.2 && q() < 0.88) || l.length > (art === 'horst' ? n.stil.horste : n.stil.buesche) * flaeche || (zeit === 'winter' && art === 'horst' && q() < 0.5)) continue;
+      l.push({ x, y: boden(x, z) - 0.05, z, rot: q() * 6.28, kipp: 0, s: art === 'horst' ? 0.7 + q() * 0.7 : 0.6 + q() * 0.6 });
+    }
+    const mt = new THREE.Matrix4(), dr = new THREE.Quaternion(), eu = new THREE.Euler(), p = new THREE.Vector3(), sc = new THREE.Vector3();
+    const baue = (g: THREE.BufferGeometry, l: Put[], stoff: THREE.Material, pad: number, tiefe?: THREE.Material, winzig = false) => {
+      if (!l.length) return; const mesh = new THREE.InstancedMesh(g, stoff, l.length);
+      l.forEach((o, i) => mesh.setMatrixAt(i, mt.compose(p.set(o.x, o.y, o.z), dr.setFromEuler(eu.set(o.kipp, o.rot, o.kipp * 0.6, 'YXZ')), sc.setScalar(o.s))));
+      mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = !winzig; if (tiefe) mesh.customDepthMaterial = tiefe;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.props.push({ mesh, all: (mesh.instanceMatrix.array as Float32Array).slice(), pad }); this.group.add(mesh); this.trash.push(mesh);
+    };
+    for (const [g, l] of lagen) { g.computeBoundingSphere(); baue(g, l, n.felsStoff, g.boundingSphere!.radius * 1.2 + 3); }
+    for (const [k, l] of Object.entries(pfl) as [Pflanze, Put[]][]) baue(n.geos[k], l, n.blattStoff, k === 'horst' ? 2 : 6, n.blattTiefe, k === 'horst');
+  }
+
   /** Kleinzeug unter einem neuen Gebäude wegräumen */
-  clear(x: number, z: number, r: number): void {
+  clear(x: number, z: number, r: number): void { if (this.fertig) this.raeume(x, z, r); else this.geraeumt.push([x, z, r]); }
+  private raeume(x: number, z: number, r: number): void {
     for (const { all } of this.props) for (let i = 0; i < all.length; i += 16) {
       if (Math.abs(all[i + 12]! - x) < r && Math.abs(all[i + 14]! - z) < r) all[i + 13] = -1000;
     }
@@ -263,6 +333,7 @@ export class Ground {
     const loose = (this.bx1 - this.bx0) * (this.bz1 - this.bz0) > (x1 - x0 + 12) * (z1 - z0 + 12) * 1.3;
     if (!loose && x0 >= this.bx0 && x1 <= this.bx1 && z0 >= this.bz0 && z1 <= this.bz1) return;
     this.bx0 = x0 - 6; this.bx1 = x1 + 6; this.bz0 = z0 - 6; this.bz1 = z1 + 6;
+    if (this.stuecke.length) this.waehle();
     for (let k = 0; k < this.props.length; k++) {
       const { mesh, all, pad } = this.props[k]!, out = mesh.instanceMatrix.array as Float32Array;
       let n = 0;
@@ -276,7 +347,47 @@ export class Ground {
     }
   }
 
+  /** Sichtbare Stücke hintereinander in den Index schreiben: ein Zeichenaufruf statt vieler. Berge am Horizont ragen von hinten ins Bild, darum reicht der Rand dort weiter. */
+  private waehle(): void {
+    const a = this.terrain.geometry.index!, ziel = a.array as Uint32Array; let n = 0;
+    for (const s of this.stuecke) if (s.x1 > this.bx0 - 3 && s.x0 < this.bx1 + 3 && s.z1 > this.bz0 - 3 && s.z0 < this.bz1 + 20) { ziel.set(s.ix, n); n += s.ix.length; }
+    this.terrain.geometry.setDrawRange(0, n); if (n) upload(a, n);
+  }
+
   dispose(): void { for (const t of this.trash) t.dispose(); }
+}
+
+interface Stueck { x0: number; x1: number; z0: number; z1: number; ix: Uint32Array }
+/** Das Netz in Stücke zu 16 x 16 Feldern teilen */
+function teile(cs: number[], w: number, idx: Uint32Array): Stueck[] {
+  const out: Stueck[] = [], K = 16;
+  for (let z = 0; z < w - 1; z += K) for (let x = 0; x < w - 1; x += K) {
+    const bx = Math.min(x + K, w - 1), bz = Math.min(z + K, w - 1), ix = new Uint32Array((bx - x) * (bz - z) * 6);
+    for (let j = z, o = 0; j < bz; j++, o += (bx - x) * 6) ix.set(idx.subarray((j * (w - 1) + x) * 6, (j * (w - 1) + bx) * 6), o);
+    out.push({ x0: cs[x]!, x1: cs[bx]!, z0: cs[z]!, z1: cs[bz]!, ix });
+  }
+  return out;
+}
+
+/** Liegt die Stelle auf einer gesperrten Kachel oder jenseits des Rands? */
+const gesperrt = (map: GameMap) => (x: number, z: number): boolean => { const ix = Math.floor(x / map.tile), iz = Math.floor(z / map.tile); return ix < 0 || iz < 0 || ix >= map.n || iz >= map.n || map.blocked[iz * map.n + ix] === 1; };
+
+/** Grate und Rinnen auf gesperrtem Fels, nur fürs Auge: begehbarer Boden und sein Saum bleiben, wie die Regeln ihn kennen */
+function relief(map: GameMap, eben: (x: number, z: number) => number, aus: Ausfahrt[]): (x: number, z: number) => number {
+  const m = map.n + 1, innen = new Float32Array(m * m), zu = (x: number, z: number) => x < 0 || z < 0 || x >= map.n || z >= map.n || map.blocked[z * map.n + x] === 1;
+  for (let z = 0; z < m; z++) for (let x = 0; x < m; x++) innen[z * m + x] = zu(x, z) && zu(x - 1, z) && zu(x, z - 1) && zu(x - 1, z - 1) ? 1 : 0;
+  const grat = (x: number, z: number) => 1 - Math.abs(Math.sin(x + 1.3 * Math.sin(z * 0.7)) * Math.cos(z * 0.9 + 0.8 * Math.sin(x * 0.6)));
+  // Zwischen den Stützstellen der Karte weich gerundet statt in ebenen Dreiecken
+  const w = (t: number, i: number) => (i === 0 ? (1 - t) ** 3 : i === 1 ? 3 * t ** 3 - 6 * t * t + 4 : i === 2 ? -3 * t ** 3 + 3 * t * t + 3 * t + 1 : t ** 3) / 6;
+  const rund = (ix: number, iz: number, tx: number, tz: number) => { let s = 0; for (let b = 0; b < 4; b++) { const z = Math.min(Math.max(iz + b - 1, 0), map.n), wz = w(tz, b); for (let a = 0; a < 4; a++) s += map.heights[z * m + Math.min(Math.max(ix + a - 1, 0), map.n)]! * wz * w(tx, a); } return s; };
+  return (x, z) => {
+    const h = eben(x, z), fx = Math.min(Math.max(x / map.tile, 0), map.n - 1e-4), fz = Math.min(Math.max(z / map.tile, 0), map.n - 1e-4), ix = Math.floor(fx), iz = Math.floor(fz), tx = fx - ix, tz = fz - iz, i = iz * m + ix;
+    let k = (innen[i]! * (1 - tx) + innen[i + 1]! * tx) * (1 - tz) + (innen[i + m]! * (1 - tx) + innen[i + m + 1]! * tx) * tz; if (k < 0.01) return h;
+    // Gleise und Straßen behalten ihren Einschnitt
+    const frei = glatt((Math.min(einschnitt(aus, x, z), schienenAbstand(map, x, z)) - 6) / 6); if (frei <= 0) return h; k *= frei;
+    const draussen = Math.max(-x, x - map.size, -z, z - map.size, 0), g = grat(x * 0.31, z * 0.31) * 1.5 + grat(z * 0.67 + 4, x * 0.67) * 0.75 - 1.1;
+    return h + (draussen > 0 ? 0 : (rund(ix, iz, tx, tz) - h) * k) + g * k * k * (1 + Math.min(draussen / 12, 1.6));
+  };
 }
 
 /** Deko ganz ohne Schatten, und Kleinzeug, das nur auf hoher Stufe einen wirft */

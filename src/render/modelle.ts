@@ -194,11 +194,11 @@ export class Modell {
   dispose(): void { for (const b of this.stapel) { b.mesh.removeFromParent(); b.dispose(); } for (const x of this.weg) x.dispose(); }
 }
 
-async function entpackt(url: string): Promise<ArrayBuffer> {
+export async function entpackt(url: string): Promise<ArrayBuffer> {
   const r = await fetch(url); if (!r.ok || !r.body) throw new Error(url);
   return new Response(r.body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
 }
-async function bild(url: string, halb: boolean): Promise<THREE.Texture> {
+export async function bild(url: string, halb: boolean): Promise<THREE.Texture> {
   const roh = await createImageBitmap(await (await fetch(url)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   let b = roh; if (halb) { b = await createImageBitmap(roh, { resizeWidth: roh.width >> 1, resizeHeight: roh.height >> 1, resizeQuality: 'high', premultiplyAlpha: 'none' }); roh.close(); }
   const t = new THREE.Texture(b); t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = halb ? 2 : 4; t.needsUpdate = true;
