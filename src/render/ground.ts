@@ -125,6 +125,7 @@ export class Ground {
   readonly small: THREE.InstancedMesh[] = [];
   readonly terrain: THREE.Mesh;
   private readonly natur: Natur | null = null;
+  private netz!: (x: number, z: number) => number;
   private readonly geraeumt: [number, number, number][] = [];
   /** false, solange Bilder und Felsen dieser Landschaft noch laden */
   fertig = true;
@@ -145,7 +146,7 @@ export class Ground {
     this.trash.push(bahn.geo);
     const n = this.natur; if (!n) { this.makeProps(map, boden, felder, still, sway, jahreszeit, aus); return; }
     this.trash.push(n); this.fertig = false;
-    void n.laden().then((da) => { if (da) this.setzeNatur(map, boden, felder, jahreszeit, aus, n); }, () => this.makeProps(map, boden, felder, still, sway, jahreszeit, aus)).then(() => {
+    void n.laden().then((da) => { if (da) this.setzeNatur(map, this.netz, felder, jahreszeit, aus, n); }, () => this.makeProps(map, boden, felder, still, sway, jahreszeit, aus)).then(() => {
       for (const g of this.geraeumt.splice(0)) this.raeume(...g);
       this.bx0 = 1; this.bx1 = 0; this.fertig = true;
     });
@@ -196,6 +197,12 @@ export class Ground {
       const a = iz * w + ix, b = a + 1, c = a + w, d = c + 1;
       idx[k++] = a; idx[k++] = c; idx[k++] = b; idx[k++] = b; idx[k++] = c; idx[k++] = d;
     }
+    // Höhe auf dem gezeichneten Netz; am Handy ist es gröber als das Gelände selbst, sonst schweben Felsen darüber
+    const feld = (v: number) => { let a = 0, b = w - 2; while (a < b) { const c = (a + b + 1) >> 1; if (cs[c]! <= v) a = c; else b = c - 1; } return a; };
+    this.netz = (x, z) => {
+      const ix = feld(x), iz = feld(z), u = Math.min(Math.max((x - cs[ix]!) / (cs[ix + 1]! - cs[ix]!), 0), 1), v = Math.min(Math.max((z - cs[iz]!) / (cs[iz + 1]! - cs[iz]!), 0), 1), y = (a: number, b: number) => pos[((iz + b) * w + ix + a) * 3 + 1]!;
+      return u + v <= 1 ? y(0, 0) + (y(1, 0) - y(0, 0)) * u + (y(0, 1) - y(0, 0)) * v : y(1, 1) + (y(0, 1) - y(1, 1)) * (1 - u) + (y(1, 0) - y(1, 1)) * (1 - v);
+    };
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
@@ -273,7 +280,7 @@ export class Ground {
     type Put = { x: number; y: number; z: number; rot: number; kipp: number; s: number };
     const lagen = new Map<THREE.BufferGeometry, Put[]>(), auf = (g: THREE.BufferGeometry, p: Put) => { const l = lagen.get(g); if (l) l.push(p); else lagen.set(g, [p]); };
     const von = (a: Fels) => n.steine.filter((s) => s.art === a), klein = [...von('stein'), ...von('brocken')], mittel = [...von('klotz'), ...von('block'), ...von('stein')];
-    const stein = (l: typeof klein, x: number, z: number, weit: number, tief = 0.28) => { const f = l[Math.floor(q() * l.length)]!, s = weit / Math.max(f.mass[0], f.mass[2]); auf(f.geo, { x, y: boden(x, z) - f.mass[1] * s * tief - 0.05, z, rot: q() * 6.28, kipp: (q() - 0.5) * 0.35, s }); };
+    const stein = (l: typeof klein, x: number, z: number, weit: number, tief = 0.28) => { const f = l[Math.floor(q() * l.length)]!, s = weit / Math.max(f.mass[0], f.mass[2]); let y = boden(x, z); const mitte = y; for (let k = 0; k < 6; k++) y = Math.min(y, boden(x + Math.cos(k * 1.047) * weit * 0.42, z + Math.sin(k * 1.047) * weit * 0.42)); /* am Hang zählt die tiefste Stelle, sonst steht die Talseite in der Luft */ auf(f.geo, { x, y: Math.max(y - f.mass[1] * s * tief * 0.8, mitte - f.mass[1] * s * 0.62) - 0.05, z, rot: q() * 6.28, kipp: (q() - 0.5) * 0.35, s }); };
     // Felswände: Blick hangabwärts, der Rücken muss ganz im Hang stecken und der Fuß auf gesperrtem Boden stehen
     const waende: { x: number; z: number; b: number }[] = [], arten = [...von('wand'), ...von('hang'), ...von('stufe')];
     for (let i = 0, viele = Math.floor(((S + 60) / 3) ** 2 * 1.4); i < viele; i++) {
@@ -286,7 +293,7 @@ export class Ground {
       }
       if (!s || waende.some((w) => Math.hypot(w.x - x, w.z - z) < (w.b + mb * s) * 0.36)) continue;
       const t = (mt * s) / 2; waende.push({ x, z, b: mb * s });
-      auf(f.geo, { x, y: boden(x + dx * t * 0.7, z + dz * t * 0.7) - mh * s * 0.12, z, rot: Math.atan2(dx, dz), kipp: 0, s });
+      auf(f.geo, { x, y: Math.min(...[-0.42, -0.2, 0, 0.2, 0.42].map((k) => boden(x + dx * t * 0.9 - dz * mb * s * k, z + dz * t * 0.9 + dx * mb * s * k))) - mh * s * 0.1, z, rot: Math.atan2(dx, dz), kipp: 0, s });
       for (let j = 0; j < 3; j++) { const sx = x + dx * (t + q() * 2) - dz * (q() - 0.5) * mb * s, sz = z + dz * (t + q() * 2) + dx * (q() - 0.5) * mb * s; if (zu(sx, sz)) stein(klein, sx, sz, 0.5 + q() * 1.3); }
     }
     for (const r of map.rocks) { const k = rng(r.seed)(); if (waende.some((w) => Math.hypot(w.x - r.x, w.z - r.z) < w.b * 0.3)) continue; stein(k < 0.45 ? mittel : klein, r.x, r.z, Math.min(r.r * (k < 0.45 ? 2.5 : 1.7), 3.6)); }
