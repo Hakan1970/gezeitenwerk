@@ -35,10 +35,10 @@ const TOP: Record<Kind, number> = { blockwerk: 7.4, grubenkopf: 10.4, schwarmhof
 /** ab dieser Feinheit zeichnen geladene Modelle ihre leichte Fassung */
 const GROB = 0.05;
 /** Bauteile, die auch neben einem geladenen Modell gezeichnet werden: Zeichen, Baustelle, Fracht, bewegtes Beiwerk der Superwaffen */
-const BLEIBT: ReadonlySet<PartName> = new Set<PartName>(['abzeichen', 'geruest', 'kiste', 'schirm', 'gluefter', 'plane', 'geldkiste', 'foerderturm', 'seilrad', 'brocken', 'frachtdrohne']);
+const BLEIBT: ReadonlySet<PartName> = new Set<PartName>(['abzeichen', 'geruest', 'kiste', 'schirm', 'gluefter', 'plane', 'geldkiste', 'foerderturm', 'seilrad', 'brocken', 'frachtdrohne', 'mine']);
 /** Haltung eines Soldaten aus geladenen Modellen, der gerade fällt: Teilnummer ab hier */
 const NEU = 100;
-const NEUE: readonly UnitKind[] = ['schuetzen', 'scharf', 'soeldner', 'brand', 'elite'];
+const NEUE: readonly UnitKind[] = ['schuetzen', 'scharf', 'soeldner', 'brand', 'elite', 'raketen', 'pioniere', 'sanitaeter', 'sturm', 'saboteure'];
 const VOELKER: readonly FactionId[] = ['halmark', 'varnholt', 'thalvor'];
 /** erforschte Stufen an den eigenen Waffen, für die Kreise um Drohne und Störmast */
 const sonder = (state: GameState, side: 0 | 1) => boostOf('spezial', state.players[side].tech.spezial, state.factions[side]);
@@ -160,6 +160,8 @@ export class Army {
   /** Farbe eines eben gestorbenen Objekts, sonst die seiner Seite */
   farbVon(id: number, side: number): number { return this.vis.get(id)?.farb ?? side; }
 
+  /** Modelle, die noch laden: solange stehen dort Baukastenteile */
+  get offen(): number { return this.modelle.offen; }
   constructor(mat: THREE.Material, soldat: THREE.Material, private readonly modelle: Modelle, seiten: readonly FactionId[], private readonly dec: Decals, private readonly bars: Bars, private readonly fx: Effects, private readonly ground: Ground) {
     const volk = (this.volk = [...seiten, ...VOELKER]);
     this.farbe = volk.map((f) => { const k = new THREE.Color(FACTIONS[f].color); return [k.r, k.g, k.b]; });
@@ -447,7 +449,7 @@ export class Army {
       if (!m.hat('open')) h.zweite = v.spin;
     }
     this.setz(m, tint, this.glut, 0, 0, 0);
-    if (!fertig) return;
+    if (!fertig || kind === 'minen') return;
     // eine Fahne an der Ecke zeigt von weitem, wem das Gebäude gehört
     this.modell = null; const [bx, , bz] = m.k.mass; this.put('flagge', tint, this.glut, -bx * 0.5 - 0.1, 0, bz * 0.5 - 0.3, 0, Math.sin(time * 0.9 + e.id) * 0.18, 0, 1.25); this.modell = m;
   }
@@ -870,7 +872,7 @@ export class Army {
       const part = this.parts[t.wer[i]!], neu = this.modell;
       if (neu) { // Bewegungen aus Blender statt der errechneten Haltung
         const eigen = time + own * 3 + i * 0.7;
-        neu.h.zeile = moving ? neu.zeile('run', (v.phase + i * 0.29) % 1) : lie > 0 && neu.hat('prone') ? (lie < 0.97 ? neu.zeile('prone_down', lie) : neu.schleife(fight ? 'prone_fire' : 'prone', eigen)) : neu.schleife(fight ? 'fire' : 'idle', eigen);
+        neu.h.zeile = moving ? neu.zeile('run', (v.phase + i * 0.29) % 1) : lie > 0 && neu.hat('prone') ? (lie < 0.97 ? neu.zeile('prone_down', lie) : neu.schleife(fight ? 'prone_fire' : 'prone', eigen)) : neu.schleife(fight || (fix && !UNITS[e.kind as UnitKind].weapon) ? 'fire' : 'idle', eigen); // Pioniere hämmern, Sanitäter versorgen
         L.compose(P.set(mx, g, mz), Q.setFromAxisAngle(UP, yaw + twist), S.setScalar(M1)); neu.push(this.feinheit > GROB, L, tint, e.hidden ? 2 : 1);
       } else if (part.push(L, tint, e.hidden ? 2 : 1)) part.setPose((v.phase + i * 0.29) % 1, lie > 0.3 ? 0 : amp, kn, arms, lie > 0 ? 0 : twist, kick, moving || lie > 0 ? 0 : 0.05 + 0.1 * v.up * (1 - kn) + (fix ? 0.25 : 0));
       // erst nach dem Soldaten: stufen() rechnet mit derselben Matrix L

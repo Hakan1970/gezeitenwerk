@@ -221,6 +221,8 @@ export class Modelle {
     this.da.set(k, null); if (`./modelle/${k}.bin` in NETZE) { this.wartet.push(k); this.weiter(); }
     return null;
   }
+  /** Wie viele Modelle noch geladen werden */
+  get offen(): number { return this.laeuft + this.wartet.length; }
   private weiter(): void {
     while (this.laeuft < 4 && this.wartet.length && !this.zu) {
       const k = this.wartet.shift()!; this.laeuft++;

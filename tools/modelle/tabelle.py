@@ -9,7 +9,7 @@ feld: Bewegungen aus Blender; Gebäude nehmen ohne Angabe idle_loop (läuft imme
 def turm(t='turret', r='barrel', k=None):
     return {'turm': [t] if isinstance(t, str) else t, 'rohr': [r] if isinstance(r, str) else r, 'rueck': ([r] if isinstance(r, str) else r) if k is None else k}
 
-
+HUBSCHRAUBER = {'dreh': {'rotor_main': 'y', 'rotor_tail': 'x'}}
 FAHRZEUGE = {
     'halmark': {
         'panzer': ('kampfpanzer', 5.0, turm()), 'bauwagen': ('baufahrzeug', 4.7, {'feld': ['deploy', 'work_loop']}),
@@ -19,6 +19,8 @@ FAHRZEUGE = {
         'lkw': ('lkw', 5.0, {}), 'haubitze': ('panzerhaubitze', 5.0, {**turm('turret', 'barrel', ['barrel_recoil']), 'feld': ['deploy']}),
         'werfer': ('raketenwerfer', 5.0, {'turm': ['launcher_yaw'], 'mund': ['launcher_pitch'], 'feld': ['deploy']}),
         'werkstatt': ('ruestwagen', 4.7, {'feld': ['deploy']}), 'spaeher': ('spaehwagen', 3.7, turm()),
+        'kundschafter': ('aufklaerungshubschrauber', 5.2, HUBSCHRAUBER), 'heli': ('kampfhubschrauber', 6.4, HUBSCHRAUBER),
+        'transport': ('transporthubschrauber', 6.8, {'dreh': {'rotor_front': 'y', 'rotor_rear': '-y'}}),
     },
     'varnholt': {
         'panzer': ('kampfpanzer', 5.1, turm()), 'bauwagen': ('baufahrzeug', 4.4, {'feld': ['deploy', 'work_loop'], 'dreh': {'bucket_wheel': 'x'}}),
@@ -27,6 +29,8 @@ FAHRZEUGE = {
         'flakburg': ('flakburg', 5.6, turm(['turret_01', 'turret_02', 'turret_03'], ['barrel_01', 'barrel_02', 'barrel_03'], ['barrel_01_L', 'barrel_01_R', 'barrel_02_L', 'barrel_02_R', 'barrel_03_L', 'barrel_03_R'])),
         'laster': ('foerderlaster', 5.1, {'ladung': ['cargo_salt'], 'feld': ['load']}), 'lkw': ('lkw', 5.2, {}),
         'werkstatt': ('ruestwagen', 4.8, {'feld': ['deploy']}), 'schlacke': ('schlackenwagen', 5.0, {'feld': ['deploy']}),
+        'flak': ('flakpanzer', 4.6, turm('turret', ['barrel_L', 'barrel_R'])), 'moerser': ('moerserwagen', 4.0, {'turm': ['turret'], 'mund': ['barrel'], 'rueck': ['barrel']}),
+        'sprenger': ('sprengkarren', 2.7, {}), 'heli': ('kampfhubschrauber', 6.0, HUBSCHRAUBER),
     },
     'thalvor': {
         'panzer': ('kampfpanzer', 5.05, turm()), 'bauwagen': ('baufahrzeug', 4.8, {'feld': ['deploy']}), 'flak': ('flakpanzer', 4.5, {**turm(), 'feld': ['deploy']}),
@@ -34,21 +38,28 @@ FAHRZEUGE = {
         'lkw': ('lkw', 5.0, {}), 'werkstatt': ('ruestwagen', 4.7, {'feld': ['deploy']}), 'stoerer': ('stoerwagen', 4.7, {'feld': ['deploy']}),
         'heli': ('kampfhubschrauber', 6.6, {'feld': ['takeoff'], 'dreh': {'rotor_main': 'y', 'rotor_tail': 'x'}}),
         'abfang': ('abfangjaeger', 5.9, {'feld': ['takeoff']}), 'frachter': ('frachtflugzeug', 6.6, {'feld': ['takeoff'], 'dreh': {f'fan_0{i}': 'z' for i in (1, 2, 3, 4)}}),
+        'jet': ('jagdbomber', 5.8, {'feld': ['takeoff']}), 'raketer': ('raketenflieger', 5.6, {'feld': ['takeoff'], 'dreh': {'fan_L': 'z', 'fan_R': 'z'}}),
+        'drohne': ('spaehdrohne', 2.6, {'dreh': {'rotor_main': 'z'}}),
     },
 }
 GEBAEUDE = {
     'halmark': {'kommando': ('zentrale', 8.4), 'kraftwerk': ('kraftwerk', 4.8), 'salzwerk': ('salzwerk', 6.8), 'kaserne': ('kaserne', 4.8), 'lage': ('lagezentrum', 4.8),
                 'turm': ('geschuetzturm', 4.4, turm('turret', ['barrel_01', 'barrel_02'])), 'bunker': ('bunker', 5.0), 'hubplatz': ('hubschrauberplatz', 7.2),
-                'geschuetz': ('geschuetzwerkstatt', 9.6), 'mast': ('radar', 4.0)},
+                'geschuetz': ('geschuetzwerkstatt', 9.6), 'mast': ('radar', 4.0), 'fabrik': ('fahrzeugwerk', 8.4),
+                'blockwerk': ('blockwerk', 8.97), 'minen': ('minenfeld', 3.86)},
     'varnholt': {'kommando': ('zentrale', 8.6), 'kraftwerk': ('kraftwerk', 5.0), 'salzwerk': ('salzwerk', 7.0), 'kaserne': ('kaserne', 5.0), 'lage': ('lagezentrum', 4.8),
                  'turm': ('geschuetzturm', 4.6, turm('turret', ['barrel_01', 'barrel_02', 'barrel_03'])), 'schmiede': ('grubenschmiede', 9.8), 'grubenkopf': ('foerderturm', 8.6),
-                 'stollen': ('stolleneingang', 5.2)},
+                 'stollen': ('stolleneingang', 5.2), 'fabrik': ('fahrzeugwerk', 8.4)},
     'thalvor': {'kommando': ('zentrale', 8.4), 'kraftwerk': ('kraftwerk', 4.8), 'salzwerk': ('salzwerk', 6.8), 'kaserne': ('kaserne', 4.8), 'fabrik': ('fahrzeugwerk', 8.4),
                 'lage': ('lagezentrum', 4.6), 'turm': ('geschuetzturm', 4.0, {'turm': ['turret'], 'rohr': ['barrel_pitch'], 'rueck': [], 'dreh': {'barrel_spin': 'z'}, 'feld': []}),
                 'mast': ('stoermast', 2.9), 'schwarmhof': ('drohnenhof', 9.4), 'flugplatz': ('hangar', 10.4)},
 }
+LAUF = ['idle', 'fire', 'run', 'death']
 SOLDATEN = {
-    'halmark': {'schuetzen': ('gebirgsjaeger', 0, ['idle', 'fire', 'run', 'death']), 'scharf': ('scharfschuetze', 0, ['idle', 'fire', 'run', 'death', 'prone_down', 'prone', 'prone_fire'])},
-    'varnholt': {'brand': ('brandtrupp', 0, ['idle', 'fire', 'run', 'death']), 'elite': ('steiger', 0, ['idle', 'fire', 'run', 'death'])},
-    'thalvor': {'schuetzen': ('werkschutz', 0, ['idle', 'fire', 'run', 'death']), 'soeldner': ('soeldner', 0, ['idle', 'fire', 'run', 'death'])},
+    'halmark': {'schuetzen': ('gebirgsjaeger', 0, LAUF), 'scharf': ('scharfschuetze', 0, [*LAUF, 'prone_down', 'prone', 'prone_fire']), 'raketen': ('raketentrupp', 0, LAUF), 'pioniere': ('pioniere', 0, LAUF),
+                'sanitaeter': ('sanitaeter', 0, LAUF), 'elite': ('elitetrupp', 0, LAUF)},
+    'varnholt': {'brand': ('brandtrupp', 0, LAUF), 'elite': ('steiger', 0, LAUF), 'schuetzen': ('schuetzentrupp', 0, LAUF), 'raketen': ('raketentrupp', 0, LAUF),
+                 'pioniere': ('pioniere', 0, LAUF), 'sanitaeter': ('sanitaeter', 0, LAUF), 'sturm': ('sturmtrupp', 0, LAUF)},
+    'thalvor': {'schuetzen': ('werkschutz', 0, LAUF), 'soeldner': ('soeldner', 0, LAUF), 'raketen': ('raketentrupp', 0, LAUF), 'pioniere': ('pioniere', 0, LAUF),
+                'sanitaeter': ('sanitaeter', 0, LAUF), 'saboteure': ('saboteure', 0, LAUF), 'elite': ('elitetrupp', 0, LAUF)},
 }

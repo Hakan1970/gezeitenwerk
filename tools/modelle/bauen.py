@@ -27,6 +27,9 @@ import tabelle  # noqa: E402
 ZIEL = os.path.join(HIER, '..', '..', 'src', 'render', 'modelle')
 TAKT = {'soldat': 20, 'gebaeude': 10, 'fahrzeug': 15}
 DREIECKE = {'soldat': (1700, 480), 'gebaeude': (8000, 2000), 'fahrzeug': (6000, 1700)}
+# Dreiecke der groben Fassung, wo sonst aus der Ferne Rotorblätter, Gitter, Triebwerke, Rohre oder Helme verschwinden
+FERN = {'heli': 3000, 'transport': 3000, 'jet': 3000, 'drohne': 3000, 'flak': 3000, 'moerser': 6000, 'kundschafter': 4600, 'raketer': 4600,
+        'raketen': 900, 'pioniere': 720, 'sanitaeter': 720, 'sturm': 720, 'saboteure': 720, 'halmark_elite': 720, 'thalvor_elite': 720, 'varnholt_schuetzen': 720}
 BILD = {'soldat': 512, 'gebaeude': 1024, 'fahrzeug': 768}
 WEG = 8.0      # Maßstab von aWeg
 FAHRWERK = ('track', 'wheel', 'idler', 'sprocket', 'roller')
@@ -235,6 +238,8 @@ def baue(wurzel, volk, art, sorte, eintrag):
     for stufe, ziel in zip('ab', DREIECKE[sorte]):
         if art == 'bastion':
             ziel = int(ziel * 1.6)
+        if stufe == 'b':
+            ziel = FERN.get(name, FERN.get(art, ziel))
         g = Glb(leicht(ordner, mid, ziel))
         Y = g.netz()
         P, W = Y['P'] * mass, Y['W'] / Y['W'].sum(1, keepdims=True)
