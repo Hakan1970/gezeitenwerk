@@ -1,15 +1,16 @@
 import { chefsOf, FACTIONS, JAHRESZEITEN, MAPS, ROHSTOFFE, schneeAuf, TAGESZEITEN, WETTER } from '../shared/data';
 import type { ChefId, FactionId, MapKind } from '../shared/types';
 import { BIG, generateMap, SMALL, type World0 } from '../sim/map';
-import { chefMini, chefPick } from './chefs';
+import { chefMini } from './chefs';
 import { h } from './dom';
 import { eroeffne } from './duell';
 import { icon } from './icons';
+import { foto } from './kartenbild';
 import { drawHouse, drawPoint, drawRail, drawRoads, groundTone, lake, wet } from './minimap';
 import { difficulty, mapSize, segment } from './overlay';
 import { screen, type Nav, type Route } from './screen';
 import { sicon } from './screen-icons';
-import { NATIONS, nationCard, nationPick, nominative } from './nation';
+import { NATIONS, nationPick, truppenBand } from './nation';
 import { save, settings } from './settings';
 import { allesWuerfeln, JAHRE, jahrIcon, KARTEN, landIcon, passend, umweltName, wetterIcon, wetterWahl, wuerfeln, ZEITEN, zeitIcon, type Zufall } from './umwelt';
 
@@ -67,31 +68,35 @@ export function buildSkirmish(nav: Nav, r: Extract<Route, { s: 'skirmish' }>): H
     if (art) good.replaceChildren(icon(art), h('span', {}, h('b', {}, `Rohstoff ${ROHSTOFFE[art].name}: `), `${ROHSTOFFE[art].info} Das wirkt für beide Seiten gleich.`));
   }
 
-  const own = h('div', { class: 'field' }), foe = h('div', { class: 'field' }), more = h('div', { class: 'field' }), lead = h('div', { class: 'field' }), rival = h('div', { class: 'field' });
+  const own = h('div', { class: 'heer-v' }), foe = h('div', { class: 'heer-v' }), lead = h('div', { class: 'heer-c' }), rival = h('div', { class: 'heer-c' }), more = h('section', { class: 'block sk-n' });
+  /** Schild am Anfang einer Zeile: Bild des Volks mit seinem schwersten Fahrzeug */
+  const schild = (wer: string): HTMLElement => h('div', { class: 'heer-s' }, h('b', {}, wer));
+  const ich = schild('Du'), er = schild('Gegner');
+  const bebildern = (el: HTMLElement, f: FactionId) => { el.style.setProperty('--c', FACTIONS[f].color); el.querySelector('.foto')?.remove(); el.prepend(foto(f, 'panzer')); };
   function choose(player: FactionId, enemy: FactionId, focus?: HTMLElement): void {
     // Beide Seiten tragen die Farbe ihres Volks, darum tritt ein Volk nie gegen sich selbst an
     save({ player, enemy: enemy === player ? (settings.player !== player ? settings.player : NATIONS.find(f => f !== player)!) : enemy });
-    own.replaceChildren(h('span', { class: 'lab' }, 'Dein Volk'), nationPick('Dein Volk', settings.player, f => choose(f, settings.enemy, own)), lead);
+    own.replaceChildren(nationPick('Dein Volk', settings.player, f => choose(f, settings.enemy, own)), h('p', { class: 'soft' }, FACTIONS[settings.player].style));
     leader();
-    foe.replaceChildren(h('span', { class: 'lab' }, 'Gegner'), nationPick('Gegner', settings.enemy, f => choose(settings.player, f, foe), { f: settings.player, why: 'Dein Volk' }), h('p', { class: 'soft' }, `${nominative(settings.enemy)}: ${FACTIONS[settings.enemy].style}`), rival);
+    foe.replaceChildren(nationPick('Gegner', settings.enemy, f => choose(settings.player, f, foe), { f: settings.player, why: 'Dein Volk' }), h('p', { class: 'soft' }, FACTIONS[settings.enemy].style));
     opponent();
+    bebildern(ich, settings.player); bebildern(er, settings.enemy);
     focus?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
     paint();
   }
-  /** eigener Kommandant: drei Karten mit Stärken und Schwächen; der Überblick darunter folgt ihm */
+  /** eigener Kommandant mit Stärken und Schwächen; die Bilder der Einheiten folgen ihm */
   function leader(focus = false): void {
     const f = settings.player, chef = settings.chefs[f];
-    lead.replaceChildren(h('span', { class: 'lab' }, 'Kommandant'), chefPick('Dein Kommandant', f, chef, c => { save({ chefs: { ...settings.chefs, [f]: c } }); leader(true); }));
-    more.replaceChildren(h('span', { class: 'lab' }, `Dein Volk im Überblick: ${FACTIONS[f].name}`), nationCard(f, chef),
-      h('button', { type: 'button', class: 'btn quiet', click: () => nav.go({ s: 'tech', faction: f, chef }) }, sicon('baum'), h('span', {}, 'Technikbaum ansehen')));
+    lead.replaceChildren(chefMini('Dein Kommandant', f, chef, '', c => { save({ chefs: { ...settings.chefs, [f]: c! } }); leader(true); }));
+    more.replaceChildren(truppenBand(f, chef));
     if (focus) lead.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
   }
   function opponent(focus = false): void {
     const f = settings.enemy, c = settings.foeChefs[f];
-    rival.replaceChildren(h('span', { class: 'lab' }, 'Kommandant des Gegners'), chefMini('Kommandant des Gegners', f, c === 'zufall' ? null : c, 'Zufällig', n => { save({ foeChefs: { ...settings.foeChefs, [f]: n ?? 'zufall' } }); opponent(true); }, 'Wer den Gegner führt, erfährst du beim Start.'));
+    rival.replaceChildren(chefMini('Kommandant des Gegners', f, c === 'zufall' ? null : c, 'Zufällig', n => { save({ foeChefs: { ...settings.foeChefs, [f]: n ?? 'zufall' } }); opponent(true); }, 'Wer den Gegner führt, erfährst du beim Start.'));
     if (focus) rival.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
   }
-  const land = h('div', { class: 'field' }), KINDS = KARTEN, sky = h('div', { class: 'sky-w' });
+  const land = h('div', { class: 'field sk-l' }), KINDS = KARTEN, sky = h('div', { class: 'sky-w' });
   const free = (): [Zufall, string, Node] => ['zufall', 'Zufall', sicon('wuerfel')];
   /** Tageszeit, Jahreszeit und das Wetter, das dazu passt */
   function weather(focus = false): void {
@@ -114,7 +119,7 @@ export function buildSkirmish(nav: Nav, r: Extract<Route, { s: 'skirmish' }>): H
   }
   function terrain(k: MapKind, focus = false): void {
     said.textContent = ''; save({ map: k }); weather();
-    land.replaceChildren(h('span', { class: 'lab' }, 'Landschaft'), h('div', { class: 'lands', role: 'radiogroup', 'aria-label': 'Landschaft' }, ...KINDS.map(m => h('button', {
+    land.replaceChildren(h('div', { class: 'lands', role: 'radiogroup', 'aria-label': 'Landschaft' }, ...KINDS.map(m => h('button', {
       type: 'button', role: 'radio', class: 'foe', 'data-map': m, 'aria-checked': String(m === k), tabindex: m === k ? '0' : '-1', click: () => terrain(m, true),
       keydown: (e: KeyboardEvent) => {
         const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0; if (!d) return;
@@ -130,13 +135,14 @@ export function buildSkirmish(nav: Nav, r: Extract<Route, { s: 'skirmish' }>): H
   const raum = () => nav.go({ s: 'raum', sitzung: eroeffne({ seed: r.seed!, difficulty: 'normal', duell: true, player: settings.player, chef: settings.chefs[settings.player], big: settings.big, ...wuerfeln(settings, Math.random) }) });
   return screen(nav, r.duell ? 'Raum einrichten' : 'Gefecht', 'skirmish', [
     h('div', { class: 'skir' },
-      h('section', { class: 'block sk-o' }, own, r.duell ? null : foe),
-      h('section', { class: 'block sk-m' }, h('button', { type: 'button', class: 'btn', 'data-alles': '', click: rollAll }, sicon('wuerfel'), h('span', {}, 'Alles würfeln')), said, land, sky, mapSize(() => make())),
-      h('section', { class: 'block sk-p' }, h('div', { class: 'prev' }, cv),
-        key, good,
+      h('section', { class: 'block sk-o' }, h('div', { class: 'heer' }, ich, own, lead), r.duell ? null : h('div', { class: 'heer' }, er, foe, rival)),
+      h('section', { class: 'block sk-m' }, sky, h('div', { class: 'sk-z' }, mapSize(() => make()), r.duell ? null : difficulty(() => {}))),
+      h('section', { class: 'block sk-p' }, h('div', { class: 'prev' }, cv), h('div', { class: 'sk-k' }, key, good), land,
         h('div', { class: 'seed' }, h('label', { class: 'lab', for: 'kartennummer' }, 'Kartennummer'), num,
-          h('button', { type: 'button', class: 'btn', click: () => { r.seed = roll(); num.value = String(r.seed); make(); } }, sicon('wuerfel'), h('span', {}, 'Würfeln'))),
-        h('p', { class: 'soft' }, r.duell ? 'Es gewinnt, wer alle Gebäude des anderen zerstört. Dein Mitspieler wählt sein Volk selbst, es muss ein anderes sein als deines.' : 'Du gewinnst, wenn alle Gebäude des Gegners zerstört sind. Landschaft, Größe und Kartennummer ergeben zusammen immer dieselbe Karte. Wie viel Salz darauf liegt, hängt von der Schwierigkeit ab: Leicht reichlich, Mittel weniger, Schwer knapp.')),
-      h('section', { class: 'block sk-n' }, more))],
-  [r.duell ? null : difficulty(() => {}), h('button', { type: 'button', class: 'btn prime big', click: r.duell ? raum : start }, icon('play'), h('span', {}, r.duell ? 'Raum öffnen' : 'Gefecht starten'))]);
+          h('button', { type: 'button', class: 'btn', click: () => { r.seed = roll(); num.value = String(r.seed); make(); } }, sicon('wuerfel'), h('span', {}, 'Neue Karte')))),
+      more,
+      h('p', { class: 'soft sk-h' }, r.duell ? 'Es gewinnt, wer alle Gebäude des anderen zerstört. Dein Mitspieler wählt sein Volk selbst, es muss ein anderes sein als deines.' : 'Du gewinnst, wenn alle Gebäude des Gegners zerstört sind. Auf „Leicht“ liegt viel Salz auf der Karte, auf „Schwer“ wenig.'))],
+  [said, h('button', { type: 'button', class: 'btn', click: () => nav.go({ s: 'tech', faction: settings.player, chef: settings.chefs[settings.player] }) }, sicon('baum'), h('span', {}, 'Technikbaum')),
+    h('button', { type: 'button', class: 'btn', 'data-alles': '', click: rollAll }, sicon('wuerfel'), h('span', {}, 'Alles würfeln')),
+    h('button', { type: 'button', class: 'btn prime big', click: r.duell ? raum : start }, icon('play'), h('span', {}, r.duell ? 'Raum öffnen' : 'Gefecht starten'))]);
 }

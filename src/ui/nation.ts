@@ -2,6 +2,7 @@ import { BUILDINGS, BUILD_ORDER, FACTIONS, POWERS, TECHS, TECH_COST, TECH_IDS, U
 import type { BuildingKind, ChefId, FactionId, PowerId, TechId, UnitKind } from '../shared/types';
 import { chefMini, chefRow } from './chefs';
 import { h } from './dom';
+import { foto } from './kartenbild';
 import { icon, kindIcon, powerIcon, techIcon } from './icons';
 import { screen, type Nav, type Route } from './screen';
 import { flag, sicon } from './screen-icons';
@@ -28,18 +29,13 @@ export function nationPick(label: string, value: FactionId, pick: (f: FactionId)
   return h('div', { class: 'foes', role: 'radiogroup', 'aria-label': label }, ...cards.values());
 }
 
-/** Spielstil, Einheiten und Fähigkeiten eines Volks in Kurzform */
-export function nationCard(f: FactionId, chef: ChefId | null = null): HTMLElement {
-  const d = FACTIONS[f];
-  return h('div', { class: 'nation' },
-    h('p', {}, h('b', {}, d.style)), h('p', { class: 'soft' }, d.info),
-    h('h3', {}, 'Einheiten'), h('ul', { class: 'chips' }, ...unitsOf(f, chef).map(k => h('li', { title: UNITS[k].info }, icon(kindIcon(k)), h('span', {}, UNITS[k].name)))),
-    h('h3', {}, 'Kommandofähigkeiten'), h('ul', { class: 'lex' }, ...d.powers.map(powerRow)));
-}
+/** alle Einheiten eines Volks als Bilder in einer Reihe */
+export const truppenBand = (f: FactionId, chef: ChefId | null = null): HTMLElement =>
+  h('ul', { class: 'band', 'aria-label': `Einheiten: ${FACTIONS[f].name}` }, ...unitsOf(f, chef).filter(k => k !== 'bauwagen' && k !== 'laster').map(k => h('li', { title: UNITS[k].info }, foto(f, k), h('span', {}, UNITS[k].name))));
 const powerRow = (id: PowerId): HTMLElement => h('li', {}, icon(powerIcon(id)), h('div', {}, h('b', {}, POWERS[id].name), h('span', {}, powerText(id))), isSuper(id) ? null : price(POWERS[id].cost));
 /** alle Einheiten und Fähigkeiten eines Volks mit Beschreibung und Preis */
 export function nationLex(f: FactionId, chef: ChefId | null = null): HTMLElement[] {
-  return [h('h2', {}, 'Kommandanten'), h('ul', { class: 'chef-l' }, ...chefsOf(f).map(c => h('li', {}, ...chefRow(c)))), h('h2', {}, 'Einheiten'), h('ul', { class: 'lex' }, ...unitsOf(f, chef).map(k => h('li', {}, icon(kindIcon(k)), h('div', {}, h('b', {}, UNITS[k].name), h('span', {}, UNITS[k].info)), price(costOf(f, k, 1, chef))))),
+  return [h('h2', {}, 'Kommandanten'), h('ul', { class: 'chef-l' }, ...chefsOf(f).map(c => h('li', {}, ...chefRow(c)))), h('h2', {}, 'Einheiten'), h('ul', { class: 'lex bilder' }, ...unitsOf(f, chef).map(k => h('li', {}, foto(f, k), h('div', {}, h('b', {}, UNITS[k].name), h('span', {}, UNITS[k].info)), price(costOf(f, k, 1, chef))))),
     h('h2', {}, 'Kommandofähigkeiten'), h('ul', { class: 'lex' }, ...FACTIONS[f].powers.map(powerRow))];
 }
 

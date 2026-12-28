@@ -107,14 +107,15 @@ Eine andere Adresse geht mit `URL=http://localhost:5204/ node e2e/play.mjs`.
 | Einsteigen, Gebäude besetzen | Trupp wählen, „Einsteigen“, dann Transport-Lkw oder Gebäude antippen | Trupp wählen, dann Rechtsklick auf Transport-Lkw oder Gebäude, oder G |
 | Leeres Wohnhaus besetzen | Trupp wählen, dann das Haus antippen | Trupp wählen, dann Rechtsklick auf das Haus |
 | Rohstoffpunkt einnehmen | Truppe hinschicken, sie muss im Kreis stehen | genauso |
-| Zum nächsten Rohstoffpunkt springen | Rohstoffknopf oben | Rohstoffknopf oben |
+| Zum nächsten Rohstoffpunkt springen | Rohstoffknopf in der Leiste | Rohstoffknopf in der Leiste |
+| Kommandant, Fähigkeiten und alle Forschungen ansehen | Stern in der Leiste | „General“ oder K, solange K keine Karte auslöst |
 | Aussteigen | Knopf „Aussteigen“ | G |
 | Angriffsmarsch, Stopp, Reparatur | Knöpfe in der Auswahl | A, S, F |
 | Gruppe speichern, abrufen | Gruppenknopf lange drücken, antippen | Strg oder Umschalt und Zahl, Zahl |
 | Werte einer Karte ansehen | Karte lange drücken | Mauszeiger darüber |
 | Zum letzten Alarm, Pause | Meldung antippen, Pausenknopf | Leertaste, Esc |
 
-Die Leiste zeigt nur, was die Auswahl kann. Jede Taste steht für genau eine Karte und gilt, solange diese Karte zu sehen ist. Wie sich neue Einheiten, Gebäude und Befehle dort einhängen, steht in `src/ui/optionen.ts`.
+Unten liegt in jedem Format eine einzige Leiste: Karte, Schnellzugriff, Salz und Strom, Bildkarten und Auswahl. Der Strombalken wird gelb, wenn es knapp wird, und rot, wenn mehr verbraucht als erzeugt wird; der weiße Strich ist die Grenze. Gebäude, die dann nur halb arbeiten oder stillstehen, tragen einen Blitz. Die Leiste zeigt nur, was die Auswahl kann. Jede Taste steht für genau eine Karte und gilt, solange diese Karte zu sehen ist. Wie sich neue Einheiten, Gebäude und Befehle dort einhängen, steht in `src/ui/optionen.ts`.
 
 ## Aufbau
 
@@ -125,6 +126,8 @@ Die Leiste zeigt nur, was die Auswahl kann. Jede Taste steht für genau eine Kar
 - `src/ui`: alles, was über der Karte liegt
   - `menu.ts`, `campaign.ts`, `briefing.ts`, `skirmish.ts`, `nation.ts`, `pages.ts`, `ending.ts`: Bildschirme vom Hauptmenü bis zum Abschluss
   - `hud.ts`, `minimap.ts`, `objectives.ts`, `radio.ts`, `coach.ts`: Anzeigen in der Partie
+  - `general.ts`: Fenster des Kommandanten; `kartenbild.ts`: Bilder der Einheiten und Gebäude
+  - `style.css` Grundlagen, `leiste.css` die Leiste in der Partie, `screens.css` und `menues.css` die Bildschirme davor
   - `controller.ts`, `input.ts`, `camera.ts`: Auswahl, Befehle, Maus, Tastatur und Touch
   - `umwelt.ts`: Auswürfeln von Tageszeit, Jahreszeit und Wetter, dazu die Meldungen
   - `chart.ts`, `hand.ts`, `portraits.ts`: Geländekarte, handschriftliche Markierungen und Porträts als SVG
@@ -135,6 +138,8 @@ Die Leiste zeigt nur, was die Auswahl kann. Jede Taste steht für genau eine Kar
   - `sitzung.ts`: der Raum vom Einladen bis zur Revanche; `nachricht.ts`: alle Nachrichten und ihre Prüfung
   - `peer.ts`: direkte Verbindung über WebRTC. Zum Finden dient der kostenlose Vermittler von [PeerJS](https://peerjs.com), ein eigener lässt sich beim Bauen mit `VITE_VERMITTLER=host:port` eintragen
 - `src/main.ts`: Weg durch die Bildschirme, Zurück-Taste und Spielschleife
+
+Die Bilder der Karten und die Hintergründe der Menüs sind Aufnahmen aus dem Spiel. Ändern sich Modelle, Größen oder Licht, entstehen sie neu mit `npx vite --port 5190` und `URL=http://localhost:5190/ node tools/bilder/portraets.mjs` sowie `URL=http://localhost:5190/ node tools/bilder/titel.mjs`.
 
 Damit alle Browser dasselbe rechnen, benutzen `src/sim`, `src/shared` und `src/campaign` für Winkel und Abstände nur `src/shared/mathe.ts`, nie `Math.sin`, `Math.hypot` oder `**`. Welche Seite am Gerät spielt, steht in `src/shared/seite.ts`; Bedienung, Darstellung und Ton fragen dort nach statt nach Seite 0.
 
