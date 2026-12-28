@@ -38,7 +38,7 @@ const premul = (vs: string, fs: string, uniforms: Record<string, THREE.IUniform>
   blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
 });
 
-export const SHAPE = { ring: 0, disc: 1, tile: 2, dash: 3, ping: 4, glow: 5, wave: 6, chevron: 7, tarn: 8, flieger: 9, pfeil: 7, feuer: 11, kette: 12, reifen: 13, krater: 14, kegel: 15 } as const;
+export const SHAPE = { ring: 0, disc: 1, tile: 2, dash: 3, ping: 4, glow: 5, wave: 6, chevron: 7, tarn: 8, flieger: 9, pfeil: 7, feuer: 11, kette: 12, reifen: 13, krater: 14, kegel: 15, laser: 16, laserAus: 17 } as const;
 
 const KRATER = 40, SPUREN = 320;
 /** Markierungen am Boden: Auswahlringe, Schatten, Pings, Reichweite, Brandflecken */
@@ -56,7 +56,7 @@ export class Decals {
       /* glsl */ `attribute vec4 aP, aR, aC; varying vec2 vU; varying vec4 vC; varying float vS, vRad; varying vec3 vWP;
       void main(){ vec3 n = normalize(vec3(aR.x, 1., aR.y)); float c = cos(aR.z), s = sin(aR.z);
         vec3 f = normalize(vec3(s, 0., c) - n * dot(vec3(s,0.,c), n)); vec3 r = cross(n, f);
-        float ax = aR.w > 2.5 && aR.w < 3.5 ? .42 : 1.;
+        float ax = aR.w > 2.5 && aR.w < 3.5 ? .42 : aR.w > 15.5 ? .1 / aP.w : 1.; // Laser: 10 cm Saum, egal wie lang
         vU = position.xy; vC = aC; vS = aR.w; vRad = aP.w;
         vec3 w = aP.xyz + (r * position.x * ax + f * position.y) * aP.w; vWP = w;
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); gl_Position.z -= (aR.w > 14.5 ? .0085 : .0025) * gl_Position.w; }`,
@@ -85,6 +85,7 @@ export class Decals {
           float hell = .5 + .5 * dot(vU / max(l, .001), vec2(.8, -.6));
           c = mix(c, mix(c * .8, vec3(.74, .56, .40), hell), wall); a = max(max(1. - smoothstep(.34, .56, k), wall * .85), aus * .5); }
         else if (s == 15) { float t = vU.y * .5 + .5, w = mix(.03, .34, t), q = vU.x / w; a = exp(-q * q * 2.2) * pow(1. - t, 1.7) * smoothstep(0., .03, t) * step(abs(vU.x), .99); add = 1.; } // Scheinwerferstrahl in der Luft
+        else if (s > 15) { a = (exp(-vU.x * vU.x * 60.) + .3 * exp(-vU.x * vU.x * 7.)) * (s == 17 ? 1. - smoothstep(-.6, 1., vU.y) : 1.); add = 1.; } // Laser: feiner Kern mit schwachem Saum; 17 läuft ins Leere aus
         else { float y = vU.y + abs(vU.x) * .8; a = band(y - .25, .22) * step(abs(vU.x), .8); }
         a *= vC.a; if (a < .004) discard;
         float f = smoothstep(.06, .46, texture2D(uFow, vWP.xz / uSize).r);

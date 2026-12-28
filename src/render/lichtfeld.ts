@@ -7,6 +7,8 @@ const LICHTER = 224, KOERPER = 1400;
 const WEITE = 17, BREIT = 10;
 /** Farbe der Scheinwerfer */
 const LAMPE = [1, 0.87, 0.68] as const;
+/** Taschenlampen: Reichweite in Metern und Farbe, etwas kühler als die Scheinwerfer */
+const HAND = 10.5, HANDLICHT = [1, 0.94, 0.8] as const;
 
 /** Vierecke, von oben in ein kleines Bild des sichtbaren Ausschnitts gemalt */
 class Stempel {
@@ -52,13 +54,13 @@ export class Lichtfeld {
       ...flach, uniforms: { uLichtRaum: sh.uLichtRaum },
       vertexShader: /* glsl */ `in vec4 aL, aF, aR; ${raum} out vec2 vM; out vec2 vZu; out vec4 vF; flat out vec3 vA;
       void main(){ vec2 v = aR.xy, q = vec2(v.y, -v.x), p; vF = aF; vA = vec3(aL.z, aL.w, aR.z);
-        if (aR.z > .5) { vM = vec2(position.x, position.y * .5 + .5) * vec2(${BREIT.toFixed(1)}, ${WEITE.toFixed(1)}); p = q * vM.x + v * vM.y; } else { vM = position.xy * aL.w; p = vM; }
+        if (aR.z > .5) { vM = vec2(position.x, position.y * .5 + .5) * vec2(${BREIT.toFixed(1)}, ${WEITE.toFixed(1)}) * (aL.w / ${WEITE.toFixed(1)}); p = q * vM.x + v * vM.y; } else { vM = position.xy * aL.w; p = vM; }
         vZu = -p; gl_Position = gwOrt(aL.xy + p); }`,
       // Scheinwerfer: heller Kern geradeaus, breite schwache Streuung, kurz vor dem Wagen noch dunkel. Punktlicht: nimmt mit dem Abstand ab und läuft am Rand weich aus
       fragmentShader: /* glsl */ `in vec2 vM; in vec2 vZu; in vec4 vF; flat in vec3 vA; layout(location = 0) out vec4 oF; layout(location = 1) out vec4 oZ;
       void main(){ float d = length(vM), a;
-        if (vA.z > .5) { float w = atan(vM.x, vM.y + .15);
-          a = exp(-w * w * 38.) + .22 * exp(-w * w * 5.); a *= smoothstep(.1, 2.4, d) / (1. + d * d * .035) * (1. - smoothstep(${(WEITE * 0.5).toFixed(1)}, ${(WEITE * 0.98).toFixed(2)}, d)) * smoothstep(${BREIT.toFixed(1)}, ${(BREIT * 0.7).toFixed(1)}, abs(vM.x)); }
+        if (vA.z > .5) { float g = vA.y / ${WEITE.toFixed(1)}; d /= g; float w = atan(vM.x, vM.y + .15 * g);
+          a = exp(-w * w * 38.) + .22 * exp(-w * w * 5.); a *= smoothstep(.1, 2.4, d) / (1. + d * d * .035) * (1. - smoothstep(${(WEITE * 0.5).toFixed(1)}, ${(WEITE * 0.98).toFixed(2)}, d)) * smoothstep(${BREIT.toFixed(1)}, ${(BREIT * 0.7).toFixed(1)}, abs(vM.x) / g); }
         else { float r = d / vA.y, e = max(1. - r * r, 0.); a = e * e / (1. + 7. * r * r); }
         a *= vF.a; float w = max(vF.r, max(vF.g, vF.b)) * a;
         oF = vec4(vF.rgb * a, w * vA.z); oZ = vec4(vZu, vA.x, 1.) * w; }`,
@@ -77,6 +79,8 @@ export class Lichtfeld {
 
   /** Scheinwerfer bei x/z, Glas auf Höhe y, Richtung (s, c), Stärke k */
   lampe(x: number, y: number, z: number, s: number, c: number, k: number): void { this.neu(x, y, z, WEITE, LAMPE[0], LAMPE[1], LAMPE[2], k, s, c, 1); }
+  /** Taschenlampe: wie ein Scheinwerfer, nur kürzer und schmaler */
+  handlampe(x: number, y: number, z: number, s: number, c: number, k: number): void { this.neu(x, y, z, HAND, HANDLICHT[0], HANDLICHT[1], HANDLICHT[2], k, s, c, 1); }
   /** Licht nach allen Seiten: Höhe y, Reichweite r in Metern, Farbe linear, Stärke k */
   punkt(x: number, y: number, z: number, r: number, cr: number, cg: number, cb: number, k: number): void { if (k > 0.004) this.neu(x, y, z, r, cr, cg, cb, k, 0, 1, 0); }
   private neu(x: number, y: number, z: number, r: number, cr: number, cg: number, cb: number, k: number, s: number, c: number, art: number): void {

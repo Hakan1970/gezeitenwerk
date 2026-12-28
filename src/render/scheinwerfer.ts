@@ -16,10 +16,13 @@ export function scheinwerferAn(id: number, bedarf: number): number {
   return k * (0.6 + 0.4 * bedarf);
 }
 
-/** Dasselbe für ein Fahrzeug der Partie. In der Nachtfahrt entscheidet bei eigenen Wagen allein der Schalter, Flieger und Trupps haben keine. */
+/** Dasselbe für ein Fahrzeug oder die Taschenlampe eines Trupps. In der Nachtfahrt entscheidet auf der eigenen Seite allein der Schalter, Flieger haben keine. */
 export function lichtVon(e: Entity, st: GameState, bedarf: number): number {
   if (!isUnitKind(e.kind) || UNITS[e.kind].armor === 'luft') return 0;
   const schalter = st.mission?.licht;
   if (!schalter) return scheinwerferAn(e.id, bedarf);
   return e.side === ich ? (schalter.an ? 1 : 0) : scheinwerferAn(e.id, Math.max(bedarf, 0.55));
 }
+
+/** Welcher Mann eines Trupps die Taschenlampe trägt, -1 = keiner. Es ist der vorderste, denn Verluste trifft es von hinten. Scharfschützen haben Nachtsichtgeräte, Getarnte lassen sie aus, sonst verriete das Licht sie. */
+export function lampentraeger(maenner: number, scharf: boolean, getarnt: boolean): number { return getarnt || scharf || maenner < 1 ? -1 : 0; }

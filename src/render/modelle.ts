@@ -165,6 +165,14 @@ function lampenAn(daten: ArrayBuffer, ab: number, k: Kopf): Ort | null {
   return n ? [x / n, y / n, z] : null;
 }
 
+/** Das Glied, das in der Grundhaltung am höchsten reicht, ist bei Soldaten der Kopf */
+function kopfglied(daten: ArrayBuffer, ab: number, k: Kopf): number {
+  const t = k.netz.a, p = new Int16Array(daten, ab + t.pos, t.punkte * 4), g = new Uint8Array(daten, ab + t.glied, t.punkte * 4);
+  let hoch = 0; for (let i = 1; i < t.punkte; i++) if (p[i * 4 + 1]! > p[hoch * 4 + 1]!) hoch = i;
+  return g[hoch * 4 + (g[hoch * 4 + 2]! > 127 ? 0 : 1)]!;
+}
+const VERSATZ = new THREE.Matrix4();
+
 /** Haltung eines Exemplars; push() liest sie und setzt sie danach zurück */
 export interface Haltung { turm: number; heben: number; rueck: number; lenk: number; wahl: number; links: number; rechts: number; zeile: number; zweite: number }
 
@@ -176,11 +184,15 @@ export class Modell {
   private readonly stapel: Batch[] = [];
   private readonly haltung: [THREE.InstancedBufferAttribute, THREE.InstancedBufferAttribute][] = [];
   private readonly runde: number;
+  private readonly roh: Uint16Array;
+  /** Glied, an dem der Kopf hängt */
+  private readonly kopf: number;
   /** vordere Lampen am Modell: seitlicher Abstand zur Mitte, Höhe, vorn; null = keine bemalten Gläser */
   readonly lampen: Ort | null;
   private readonly weg: { dispose(): void }[];
   constructor(readonly k: Kopf, daten: ArrayBuffer, ab: number, sh: Shared, bilder: THREE.Texture[], group: THREE.Group, name: string) {
     const roh = k.bewegung === undefined ? new Uint16Array(12) : new Uint16Array(daten, ab + k.bewegung, k.spalten * k.zeilen * 12);
+    this.roh = roh; this.kopf = k.art === 'soldat' ? kopfglied(daten, ab, k) : -1;
     const feld = new THREE.DataTexture(roh, k.bewegung === undefined ? 3 : k.spalten * 3, k.bewegung === undefined ? 1 : k.zeilen, THREE.RGBAFormat, THREE.HalfFloatType); feld.needsUpdate = true;
     const fuelle = (o: Ort[], n: number): THREE.Vector3[] => Array.from({ length: n }, (_, i) => new THREE.Vector3(...(o[i] ?? [0, 0, 0])));
     const mehr = { uFeld: { value: feld }, uKette: { value: k.glied || 1 }, uTurm: { value: fuelle(k.turm, 4) }, uRohr: { value: fuelle(k.rohr, 8) }, uHell: { value: k.art === 'gebaeude' ? (name.startsWith('varnholt') ? 2.2 : 1.35) : 1.6 } };
@@ -198,6 +210,12 @@ export class Modell {
   get umriss(): THREE.BufferGeometry { return this.stapel[1]!.geo; }
   /** Weg der Räder und Ketten, als Zahl klein gehalten */
   strecke(m: number): number { return ((m % this.runde) + this.runde) % this.runde; }
+  /** Lage eines Punkts am Kopf (gemessen in der Grundhaltung) in dieser Zeile der Bewegung; false, wenn das Modell keinen Kopf hat */
+  amKopf(zeile: number, x: number, y: number, z: number, aus: THREE.Matrix4): boolean {
+    if (this.kopf < 0) return false;
+    const o = (Math.floor(zeile) * this.k.spalten + this.kopf) * 12, f = (i: number): number => THREE.DataUtils.fromHalfFloat(this.roh[o + i]!);
+    aus.set(f(0), f(1), f(2), f(3), f(4), f(5), f(6), f(7), f(8), f(9), f(10), f(11), 0, 0, 0, 1).multiply(VERSATZ.makeTranslation(x, y, z)); return true;
+  }
   hat(clip: string): boolean { return clip in this.k.clips; }
   dauer(clip: string): number { return this.k.clips[clip]?.[2] ?? 1; }
   /** Zeile zu einem Zeitpunkt der Bewegung, 0..1; 0 = Ruhe, falls es sie nicht gibt */

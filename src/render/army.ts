@@ -6,7 +6,7 @@ import type { BuildingKind, Entity, FactionId, GameState, Kind, UnitKind, ViewSt
 import { SHAPE, type Bars, type Decals, type Effects } from './fx';
 import type { Ground } from './ground';
 import { Batch, VOLK, WRACK, bauDepth, ghostMaterial, soldatDepth } from './materials';
-import { STUFEN_LICHT, lichtVon } from './scheinwerfer';
+import { STUFEN_LICHT, lampentraeger, lichtVon, scheinwerferAn } from './scheinwerfer';
 import { MINEN } from './buildings';
 import { Modelle, type Modell } from './modelle';
 import { DIM, EXTRA, buildParts, type PartName } from './models';
@@ -16,7 +16,7 @@ const CAP: Record<PartName, number> = {
   schuetze: 900, raketner: 280, pionier: 400, laster: 60, rad: 1040, schaufel: 60, ladung: 160, spaeher: 130, mg: 130,
   panzer: 130, panzerturm: 130, haubitze: 130, haubitzturm: 130, bastion: 60, bastionturm: 60, kette: 520, rohr: 320, panzerung: 200, verkleidung: 200, zusatz: 130, abzeichen: 900, antenne: 160, schutz: 90,
   kommando: 8, radar: 8, kraftwerk: 40, turbine: 40, salzwerk: 24, kaserne: 24, fabrik: 24, turm: 48, turmkopf: 48, lage: 16, zierH: 90, zierV: 90, zierT: 90,
-  scharf: 260, stuermer: 640, saboteur: 390, moerser: 130, geleit: 130, geleitturm: 130, bauwagen: 60, ausleger: 60, propeller: 160, stoerer: 130, stoerant: 130, flieger: 4, kiste: 64,
+  scharf: 260, nachtsicht: 260, stuermer: 640, saboteur: 390, moerser: 130, geleit: 130, geleitturm: 130, bauwagen: 60, ausleger: 60, propeller: 160, stoerer: 130, stoerant: 130, flieger: 4, kiste: 64,
   flak: 90, flakturm: 90, heli: 70, rotor: 180, jet: 40, bombe: 320, flugplatz: 12,
   foerderturm: 8, gluefter: 24, plane: 24, geldkiste: 24, sani: 260, flammer: 390, soeldner: 520, werkstatt: 60, kran: 60, jaeger: 130, sprenger: 90, drohne: 70, bunker: 48, minen: 80, mine: 320, stollen: 24, mast: 24, gitter: 24,
   blockwerk: 4, grubenkopf: 4, schwarmhof: 4, hubplatz: 12, windsack: 12, geschuetz: 12, katze: 12, schmiede: 12, brocken: 40, seilrad: 8, frachtdrohne: 220,
@@ -24,7 +24,7 @@ const CAP: Record<PartName, number> = {
   lkw: 70, elite: 240,
   geruest: 24, salz: 80, truemmer: 120, geschoss: 300, rakete: 128, flagge: 48,
 };
-const NOSHADOW: PartName[] = ['windsack', 'katze', 'geschoss', 'rakete', 'truemmer', 'ladung', 'rad', 'schaufel', 'mg', 'radar', 'flagge', 'panzerung', 'verkleidung', 'zusatz', 'abzeichen', 'antenne', 'schutz', 'mine', 'minen', 'propeller', 'geleitturm', 'kette', 'stoerant', 'flieger', 'kiste', 'rotor', 'bombe', 'seilrad', 'frachtdrohne', 'geldkiste', 'zierH', 'zierV', 'zierT'];
+const NOSHADOW: PartName[] = ['nachtsicht', 'windsack', 'katze', 'geschoss', 'rakete', 'truemmer', 'ladung', 'rad', 'schaufel', 'mg', 'radar', 'flagge', 'panzerung', 'verkleidung', 'zusatz', 'abzeichen', 'antenne', 'schutz', 'mine', 'minen', 'propeller', 'geleitturm', 'kette', 'stoerant', 'flieger', 'kiste', 'rotor', 'bombe', 'seilrad', 'frachtdrohne', 'geldkiste', 'zierH', 'zierV', 'zierT'];
 const SOLDATEN: PartName[] = ['schuetze', 'raketner', 'pionier', 'scharf', 'stuermer', 'saboteur', 'sani', 'flammer', 'soeldner', 'elite'];
 /** Gebäude, die im Bau auf ihre Bauhöhe gekappt werden, auch im Schatten */
 const ROHBAU: PartName[] = ['kommando', 'kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'turm', 'lage', 'flugplatz', 'bunker', 'minen', 'stollen', 'mast', 'blockwerk', 'grubenkopf', 'schwarmhof', 'hubplatz', 'geschuetz', 'schmiede'];
@@ -111,6 +111,8 @@ const FEDER: Partial<Record<Kind, number>> = { panzer: 0.075, bastion: 0.07, hau
 /** Waffen, die Hülsen auswerfen, mit deren Größe */
 const HUELSE: Partial<Record<Kind, number>> = { schuetzen: 0.055, spaeher: 0.075, sturm: 0.055, scharf: 0.07, geleit: 0.1, flak: 0.1, haubitze: 0.2, soeldner: 0.055, elite: 0.055, flakburg: 0.13 };
 /** Umfallende Soldaten: x y z Blick Seite Teil Alter Richtung */
+/** So viele Taschenlampen leuchten höchstens in einem Bild */
+const LAMPEN = 40;
 /** Sekunden am Fallschirm */
 const SPRUNG = 2.4;
 const FMAX = 64, FF = 8;
@@ -322,7 +324,7 @@ export class Army {
   }
 
   draw(state: GameState, view: ViewState, alpha: number, dt: number, real: number, time: number, vx0: number, vx1: number, vz0: number, vz1: number): void {
-    this.uhr = time;
+    this.uhr = time; this.lampenN = 0;
     const szene = !!state.mission?.szene, wache = !szene && state.mission?.wache && !state.mission.wache.alarm ? state.mission.wache : null;
     const { map } = state, stamp = ++this.stamp; this.jetzt = state.time + (alpha - 1) * TICK;
     this.dec.drawBoden(dt, vx0, vx1, vz0, vz1);
@@ -853,6 +855,7 @@ export class Army {
   /** Trupps am Fallschirm: Kennung und Beginn des Sprungs */
   private springt = new Map<number, number>();
   private uhr = 0;
+  private lampenN = 0;
   absprung(ids: readonly number[]): void { ids.forEach((id, i) => this.springt.set(id, this.uhr + i * 0.25)); }
 
   /** Ein Trupp: jeder Mann steht auf eigenem Boden, läuft in eigenem Takt und feuert reihum */
@@ -877,6 +880,8 @@ export class Army {
     const twist = moving && fight ? clamp(wrap(v.aim - heading), -1.3, 1.3) : 0, c = Math.cos(v.face), s = Math.sin(v.face);
     const seit = this.springt.get(e.id), faellt = seit === undefined ? 0 : 1 - (time - seit) / SPRUNG;
     if (faellt < 0) { this.springt.delete(e.id); for (let i = 0; i < 4; i++) this.fx.dust(x + (Math.random() - 0.5) * 2, v.y, z + (Math.random() - 0.5) * 2, 1); }
+    const licht = lichtVon(e, state, this.bedarf), traeger = licht > 0 && faellt <= 0 ? lampentraeger(v.men, scharf, e.hidden) : -1;
+    const nachts = scharf && faellt <= 0 && scheinwerferAn(e.id, this.bedarf) > 0;
     for (let i = 0; i < v.men; i++) {
       const p = t.platz[i]!, mx = x + p[0] * c + p[1] * s, mz = z + p[1] * c - p[0] * s, own = Math.sin(e.id * 7.3 + i * 2.1), luft = faellt > 0 ? Math.min(faellt, 1) * 8 * (1 + own * 0.12) : 0, g = heightAt(map, mx, mz) + luft;
       if (luft > 0.15) { E.makeRotationY(own * 3 + time * 0.3).setPosition(mx, g, mz); this.put('schirm', tint, 1, 0, 0, 0, Math.sin(time * 2 + i) * 0.08); }
@@ -893,11 +898,38 @@ export class Army {
       if (neu) { // Bewegungen aus Blender statt der errechneten Haltung
         const eigen = time + own * 3 + i * 0.7;
         neu.h.zeile = moving ? neu.zeile('run', (v.phase + i * 0.29) % 1) : lie > 0 && neu.hat('prone') ? (lie < 0.97 ? neu.zeile('prone_down', lie) : neu.schleife(fight ? 'prone_fire' : 'prone', eigen)) : neu.schleife(fight || (fix && !UNITS[e.kind as UnitKind].weapon) ? 'fire' : 'idle', eigen); // Pioniere hämmern, Sanitäter versorgen
-        L.compose(P.set(mx, g, mz), Q.setFromAxisAngle(UP, yaw + twist), S.setScalar(M1)); neu.push(this.feinheit > GROB, L, tint, e.hidden ? 2 : 1);
+        L.compose(P.set(mx, g, mz), Q.setFromAxisAngle(UP, yaw + twist), S.setScalar(M1)); { const zeile = neu.h.zeile; neu.push(this.feinheit > GROB, L, tint, e.hidden ? 2 : 1); if (nachts && neu.amKopf(zeile, 0, 1.71, 0.13, W)) this.nachtsicht(L, W, tint); }
+        if (nachts && !moving && (fight || lie > 0.97)) this.laser(e, state, mx, g, mz, yaw, M1, lie > 0.5);
       } else if (part.push(L, tint, e.hidden ? 2 : 1)) part.setPose((v.phase + i * 0.29) % 1, lie > 0.3 ? 0 : amp, kn, arms, lie > 0 ? 0 : twist, kick, moving || lie > 0 ? 0 : 0.05 + 0.1 * v.up * (1 - kn) + (fix ? 0.25 : 0));
       // erst nach dem Soldaten: stufen() rechnet mit derselben Matrix L
       if (e.tier && lie <= 0) { E.makeRotationY(yaw).setPosition(mx, g, mz); this.stufen(e.tier, tint, 0, (1.36 - kn * 0.35) * M1, -0.3 * M1, 0.3); }
+      if (i === traeger) this.taschenlampe(mx, g, mz, yaw + twist, M1, kn, licht, moving ? Math.sin(v.phase * Math.PI * 4) * 0.07 : (1 - v.up) * Math.sin(time * 0.55 + own * 9) * 0.45);
     }
+  }
+
+  /** Nachtsichtgerät der Scharfschützen, sitzt am Kopf des Modells; die Gläser glimmen grün */
+  private nachtsicht(mann: THREE.Matrix4, kopf: THREE.Matrix4, tint: number[]): void {
+    kopf.premultiply(mann); this.parts.nachtsicht.push(kopf, tint, 1);
+    const m = kopf.elements; this.dec.put(SHAPE.glow, m[12]! + m[8]! * 0.24, m[13]! + m[9]! * 0.24, m[14]! + m[10]! * 0.24, 0.2, 0, 0, 0, 0.3, 1, 0.55, 0.6);
+  }
+
+  /** Infrarotlaser am Gewehr: im Gefecht bis zum Ziel, auf der Lauer läuft er ins Leere */
+  private laser(e: Entity, state: GameState, x: number, y: number, z: number, blick: number, m: number, liegt: boolean): void {
+    const s = Math.sin(blick), c = Math.cos(blick), ax = x + (s * 1.38 - c * 0.11) * m, ay = y + (liegt ? 0.27 : 1.5) * m, az = z + (c * 1.38 + s * 0.11) * m, t = e.targetId === null ? undefined : state.entities.get(e.targetId);
+    let bx = ax + s * 12, bz = az + c * 12, by = Math.max(heightAt(state.map, bx, bz) + 0.4, ay - 1);
+    if (t) { const w = Math.hypot(t.x - ax, t.z - az) || 1, k = Math.max(w - t.radius * 0.6, 0.1) / w; bx = ax + (t.x - ax) * k; bz = az + (t.z - az) * k; by = (this.vis.get(t.id)?.y || heightAt(state.map, t.x, t.z)) + (t.isBuilding ? 1.6 : 1.1); }
+    const dx = bx - ax, dz = bz - az, d = Math.hypot(dx, dz) || 1, steig = (by - ay) / d, r = Math.hypot(d, by - ay) / 2;
+    this.dec.put(t ? SHAPE.laser : SHAPE.laserAus, (ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, r, Math.atan2(dx, dz), -steig * dx / d, -steig * dz / d, 1, 0.12, 0.1, t ? 0.75 : 0.6);
+    if (t) this.dec.put(SHAPE.glow, bx, by, bz, 0.28, 0, 0, 0, 1, 0.2, 0.15, 1);
+  }
+
+  /** Taschenlampe vor der Brust: im Gefecht aufs Ziel, im Lauf mit den Schritten, sonst sucht sie langsam die Gegend ab */
+  private taschenlampe(x: number, y: number, z: number, blick: number, m: number, knie: number, an: number, schwenk: number): void {
+    if (this.lampenN >= LAMPEN) return; this.lampenN++;
+    const vs = Math.sin(blick), vc = Math.cos(blick), w = blick + schwenk, s = Math.sin(w), c = Math.cos(w), h = y + (1.14 - 0.4 * knie) * m, lx = x + (vs * 0.36 + vc * 0.12) * m, lz = z + (vc * 0.36 - vs * 0.12) * m, r = 2.6;
+    this.dec.feld?.handlampe(lx, h, lz, s, c, 1.5 * an);
+    this.dec.put(SHAPE.kegel, lx + s * r, h, lz + c * r, r, w, 0, 0, 1, 0.95, 0.84, 0.1 * an);
+    this.dec.put(SHAPE.glow, lx, h, lz, 0.17, 0, 0, 0.9, 1, 0.96, 0.86, 0.95 * an);
   }
 
   private building(e: Entity, v: Vis, x: number, z: number, gy: number, heading: number, tint: number[], lack: boolean, dt: number, time: number, live: boolean): number {
