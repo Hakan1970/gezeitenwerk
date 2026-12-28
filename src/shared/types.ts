@@ -20,10 +20,15 @@ export type Difficulty = 'leicht' | 'normal' | 'schwer';
 export type UnitKind = 'bauwagen' | 'laster' | 'schuetzen' | 'raketen' | 'scharf' | 'sturm' | 'saboteure' | 'moerser' | 'geleit' | 'stoerer' | 'spaeher' | 'panzer' | 'haubitze' | 'pioniere' | 'bastion' | 'flak' | 'heli' | 'jet'
   | 'werkstatt' | 'sanitaeter' | 'jaeger' | 'brand' | 'sprenger' | 'drohne' | 'soeldner'
   | 'abfang' | 'raketer' | 'frachter' | 'transport' | 'kundschafter' | 'belagerer' | 'werfer' | 'bohrer' | 'flakburg' | 'schlacke'
-  | 'lkw' | 'elite';
+  | 'lkw' | 'elite'
+  | 'besatzung' | 'kraehe' | 'makler' | 'kumpel' | 'krad' | HeldId;
+/** Einzelne, benannte Kämpfer: je Volk einer, und nur einer davon zur gleichen Zeit */
+export type HeldId = 'schuetzin' | 'sprengmeister' | 'agentin';
 /** Anlass eines Funkspruchs. Wer dafür keinen eigenen Spruch hat, sagt den zu 'los'. */
 export type Funk = 'wahl' | 'los' | 'feuer' | 'salz' | 'bau' | 'werkzeug' | 'bergen' | 'erobern';
-export type BuildingKind = 'kommando' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'lage' | 'turm' | 'flugplatz' | 'haus' | 'bunker' | 'minen' | 'stollen' | 'mast' | 'hubplatz' | 'geschuetz' | 'schmiede' | SonderbauKind;
+export type BuildingKind = 'kommando' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'lage' | 'turm' | 'flugplatz' | 'haus' | 'bunker' | 'minen' | 'stollen' | 'mast' | 'hubplatz' | 'geschuetz' | 'schmiede' | ErtragKind | SonderbauKind;
+/** spätes Einkommen ohne Förderlaster, je Volk ein Gebäude; siehe ERTRAG in data.ts */
+export type ErtragKind = 'zoll' | 'tiefschacht' | 'kontor';
 /** Kommandant im freien Spiel, je Volk drei; siehe CHEFS in data.ts */
 export type ChefId = 'thoma' | 'rabenau' | 'vessin' | 'stahr' | 'flinz' | 'krahl' | 'serrano' | 'aydar' | 'lindqvist';
 /** Bauwerk einer Superwaffe, je Volk eines */
@@ -77,7 +82,7 @@ export interface Entity {
   last: Last | null;
   /** Mission: trägt Farbe und Bauart dieses Volks, egal welcher Seite sie gehört; geht look vor */
   tracht: FactionId | null;
-  /** Störfunk: Waffe und Produktion eines Gebäudes stehen still */
+  /** Gebäude: Störfunk, Waffe und Produktion stehen still. Fahrzeug: der Fahrer ist ausgeschaltet oder die Elektronik lahmgelegt. */
   jammed: boolean;
   /** Dienstgrad durch Abschüsse, 0..3 */
   rank: number;
@@ -222,6 +227,8 @@ export interface GameState {
   zones: PowerZone[];
   /** brennende Flächen, schaden jedem, der darin steht */
   fires: Fire[];
+  /** gelegte Sprengladungen, bis sie hochgehen */
+  ladungen: Ladung[];
   factions: [FactionId, FactionId];
   /** Kommandant je Seite; null ohne (Missionen, Tutorial) */
   chefs: [ChefId | null, ChefId | null];
@@ -234,6 +241,8 @@ export interface GameState {
   mission: MissionState | null;
 }
 
+/** Sprengladung an einem Gebäude; geht zur Spielzeit until hoch */
+export interface Ladung { id: number; x: number; z: number; side: Side; until: number; /** Gebäude, an dem sie haftet */ ziel: number }
 export interface Fire { id: number; x: number; z: number; r: number; /** Schadensfaktor */ k: number; /** Spielzeit in Sekunden */ from: number; until: number }
 
 export interface PowerZone {
@@ -388,6 +397,10 @@ export type GameEvent =
   | { type: 'gekapert'; id: number; kind: UnitKind; side: Side; x: number; z: number }
   /** Feuer oder Steilfeuer hat die Trupps dieser Seite aus einem Gebäude getrieben */
   | { type: 'geraeumt'; id: number; side: Side; x: number; z: number }
+  /** Fahrzeug dieser Seite steht ohne Fahrer oder mit toter Elektronik da */
+  | { type: 'lahm'; id: number; side: Side; x: number; z: number }
+  /** Agentin hat der anderen Seite Salz abgenommen; side: wer es jetzt hat */
+  | { type: 'raub'; side: Side; amount: number; x: number; z: number }
   | { type: 'underAttack'; side: Side; x: number; z: number }
   | { type: 'salvage'; side: Side; amount: number; x: number; z: number; /** geflicktes Fahrzeug */ kind?: UnitKind }
   | { type: 'upgraded'; id: number; kind: BuildingKind; side: Side }
