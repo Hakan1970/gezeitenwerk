@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import FARBE from './baustoff/farbe.webp?url';
 import FORM from './baustoff/form.webp?url';
 import type { Shared } from './materials';
+import { datei } from './modelle';
 
 /*
  * Baustoffe aus echten Aufnahmen für alles, was im Code gebaut wird: Häuser, Bahnstrecke, Viadukt, Züge.
@@ -15,7 +16,7 @@ export const baustoffUniformen = (): Pick<Shared, 'uBauF' | 'uBauN'> => ({ uBauF
 
 /** Bildstreifen als Stapel; halb = halbe Kantenlänge, für Handys */
 async function hole(url: string, halb: boolean): Promise<THREE.DataArrayTexture> {
-  const r = await fetch(url); if (!r.ok) throw new Error(url);
+  const r = await datei(url);
   const roh = await createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), n = halb ? KANTE / 2 : KANTE;
   const c = document.createElement('canvas'); c.width = n; c.height = n * LAGEN;
   const x = c.getContext('2d', { willReadFrequently: true })!; x.imageSmoothingQuality = 'high';
