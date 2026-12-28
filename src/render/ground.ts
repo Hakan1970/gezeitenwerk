@@ -119,7 +119,9 @@ export class Fow {
 export class Ground {
   readonly group = new THREE.Group();
   private readonly trash: { dispose(): void }[] = [];
-  private readonly props: { mesh: THREE.InstancedMesh; all: Float32Array; pad: number }[] = [];
+  private readonly props: { mesh: THREE.InstancedMesh; all: Float32Array; pad: number; /** Radius, Höhe und Deckung bei Größe 1, für die Schattenfuge am Fuß */ fuss?: Fuss }[] = [];
+  /** Körper im Bild für lichtfeld.ts: x, z, Radius, Fuß, Oberkante, Deckung */
+  readonly koerper = new Float32Array(1100 * 6); koerperN = 0; stand = 0;
   /** Kacheln des Geländes mit ihren Grenzen; gezeichnet werden nur die im Bild */
   private stuecke: Stueck[] = [];
   private bx0 = 1; private bx1 = 0; private bz0 = 1; private bz1 = 0;
@@ -218,9 +220,14 @@ export class Ground {
         .replace('#include <common>', '#include <common>\nattribute vec4 aInfo; varying vec4 vInfo; varying vec3 vWN;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInfo = aInfo; vWN = normal;');
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uKorn; varying vec4 vInfo; varying vec3 vWN;' + land.kopf + mitSchnee(s.fragmentShader))
+        .replace('#include <common>', '#include <common>\nuniform float uKorn; uniform vec3 uSun; float gwGlitzer = 0.; varying vec4 vInfo; varying vec3 vWN;' + land.kopf + mitSchnee(s.fragmentShader))
         .replace('#include <color_fragment>', land.farbe)
-        .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gwN, 0.)).xyz);');
+        .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gwN, 0.)).xyz);')
+        // Schnee- und Salzkristalle blitzen einzeln auf, wo die Sonne hinkommt; aus der Ferne verschwimmt es
+        .replace('/*POST*/', /* glsl */ `if (gwGlitzer > .05 && uKorn > .5) {
+          vec2 q = vWP.xz * 9., z = floor(q), h = fract(sin(vec2(dot(z, vec2(127.1, 311.7)), dot(z, vec2(269.5, 183.3)))) * 43758.5453); float fern = 1. - smoothstep(.35, 1.1, fwidth(q.x) + fwidth(q.y));
+          if (fern > 0.) { vec3 v = normalize(cameraPosition - vWP), k = normalize(gwN + vec3(h.x - .5, 0., h.y - .5) * 1.5); float b = pow(max(dot(k, normalize(v + uSun)), 0.), 420.) * (1. - smoothstep(.1, .32, length(q - z - .5)));
+            gl_FragColor.rgb += reflectedLight.directDiffuse * b * gwGlitzer * fern * 14.; } }`);
     });
     const mesh = new THREE.Mesh(g, mat);
     mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; if (this.natur) this.stuecke = teile(cs, w, idx);
@@ -323,14 +330,14 @@ export class Ground {
       if (k === 'palme' || k === 'baum' || k === 'birke' || k === 'schilf') pfl[k].push(...puts); else gebaut.push([k, puts]);
     }
     const mt = new THREE.Matrix4(), dr = new THREE.Quaternion(), eu = new THREE.Euler(), p = new THREE.Vector3(), sc = new THREE.Vector3();
-    const baue = (g: THREE.BufferGeometry, l: Put[], stoff: THREE.Material, pad: number, tiefe?: THREE.Material, winzig = false) => {
+    const baue = (g: THREE.BufferGeometry, l: Put[], stoff: THREE.Material, pad: number, tiefe?: THREE.Material, winzig = false, fuss?: Fuss) => {
       if (!l.length) return; const mesh = new THREE.InstancedMesh(g, stoff, l.length);
       l.forEach((o, i) => mesh.setMatrixAt(i, mt.compose(p.set(o.x, o.y, o.z), dr.setFromEuler(eu.set(o.kipp, o.rot, o.kipp * 0.6, 'YXZ')), sc.setScalar(o.s))));
       mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = !winzig; if (tiefe) mesh.customDepthMaterial = tiefe;
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.props.push({ mesh, all: (mesh.instanceMatrix.array as Float32Array).slice(), pad }); this.group.add(mesh); this.trash.push(mesh);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.props.push({ mesh, all: (mesh.instanceMatrix.array as Float32Array).slice(), pad, fuss }); this.group.add(mesh); this.trash.push(mesh);
     };
-    for (const [g, l] of lagen) { g.computeBoundingSphere(); baue(g, l, n.felsStoff, g.boundingSphere!.radius * 1.2 + 3); }
-    for (const [k, l] of Object.entries(pfl) as [Pflanze, Put[]][]) { const g = n.geos[k], winzig = k === 'horst' || k === 'schilf'; if (g) baue(g, l, n.blattStoff, winzig ? 2 : 6, n.blattTiefe, winzig); }
+    for (const [g, l] of lagen) { g.computeBoundingSphere(); const r = g.boundingSphere!.radius; baue(g, l, n.felsStoff, r * 1.2 + 3, undefined, false, [r * 0.6, r * 0.6, 0.7]); }
+    for (const [k, l] of Object.entries(pfl) as [Pflanze, Put[]][]) { const g = n.geos[k], winzig = k === 'horst' || k === 'schilf'; if (g) baue(g, l, n.blattStoff, winzig ? 2 : 6, n.blattTiefe, winzig, KRONE[k]); }
     for (const [k, l] of gebaut) { const g = baueDeko(k, zeit); this.trash.push(g); baue(g, l, still, 7); }
   }
 
@@ -349,14 +356,19 @@ export class Ground {
     if (!loose && x0 >= this.bx0 && x1 <= this.bx1 && z0 >= this.bz0 && z1 <= this.bz1) return;
     this.bx0 = x0 - 6; this.bx1 = x1 + 6; this.bz0 = z0 - 6; this.bz1 = z1 + 6;
     if (this.stuecke.length) this.waehle();
+    this.koerperN = 0; this.stand++;
     for (let k = 0; k < this.props.length; k++) {
-      const { mesh, all, pad } = this.props[k]!, out = mesh.instanceMatrix.array as Float32Array;
+      const { mesh, all, pad, fuss } = this.props[k]!, out = mesh.instanceMatrix.array as Float32Array;
       let n = 0;
       for (let i = 0; i < all.length; i += 16) {
         const x = all[i + 12]!, z = all[i + 14]!;
         if (all[i + 13]! < -900 || x < this.bx0 - pad || x > this.bx1 + pad || z < this.bz0 - pad || z > this.bz1 + pad) continue;
         for (let j = 0; j < 16; j++) out[n * 16 + j] = all[i + j]!;
         n++;
+        if (fuss && this.koerperN < 1100 && x > x0 - 8 && x < x1 + 8 && z > z0 - 8 && z < z1 + 8) {
+          const g = Math.hypot(all[i + 4]!, all[i + 5]!, all[i + 6]!), o = this.koerperN++ * 6, a = this.koerper, y = all[i + 13]!; if (g * fuss[0] < 0.3) { this.koerperN--; continue; }
+          a[o] = x; a[o + 1] = z; a[o + 2] = fuss[0] * g; a[o + 3] = y; a[o + 4] = y + fuss[1] * g; a[o + 5] = fuss[2];
+        }
       }
       mesh.count = n; mesh.visible = n > 0; if (n) upload(mesh.instanceMatrix, n);
     }
@@ -372,6 +384,9 @@ export class Ground {
   dispose(): void { for (const t of this.trash) t.dispose(); }
 }
 
+type Fuss = readonly [radius: number, hoch: number, deckung: number];
+/** Kronen verdecken weit, aber locker; Felsen eng und dicht */
+const KRONE: Partial<Record<Pflanze, Fuss>> = { fichte: [1, 5, 0.6], kiefer: [1.1, 4.5, 0.5], latsche: [0.7, 0.9, 0.6], busch: [0.7, 0.9, 0.55], baum: [1.4, 4, 0.55], birke: [1, 4, 0.4], palme: [0.5, 1, 0.4] };
 interface Stueck { x0: number; x1: number; z0: number; z1: number; ix: Uint32Array }
 /** Das Netz in Stücke zu 16 x 16 Feldern teilen */
 function teile(cs: number[], w: number, idx: Uint32Array): Stueck[] {

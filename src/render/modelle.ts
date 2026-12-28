@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import type { FactionId, Kind } from '../shared/types';
+import type { Lichtfeld } from './lichtfeld';
 import { Batch, patch, upload, type Shared } from './materials';
 import { STUFEN_LICHT } from './scheinwerfer';
 
@@ -102,15 +103,19 @@ function material(sh: Shared, k: Kopf, farbe: THREE.Texture, form: THREE.Texture
           vec3 ru = mix(vec3(.028, .025, .024), vec3(.15, .065, .03), smoothstep(.46, .7, gD.r));
           diffuseColor.rgb = mix(ru * (.6 + h * 2.5), vec3(.50, .36, .22), clamp(vTint.g * 1.2 * smoothstep(1.6, .2, vLP.y - vTint.g * 1.4), 0., 1.)); }
         else diffuseColor.rgb = mix(diffuseColor.rgb * uHell, vTint.rgb * (.6 + dot(diffuseColor.rgb, vec3(.6))), gM.r); // im Abendlicht des Spiels wären die Bilder zu dunkel
+        // Staub der Landschaft setzt sich unten und auf waagerechten Flächen fest
+        float gStaub = ${mann ? '0.' : `smoothstep(.25, .75, gD.r * .7 + gD.g * .3) * (${haus ? '1. - smoothstep(.0, 1.3, vLP.y)' : '.12 + .6 * (1. - smoothstep(.1, 1., vLP.y))'}) * .42 * (1. - gWr)`}; diffuseColor.rgb = mix(diffuseColor.rgb, uStaub * (.75 + .5 * gD.r), gStaub * (1. - .6 * gM.r));
         ${haus ? `if (vTint.w < -.5) { float gOb = step(-1.03 - vTint.w, vWP.y - vBoden); vec2 gR2 = abs(fract(vLP.xz * 1.1) - .5);
           diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(.40, .37, .33), .62), mix(vec3(.50, .47, .42), vec3(.24, .20, .16), smoothstep(.42, .47, max(gR2.x, gR2.y))) * (.8 + .4 * gD.r), gOb); }` : ''}`)
       .replace('#include <normal_fragment_maps>', `vec3 mapN; mapN.xy = texture2D(normalMap, vNormalMapUv).xy * 2. - 1.; mapN.z = sqrt(max(1. - dot(mapN.xy, mapN.xy), .05)); mapN.xy *= normalScale; normal = normalize(tbn * mapN);
         ${haus ? 'if (vTint.w < -.5) normal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));' : ''}`)
-      .replace('#include <specularmap_fragment>', 'float specularStrength = (1. - gM.g) * .75 * (1. - gWr);')
+      .replace('#include <specularmap_fragment>', /* glsl */ `
+        // Blech ist nie gleichmäßig: Staub macht stumpf, blanke Stellen glänzen; was glatt ist, gilt als Metall
+        gwRau = clamp(gM.g + (gD.g - .5) * .26 + gStaub * .35, .14, 1.); gwRau = mix(gwRau, 1., gWr); gwF0 = mix(vec3(.04), diffuseColor.rgb, smoothstep(.62, .3, gM.g) * .75 * (1. - gM.r)); float specularStrength = 1. - gWr;`)
       .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += gWr > .5 ? vec3(1.6, .28, .04) * smoothstep(.60, .74, gD.g) * step(vTint.w, 1.5) * max(vTint.w, 0.) * (1. - smoothstep(.4, 2.2, vLP.y)) : diffuseColor.rgb * gM.b * max(vTint.w, 0.) * (.6 + ${haus ? '1.2 * uFenster' : '2. * vArt.y'}) + vTint.rgb * gM.r * .22;`)
       .replace('/*POST*/', /* glsl */ `
         vec3 gN = inverseTransformDirection(normal, viewMatrix), gV = normalize(cameraPosition - vWP), gR = reflect(-gV, gN);
-        gl_FragColor.rgb += mix(vec3(.30,.24,.20), vec3(.56,.74,.95), smoothstep(-.25, .7, gR.y)) * diffuseColor.rgb * (1. - gM.g) * (1. - gWr) * .4 * uGlanz;
+        gl_FragColor.rgb += gwHimmel(gR, gwRau) * gwSchlick(max(dot(gN, gV), 0.)) * gwAuf * (1. - .8 * gWr);
         gl_FragColor.rgb += vec3(.55,.62,.72) * pow(1. - max(dot(gN, gV), 0.), 3.) * ${mann ? '.10' : '.07'} * (2.6 - 1.6 * uGlanz);
         ${mann ? `if (vTint.w > 1.5) gl_FragColor.rgb = gl_FragColor.rgb * 1.12 + vec3(.03, .07, .08) + vec3(.35, .75, .85) * pow(1. - max(dot(gN, gV), 0.), 2.) * .6;` : ''}`);
     if (haus) {
@@ -165,6 +170,8 @@ export interface Haltung { turm: number; heben: number; rueck: number; lenk: num
 
 /** Ein geladenes Modell in zwei Feinheiten, jede ein einziger Zeichenaufruf */
 export class Modell {
+  /** Körper für Schattenfugen und Lampenschatten */
+  feld: Lichtfeld | null = null;
   readonly h: Haltung = { turm: 0, heben: 0, rueck: 0, lenk: 0, wahl: 0, links: 0, rechts: 0, zeile: 0, zweite: 0 };
   private readonly stapel: Batch[] = [];
   private readonly haltung: [THREE.InstancedBufferAttribute, THREE.InstancedBufferAttribute][] = [];
@@ -206,11 +213,18 @@ export class Modell {
   }
   push(grob: boolean, m: THREE.Matrix4, tint: ArrayLike<number>, glow: number): void {
     const i = grob ? 1 : 0, b = this.stapel[i]!, h = this.h;
+    if (this.feld && h.wahl < 2) this.koerper(m, glow);
     if (b.push(m, tint, glow)) {
       const o = (b.n - 1) * 4, p = this.haltung[i]![0].array as Float32Array, q = this.haltung[i]![1].array as Float32Array;
       p[o] = h.turm; p[o + 1] = h.heben; p[o + 2] = h.rueck; p[o + 3] = h.lenk + 10 * h.wahl; q[o] = h.links; q[o + 1] = h.rechts; q[o + 2] = h.zeile; q[o + 3] = h.zweite;
     }
     h.turm = h.heben = h.rueck = h.lenk = h.wahl = h.links = h.rechts = h.zeile = h.zweite = 0;
+  }
+  private koerper(m: THREE.Matrix4, glow: number): void {
+    const e = m.elements, g = Math.hypot(e[8]!, e[10]!) || 1, hoch = Math.hypot(e[4]!, e[5]!, e[6]!), y = e[13]!, [b, , l] = this.k.mass;
+    if (this.k.art === 'soldat') { this.feld!.koerper(e[12]!, e[14]!, 0.3 * g, 0.3 * g, 0, 1, y, y + 0.5, 0.5, 1); return; }
+    const haus = this.k.art === 'gebaeude', oben = haus && glow < -0.5 ? Math.min(-1 - glow, this.k.hoch) : this.k.hoch * (haus ? 0.8 : 0.85);
+    this.feld!.koerper(e[12]!, e[14]!, b * g * (haus ? 0.46 : 0.44), l * g * (haus ? 0.46 : 0.45), e[8]! / g, e[10]! / g, y, y + oben * hoch, haus ? 0.78 : 0.85, haus ? 0.1 : 0.4);
   }
   flush(): void { this.stapel.forEach((b, i) => { if (b.n) for (const a of this.haltung[i]!) upload(a, b.n); b.flush(); }); }
   dispose(): void { for (const b of this.stapel) { b.mesh.removeFromParent(); b.dispose(); } for (const x of this.weg) x.dispose(); }
@@ -244,6 +258,7 @@ export class Modelle {
   private readonly wartet: string[] = [];
   private readonly unterwegs = new Set<string>();
   private laeuft = 0;
+  feld: Lichtfeld | null = null;
   private zu = false;
   /** halb: Bilder in halber Kantenlänge, für Handys */
   constructor(private readonly sh: Shared, private readonly halb = false) {}
@@ -269,7 +284,7 @@ export class Modelle {
     if (this.zu) { farbe.dispose(); form.dispose(); return; }
     farbe.colorSpace = THREE.SRGBColorSpace;
     const n = new DataView(daten).getUint32(0, true), kopf = JSON.parse(new TextDecoder().decode(new Uint8Array(daten, 4, n))) as Kopf;
-    this.da.set(k, new Modell(kopf, daten, 4 + n, this.sh, [farbe, form], this.group, k));
+    const m = new Modell(kopf, daten, 4 + n, this.sh, [farbe, form], this.group, k); m.feld = this.feld; this.da.set(k, m);
   }
   flush(): void { for (const m of this.da.values()) m?.flush(); }
   dispose(): void { this.zu = true; for (const m of this.da.values()) m?.dispose(); }

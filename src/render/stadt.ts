@@ -4,7 +4,8 @@ import { heightAt, tileIndex } from '../shared/terrain';
 import type { GameMap, GameState, HouseSpot } from '../shared/types';
 import { Geo, box, cyl } from './geo';
 import { baueHaus } from './haus';
-import { STOFF, fl, hausMaterial, scheinMaterial } from './hausmaterial';
+import type { Lichtfeld } from './lichtfeld';
+import { STOFF, fl, hausMaterial } from './hausmaterial';
 import { Batch, SUN, type Shared } from './materials';
 
 import { ich } from '../shared/seite';
@@ -36,7 +37,8 @@ export class Stadt {
   private readonly platz: Platz[] = [];
   private readonly nach = new Map<string, Platz>();
   private netz: THREE.Mesh | null = null;
-  private schein: THREE.Mesh | null = null;
+  private readonly laternen: [number, number, number][] = [];
+  feld: Lichtfeld | null = null;
   private idx!: Uint32Array;
   private russ!: Uint8Array;
   private besetzt: Batch[] = [];
@@ -47,7 +49,7 @@ export class Stadt {
 
   constructor(map: GameMap, private readonly sh: Shared, state: GameState) {
     if (!map.houses.length) return;
-    const teile: THREE.BufferGeometry[] = [], licht: [number, number][] = [];
+    const teile: THREE.BufferGeometry[] = [];
     let n = 0;
     // Karten sind gespiegelt: Haus und Gegenstück teilen Saat und Bauart
     const arten = new Map<number, number>();
@@ -58,7 +60,7 @@ export class Stadt {
       const p: Platz = { spot: s, tile: tileIndex(map, s.x, s.z), y: y + 0.02, a: n, heil: b.heil.ecken, ruine: b.ruine.ecken, mast: b.mast, tuer: b.tuer, kaputt: false, russ: 0, da: false, sturz: -1, live: -9 };
       teile.push(b.heil.build(0.3), b.ruine.build(0.45)); n += p.heil + p.ruine;
       this.platz.push(p); this.nach.set(ort(s), p);
-      for (const [x, z] of b.licht) licht.push([s.x + x, s.z + z]);
+      for (const [x, z] of b.licht) this.laternen.push([s.x + x, s.z + z, heightAt(map, s.x + x, s.z + z) + 2.2]);
     }
     // Zusammenfassen, dabei Normalen und Farben auf ein Byte je Kanal (Farbe als Wurzel, der Shader quadriert)
     const pos = new Float32Array(n * 3), nor = new Int8Array(n * 4), col = new Uint8Array(n * 4), mask = new Uint8Array(n * 4); this.russ = new Uint8Array(n * 4); this.idx = new Uint32Array(n);
@@ -78,27 +80,14 @@ export class Stadt {
     g.setAttribute('aMask', new THREE.BufferAttribute(mask, 4, true)); g.setAttribute('aRuss', new THREE.BufferAttribute(this.russ, 4, true).setUsage(THREE.DynamicDrawUsage));
     for (let i = 3; i < col.length; i += 4) col[i] = 255;
     g.setIndex(new THREE.BufferAttribute(this.idx, 1).setUsage(THREE.DynamicDrawUsage)); g.setDrawRange(0, 0);
-    const mat = hausMaterial(sh, 'haus'), inst = hausMaterial(sh, 'instanz'), sm = scheinMaterial(sh); this.mats = [mat, inst, sm];
+    const mat = hausMaterial(sh, 'haus'), inst = hausMaterial(sh, 'instanz'); this.mats = [mat, inst];
     this.netz = new THREE.Mesh(g, mat); this.netz.frustumCulled = false; this.netz.castShadow = this.netz.receiveShadow = true; this.netz.matrixAutoUpdate = false;
     this.besetzt = [new Batch(fahne(2.7, 1.7, 1.05).build(0), inst, this.platz.length), new Batch(stellung().build(0.3), inst, this.platz.length)];
-    this.schein = new THREE.Mesh(this.kegel(map, licht), sm); this.schein.frustumCulled = false; this.schein.matrixAutoUpdate = false; this.schein.renderOrder = 2; this.schein.visible = false;
-    this.group.add(this.netz, this.schein, ...this.besetzt.map((b) => b.mesh));
+    this.group.add(this.netz, ...this.besetzt.map((b) => b.mesh));
     this.farben(state);
   }
   private tint: number[][] = [];
   private farben(state: GameState): void { this.tint = state.factions.map((f) => { const c = new THREE.Color(FACTIONS[f].color); return [Math.min(c.r, 0.98), c.g, c.b]; }); }
-
-  /** Lichtflecken der Laternen, dem Gelände angeschmiegt */
-  private kegel(map: GameMap, licht: [number, number][]): THREE.BufferGeometry {
-    const pos: number[] = [], k: number[] = [], R = [0, 1.1, 2.9], N = 10;
-    const ecke = (x: number, z: number, r: number, i: number) => { const w = (i / N) * 6.2832, a = x + Math.sin(w) * R[r]!, b = z + Math.cos(w) * R[r]!; pos.push(a, heightAt(map, a, b) + 0.07, b); k.push(1 - R[r]! / 2.9); };
-    for (const [x, z] of licht) for (let i = 0; i < N; i++) {
-      ecke(x, z, 0, i); ecke(x, z, 1, i); ecke(x, z, 1, i + 1);
-      ecke(x, z, 1, i); ecke(x, z, 2, i); ecke(x, z, 2, i + 1); ecke(x, z, 1, i); ecke(x, z, 2, i + 1); ecke(x, z, 1, i + 1);
-    }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aK', new THREE.Float32BufferAttribute(k, 1));
-    return g;
-  }
 
   /** Das heile Haus sackt schräg in sich zusammen, darunter steht schon die Ruine. Danach liegen seine Ecken wieder am alten Platz, werden aber nicht mehr gezeichnet. */
   private stuerzt(p: Platz, dt: number): void {
@@ -121,11 +110,12 @@ export class Stadt {
 
   draw(state: GameState, dt: number, time: number, vx0: number, vx1: number, vz0: number, vz1: number): void {
     if (!this.netz) return;
-    this.schein!.visible = this.sh.uFenster.value > 0.3;
+    const abends = Math.min(this.sh.uFenster.value, 1.6), f0 = this.feld;
+    if (f0 && abends > 0.3) for (const [x, z, y] of this.laternen) if (x > vx0 - 8 && x < vx1 + 8 && z > vz0 - 8 && z < vz1 + 8) f0.punkt(x, y, z, 7.5, 1, 0.5, 0.17, 0.75 * abends);
     // Wer außerhalb des Bildes steht, kann noch Schatten hineinwerfen: zur Sonne hin großzügiger
     const f = Math.min(13 / Math.max(SUN.y, 0.25), 34), sx = SUN.x * f, sz = SUN.z * f;
     const x0 = vx0 - 5 + Math.min(sx, 0), x1 = vx1 + 5 + Math.max(sx, 0), z0 = vz0 - 5 + Math.min(sz, 0), z1 = vz1 + 9 + Math.max(sz, 0);
-    for (const p of this.platz) { const da = p.spot.x > x0 && p.spot.x < x1 && p.spot.z > z0 && p.spot.z < z1; if (da !== p.da) { p.da = da; this.neu = true; } }
+    for (const p of this.platz) { const da = p.spot.x > x0 && p.spot.x < x1 && p.spot.z > z0 && p.spot.z < z1; if (da !== p.da) { p.da = da; this.neu = true; } if (da && f0) f0.koerper(p.spot.x, p.spot.z, p.spot.w / 2, p.spot.d / 2, 0, 1, p.y, p.y + (p.kaputt ? 0.9 : 5), 0.8, 0.05); }
     for (const h of state.houses.values()) {
       const p = this.nach.get(ort(h)); if (!p) continue;
       const sicht = state.fog[p.tile] === 2 || h.side === ich;
@@ -151,7 +141,7 @@ export class Stadt {
   }
 
   dispose(): void {
-    this.netz?.geometry.dispose(); this.schein?.geometry.dispose();
+    this.netz?.geometry.dispose();
     for (const b of this.besetzt) b.dispose();
     for (const m of this.mats) m.dispose();
   }
