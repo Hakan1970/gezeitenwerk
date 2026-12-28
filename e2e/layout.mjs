@@ -87,6 +87,8 @@ for (const [fmt, opts] of formats) {
   page.on('console', (m) => { if (m.type() === 'error') { failed++; console.log(fmt, 'KONSOLE', m.text()); } });
   await page.goto(url);
   await enter(page);
+  // die Umrechnung auf den Bildschirm gilt für das zuletzt gezeichnete Bild: auf langsamen Rechnern erst nach ein paar Bildern zielen
+  const bilder = () => page.evaluate(() => new Promise((ok) => { let n = 4; const f = () => (n-- ? requestAnimationFrame(f) : ok()); f(); }));
   const press = async (sel) => { const l = page.locator(sel).first(); await (finger ? l.tap({ timeout: 60000 }) : l.click({ timeout: 60000 })); };
   const cdp = finger ? await ctx.newCDPSession(page) : null;
   const longPress = async (sel) => {
@@ -98,7 +100,7 @@ for (const [fmt, opts] of formats) {
   /** Einheit oder Gebäude am Boden antippen */
   const poke = async (kind) => {
     await page.evaluate((k) => { const { game, renderer } = window.__gw, e = [...game.state.entities.values()].find((x) => x.side === 0 && x.kind === k); renderer.camera.x = e.x; renderer.camera.z = e.z + 4; }, kind);
-    await page.waitForTimeout(700);
+    await page.waitForTimeout(700); await bilder();
     // Truppen können davorstehen: rund um die Mitte probieren, bis das Gebäude gewählt ist
     for (const [dx, dy] of [[0, 0], [0, 14], [-16, 6], [16, 6], [0, -16], [-24, 0], [24, 0], [0, -28], [18, -22], [-18, -22], [28, -10]]) {
       const p = await page.evaluate((k) => { const { game, renderer } = window.__gw, e = [...game.state.entities.values()].find((x) => x.side === 0 && x.kind === k); return renderer.worldToScreen(e.x, 1.5, e.z); }, kind);
@@ -174,7 +176,7 @@ for (const [fmt, opts] of formats) {
     // Kamera schieben, bis die Baustelle neben den Tafeln frei liegt
     for (const [dx, dz] of [[0, 4], [0, 10], [0, 16], [8, 4], [14, 4], [14, 12]]) {
       await page.evaluate(([id, x, z]) => { const { game, renderer } = window.__gw, e = game.state.entities.get(id); renderer.camera.x = e.x + x; renderer.camera.z = e.z + z; }, [site, dx, dz]);
-      await page.waitForTimeout(700);
+      await page.waitForTimeout(700); await bilder();
       if (await page.evaluate((id) => { const { game, renderer } = window.__gw, e = game.state.entities.get(id), p = renderer.worldToScreen(e.x, 1, e.z); return [0, 30].every((d) => document.elementFromPoint(p.x, p.y + d)?.id === 'view'); }, site)) break;
     }
     // Kontextbefehl auf die eigene Baustelle: weiterbauen
