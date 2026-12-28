@@ -156,15 +156,15 @@ export function createBewegung(c: AudioContext, out: AudioNode): Bewegung {
           const kette = KETTEN[e.kind];
           if (faehrt) {
             if (kette) dazu(kette >= 1.5 ? 'kettenschwer' : 'kettenlauf', k * kette, pan, Math.min(0.75 + weg / dt / 24, 1.25));
-            // Ketten quietschen beim Fahren immer wieder, in Kurven sofort und lauter; schwere tiefer
+            // Ketten quietschen beim Fahren immer wieder, leise unter dem Rasseln, in Kurven öfter; schwere tiefer
             if (kette && kette >= 0.5 && (t > v.naechst || (kurve > 0.5 && t > v.naechst - 2.5)) && frei('quietsch', 0.7)) {
-              v.naechst = t + 3 + Math.random() * 3.5;
-              spiele(QUIETSCH[quietsch++ % QUIETSCH.length]!, (kurve > 0.5 ? 0.15 : 0.11) * (0.8 + Math.random() * 0.4) * l, pan, (kette >= 1.5 ? 0.76 : 0.94) + Math.random() * 0.14);
+              v.naechst = t + 4 + Math.random() * 4;
+              spiele(QUIETSCH[quietsch++ % QUIETSCH.length]!, (kurve > 0.5 ? 0.07 : 0.05) * (0.8 + Math.random() * 0.4) * l, pan, (kette >= 1.5 ? 0.76 : 0.94) + Math.random() * 0.14);
             }
             if (kette && war.steht > 0.8) v.naechst = t + 2.2 + Math.random() * 1.5; // das Anfahren quietscht selbst schon
-            if (war.steht > 0.8 && frei(kette ? 'los' : 'losrad', 0.45)) spiele(kette ? 'anfahrkette' : 'anfahrrad', (kette ? 0.18 : 0.17) * l, pan, (kette && kette >= 1.5 ? 0.82 : 0.95) + Math.random() * 0.1);
+            if (war.steht > 0.8 && frei(kette ? 'los' : 'losrad', 0.45)) spiele(kette ? 'anfahrkette' : 'anfahrrad', (kette ? 0.13 : 0.17) * l, pan, (kette && kette >= 1.5 ? 0.82 : 0.95) + Math.random() * 0.1);
           } else {
-            if (war.faehrt > 1 && frei(kette ? 'halt' : 'haltrad', 0.45)) spiele(kette ? 'haltkette' : 'haltrad', (kette ? 0.17 : 0.12) * l, pan, (kette && kette >= 1.5 ? 0.82 : 0.95) + Math.random() * 0.1);
+            if (war.faehrt > 1 && frei(kette ? 'halt' : 'haltrad', 0.45)) spiele(kette ? 'haltkette' : 'haltrad', 0.12 * l, pan, (kette && kette >= 1.5 ? 0.82 : 0.95) + Math.random() * 0.1);
             if (ROHR[e.kind] && v.ziel && !war.ziel && frei('rohr', 0.8)) spiele('rohr', 0.17 * l, pan, e.kind === 'moerser' ? 1.15 : e.kind === 'belagerer' ? 0.85 : 1);
             // im Takt der Schaufel, die sich in army.ts alle 1,85 Sekunden senkt
             if (e.kind === 'laster' && e.state === 'harvest' && t > v.naechst) { v.naechst = t + 1.85 + Math.random() * 0.2; if (frei('abbau', 0.4)) spiele('abbau', 0.15 * l, pan, 0.92 + Math.random() * 0.16); }

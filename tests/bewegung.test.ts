@@ -58,7 +58,7 @@ describe('Bewegungen im Spiel', () => {
   it('lässt Ketten beim Fahren immer wieder quietschen, in Kurven öfter', async () => {
     const zahl = async (kurve: number, kind = 'panzer') => { const b = await buehne(); b.e.kind = kind; for (let i = 0; i < 150; i++) { b.e.heading += kurve; b.takt(1, i % 40 < 20 ? 0.6 : -0.6); } return b.gespielt.filter(x => (QUIETSCH as string[]).includes(x)).length; };
     const gerade = await zahl(0), kurven = await zahl(0.2);
-    expect(gerade).toBeGreaterThanOrEqual(4); expect(gerade).toBeLessThanOrEqual(10); expect(kurven).toBeGreaterThan(gerade);
+    expect(gerade).toBeGreaterThanOrEqual(3); expect(gerade).toBeLessThanOrEqual(10); expect(kurven).toBeGreaterThan(gerade);
     expect(await zahl(0.2, 'laster')).toBe(0);
   });
   it('lässt Trupps im Takt ihrer Beine laufen', async () => {
