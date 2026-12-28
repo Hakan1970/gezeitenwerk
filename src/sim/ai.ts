@@ -1,5 +1,6 @@
 import { sin, cos, atan2, hypot } from '../shared/mathe';
-import type { BuildingKind, Difficulty, FactionId, PowerId, Side, SonderbauKind, SuperId, TechId, UnitKind, Vec2 } from '../shared/types';
+import { VORTEILE, powerPreis, vorteileVon, vorteilSperre } from '../shared/vorteile';
+import type { VorteilId, BuildingKind, Difficulty, FactionId, PowerId, Side, SonderbauKind, SuperId, TechId, UnitKind, Vec2 } from '../shared/types';
 import { type Werk, AUSBAU, BUILDINGS, FACTIONS, POWERS, JETS, SPEZIAL, TECH_COST, TICK, UNITS, isJet, isSuper, isSonderbau, ERTRAG, HELDEN, isErtrag, isHeld } from '../shared/data';
 import { LANE, LANE_HALF, laneCoords } from '../shared/superwaffen';
 import { Aussen } from './aussen';
@@ -84,6 +85,12 @@ const STYLE: Record<FactionId, { trupps: number; wave: number; army: number; gap
   thalvor: { trupps: 0.25, wave: 1, army: 1, gap: 0.9, turm: 0.9, pioniere: 0 },
 };
 /** Reihenfolge der Forschung: was zum Volk passt, kommt zuerst */
+/** Reihenfolge, in der der Computer Generalspunkte ausgibt; vorn steht der Vorteil des höchsten Rangs */
+const WUNSCH: Record<FactionId, VorteilId[]> = {
+  halmark: ['richtmeister', 'gebirgsdrill', 'salve', 'absetzung', 'minensperre', 'spaehkette'],
+  varnholt: ['hochofen', 'meisterbrief', 'ausbruch', 'schrottpraemie', 'grubengas', 'flickzeug'],
+  thalvor: ['kurzschluss', 'dividende', 'tiefflug', 'grossauftrag', 'vielflieger'],
+};
 const RESEARCH: Record<FactionId, TechId[]> = { halmark: ['trupps', 'fahrzeuge', 'gebaeude', 'spezial', 'versorgung'], varnholt: ['fahrzeuge', 'trupps', 'spezial', 'versorgung', 'gebaeude'], thalvor: ['fahrzeuge', 'versorgung', 'trupps', 'spezial', 'gebaeude'] };
 /** schnell und leicht: Raketen lohnen gegen sie kaum */
 const FAST: ReadonlySet<UnitKind> = new Set<UnitKind>(['spaeher', 'geleit', 'krad']);
@@ -895,8 +902,20 @@ export class Computer {
 
   // --- Kommandofähigkeiten ---
 
+  /** Generalspunkte ausgeben: der erste Wunsch, der gerade geht. Auf der leichten Stufe bleibt die Hälfte liegen. */
+  private punkte(): void {
+    const { w, side } = this, p = w.state.players[side];
+    if (!p.punkte || (!this.cfg.retreat && p.punkte + Object.keys(p.vorteile).length * 2 < p.rang)) return;
+    const f = this.fac, chef = w.state.chefs[side], eigen = vorteileVon(f, chef).filter((v) => VORTEILE[v].chef), hoch = p.rang >= 5 ? 0 : 1;
+    // Für einen Vorteil des höchsten Rangs wird nicht gespart: bis dahin vergeht zu viel Zeit
+    const liste = [...eigen, ...WUNSCH[f].slice(hoch)];
+    // erst von jedem eine Stufe, dann ausbauen
+    for (const id of [...liste.filter((v) => !p.vorteile[v]), ...liste]) if (!vorteilSperre(p, f, chef, id) && w.command(side, { type: 'vorteil', id }).ok) return;
+  }
+
   private powers(t: number): void {
     const { w, side, cfg } = this, p = w.state.players[side];
+    this.punkte();
     if (cfg.retreat) { this.dodge(); this.brace(); }
     this.hoard = 0;
     // Die Superwaffe wartet nicht auf die Pause zwischen den Fähigkeiten
@@ -911,7 +930,7 @@ export class Computer {
       if (o.locked || o.ready > 0 || isSuper(o.id)) continue;
       const at = this.occasion(o.id, t);
       if (!at) continue;
-      if (p.salt < POWERS[o.id].cost) { this.hoard = POWERS[o.id].cost; continue; }
+      if (p.salt < powerPreis(p.vorteile, o.id, POWERS[o.id].cost)) { this.hoard = POWERS[o.id].cost; continue; }
       if (!w.command(side, { type: 'power', power: o.id, at }).ok) continue;
       this.nextPower = t + cfg.power;
       return;
@@ -923,7 +942,7 @@ export class Computer {
     const { w, side } = this, r = POWERS[power].r;
     const mine = w.units.filter((u) => u.side === side && !u.dead), marching = this.active.filter((a) => !a.stage);
     /** bester Mittelpunkt unter den Kandidaten; worth bewertet, was im Gebiet liegt */
-    const best = (spots: readonly Vec2[], least: number, worth: (at: Vec2) => number): Vec2 | null => {
+    const best = <T extends Vec2>(spots: readonly T[], least: number, worth: (at: T) => number): Vec2 | null => {
       let top: Vec2 | null = null, v = least;
       for (const s of spots) { const n = worth(s); if (n >= v) { v = n; top = { x: s.x, z: s.z }; } }
       return top;
@@ -959,6 +978,30 @@ export class Computer {
         return best(foes, 2, (at) => {
           if (mine.filter((u) => u.weapon && near(u, at, 30)).length < 3) return 0;
           return foes.reduce((n, b) => n + (near(b, at, r) ? (b.weapon ? 2 : b.queue.length ? 1 : 0) : 0), 0);
+        });
+      }
+      case 'absetzung': case 'ausbruch': {
+        // hinter die Front, wo kaum jemand steht: ein teures Gebäude ohne Turm daneben
+        const foes = [...this.known.values()].filter((k) => k.kind !== 'turm' && k.kind !== 'minen');
+        if (w.crew(side) + 5 > w.state.players[side].unitCap || !marching.length) return null;
+        const still = best(foes, 200, (at) => BUILDINGS[at.kind as BuildingKind].cost - [...this.known.values()].reduce((n, k) => n + (k.kind === 'turm' && near(k, at, 16) ? 500 : 0), 0) - w.units.reduce((n, u) => n + (u.side !== side && !u.dead && u.weapon && near(u, at, 16) && w.visible(side, u) ? 150 : 0), 0));
+        if (still) return still;
+        // sonst verstärken sie die Welle, die gerade am Ziel kämpft
+        const front = marching.find((a) => a.target && mine.filter((u) => a.ids.has(u.id) && near(u, a.target!, 26)).length >= 3);
+        return front?.target ?? null;
+      }
+      case 'minensperre': {
+        const al = w.alarm[side];
+        return t - al.t < 6 ? this.toward(this.home, al, Math.max(hypot(al.x - this.home.x, al.z - this.home.z) - 4, 0)) : null;
+      }
+      case 'grubengas': case 'tiefflug': case 'kurzschluss': {
+        const foes = [...w.units, ...w.buildings].filter((e) => e.side !== side && !e.dead && !e.air && e.kind !== 'haus' && w.visible(side, e)), gas = power === 'grubengas', kurz = power === 'kurzschluss';
+        const wert = (e: (typeof foes)[number]): number => (gas ? (e.trupp ? UNITS[e.kind as UnitKind].cost : 0) : kurz ? (e.trupp ? 0 : e.isBuilding ? (e.weapon ? 350 : 60) : UNITS[e.kind as UnitKind].cost) : e.isBuilding ? (e.weapon ? 200 : 80) : UNITS[e.kind as UnitKind].cost * (e.walking ? 0.4 : 1));
+        return best(foes, gas ? 380 : kurz ? 1100 : 520, (at) => {
+          let n = 0;
+          for (const e of foes) if (near(e, at, r - 1)) n += wert(e);
+          for (const u of mine) if (near(u, at, r + 1) && (gas ? u.trupp : !kurz || !u.trupp)) n -= UNITS[u.kind as UnitKind].cost;
+          return n;
         });
       }
       // Superwaffen: siehe bullseye
@@ -1029,10 +1072,10 @@ export class Computer {
   private dodge(): void {
     const { w, side } = this;
     for (const z of w.state.zones) {
-      if (z.power !== 'trommelfeuer') continue;
+      if (z.power !== 'trommelfeuer' && z.power !== 'tiefflug' && z.power !== 'grubengas' && !(z.power === 'kurzschluss' && w.state.time < z.from)) continue;
       for (const u of w.units) {
         const d = hypot(u.x - z.x, u.z - z.z);
-        if (u.side !== side || u.script || d > z.r + 1 || (u.goal && hypot(u.goal.x - z.x, u.goal.z - z.z) > z.r + 2)) continue;
+        if (u.side !== side || u.script || u.air || (z.power === 'grubengas' && !u.trupp) || (z.power === 'kurzschluss' && u.trupp) || d > z.r + 1 || (u.goal && hypot(u.goal.x - z.x, u.goal.z - z.z) > z.r + 2)) continue;
         const k = (z.r + 6) / (d || 1);
         w.command(side, { type: 'move', ids: [u.id], to: d ? { x: z.x + (u.x - z.x) * k, z: z.z + (u.z - z.z) * k } : this.home });
       }

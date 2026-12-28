@@ -34,7 +34,10 @@ export type ChefId = 'thoma' | 'rabenau' | 'vessin' | 'stahr' | 'flinz' | 'krahl
 /** Bauwerk einer Superwaffe, je Volk eines */
 export type SonderbauKind = 'blockwerk' | 'grubenkopf' | 'schwarmhof';
 /** Kommandofähigkeit eines Volks, siehe POWERS in data.ts */
-export type PowerId = 'aufklaerung' | 'trommelfeuer' | 'versorgung' | 'bergung' | 'konvoi' | 'funkstoerung' | SuperId;
+export type PowerId = 'aufklaerung' | 'trommelfeuer' | 'versorgung' | 'bergung' | 'konvoi' | 'funkstoerung' | 'absetzung' | 'minensperre' | 'ausbruch' | 'grubengas' | 'tiefflug' | 'kurzschluss' | SuperId;
+/** Vorteil, den ein Generalspunkt kauft; siehe src/shared/vorteile.ts */
+export type VorteilId = 'gebirgsdrill' | 'spaehkette' | 'salve' | 'absetzung' | 'minensperre' | 'richtmeister' | 'meisterbrief' | 'schrottpraemie' | 'flickzeug' | 'ausbruch' | 'grubengas' | 'hochofen'
+  | 'vielflieger' | 'dividende' | 'tiefflug' | 'grossauftrag' | 'kurzschluss' | 'eisernewacht' | 'rotorstaffel' | 'schussfolge' | 'doppelplatten' | 'altestollen' | 'zweitesleben' | 'expressfracht' | 'handgeld' | 'totenstille';
 /** Superwaffe, siehe src/shared/superwaffen.ts */
 export type SuperId = 'steinschlag' | 'grubenbruch' | 'frachtschwarm';
 export type Kind = UnitKind | BuildingKind;
@@ -207,6 +210,8 @@ export interface PlayerState {
   research: { tech: TechId; progress: number } | null;
   /** Faktor auf den Preis von Kampffahrzeugen durch gehaltenes Erz, sonst 1; siehe costOf */
   rabatt: number;
+  /** Rang 1 bis 5, 0 in Missionen; ruhm: Salzwert der zerstörten Gegner; punkte: noch nicht ausgegeben; vorteile: genommene Stufen */
+  rang: number; ruhm: number; punkte: number; vorteile: Partial<Record<VorteilId, number>>;
 }
 
 /** Warum etwas nicht geht oder null; Bedienung zeigt den Satz im Tooltip */
@@ -252,6 +257,8 @@ export interface PowerZone {
   from: number; until: number;
   /** nur Superwaffen */
   strike?: Strike;
+  /** Tiefflug: Richtung der Flieger, wie Entity.heading; stufe: Stärke der Fähigkeit */
+  kurs?: number; stufe?: number;
 }
 
 /** Laufender Schlag einer Superwaffe: ausgelöst zur Zeit start am Bauwerk (ox, oz), Wirkung ab PowerZone.from */
@@ -369,6 +376,7 @@ export type Command =
   | { type: 'cancelUpgrade'; buildingId: number }
   /** nächste Stufe eines Zweigs im Lagezentrum erforschen */
   | { type: 'research'; tech: TechId }
+  | { type: 'vorteil'; id: VorteilId }
   | { type: 'cancelResearch' }
   /** at nur bei Fähigkeiten mit Zielgebiet */
   | { type: 'power'; power: PowerId; at?: Vec2 }
@@ -398,6 +406,8 @@ export type GameEvent =
   /** Feuer oder Steilfeuer hat die Trupps dieser Seite aus einem Gebäude getrieben */
   | { type: 'geraeumt'; id: number; side: Side; x: number; z: number }
   /** Fahrzeug dieser Seite steht ohne Fahrer oder mit toter Elektronik da */
+  | { type: 'befoerdert'; side: Side; rang: number; punkte: number }
+  | { type: 'vorteil'; side: Side; id: VorteilId; stufe: number }
   | { type: 'lahm'; id: number; side: Side; x: number; z: number }
   /** Agentin hat der anderen Seite Salz abgenommen; side: wer es jetzt hat */
   | { type: 'raub'; side: Side; amount: number; x: number; z: number }

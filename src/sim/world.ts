@@ -1,5 +1,5 @@
 import { sin, cos, atan2, hypot } from '../shared/mathe';
-import type {
+import type { VorteilId,
   Blocker, BuildingKind, ChefId, Command, CommandResult, Difficulty, FactionId, Entity, Game, GameEvent, GameState, House, Kind,
   NewGameOptions, PlayerState, SaltNode, SaveGame, SuperId, Side, TechId, UnitKind, Vec2, Wreck,
 } from '../shared/types';
@@ -15,6 +15,7 @@ import { createNav, type Nav } from './nav';
 import { Computer, INCOME } from './ai';
 import { MissionRun } from './mission';
 import { Powers } from './powers';
+import { RANG_AB, RANG_MAX, RANG_PUNKTE, VORTEILE, vorteilBeute, vorteilBoost, vorteilPreis, vorteilRang, vorteilSperre } from '../shared/vorteile';
 import { makeRng } from './rng';
 import { Haeuser, abstand } from './haeuser';
 import { Punkte } from './punkte';
@@ -341,6 +342,7 @@ export class World implements Game {
       powers: FACTIONS[factions[side]].powers.map((id) => ({ id, ready: POWERS[id].site ? POWERS[id].cooldown : POWERS[id].cooldown / 2, locked: true })),
       stats: { built: 0, killed: 0, lost: 0, mined: 0 },
       tech: { trupps: 0, fahrzeuge: 0, gebaeude: 0, versorgung: 0, spezial: 0 }, research: null, rabatt: 1,
+      rang: def ? 0 : 1, ruhm: 0, punkte: def ? 0 : RANG_PUNKTE[0]!, vorteile: {},
     });
     const chef = (c: ChefId | undefined, f: FactionId): ChefId | null => (c && CHEFS[c]?.volk === f ? c : null);
     const chefs: [ChefId | null, ChefId | null] = def ? [chef(def.chef, factions[0]), null] : [chef(opts.chef, factions[0]), chef(opts.enemyChef, factions[1])];
@@ -539,7 +541,7 @@ export class World implements Game {
   }
 
   /** Preis einer Einheit für diese Seite, mit Volk, Kommandant und Rohstoffen */
-  price(side: Side, kind: UnitKind): number { return costOf(this.state.factions[side], kind, this.state.players[side].rabatt, this.state.chefs[side]); }
+  price(side: Side, kind: UnitKind): number { return costOf(this.state.factions[side], kind, this.state.players[side].rabatt, this.state.chefs[side], vorteilPreis(this.state.players[side].vorteile, kind)); }
 
   addUnit(kind: UnitKind, side: Side, x: number, z: number): Ent {
     const d = UNITS[kind], fac = FACTIONS[this.state.factions[side]], hp = Math.round(d.hp * (d.armor !== 'trupp' && !d.builder && !d.capacity ? fac.fahrzeugHp : 1));
@@ -548,6 +550,8 @@ export class World implements Game {
     e.speed *= fac.speed;
     if (kind === 'soeldner') { e.rank = 1 + this.boosts[side].spezial.vet; e.xp = RANK_AT[e.rank]! * UNITS.soeldner.cost; }
     if (kind === 'elite') { e.rank = 1; e.xp = RANK_AT[1]! * UNITS.elite.cost; }
+    const grad = vorteilRang(this.state.players[side].vorteile, kind);
+    if (grad > e.rank) { e.rank = grad; e.xp = RANK_AT[grad]! * d.cost; }
     this.refit(e);
     if (e.air) e.alt = 1;
     else if (this.nav.isSolid(x, z)) {
@@ -651,10 +655,40 @@ export class World implements Game {
     if (r.progress < 1 - 1e-9) return;
     const tier = ++p.tech[r.tech];
     p.research = null;
-    this.boosts[side][r.tech] = boostOf(r.tech, tier, this.state.factions[side], this.state.chefs[side]);
+    this.verstaerke(side, [r.tech]);
+    this.emit({ type: 'researched', side, tech: r.tech, tier });
+  }
+  /** Forschung oder Vorteil dazugekommen: Zuschläge neu rechnen und alles, was schon steht, nachrüsten */
+  private verstaerke(side: Side, zweige: readonly TechId[]): void {
+    const p = this.state.players[side];
+    for (const t of zweige) this.boosts[side][t] = boostOf(t, p.tech[t], this.state.factions[side], this.state.chefs[side], vorteilBoost(p.vorteile, t));
     for (const list of [this.units, this.buildings]) for (const e of list) if (e.side === side && !e.dead && e.kind !== 'haus') this.refit(e);
     this.recount();
-    this.emit({ type: 'researched', side, tech: r.tech, tier });
+  }
+
+  /** Abschuss durch diese Seite: Ruhm, Rang und Generalspunkte, dazu die Prämie. Nur im freien Spiel. */
+  private ruhm(side: Side, opfer: Ent): void {
+    const p = this.state.players[side];
+    if (!p.rang || opfer.side === side) return;
+    const wert = isUnitKind(opfer.kind) ? costOf(this.state.factions[opfer.side], opfer.kind) : opfer.kind === 'haus' ? 0 : BUILDINGS[opfer.kind].cost * opfer.progress;
+    p.ruhm += wert;
+    const beute = vorteilBeute(p.vorteile);
+    if (beute) p.salt += wert * beute;
+    while (p.rang < RANG_MAX && p.ruhm >= RANG_AB[p.rang]!) {
+      const punkte = RANG_PUNKTE[p.rang]!;
+      p.rang++; p.punkte += punkte;
+      this.emit({ type: 'befoerdert', side, rang: p.rang, punkte });
+    }
+  }
+  private nimm(side: Side, id: VorteilId): CommandResult {
+    const p = this.state.players[side], why = p.rang ? vorteilSperre(p, this.state.factions[side], this.state.chefs[side], id) : 'Generalspunkte gibt es nur im Gefecht.';
+    if (why) return no(why);
+    const d = VORTEILE[id], neu = (p.vorteile[id] ?? 0) + 1;
+    p.punkte--; p.vorteile[id] = neu;
+    if (d.power && neu === 1) p.powers.push({ id: d.power, ready: 10, locked: true });
+    this.verstaerke(side, d.boost ? (Object.keys(d.boost) as TechId[]) : []);
+    this.emit({ type: 'vorteil', side, id, stufe: neu });
+    return OK;
   }
 
   /** Warum die nächste Stufe gerade nicht erforscht werden kann, oder null; Salz prüft erst der Befehl */
@@ -754,6 +788,7 @@ export class World implements Game {
     if (e.kind === 'haus') { this.haeuser.ruinieren(e); return; }
     if (by !== null) {
       if (by !== e.side) this.state.players[by].stats.killed++;
+      this.ruhm(by, e);
       this.state.players[e.side].stats.lost++;
       this.emit({ type: 'death', id: e.id, kind: e.kind, side: e.side, x: e.x, z: e.z });
       if (!e.isBuilding && !e.trupp && e.kind !== 'sprenger' && e.kind !== 'drohne' && !(e.air && this.nav.isSolid(e.x, e.z))) {
@@ -832,7 +867,7 @@ export class World implements Game {
   // ------------------------------------------------------------------ Helden und spätes Einkommen
 
   /** Fahrzeug steht ohne Fahrer oder mit toter Elektronik da */
-  private lege(t: Ent): void {
+  lege(t: Ent): void {
     t.lahmBis = this.state.time + LAHM; t.jammed = true;
     this.halt(t); t.vel = 0; t.firing = false; t.targetId = t.order === Order.Attack ? t.targetId : null;
     this.emit({ type: 'lahm', id: t.id, side: t.side, x: t.x, z: t.z });
@@ -1102,7 +1137,7 @@ export class World implements Game {
 
   /** Störfunk: welche Gebäude gerade stillstehen */
   private updateJamming(): void {
-    for (const b of this.buildings) b.jammed = this.powers.covers(b.side === 0 ? 1 : 0, 'funkstoerung', b.x, b.z, b.radius);
+    for (const b of this.buildings) b.jammed = this.powers.covers(b.side === 0 ? 1 : 0, 'funkstoerung', b.x, b.z, b.radius) || this.powers.kurz(b);
     this.drohnen.length = this.masten.length = 0;
     for (let i = 0; i < this.units.length; i++) {
       const u = this.units[i]!;
@@ -2541,12 +2576,12 @@ export class World implements Game {
   }
 
   /** Konvoi: fährt am Ende der Bahnlinie auf die Karte und von dort zur Basis; gibt den Einfahrtsort zurück */
-  convoy(side: Side): Vec2 {
+  convoy(side: Side, panzer = 0): Vec2 {
     const home = this.owns(side, 'kommando') ?? this.owns(side, 'lage')!, { rail } = this.state.map;
     const ends = rail.length ? [rail[0]!, rail[rail.length - 1]!] : [{ x: home.x, z: side === 0 ? this.size : 0 }];
     const gate = ends.reduce((a, b) => (hypot(a.x - home.x, a.z - home.z) <= hypot(b.x - home.x, b.z - home.z) ? a : b));
     const comp = this.nav.comp[this.nav.nearestFree(home.x, home.z)]!, t = this.nav.nearestFree(gate.x, gate.z, comp), x = this.nav.centerX(t), z = this.nav.centerZ(t);
-    const us = CONVOY.map((kind) => {
+    const us = [...CONVOY, ...Array.from({ length: panzer }, (): UnitKind => 'panzer')].map((kind) => {
       const s = this.placeUnit(kind, side, x, z);
       s.heading = s.pheading = s.aim = atan2(home.x - x, home.z - z);
       this.state.players[side].stats.built++;
@@ -2909,6 +2944,7 @@ export class World implements Game {
         p.research = { tech: cmd.tech, progress: 0 };
         return OK;
       }
+      case 'vorteil': return this.nimm(side, cmd.id);
       case 'cancelResearch': {
         if (!p.research) return no('Es läuft keine Forschung.');
         p.salt += TECH_COST[p.tech[p.research.tech]]!;

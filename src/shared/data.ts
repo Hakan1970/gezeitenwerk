@@ -304,6 +304,12 @@ export const POWERS: Record<PowerId, PowerDef> = {
   bergung: { name: 'Großbergung', info: 'Räumt alle Wracks in einem Gebiet und schreibt ihr Salz gut.', cost: 50, cooldown: 100, r: 16, seconds: 3 },
   konvoi: { name: 'Nachschubkonvoi', info: 'Zwei Geleitwagen und ein beladener Förderlaster fahren vom Kartenrand zur Basis.', cost: 500, cooldown: 200, r: 0, seconds: 0 },
   funkstoerung: { name: 'Funkstörung', info: 'Legt gegnerische Gebäude in einem Gebiet lahm.', cost: 300, cooldown: 130, r: 13, seconds: 15 },
+  absetzung: { name: 'Absetzung', info: 'Trupps springen über dem Ziel ab.', cost: 0, cooldown: 240, r: 6, seconds: 4 },
+  minensperre: { name: 'Minensperre', info: 'Legt zwei Minenfelder am Ziel.', cost: 0, cooldown: 200, r: 7, seconds: 3 },
+  ausbruch: { name: 'Stollenausbruch', info: 'Bergleute graben sich am Ziel aus dem Boden.', cost: 0, cooldown: 240, r: 5, seconds: 4 },
+  grubengas: { name: 'Grubengas', info: 'Eine Gaswolke, in der Trupps rasch umkommen. Trifft auch eigene.', cost: 0, cooldown: 220, r: 10, seconds: 16 },
+  tiefflug: { name: 'Tiefflug', info: 'Jagdflieger beschießen einen Streifen quer durch das Ziel.', cost: 0, cooldown: 200, r: 9, seconds: 5 },
+  kurzschluss: { name: 'Kurzschluss', info: 'Legt nach zwei Sekunden Fahrzeuge und Gebäude im Umkreis lahm, auch eigene.', cost: 0, cooldown: 270, r: 13, seconds: 14 },
   steinschlag: { name: 'Steinschlag', info: 'Sieben Granitblöcke schlagen auf und rollen vom Blockwerk weg geradeaus durch alles hindurch.', cost: 0, cooldown: SUPER_CHARGE, r: 26, seconds: 8, site: 'blockwerk', counter: 'Fels und Gebirge halten die Blöcke auf. Truppen weichen zur Seite aus.' },
   grubenbruch: { name: 'Grubenbruch', info: 'Eine Vortriebsmaschine gräbt sich zum Ziel. Dort bricht der Boden ein und hält Truppen fest.', cost: 0, cooldown: SUPER_CHARGE, r: 14, seconds: 8, site: 'grubenkopf', counter: 'Pioniere im Zielgebiet stützen den Boden ab. Fällt oder stockt der Grubenkopf, bleibt die Maschine stecken.' },
   frachtschwarm: { name: 'Frachtschwarm', info: 'Vierzig Drohnen suchen sich in einem großen Gebiet einzeln ihre Ziele.', cost: 0, cooldown: SUPER_CHARGE, r: 22, seconds: 15, site: 'schwarmhof', counter: 'Flakpanzer und Raketentrupps schießen Drohnen ab.' },
@@ -395,11 +401,12 @@ export const TECHS: Record<TechId, TechDef> = {
     } },
 };
 export const techStep = (t: TechId, tier: number, f: FactionId): TechStep => (tier >= 4 ? TECHS[t].last[f] : (TECHS[t].eigen?.[f] ?? TECHS[t].steps)[tier - 1]!);
-export const boostOf = (t: TechId, tier: number, f: FactionId, chef: ChefId | null = null): Boost => {
+export const boostOf = (t: TechId, tier: number, f: FactionId, chef: ChefId | null = null, mehr: Partial<Boost>[] = []): Boost => {
   const b: Boost = { damage: 1, hp: 1, range: 1, speed: 1, rate: 1, regen: 0, dug: 1, production: 1, emergency: false, haul: 1, power: 1, cooldown: 1, area: 1, salvage: 1, income: 0,
     mine: 1, garrison: 1, refill: 0, burn: 1, fire: 1, heal: 0, mark: 1, stoer: 1, sign: 0, vet: 0 };
   const adds = Array.from({ length: tier }, (_, i) => techStep(t, i + 1, f).add), own = chef && CHEFS[chef].boost[t];
   if (own) adds.push(own);
+  adds.push(...mehr);
   for (const add of adds) {
     const { regen = 0, income = 0, refill = 0, heal = 0, sign = 0, vet = 0, emergency = false, ...mul } = add;
     b.regen += regen; b.income += income; b.refill += refill; b.heal += heal; b.sign += sign; b.vet += vet; b.emergency ||= emergency;
@@ -461,10 +468,10 @@ export const RANKS = ['', 'Erfahren', 'Veteran', 'Elite'];
 export const RANK_AT = [0, 1, 2.5, 5], RANK_BONUS = 0.1, RANK_REGEN = 0.01;
 
 /** Preis einer Einheit für ein Volk; rabatt aus PlayerState.rabatt */
-export const costOf = (f: FactionId, k: UnitKind, rabatt = 1, chef: ChefId | null = null): number => {
+export const costOf = (f: FactionId, k: UnitKind, rabatt = 1, chef: ChefId | null = null, faktor = 1): number => {
   const d = UNITS[k];
   const kampf = d.armor !== 'trupp' && !d.builder && !d.capacity;
-  return Math.round((d.cost * (kampf ? FACTIONS[f].fahrzeugCost * rabatt : 1) * ((chef && CHEFS[chef].preis?.[k]) || 1)) / 5) * 5;
+  return Math.round((d.cost * (kampf ? FACTIONS[f].fahrzeugCost * rabatt : 1) * ((chef && CHEFS[chef].preis?.[k]) || 1) * faktor) / 5) * 5;
 };
 
 /** Bei jeder Änderung an Regeln, Werten, Karten oder Missionen erhöhen: alte Spielstände passen dann nicht mehr. */
