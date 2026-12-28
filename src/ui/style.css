@@ -154,7 +154,7 @@ p { margin: 0; }
 .place { display: flex; flex-direction: column; gap: 6px; padding: 9px 8px 8px; border-color: var(--teal); }
 .place-t { display: flex; flex-direction: column; padding: 0 4px; min-height: 40px; } .place b { font: 700 16px/1.25 var(--head); }
 .place.bad { border-color: var(--rust); } .place.bad .place-t > span { color: var(--rust); }
-.place .acts { margin: 0; } .place .tool { flex: 1; flex-direction: row; gap: 8px; font-size: 15px; background: var(--panel2); } .place .tool.main { flex: 1.5; background: var(--brass); } .place .tool.main[aria-disabled="true"] { background: var(--panel2); }
+.place .acts { margin: 0; } .place .tool { flex: 1; flex-direction: row; gap: 8px; font-size: 15px; background: var(--panel2); } .place .tool.main { flex: 1 1 auto; background: var(--brass); } .place .tool.main[aria-disabled="true"] { background: var(--panel2); }
 
 .hud[data-input="touch"][data-mode="place"] .coach { display: none; }
 .box { position: absolute; left: 0; top: 0; border: 2px solid var(--chalk); background: rgba(127, 220, 200, .16); will-change: transform; }
