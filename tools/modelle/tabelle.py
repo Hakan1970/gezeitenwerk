@@ -40,7 +40,7 @@ FAHRZEUGE = {
         'heli': ('kampfhubschrauber', 6.6, {'feld': ['takeoff'], 'dreh': {'rotor_main': 'y', 'rotor_tail': 'x'}}),
         'abfang': ('abfangjaeger', 5.9, {'feld': ['takeoff']}), 'frachter': ('frachtflugzeug', 6.6, {'feld': ['takeoff'], 'dreh': {f'fan_0{i}': 'z' for i in (1, 2, 3, 4)}}),
         'jet': ('jagdbomber', 5.8, {'feld': ['takeoff']}), 'raketer': ('raketenflieger', 5.6, {'feld': ['takeoff'], 'dreh': {'fan_L': 'z', 'fan_R': 'z'}}),
-        'kraehe': ('nebelkraehe', 6.2, {'feld': ['takeoff']}),
+        'kraehe': ('nebelkraehe', 5.2, {'feld': ['takeoff']}),
         'drohne': ('spaehdrohne', 2.6, {'dreh': {'rotor_main': 'z'}}),
     },
 }
