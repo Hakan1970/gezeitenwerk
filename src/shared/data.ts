@@ -1,7 +1,7 @@
 import type { ChefId, BuildingKind, Difficulty, FactionId, Jahreszeit, Kind, MapKind, PowerId, Rohstoff, SonderbauKind, SuperId, Tageszeit, TechId, UnitKind, WetterArt } from './types';
 
 export const TICK = 1 / 20;
-export const MIN_ZOOM = 22;
+export const MIN_ZOOM = 18;
 export const MAX_ZOOM = 75;
 
 export interface FactionDef {

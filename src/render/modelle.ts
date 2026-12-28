@@ -102,7 +102,7 @@ function material(sh: Shared, k: Kopf, farbe: THREE.Texture, form: THREE.Texture
           vec3 ru = mix(vec3(.028, .025, .024), vec3(.15, .065, .03), smoothstep(.46, .7, gD.r));
           diffuseColor.rgb = mix(ru * (.6 + h * 2.5), vec3(.50, .36, .22), clamp(vTint.g * 1.2 * smoothstep(1.6, .2, vLP.y - vTint.g * 1.4), 0., 1.)); }
         else diffuseColor.rgb = mix(diffuseColor.rgb * uHell, vTint.rgb * (.6 + dot(diffuseColor.rgb, vec3(.6))), gM.r); // im Abendlicht des Spiels wären die Bilder zu dunkel
-        ${haus ? `if (vTint.w < -.5) { float gOb = step(-1.03 - vTint.w, vWP.y - vBoden); vec2 gR2 = abs(fract(vLP.xz * 1.1) - .5);
+        ${haus ? `if (vTint.w < -.5) { float gOb = step(-1.03 - vTint.w, (vWP.y - vBoden.x) / vBoden.y); vec2 gR2 = abs(fract(vLP.xz * 1.1) - .5);
           diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(.40, .37, .33), .62), mix(vec3(.50, .47, .42), vec3(.24, .20, .16), smoothstep(.42, .47, max(gR2.x, gR2.y))) * (.8 + .4 * gD.r), gOb); }` : ''}`)
       .replace('#include <normal_fragment_maps>', `vec3 mapN; mapN.xy = texture2D(normalMap, vNormalMapUv).xy * 2. - 1.; mapN.z = sqrt(max(1. - dot(mapN.xy, mapN.xy), .05)); mapN.xy *= normalScale; normal = normalize(tbn * mapN);
         ${haus ? 'if (vTint.w < -.5) normal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));' : ''}`)
@@ -114,8 +114,8 @@ function material(sh: Shared, k: Kopf, farbe: THREE.Texture, form: THREE.Texture
         gl_FragColor.rgb += vec3(.55,.62,.72) * pow(1. - max(dot(gN, gV), 0.), 3.) * ${mann ? '.10' : '.07'} * (2.6 - 1.6 * uGlanz);
         ${mann ? `if (vTint.w > 1.5) gl_FragColor.rgb = gl_FragColor.rgb * 1.12 + vec3(.03, .07, .08) + vec3(.35, .75, .85) * pow(1. - max(dot(gN, gV), 0.), 2.) * .6;` : ''}`);
     if (haus) {
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vBoden;').replace('#include <project_vertex>', '#include <project_vertex>\nvBoden = instanceMatrix[3].y;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vBoden;');
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vBoden;').replace('#include <project_vertex>', '#include <project_vertex>\nvBoden = vec2(instanceMatrix[3].y, length(instanceMatrix[1].xyz));');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vBoden;');
     }
   });
 }
