@@ -5,6 +5,7 @@ import { LANE, LANE_HALF } from '../shared/superwaffen';
 import { builder, type Controller } from './controller';
 import { attr, clamp, cls, css, h, mmss, reducedMotion, show, txt, vibrate } from './dom';
 import { foto } from './kartenbild';
+import { RAENGE } from '../shared/vorteile';
 import { createGeneral } from './general';
 import { icon, kindIcon, powerIcon, techIcon, type IconName } from './icons';
 import { POWER_KEYS } from './nation';
@@ -32,7 +33,7 @@ const CAPS = new Map<string, string>([['KeyY', 'Z'], ['KeyZ', 'Y'], ['Comma', ',
 void (navigator as { keyboard?: { getLayoutMap?(): Promise<Map<string, string>> } }).keyboard?.getLayoutMap?.()
   .then(m => { for (const c of [...UNIT_KEYS.flat(), ...BUILD_KEYS, ...MORE_KEYS, ...POWER_KEYS.map(p => p[0]), 'Minus']) { const v = m.get(c); if (v && v !== '.') CAPS.set(c, v.toLocaleUpperCase('de-DE')); } }).catch(() => { /* bleibt deutsch */ });
 /** erlaubte Trennstellen, damit lange Namen auf schmalen Karten umbrechen */
-const soft = (s: string): string => s.replace(/([a-zäöüß]{2})(kraftwerk|zentrale|zentrum|schützen|haubitze|panzer|laster|karren|drohne|trupp|wagen|fahrzeug|teure|werk|turm|befestigung|geschütze|geschosse|panzerung|betrieb|rechner|werkstatt|verträge|vertrag|fernrohre|westen|lader|radar|öfen|strom|wehr|drill|gebaut|schrauber|schmiede|eingang|flugzeug|flieger|geschütz|klärungs|hof)/g, '$1\u00AD$2').replace(/([a-zäöüß]{2})(hub|platz)/g, '$1\u00AD$2');
+const soft = (s: string): string => s.replace(/([a-zäöüß]{2})(kraftwerk|zentrale|zentrum|schützen|haubitze|panzer|laster|karren|drohne|trupp|wagen|fahrzeug|teure|werk|turm|befestigung|geschütze|geschosse|panzerung|betrieb|rechner|werkstatt|verträge|vertrag|fernrohre|westen|lader|radar|öfen|strom|wehr|drill|gebaut|schrauber|schmiede|eingang|flugzeug|flieger|geschütz|klärungs|hof|schar|makler|meister|kontor|schacht|station|krähe|satzung)/g, '$1\u00AD$2').replace(/([a-zäöüß]{2})(hub|platz)/g, '$1\u00AD$2');
 const HOLD = 450, FRESH = 8000, QUEUE = 5;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 /** kurzer Hüpfer, wenn eine Zahl steigt */
@@ -229,7 +230,8 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
   const bMap = btn('karte', 'Karte', () => bigMap(!big), 'bmap');
   const bPause = tip(btn('pause', 'Pause', hooks.pause), () => ({ t: 'Pause', key: 'Esc' }));
   attr(bMap, 'aria-label', 'Karte groß'); attr(bPause, 'aria-label', 'Pause');
-  const general = createGeneral(ctl), bGeneral = tip(btn(sicon('orden'), 'General', () => general.toggle(), 'general-b'), () => ({ t: 'Kommandant', key: 'K', d: 'Forschung und Fähigkeiten deines Kommandanten auf einen Blick.' }));
+  const general = createGeneral(ctl), bGeneral = tip(btn(sicon('orden'), 'General', () => general.toggle(), 'general-b'), () => ({ t: 'Kommandant', key: 'K', d: me.rang ? `Rang ${me.rang}: ${RAENGE[me.rang - 1]}. ${me.punkte ? `${me.punkte} ${me.punkte === 1 ? 'Generalspunkt' : 'Generalspunkte'} frei.` : 'Generalspunkte, Forschung und Fähigkeiten.'}` : 'Forschung und Fähigkeiten deines Kommandanten auf einen Blick.' }));
+  const gBadge = h('span', { class: 'badge', hidden: true }); bGeneral.append(gBadge);
   const sys = h('div', { class: 'sys' }, bGeneral, bMap, bPause, speedTag);
   // Umwelt: Tageszeit und Wetter, daneben die gehaltenen Rohstoffpunkte. Ohne beides bleibt der Streifen weg.
   const U = st.umwelt, art = st.points[0]?.art, held = h('b'), storm = U.wetter !== 'klar' ? icon(wetterIcon(U.wetter), 'um-s') : null;
@@ -317,22 +319,25 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
   }
 
   // ---- Kommandofähigkeiten -----------------------------------------------------
-  const powerEls = me.powers.slice(0, POWER_KEYS.length).map((p, i) => {
-    const id: PowerId = p.id, d = POWERS[id], left = h('b', { class: 'power-n' }), key = h('kbd', {}, cap(POWER_KEYS[i]![0]));
+  const powerEl = (id: PowerId, i: number) => {
+    const d = POWERS[id], left = h('b', { class: 'power-n' }), key = h('kbd', {}, cap(POWER_KEYS[i]![0]));
     const el = h('button', { type: 'button', class: 'power panel', 'data-power': id, mousedown: noFocus, click: () => { ctl.usePower(id); paint(); } },
-      h('span', { class: 'power-r' }, icon(powerIcon(id)), left), h('span', { class: 'power-t' }, h('span', { class: 'power-w' }, d.name), h('span', { class: 'cost' }, ...(isSuper(id) ? ['Super'] : [icon('salz'), num(d.cost)]))), key, sicon('schloss', 'power-l')); cls(el, 'super', isSuper(id));
-    const rows: [string, string][] = isSuper(id) ? [['Ladezeit', `${d.cooldown} s`]] : [['Kosten', `${num(d.cost)} Salz`], ['Pause', `${d.cooldown} s`]];
+      h('span', { class: 'power-r' }, icon(powerIcon(id)), left), h('span', { class: 'power-t' }, h('span', { class: 'power-w' }, d.name), h('span', { class: 'cost' }, ...(isSuper(id) ? ['Super'] : d.cost ? [icon('salz'), num(d.cost)] : ['Frei']))), key, sicon('schloss', 'power-l')); cls(el, 'super', isSuper(id));
+    const rows: [string, string][] = isSuper(id) ? [['Ladezeit', `${d.cooldown} s`]] : [['Kosten', d.cost ? `${num(d.cost)} Salz` : 'keine'], ['Pause', `${d.cooldown} s`]];
     if (id === 'steinschlag') rows.push(['Bahn', `${LANE * 2} m lang, ${Math.round(LANE_HALF * 2)} m breit`]); else if (d.r) rows.push(['Radius', `${d.r} m`]);
     if (d.seconds && d.r) rows.push(['Wirkt', `${d.seconds} s`]);
     tip(el, () => ({ t: d.name, key: cap(POWER_KEYS[i]![0]), d: d.info, rows, why: ctl.whyNotPower(id) }), true);
     return { id, el, left, key };
-  });
+  };
+  const powerEls = me.powers.slice(0, POWER_KEYS.length).map((p, i) => powerEl(p.id, i));
   const powers = h('div', { class: 'powers', role: 'group', 'aria-label': 'Kommandofähigkeiten' }, ...powerEls.map(p => p.el));
   let ready = new Set<PowerId>(powerEls.filter(p => !ctl.whyNotPower(p.id)).map(p => p.id));
   function paintPowers(w: boolean): void {
     const vis = !st.mission || ctl.mayBuild('lage') || ctl.standing('lage') === 'fertig' || me.powers.some(p => !p.locked);
     show(powers, vis && powerEls.length > 0 && (w || !(ctl.placing && ctl.touch)));
     if (!vis) return;
+    // Generalspunkte schalten im Lauf der Partie weitere frei
+    for (let i = powerEls.length; i < Math.min(me.powers.length, POWER_KEYS.length); i++) { const n = powerEl(me.powers[i]!.id, i); powerEls.push(n); powers.append(n.el); }
     const now = new Set<PowerId>();
     for (const p of powerEls) {
       const s = ctl.power(p.id); if (!s) continue;
@@ -341,7 +346,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
       const why = ctl.whyNotPower(p.id), wait = !s.locked && s.ready > 0, open = !s.locked && !wait;
       if (open) now.add(p.id);
       cls(p.el, 'locked', s.locked); cls(p.el, 'wait', wait); cls(p.el, 'poor', open && !!why); cls(p.el, 'open', !why);
-      attr(p.el, 'aria-disabled', String(!!why)); attr(p.el, 'aria-pressed', String(ctl.aiming === p.id)); attr(p.el, 'aria-label', `${POWERS[p.id].name}${isSuper(p.id) ? '' : `, ${POWERS[p.id].cost} Salz`}. ${why || 'Bereit.'}`);
+      attr(p.el, 'aria-disabled', String(!!why)); attr(p.el, 'aria-pressed', String(ctl.aiming === p.id)); attr(p.el, 'aria-label', `${POWERS[p.id].name}${isSuper(p.id) ? '' : `, ${ctl.powerCost(p.id)} Salz`}. ${why || 'Bereit.'}`);
       css(p.el, '--p', s.locked ? '0' : (1 - clamp(s.ready / (s.span ?? POWERS[p.id].cooldown), 0, 1)).toFixed(3));
       show(p.left, wait); if (wait) txt(p.left, isSuper(p.id) ? mmss(s.ready) : Math.ceil(s.ready)); show(p.key, !ctl.touch); txt(p.key, cap(POWER_KEYS[powerEls.indexOf(p)]![0]));
       if (open && !ready.has(p.id)) toast(`Bereit: ${POWERS[p.id].name}.`);
@@ -553,8 +558,8 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
         const list = jobs(), hpNow = g.reduce((s, x) => s + x.hp, 0), hpMax = g.reduce((s, x) => s + x.maxHp, 0);
         for (const c of lab) c.set();
         hp.set(hpNow / hpMax); txt(nums, `${num(Math.ceil(hpNow))} / ${num(hpMax)}`);
-        txt(sub, e.seized > 0 ? `${e.side === ich ? `Der Gegner übernimmt dieses ${building ? 'Gebäude' : 'Fahrzeug'}` : 'Wird übernommen'}: ${Math.floor(e.seized * 100)} %` : e.jammed ? 'Funk gestört. Waffe und Produktion stehen still.' : enemy ? `${FACTIONS[st.factions[e.look ?? 1]].name}${e.beute ? ', mit Pionieren übernehmen' : e.schutz ? ', hier wird nicht geschossen' : ''}` : building ? (e.progress < 1 ? (resting.has(e.id) ? `Der Bau ruht bei ${Math.floor(e.progress * 100)} %. Schicke ein Baufahrzeug hierher.` : e.progress > 0 ? `Im Bau, ${Math.floor(e.progress * 100)} %` : 'Das Baufahrzeug ist unterwegs.') : ctl.mode === 'rally' ? 'Wohin sollen neue Einheiten?' : e.kind === 'lage' && lab.length ? (me.research ? `Erforscht wird: ${techStep(me.research.tech, me.tech[me.research.tech] + 1, st.factions[ich]).name}, ${Math.floor(me.research.progress * 100)} %` : 'Bereit für die nächste Forschung.') : e.ausbau !== null && e.ausbau < 1 ? `Ausbau läuft, ${Math.floor(e.ausbau * 100)} %` : e.ausbau === 1 ? `Ausgebaut: ${AUSBAU[e.kind as BuildingKind]!.name}` : !prod.length ? defOf(e.kind).info : e.queue.length ? `In Arbeit: ${UNITS[e.queue[0]!.kind].name}` : 'Bereit')
-          : ctl.mode === 'enter' ? 'Wo sollen die Trupps hinein?' : ctl.mode === 'repair' ? (g.some(x => UNITS[x.kind as UnitKind]?.repair) ? 'Ziel zum Reparieren, Übernehmen oder Arbeiten wählen' : 'Welches beschädigte Fahrzeug übernehmen?') : `${e.state === 'build' ? crewWork(e) : flying(e) ? flight(e) : e.state === 'idle' && e.kind === 'pioniere' && ctl.werkplatz(e) ? 'Arbeitet' : STATE[e.state]}${e.kind === 'laster' ? (e.last ? `, ${LAST[e.last]}` : `, ${Math.floor(e.cargo)} von ${UNITS.laster.capacity} Salz`) : ''}${e.hidden ? ', Getarnt' : ''}${e.rank ? `, ${RANKS[e.rank]}` : ''}`);
+        txt(sub, e.seized > 0 ? `${e.side === ich ? `Der Gegner übernimmt dieses ${building ? 'Gebäude' : 'Fahrzeug'}` : 'Wird übernommen'}: ${Math.floor(e.seized * 100)} %` : e.jammed ? building ? 'Funk gestört. Waffe und Produktion stehen still.' : 'Lahmgelegt. Steht kurz still und kann nicht schießen.' : enemy ? `${FACTIONS[st.factions[e.look ?? 1]].name}${e.beute ? ', mit Pionieren übernehmen' : e.schutz ? ', hier wird nicht geschossen' : ''}` : building ? (e.progress < 1 ? (resting.has(e.id) ? `Der Bau ruht bei ${Math.floor(e.progress * 100)} %. Schicke ein Baufahrzeug hierher.` : e.progress > 0 ? `Im Bau, ${Math.floor(e.progress * 100)} %` : 'Das Baufahrzeug ist unterwegs.') : ctl.mode === 'rally' ? 'Wohin sollen neue Einheiten?' : e.kind === 'lage' && lab.length ? (me.research ? `Erforscht wird: ${techStep(me.research.tech, me.tech[me.research.tech] + 1, st.factions[ich]).name}, ${Math.floor(me.research.progress * 100)} %` : 'Bereit für die nächste Forschung.') : e.ausbau !== null && e.ausbau < 1 ? `Ausbau läuft, ${Math.floor(e.ausbau * 100)} %` : e.ausbau === 1 ? `Ausgebaut: ${AUSBAU[e.kind as BuildingKind]!.name}` : !prod.length ? defOf(e.kind).info : e.queue.length ? `In Arbeit: ${UNITS[e.queue[0]!.kind].name}` : 'Bereit')
+          : ctl.mode === 'enter' ? 'Wo sollen die Trupps hinein?' : ctl.mode === 'repair' ? (g.some(x => UNITS[x.kind as UnitKind]?.repair) ? 'Ziel zum Reparieren, Übernehmen oder Arbeiten wählen' : g.some(x => x.kind === 'agentin') ? 'Welches Gebäude oder Fahrzeug übernehmen?' : 'Welches beschädigte Fahrzeug übernehmen?') : `${e.state === 'build' ? crewWork(e) : flying(e) ? flight(e) : e.state === 'idle' && e.kind === 'pioniere' && ctl.werkplatz(e) ? 'Arbeitet' : STATE[e.state]}${e.kind === 'laster' ? (e.last ? `, ${LAST[e.last]}` : `, ${Math.floor(e.cargo)} von ${UNITS.laster.capacity} Salz`) : ''}${e.hidden ? ', Getarnt' : ''}${e.rank ? `, ${RANKS[e.rank]}` : ''}`);
         if (many && ctl.mode === 'normal') { const up = AUSBAU[e.kind as BuildingKind], n = g.filter(x => x.ausbau === 1).length; txt(sub, g.some(x => x.seized > 0) ? 'Der Gegner übernimmt eines dieser Gebäude.' : list.length ? `In Arbeit: ${list.length} ${list.length === 1 ? 'Einheit' : 'Einheiten'}` : up ? `${n} von ${g.length} ausgebaut` : 'Alle dieser Art gewählt'); }
         if (!enemy && e.kind === 'haus') txt(sub, `${e.aboard} von ${e.seats} Trupps im Haus`);
         else if (!enemy && !many && e.aboard) txt(sub, `${sub.textContent!.replace(/\.$/, '')}, ${e.aboard} von ${e.seats} Trupps ${building ? 'im Gebäude' : 'an Bord'}`);
@@ -636,7 +641,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
     const low = me.powerUsed > me.powerMade; cls(powerChip, 'low', low);
     if (low && !lowPower && ctl.mayBuild('kraftwerk')) ctl.notify(`Strom ist knapp. Es fehlt: ${BUILDINGS.kraftwerk.name}.`, 'warn');
     lowPower = low;
-    const jam = ctl.own(e => e.jammed);
+    const jam = ctl.own(e => e.jammed && e.isBuilding);
     if (jam.length && !jammed) ctl.notify(`Funk gestört: ${defOf(jam[0]!.kind).name}${jam.length > 1 ? ' und weitere Gebäude' : ''}.`, 'warn', jam[0]);
     jammed = jam.length > 0;
   }
@@ -695,7 +700,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
 
   return {
     els: all, notes,
-    update() { paintMarks(); numbers(); paintEnv(); const idle = ctl.idleHarvesters().length; show(idleBadge, idle > 0); txt(idleBadge, idle); const free = ctl.freeBuilders().length; show(crewBadge, free > 0); txt(crewBadge, free); cls(bCrew, 'free', free > 0); sites(); general.update(); paint(); },
+    update() { paintMarks(); numbers(); paintEnv(); const idle = ctl.idleHarvesters().length; show(idleBadge, idle > 0); txt(idleBadge, idle); const free = ctl.freeBuilders().length; show(crewBadge, free > 0); txt(crewBadge, free); cls(bCrew, 'free', free > 0); sites(); general.update(); show(gBadge, me.punkte > 0); txt(gBadge, me.punkte); cls(bGeneral, 'punkte', me.punkte > 0); paint(); },
     track, wreck,
     paint, toast,
     hint(id: string | null) { hinted = id; },

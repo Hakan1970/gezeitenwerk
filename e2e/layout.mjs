@@ -352,7 +352,7 @@ for (const [fmt, opts] of formats) {
     await page.evaluate(() => {
       const { game: g, ui } = window.__gw, s = g.state, u = s.umwelt;
       for (let i = 0; i < 20 * 300 && u.staerke < 0.99; i++) g.step();
-      g.drainEvents(); s.points.forEach((p) => { p.side = 0; });
+      g.drainEvents(); for (const e of [...s.entities.values()]) if (e.side === 1 && !e.isBuilding) s.entities.delete(e.id); s.points.forEach((p) => { p.side = 0; });
       ui.handleEvents([{ type: 'wetter', art: u.wetter, auf: true }, { type: 'punkt', id: s.points[0].id, art: s.points[0].art, side: 0, vorher: 1, x: s.points[0].x, z: s.points[0].z }]);
     });
     // der Zähler hüpft beim Hochzählen kurz: erst danach messen
@@ -393,7 +393,7 @@ for (const [fmt, opts] of formats) {
     await erect(page, [werk[0]]); await poke(werk[0]); await check(`${nation}-${werk[0]}`, 0.15);
     { const n = await page.evaluate(() => [...document.querySelectorAll('.hud .card')].filter((e) => e.checkVisibility()).length); if (n !== werk[1]) { failed++; console.log(`FEHLT ${fmt} ${nation} ${werk[0]}: ${n} Karten`); } }
     await press('.sel .mini');
-    if (cards !== 14 || shut < 1 || (!finger && new Set(keys).size !== 14)) { failed++; console.log(`FEHLT ${fmt} ${nation} Karten: ${JSON.stringify({ cards, shut, keys })}`); }
+    if (cards !== 16 || shut < 1 || (!finger && new Set(keys).size !== 16)) { failed++; console.log(`FEHLT ${fmt} ${nation} Karten: ${JSON.stringify({ cards, shut, keys })}`); }
     await press('.sys button[aria-label=Pause]');
     if ((await page.locator('.chef-line .face').count()) !== 2) { failed++; console.log(`FEHLT ${fmt} Kommandanten in der Pause`); }
     await page.screenshot({ path: `${dir}/${fmt}-${nation}-pause.png`, timeout: 120000 });

@@ -24,7 +24,7 @@ type Dauer = keyof typeof DAUER;
 /** Was an einem fertigen Gebäude läuft. arbeit: nur, solange es etwas herstellt; sonst immer, wenn es Strom hat */
 export const BETRIEB: Partial<Record<BuildingKind, { n: Dauer; arbeit?: true; r?: number }>> = {
   kraftwerk: { n: 'generator' }, salzwerk: { n: 'band' }, fabrik: { n: 'halle', arbeit: true }, geschuetz: { n: 'halle', arbeit: true, r: 0.92 }, schmiede: { n: 'schmelze' },
-  kommando: { n: 'radar' }, lage: { n: 'radar' }, flugplatz: { n: 'radar' }, mast: { n: 'mast' }, blockwerk: { n: 'seilrad' }, grubenkopf: { n: 'seilrad' }, schwarmhof: { n: 'mast' },
+  kommando: { n: 'radar' }, lage: { n: 'radar' }, flugplatz: { n: 'radar' }, mast: { n: 'mast' }, blockwerk: { n: 'seilrad' }, grubenkopf: { n: 'seilrad' }, schwarmhof: { n: 'mast' }, zoll: { n: 'radar' }, tiefschacht: { n: 'seilrad' }, kontor: { n: 'band', r: 1.1 },
 };
 /** Fahrzeuge auf Ketten: Gewicht im Klang, ab 1.5 mit den schweren Ketten */
 export const KETTEN: Partial<Record<Kind, number>> = { panzer: 1, haubitze: 0.9, jaeger: 1, flak: 0.8, sprenger: 0.35, bauwagen: 0.8, bastion: 2, belagerer: 1.7, bohrer: 1.8, schlacke: 1.5 };
@@ -35,7 +35,7 @@ const TURM: Partial<Record<Kind, number>> = { panzer: 1, bastion: 1.5, flak: 0.9
 /** Schwere Rohre fahren vor dem ersten Schuss hoch */
 const ROHR: Partial<Record<Kind, 1>> = { haubitze: 1, belagerer: 1, werfer: 1, moerser: 1 };
 /** Wer hier steht, wechselt im Gefecht hörbar das Magazin */
-const MAGAZIN: Partial<Record<Kind, 1>> = { schuetzen: 1, sturm: 1, saboteure: 1, scharf: 1, soeldner: 1, elite: 1 };
+const MAGAZIN: Partial<Record<Kind, 1>> = { schuetzen: 1, sturm: 1, saboteure: 1, scharf: 1, soeldner: 1, elite: 1, kumpel: 1, schuetzin: 1, sprengmeister: 1 };
 
 const abstand = (linie: readonly Vec2[], x: number, z: number): number => {
   let best = Infinity;

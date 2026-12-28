@@ -1,7 +1,8 @@
-import { AUSBAU, BUILDINGS, KAPER_HP, KAPER_ZEIT, kaperbar, FACTIONS, POWERS, TECH_COST, UNITS, boostOf, SEATS, buildsKind, costOf, defOf, isSuper, isUnitKind, liftOf, isSonderbau, madeAt, unitsOf, type Werk } from '../shared/data';
+import { powerPreis, powerUmkreis, vorteilBoost, vorteilPreis, vorteilSperre } from '../shared/vorteile';
+import { AUSBAU, BUILDINGS, KAPER_HP, KAPER_ZEIT, kaperbar, FACTIONS, POWERS, TECH_COST, UNITS, boostOf, SEATS, buildsKind, costOf, defOf, isSuper, isUnitKind, liftOf, isJet, isSonderbau, madeAt, unitsOf, type Werk } from '../shared/data';
 import { missionById } from '../campaign/missions';
 import { heightAt, tileIndex } from '../shared/terrain';
-import type { Funk, BuildingKind, Command, Entity, FactionId, House, Kind, PowerId, ResourcePoint, SaltNode, Side, TechId, UIContext, UnitKind, Vec2, Wreck } from '../shared/types';
+import type { Funk, BuildingKind, Command, Entity, FactionId, House, Kind, PowerId, ResourcePoint, SaltNode, Side, TechId, VorteilId, UIContext, UnitKind, Vec2, Wreck } from '../shared/types';
 import type { Cam } from './camera';
 import { clamp, mmss, vibrate } from './dom';
 import { bekannt } from './umwelt';
@@ -16,8 +17,13 @@ export const armed = (e: Entity): boolean => !!UNITS[e.kind as UnitKind]?.weapon
 export const foot = (e: Entity): boolean => !e.isBuilding && UNITS[e.kind as UnitKind].armor === 'trupp';
 export const mender = (e: Entity): boolean => !!UNITS[e.kind as UnitKind]?.repair;
 /** übernimmt schwer beschädigte Fahrzeuge */
-export const kaperer = (e: Entity): boolean => e.kind in KAPER_ZEIT;
-/** nur sie erobern Gebäude und bergen */
+export const kaperer = (e: Entity): boolean => e.kind in KAPER_ZEIT || e.kind === 'agentin';
+/** legt auch heile Fahrzeuge lahm */
+const agentin = (e: Entity): boolean => e.kind === 'agentin';
+/** Kann diese Besatzung das Fahrzeug übernehmen und besser machen? Wie umsteigen() in der Simulation. */
+const steigtUm = (u: Entity, t: Entity): boolean => u.kind === 'besatzung' && !t.isBuilding && !foot(t) && !!UNITS[t.kind as UnitKind].weapon && t.kind !== 'sprenger' && t.rank < u.rank && !(t.alt && isJet(t.kind));
+/** erobern Gebäude: Pioniere aus der Nähe, die Agentin aus der Ferne. Bergen und an Missionsorten arbeiten können nur Pioniere. */
+export const eroberer = (e: Entity): boolean => e.kind === 'pioniere' || e.kind === 'agentin';
 export const pionier = (e: Entity): boolean => e.kind === 'pioniere';
 export const damaged = (e: Entity): boolean => e.side === ich && e.kind !== 'haus' && e.progress >= 1 && e.hp < e.maxHp - 0.5;
 /** Baufahrzeug */
@@ -28,7 +34,7 @@ export const support = (e: Entity): boolean => !e.isBuilding && !armed(e) && e.k
 const ESCORT = 18;
 const escortAt = (e: Entity): number => { const j = UNITS[e.kind as UnitKind].jam; return j ? j - 3 : ESCORT; };
 /** Farbe der Zielvorschau */
-const AIM_COLOR: Partial<Record<PowerId, string>> = { aufklaerung: '#6bcfba', versorgung: '#9fdc8c', trommelfeuer: '#ff7a57', bergung: '#d9a066', funkstoerung: '#f0b549', steinschlag: '#ff9d3c', grubenbruch: '#ff7a3c', frachtschwarm: '#d58cff' };
+const AIM_COLOR: Partial<Record<PowerId, string>> = { aufklaerung: '#6bcfba', absetzung: '#5cf0d8', minensperre: '#ffc83c', ausbruch: '#ff9440', grubengas: '#a4f03c', tiefflug: '#d58cff', kurzschluss: '#7cc0ff', versorgung: '#9fdc8c', trommelfeuer: '#ff7a57', bergung: '#d9a066', funkstoerung: '#f0b549', steinschlag: '#ff9d3c', grubenbruch: '#ff7a3c', frachtschwarm: '#d58cff' };
 export interface Aim { x: number; z: number; r: number; color: string; heading?: number }
 type Held = { kind: BuildingKind; x: number; z: number; ok: boolean; dir: number };
 
@@ -60,7 +66,7 @@ export class Controller {
   get state() { return this.ctx.game.state; }
   get faction(): FactionId { return this.state.factions[ich]; }
   /** Preis für das eigene Volk */
-  cost(k: Kind): number { return isUnitKind(k) ? costOf(this.faction, k, this.state.players[ich].rabatt, this.state.chefs[ich]) : BUILDINGS[k].cost; }
+  cost(k: Kind): number { return isUnitKind(k) ? costOf(this.faction, k, this.state.players[ich].rabatt, this.state.chefs[ich], vorteilPreis(this.state.players[ich].vorteile, k)) : BUILDINGS[k].cost; }
   /** Einheiten, die es in dieser Partie geben kann: erst die des Volks, in Missionen dahinter nur dort erlaubte */
   roster(): UnitKind[] {
     const own = this.ownUnits(), m = this.state.mission;
@@ -376,7 +382,7 @@ export class Controller {
     const patient = this.patient(p, sx, sy), menders = patient ? us.filter(e => mender(e) && e.id !== patient.id) : [];
     const am = this.mode === 'attack' && fighters.length > 0;
     if (this.canCapture(p) && !am) {
-      const t = p.enemy!, crew = us.filter(t.isBuilding ? pionier : kaperer);
+      const t = p.enemy!, crew = us.filter(t.isBuilding ? eroberer : kaperer);
       if (this.send({ type: 'capture', ids: ids(crew), targetId: t.id })) this.ordered(t, 'repair', 'erobern');
       const rest = t.schutz ? us.filter(e => !crew.includes(e)) : [];
       if (rest.length && this.mode === 'normal') this.send({ type: 'move', ids: ids(rest), to: { x: t.x, z: t.z } });
@@ -404,7 +410,7 @@ export class Controller {
     const host = this.host(p), house = !p.enemy && !host && !am && us.some(foot) ? p.house : null;
     if (house && this.settle(house, us)) return true;
     if (this.mode === 'enter' || (host && !am && !(patient && menders.length))) {
-      if (!host) { this.fail('Trupps können nur in Transport-Lkw und Gebäude, und nur solange Platz ist.'); return true; }
+      if (!host) { this.fail('Trupps können nur in Transportfahrzeuge und Gebäude, und nur solange Platz ist.'); return true; }
       if (this.send({ type: 'enter', ids: ids(us.filter(foot)), targetId: host.id })) this.ordered(host, 'move');
       if (this.mode === 'enter') { this.mode = 'normal'; this.changed(); }
       return true;
@@ -513,7 +519,7 @@ export class Controller {
   }
   /** Eigener Transport-Lkw, eigenes Fluggerät oder Gebäude unter dem Zeiger, in dem noch Platz für die gewählten Trupps ist */
   host(p: Pick): Entity | null {
-    const t = [p.own, p.ownB].find(e => e && e.progress >= 1 && e.seats > e.aboard) ?? null;
+    const t = [p.own, p.ownB].find(e => e && e.progress >= 1 && e.seats > e.aboard) ?? (p.own && this.units().some(e => steigtUm(e, p.own!)) ? p.own : null);
     return t && !p.enemy && this.units().some(e => foot(e) && e.id !== t.id) ? t : null;
   }
   /** Haus unter dem Zeiger, das die gewählten Trupps besetzen können */
@@ -528,10 +534,10 @@ export class Controller {
   canCapture(p: Pick): boolean {
     const t = p.enemy, us = this.units(), knopf = this.mode === 'repair';
     if (!t) return false;
-    if (t.schutz) return t.beute && t.progress >= 1 && us.some(pionier);
+    if (t.schutz) return t.beute && t.progress >= 1 && us.some(eroberer);
     if (!knopf && us.some(armed)) return false;
-    if (t.isBuilding) return t.kind !== 'haus' && t.progress >= 1 && us.some(pionier);
-    return kaperbar(t.kind) && us.some(kaperer) && (knopf || t.hp <= t.maxHp * KAPER_HP);
+    if (t.isBuilding) return t.kind !== 'haus' && t.kind !== 'minen' && t.progress >= 1 && us.some(eroberer);
+    return kaperbar(t.kind) && us.some(kaperer) && (knopf || t.hp <= t.maxHp * KAPER_HP || us.some(agentin));
   }
   /** Nur Pioniere gewählt und das Ziel ist beschädigt: Antippen repariert, statt neu zu wählen */
   wantsRepair(p: Pick): boolean {
@@ -594,9 +600,17 @@ export class Controller {
 
   // ---- Kommandofähigkeiten -------------------------------------------------
   power(id: PowerId) { return this.state.players[ich].powers.find(p => p.id === id); }
+  /** Preis einer Fähigkeit, Generalspunkte können ihn senken */
+  powerCost(id: PowerId): number { return powerPreis(this.state.players[ich].vorteile, id, POWERS[id].cost); }
+  /** Generalspunkt für diesen Vorteil ausgeben */
+  nimm(id: VorteilId): void {
+    const why = this.whyNotVorteil(id); if (why) { this.fail(why); return; }
+    if (this.send({ type: 'vorteil', id })) this.changed();
+  }
+  whyNotVorteil(id: VorteilId): string { const p = this.state.players[ich]; return p.rang ? vorteilSperre(p, this.faction, this.state.chefs[ich], id) ?? '' : 'Generalspunkte gibt es nur im Gefecht.'; }
   /** Warum die Fähigkeit gerade nicht geht; leer, wenn sie bereit ist */
   whyNotPower(id: PowerId): string {
-    const p = this.power(id), miss = POWERS[id].cost - this.state.players[ich].salt, lage = BUILDINGS.lage.name;
+    const p = this.power(id), miss = this.powerCost(id) - this.state.players[ich].salt, lage = BUILDINGS.lage.name;
     if (!p) return 'Dein Volk hat diese Fähigkeit nicht.';
     if (isSuper(id)) {
       const site = BUILDINGS[POWERS[id].site!].name;
@@ -611,7 +625,7 @@ export class Controller {
   /** Fähigkeit auslösen oder, wenn sie ein Gebiet braucht, das Ziel wählen lassen */
   usePower(id: PowerId): void {
     if (this.aiming === id) { this.cancelPlacing(); return; }
-    const why = this.whyNotPower(id), r = POWERS[id].r * (isSuper(id) ? 1 : boostOf('versorgung', this.state.players[ich].tech.versorgung, this.faction, this.state.chefs[ich]).area);
+    const why = this.whyNotPower(id), r = POWERS[id].r * (isSuper(id) ? 1 : boostOf('versorgung', this.state.players[ich].tech.versorgung, this.faction, this.state.chefs[ich], vorteilBoost(this.state.players[ich].vorteile, 'versorgung')).area * powerUmkreis(this.state.players[ich].vorteile, id));
     if (why) { this.fail(why); return; }
     if (!r) { if (this.send({ type: 'power', power: id })) this.fired(id); return; }
     this.view.ghost = null; this.mode = 'normal'; this.sticky = false;

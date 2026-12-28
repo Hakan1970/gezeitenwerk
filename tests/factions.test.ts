@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDINGS, FACTIONS, POWERS, STEALTH_SIGHT, UNITS, costOf } from '../src/shared/data';
+import { HELDEN, BUILDINGS, FACTIONS, POWERS, STEALTH_SIGHT, UNITS, costOf } from '../src/shared/data';
 import type { FactionId, PowerId, UnitKind } from '../src/shared/types';
 import type { Ent, World } from '../src/sim/world';
 import { CHAPTERS } from '../src/campaign/missions';
@@ -316,8 +316,8 @@ describe('Computer spielt jedes Volk', () => {
     }
     for (const [s, f] of [a, b].entries()) {
       for (const k of built[s]!) expect(FACTIONS[f].units).toContain(k);
-      // Rüstwagen, Söldner und Sonderfahrzeuge kommen nur, wenn die Lage passt; Flugzeuge kommen spät und Flugabwehr nur als Antwort darauf, das prüft luft.test.ts; Lkw und Elitetrupps sind selten, das prüft kapern.test.ts
-      const boden = FACTIONS[f].units.filter((k) => UNITS[k].armor !== 'luft' && k !== 'flak' && k !== 'lkw' && k !== 'elite');
+      // Rüstwagen, Söldner und Sonderfahrzeuge kommen nur, wenn die Lage passt; Flugzeuge kommen spät und Flugabwehr nur als Antwort darauf, das prüft luft.test.ts; Lkw, Elitetrupps und Helden sind selten, das prüfen kapern.test.ts und helden.test.ts
+      const boden = FACTIONS[f].units.filter((k) => UNITS[k].armor !== 'luft' && k !== 'flak' && k !== 'lkw' && k !== 'elite' && k !== HELDEN[f]);
       expect(boden.filter((k) => built[s]!.has(k)).length).toBeGreaterThanOrEqual(boden.length - 7);
       expect(FACTIONS[f].powers.some((p) => powers.has(p))).toBe(true);
     }

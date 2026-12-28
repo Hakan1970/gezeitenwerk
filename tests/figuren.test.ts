@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { Army } from '../src/render/army';
 import { Modelle } from '../src/render/modelle';
-import { UNITS } from '../src/shared/data';
+import { HELDEN, UNITS } from '../src/shared/data';
 import type { UnitKind, ViewState } from '../src/shared/types';
 import { World } from '../src/sim/world';
 
@@ -26,12 +26,15 @@ function figuren(kind: UnitKind, tier: number, hidden: boolean): { x: number; z:
   return gezeichnet;
 }
 
+/** Helden und der Frachtmakler sind allein unterwegs */
+const EINZELN: UnitKind[] = [...Object.values(HELDEN), 'makler'];
+
 describe('Soldaten stehen dort, wo ihr Trupp steht', () => {
   const trupps = (Object.keys(UNITS) as UnitKind[]).filter((k) => UNITS[k].armor === 'trupp');
   for (const kind of trupps) it(UNITS[kind].name, () => {
     for (const tier of [0, 1, 2, 3, 4]) for (const hidden of [false, true]) {
       const l = figuren(kind, tier, hidden);
-      expect(l.length, `Stufe ${tier}`).toBeGreaterThan(1);
+      expect(l.length, `Stufe ${tier}`).toBeGreaterThan(EINZELN.includes(kind) ? 0 : 1);
       for (const f of l) expect(Math.hypot(f.x - e.x, f.z - e.z), `Stufe ${tier}`).toBeLessThan(3);
     }
   });

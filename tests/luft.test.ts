@@ -200,7 +200,7 @@ describe('Computer in der Luft', () => {
     run(w, 240);
     // drei Hubschrauber zeigen sich kurz über der Basis des Computers
     const hs = [0, 1, 2].map((i) => { const h = w.addUnit('heli', 0, w.starts[1].x - 20, w.starts[1].z - 20 + i * 5); h.maxHp = h.hp = 1e6; h.weapon = { ...h.weapon!, damage: 0.01 }; return h; });
-    const note = (): void => { for (const e of w.drainEvents()) if ((e.type === 'trained' || e.type === 'built') && e.side === 1) hit.add(e.kind); else if (e.type === 'shot' && (e.kind === 'jet' || e.kind === 'raketer')) hit.add('angriff'); };
+    const note = (): void => { for (const e of w.drainEvents()) if ((e.type === 'trained' || e.type === 'built') && e.side === 1) hit.add(e.kind); else if (e.type === 'shot' && (e.kind === 'jet' || e.kind === 'raketer' || e.kind === 'kraehe')) hit.add('angriff'); };
     run(w, 150, note);
     for (const h of hs) w.kill(h, null);
     run(w, 1000, note);
