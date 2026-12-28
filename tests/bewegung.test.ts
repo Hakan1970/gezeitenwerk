@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BETRIEB, DAUER, KETTEN, SCHRITTE, bodenVon, createBewegung } from '../src/render/bewegung';
+import { BETRIEB, DAUER, KETTEN, QUIETSCH, SCHRITTE, bodenVon, createBewegung } from '../src/render/bewegung';
 import { MOTOR } from '../src/render/sound';
 import LISTE from '../src/render/ton/bewegung.json';
 import { BUILDINGS, UNITS } from '../src/shared/data';
@@ -11,7 +11,7 @@ describe('Geräusche der Bewegungen', () => {
   it('legt die Aufnahmen ohne Überlappung hintereinander', () => {
     let ende = 0;
     for (const [n, [von, laenge]] of Object.entries(LISTE) as [string, [number, number]][]) { expect(von, n).toBeGreaterThanOrEqual(ende); expect(laenge, n).toBeGreaterThan(0.1); expect(laenge, n).toBeLessThan(9); ende = von + laenge; }
-    for (const n of [...Object.keys(DAUER), ...Object.values(SCHRITTE).flat()]) expect(LISTE).toHaveProperty(n);
+    for (const n of [...Object.keys(DAUER), ...Object.values(SCHRITTE).flat(), ...QUIETSCH]) expect(LISTE).toHaveProperty(n);
   });
   it('lässt genau die Fahrzeuge ohne Räder auf Ketten rasseln', () => {
     for (const k of Object.keys(UNITS) as UnitKind[]) expect(!!KETTEN[k], k).toBe(UNITS[k].armor === 'fahrzeug' && !MOTOR[k]);
@@ -54,6 +54,12 @@ describe('Bewegungen im Spiel', () => {
     b.takt(8, 0.5); expect(b.gespielt).toEqual(['anfahrkette']); expect(b.laut('kettenlauf')).toBeGreaterThan(0.03);
     b.takt(1, 0, false); expect(b.laut('kettenlauf')).toBe(0);
     b.takt(1, 0.5); b.takt(2); expect(b.gespielt).toEqual(['anfahrkette', 'haltkette']); expect(b.laut('kettenlauf')).toBe(0);
+  });
+  it('lässt Ketten beim Fahren immer wieder quietschen, in Kurven öfter', async () => {
+    const zahl = async (kurve: number, kind = 'panzer') => { const b = await buehne(); b.e.kind = kind; for (let i = 0; i < 150; i++) { b.e.heading += kurve; b.takt(1, i % 40 < 20 ? 0.6 : -0.6); } return b.gespielt.filter(x => (QUIETSCH as string[]).includes(x)).length; };
+    const gerade = await zahl(0), kurven = await zahl(0.2);
+    expect(gerade).toBeGreaterThanOrEqual(4); expect(gerade).toBeLessThanOrEqual(10); expect(kurven).toBeGreaterThan(gerade);
+    expect(await zahl(0.2, 'laster')).toBe(0);
   });
   it('lässt Trupps im Takt ihrer Beine laufen', async () => {
     const b = await buehne(); b.e.kind = 'schuetzen'; b.takt(10, 1.1);

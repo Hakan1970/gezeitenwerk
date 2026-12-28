@@ -27,6 +27,8 @@ export const BETRIEB: Partial<Record<BuildingKind, { n: Dauer; arbeit?: true; r?
 };
 /** Fahrzeuge auf Ketten: Gewicht im Klang, ab 1.5 mit den schweren Ketten */
 export const KETTEN: Partial<Record<Kind, number>> = { panzer: 1, haubitze: 0.9, jaeger: 1, flak: 0.8, sprenger: 0.35, bauwagen: 0.8, bastion: 2, belagerer: 1.7, bohrer: 1.8, schlacke: 1.5 };
+/** Trockener Stahl auf Stahl: so quietschen fahrende Ketten, reihum gespielt */
+export const QUIETSCH: Klang[] = ['quietsch1', 'quietsch4', 'quietsch2', 'quietsch5', 'quietsch3'];
 /** Drehbare Türme mit ihrem Gewicht im Klang */
 const TURM: Partial<Record<Kind, number>> = { panzer: 1, bastion: 1.5, flak: 0.9, flakburg: 1.2, geleit: 0.6, werfer: 0.8, turm: 1.3 };
 /** Schwere Rohre fahren vor dem ersten Schuss hoch */
@@ -55,7 +57,7 @@ const wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 const TRITT = 2.45 / 2;
 const STIMMEN = 14, SCHRITTE_ZUGLEICH = 4;
 
-interface Spur { x: number; z: number; blick: number; weg: number; steht: number; faehrt: number; ziel: boolean; bord: number; oben: boolean; stufe: number; naechst: number }
+interface Spur { x: number; z: number; blick: number; rumpf: number; weg: number; steht: number; faehrt: number; ziel: boolean; bord: number; oben: boolean; stufe: number; naechst: number }
 
 export interface Bewegung {
   /** etwa fünfmal je Sekunde; laeuft = false, solange die Spielzeit steht */
@@ -68,7 +70,7 @@ export interface Bewegung {
  * Liest nur den Spielstand. Eigene Stimmen, damit im Gefecht kein Schuss ausfällt. Die Aufnahmen lädt erst die erste Partie.
  */
 export function createBewegung(c: AudioContext, out: AudioNode): Bewegung {
-  let puffer: AudioBuffer | null = null, laedt = false, gesperrt = 0, stimmen = 0, tritt = 0;
+  let puffer: AudioBuffer | null = null, laedt = false, gesperrt = 0, stimmen = 0, tritt = 0, quietsch = 0;
   let welt: GameState | null = null, spuren = new Map<number, Spur>(), alt = 0, strom: boolean | null = null;
   const zuletzt = new Map<string, number>();
   interface Lauf { s: AudioBufferSourceNode; g: GainNode; p: StereoPannerNode | null; still: number }
@@ -125,10 +127,10 @@ export function createBewegung(c: AudioContext, out: AudioNode): Bewegung {
         for (const e of s.entities.values()) {
           da.add(e.id);
           let v = spuren.get(e.id); const neu = !v;
-          if (!v) { v = { x: e.x, z: e.z, blick: 0, weg: Math.random() * TRITT, steht: 9, faehrt: 0, ziel: e.targetId !== null, bord: e.aboard, oben: e.alt > 0, stufe: 0, naechst: t + 2 + Math.random() * 6 }; spuren.set(e.id, v); }
-          const weg = Math.hypot(e.x - v.x, e.z - v.z), war = { steht: v.steht, faehrt: v.faehrt, bord: v.bord, ziel: v.ziel, oben: v.oben, stufe: v.stufe }, blick = wrap(e.aim - e.heading), dreh = Math.abs(wrap(blick - v.blick)) / dt;
+          if (!v) { v = { x: e.x, z: e.z, blick: 0, rumpf: e.heading, weg: Math.random() * TRITT, steht: 9, faehrt: 0, ziel: e.targetId !== null, bord: e.aboard, oben: e.alt > 0, stufe: 0, naechst: t + 2 + Math.random() * 6 }; spuren.set(e.id, v); }
+          const weg = Math.hypot(e.x - v.x, e.z - v.z), war = { steht: v.steht, faehrt: v.faehrt, bord: v.bord, ziel: v.ziel, oben: v.oben, stufe: v.stufe }, blick = wrap(e.aim - e.heading), dreh = Math.abs(wrap(blick - v.blick)) / dt, kurve = Math.abs(wrap(e.heading - v.rumpf)) / dt;
           const faehrt = weg / dt > 0.4; if (faehrt) { v.faehrt += dt; v.steht = 0; } else { v.steht += dt; v.faehrt = 0; }
-          v.x = e.x; v.z = e.z; v.blick = blick; v.ziel = e.targetId !== null; v.bord = e.aboard; v.oben = e.alt > 0; v.stufe = Math.floor(e.progress * 5);
+          v.x = e.x; v.z = e.z; v.blick = blick; v.rumpf = e.heading; v.ziel = e.targetId !== null; v.bord = e.aboard; v.oben = e.alt > 0; v.stufe = Math.floor(e.progress * 5);
           const k = e.side === gegner && e.hidden ? 0 : nahe(e.x, e.z, s, cam);
           if (neu || !k) continue;
           const pan = seite(e.x, cam), l = k * zoom;
@@ -154,7 +156,13 @@ export function createBewegung(c: AudioContext, out: AudioNode): Bewegung {
           const kette = KETTEN[e.kind];
           if (faehrt) {
             if (kette) dazu(kette >= 1.5 ? 'kettenschwer' : 'kettenlauf', k * kette, pan, Math.min(0.75 + weg / dt / 24, 1.25));
-            if (war.steht > 0.8 && frei(kette ? 'los' : 'losrad', 0.45)) spiele(kette ? 'anfahrkette' : 'anfahrrad', (kette ? 0.24 : 0.17) * l, pan, (kette && kette >= 1.5 ? 0.82 : 0.95) + Math.random() * 0.1);
+            // Ketten quietschen beim Fahren immer wieder, in Kurven sofort und lauter; schwere tiefer
+            if (kette && kette >= 0.5 && (t > v.naechst || (kurve > 0.5 && t > v.naechst - 2.5)) && frei('quietsch', 0.7)) {
+              v.naechst = t + 3 + Math.random() * 3.5;
+              spiele(QUIETSCH[quietsch++ % QUIETSCH.length]!, (kurve > 0.5 ? 0.15 : 0.11) * (0.8 + Math.random() * 0.4) * l, pan, (kette >= 1.5 ? 0.76 : 0.94) + Math.random() * 0.14);
+            }
+            if (kette && war.steht > 0.8) v.naechst = t + 2.2 + Math.random() * 1.5; // das Anfahren quietscht selbst schon
+            if (war.steht > 0.8 && frei(kette ? 'los' : 'losrad', 0.45)) spiele(kette ? 'anfahrkette' : 'anfahrrad', (kette ? 0.18 : 0.17) * l, pan, (kette && kette >= 1.5 ? 0.82 : 0.95) + Math.random() * 0.1);
           } else {
             if (war.faehrt > 1 && frei(kette ? 'halt' : 'haltrad', 0.45)) spiele(kette ? 'haltkette' : 'haltrad', (kette ? 0.17 : 0.12) * l, pan, (kette && kette >= 1.5 ? 0.82 : 0.95) + Math.random() * 0.1);
             if (ROHR[e.kind] && v.ziel && !war.ziel && frei('rohr', 0.8)) spiele('rohr', 0.17 * l, pan, e.kind === 'moerser' ? 1.15 : e.kind === 'belagerer' ? 0.85 : 1);
@@ -167,7 +175,7 @@ export function createBewegung(c: AudioContext, out: AudioNode): Bewegung {
         laeufer.sort((a, b) => b.k - a.k);
         for (const { e, k, n } of laeufer.slice(0, SCHRITTE_ZUGLEICH)) {
           const liste = SCHRITTE[bodenVon(s, e.x, e.z)], tritte = Math.min(n, 2);
-          for (let i = 0; i < tritte; i++) spiele(liste[tritt++ % liste.length]!, (0.13 + Math.random() * 0.05) * k * zoom, seite(e.x, cam), 0.9 + Math.random() * 0.2, (i + Math.random() * 0.5) * (0.2 / tritte));
+          for (let i = 0; i < tritte; i++) spiele(liste[tritt++ % liste.length]!, (0.11 + Math.random() * 0.05) * k * zoom, seite(e.x, cam), 0.9 + Math.random() * 0.2, (i + Math.random() * 0.5) * (0.2 / tritte));
         }
         for (const z of s.zuege) {
           if (Math.abs(z.s - z.ps) < 0.005) continue;

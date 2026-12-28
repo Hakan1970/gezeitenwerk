@@ -310,12 +310,6 @@ export function createSound(): Sound {
     const f = kind === 'bastion' ? 34 : kind === 'panzer' || kind === 'haubitze' || kind === 'jaeger' ? 42 : kind === 'drohne' ? 110 : 58;
     tone(v, 'sawtooth', f * j, f * 1.75 * j, 0, 0.3, 0.55, 0.05); tone(v, 'sawtooth', f * 1.75 * j, f * j, 0.26, 0.36, 0.4, 0.04); hiss(v, 'lowpass', 420, 240, 0.6, 0, 0.6, 0.6, 0.08);
   };
-  /** Ketten quietschen beim Fahren */
-  const quietschen = (k: number) => {
-    const v = klein('kette', 1.6 + Math.random() * 3.5, 0.035 * k, Math.random() - 0.5, 1.2); if (!v || ton?.spiele('quietschen', v, 0.9 + Math.random() * 0.2)) return;
-    const f = 1050 + Math.random() * 500; for (let i = 0; i < 3; i++) tone(v, 'triangle', f * (1 + i * 0.05), f * (1.12 + i * 0.05), i * 0.2, 0.15, 0.6, 0.04);
-  };
-
   /** Propeller der Spähdrohne: dünnes, leicht schwebendes Surren */
   const surren = (g: number, pan: number) => {
     if (lauf.drohne) return;
@@ -441,7 +435,6 @@ export function createSound(): Sound {
       for (const f of world.fires) { const dx = f.x - view.x, k = 1 - Math.hypot(dx, f.z - view.z) / reach; if (k > heiss && world.fog[tileIndex(world.map, f.x, f.z)] === 2) { heiss = k; seite = dx / view.dist; } }
       viel.feuer = heiss * 2; if (heiss > 0) lodern(heiss, Math.min(Math.max(seite, -0.8), 0.8));
       seenTick = world.tick;
-      if (viel.ketten > 0.3) quietschen(Math.min(viel.ketten, 1));
     }
     const nah = view ? Math.min(1.25 - view.dist / 100, 1) : 0;
     const t = ac.currentTime;

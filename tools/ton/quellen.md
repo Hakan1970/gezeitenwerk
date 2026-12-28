@@ -14,7 +14,7 @@ Solange die Datei lädt, springen künstliche Klänge aus `src/render/sound.ts` 
 
 ## Bewegungen
 
-Schritte je Boden, Ketten, Turmdrehen, Anfahren und Bremsen, Laden, laufende Gebäude, Stromausfall, Lawine und Zug (`bewegung.mp3`) sind mit [ElevenLabs](https://elevenlabs.io) erzeugt (Modell `eleven_text_to_sound_v3`, Dezember 2026, bezahlter Monat), je Klang drei bis vier Versuche. Die Zahlen in `SCHRITTE`, `BEWEGUNG` und `BEWEGT` in `bauen.py` nennen den gewählten Versuch. Einzelne Tritte schneidet `bauen.py` aus einer Laufaufnahme. Wie laut etwas im Spiel ist und wann es klingt, steht in `src/render/bewegung.ts`. Die Datei lädt erst mit der ersten Partie.
+Schritte je Boden, Ketten, Turmdrehen, Anfahren und Bremsen, Laden, laufende Gebäude, Stromausfall, Lawine und Zug (`bewegung.mp3`) sind mit [ElevenLabs](https://elevenlabs.io) erzeugt (Modell `eleven_text_to_sound_v3`, Dezember 2026, bezahlter Monat), je Klang drei bis vier Versuche. Die Zahlen in `SCHRITTE`, `BEWEGUNG` und `BEWEGT` in `bauen.py` nennen den gewählten Versuch. Einzelne Tritte schneidet `bauen.py` aus einer Laufaufnahme. Die laufenden Ketten setzt `kette()` Schlag für Schlag aus einzelnen Aufnahmen von Stahl auf Stahl zusammen, darunter liegt das Grollen; das Quietschen (`quietsch1` bis `quietsch5`) spielt das Spiel je Fahrzeug dazu. `HELL` nimmt dumpfen Aufnahmen den Mulm. Wie laut etwas im Spiel ist und wann es klingt, steht in `src/render/bewegung.ts`. Die Datei lädt erst mit der ersten Partie.
 
 ## Umgebung
 

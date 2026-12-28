@@ -10,11 +10,11 @@ page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => (m.type() === 'error' || /Bewegung nicht/.test(m.text())) && errors.push(m.text()));
 const check = (name, ok, info = '') => { console.log(ok ? 'ok  ' : 'FEHLT', name, info); if (!ok) errors.push(name); };
 await page.addInitScript((liste) => {
-  const log = window.__bw = { gespielt: [], schleifen: {} }, s0 = AudioBufferSourceNode.prototype.start, v0 = AudioNode.prototype.connect, e0 = AudioBufferSourceNode.prototype.stop;
+  const log = window.__bw = { gespielt: [], schleifen: {} }, s0 = AudioBufferSourceNode.prototype.start, v0 = AudioNode.prototype.connect, ende = Math.max(...Object.values(liste).map(([a, l]) => a + l)), e0 = AudioBufferSourceNode.prototype.stop;
   AudioNode.prototype.connect = function (z, ...r) { if (z instanceof AudioNode) this.__z = z; return v0.call(this, z, ...r); };
   AudioBufferSourceNode.prototype.start = function (t, von, dauer) {
     const n = Object.keys(liste).find((k) => (this.loop ? liste[k][0] === this.loopStart && Math.abs(this.loopEnd - this.loopStart - liste[k][1]) < 1e-6 : liste[k][0] === von && liste[k][1] === dauer));
-    if (n && this.loop) log.schleifen[this.__n = n] = this.__z.gain; else if (n && this.buffer.duration < 115) log.gespielt.push(n);
+    if (n && this.loop) log.schleifen[this.__n = n] = this.__z.gain; else if (n && Math.abs(this.buffer.duration - ende) < 0.6) log.gespielt.push(n);
     return s0.apply(this, arguments);
   };
   AudioBufferSourceNode.prototype.stop = function (...r) { if (this.__n) delete log.schleifen[this.__n]; return e0.apply(this, r); };
@@ -41,6 +41,10 @@ const da = await page.evaluate(() => [...window.__gw.game.state.entities.values(
 console.log('am Start', da.join(' '));
 const kette = await hoere(fahre, 2500, 'bauwagen');
 check('Baufahrzeug fährt auf Ketten an', kette.einzeln.includes('anfahrkette') && kette.dauer.kettenlauf > 0.02, JSON.stringify(kette));
+// die Fahrt ist kurz: für das Quietschen mehrmals quer schicken
+let quietscht = false;
+for (let i = 0; i < 6 && !quietscht; i++) quietscht = (await hoere((i) => { const g = window.__gw.game, e = [...g.state.entities.values()].find((x) => x.side === 0 && x.kind === 'bauwagen'), c = window.__gw.renderer.camera; c.x = e.x; c.z = e.z; g.command(0, { type: 'move', ids: [e.id], to: { x: e.x + (i % 2 ? 9 : -9), z: e.z + (i % 3 ? 9 : -9) } }); }, 1800, i)).einzeln.some((n) => /^quietsch\d/.test(n));
+check('Ketten quietschen', quietscht);
 const halt = await hoere(() => {}, 5000);
 check('… und hält', halt.einzeln.includes('haltkette') && !halt.dauer.kettenlauf, JSON.stringify(halt));
 if (da.includes('schuetzen')) { const l = await hoere(fahre, 2500, 'schuetzen'); check('Schritte der Schützen', l.zahl >= 4 && l.einzeln.some((n) => /^(erde|stein|sand|schnee)\d/.test(n)), JSON.stringify(l)); }

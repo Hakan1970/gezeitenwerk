@@ -70,9 +70,13 @@ TIEF = 'bass=g=-6:f=110'
 RAND = 0.1  # Sekunden vor und hinter einer Schleife
 
 
-def lauf(name, versuch):
+def lauf(name, versuch, filt='', von=0.0, bis=30.0):
     """Dauerschleife. Davor steht ihr Ende, dahinter ihr Anfang: So bleibt die Naht glatt, auch wenn der Decoder alles etwas verschiebt."""
-    x, k = roh(name, versuch), int(0.4 * SR)
+    return schleife(roh(name, versuch, filt)[int(von * SR):int(bis * SR)])
+
+
+def schleife(x):
+    k = int(0.4 * SR)
     n, t = len(x) - k, np.linspace(0, 1, k)
     y = x[:n].copy()
     y[:k] = x[:k] * np.sqrt(t) + x[n:] * np.sqrt(1 - t)
@@ -97,7 +101,7 @@ EFFEKTE = {
     'einsturz': lambda: neu('einsturz', 1), 'grollen': lambda: neu('grollen', 1, weich=True), 'prasseln': lambda: neu('prasseln', 1, weich=True),
     'blech1': lambda: neu('blech', 2), 'blech2': lambda: neu('blech', 4), 'blech3': lambda: neu('blech', 1), 'abpraller': lambda: neu('abpraller', 3), 'erde1': lambda: neu('erde', 2), 'erde2': lambda: neu('erde', 4, 0.3),
     # nach dem Schuss, Soldaten, Fahrzeuge
-    'laden': lambda: neu('laden', 1), 'huelse1': lambda: neu('huelse', 1), 'huelse2': lambda: neu('huelse', 3), 'fall': lambda: neu('fall', 2), 'quietschen': lambda: neu('quietschen', 1, weich=True), 'tor': lambda: neu('tor', 1, weich=True),
+    'laden': lambda: neu('laden', 1), 'huelse1': lambda: neu('huelse', 1), 'huelse2': lambda: neu('huelse', 3), 'fall': lambda: neu('fall', 2), 'tor': lambda: neu('tor', 1, weich=True),
     # Bauen, Reparieren, Bergen
     'beginn': lambda: neu('beginn', 1), 'hydraulik': lambda: neu('hydraulik', 1, weich=True), 'schaufel': lambda: neu('schaufel', 1, weich=True), 'hammer': lambda: neu('hammer', 3), 'schweissen': lambda: neu('schweissen', 3, weich=True),
     'reparatur': lambda: neu('reparatur', 2), 'geborgen': lambda: neu('geborgen', 2), 'salz': lambda: neu('salz', 1, weich=True),
@@ -109,7 +113,7 @@ EFFEKTE = {
     'funk': lambda: neu('piep', 1, 0.4), 'alarm': lambda: neu('alarm', 1), 'fertig': lambda: neu('fertig', 1), 'einheit': lambda: neu('einheit', 1), 'erobert': lambda: neu('erobert', 1),
     'forschung': lambda: neu('forschung', 1), 'ziel': lambda: neu('ziel', 1), 'gescheitert': lambda: neu('gescheitert', 2),
     # Dauerschleifen
-    **{n: (lambda n=n, v=v: lauf(n, v)) for n, v in SCHLEIFEN.items()},
+    **{n: (lambda n=n, v=v: lauf(n, v, HELL if n == 'ketten' else '')) for n, v in SCHLEIFEN.items()},
 }
 
 
@@ -128,40 +132,82 @@ def sprite(datei, teile, rate, schleifen=SCHLEIFEN):
 
 
 # ---- Bewegung: Schritte, Ketten, Türme, laufende Gebäude. Wie laut etwas ist, steht in src/render/bewegung.ts ----
-def tritte(name, versuch, zahl=4):
+def tritte(name, versuch, zahl=4, filt=''):
     """schneidet aus einer Laufaufnahme die kräftigsten einzelnen Tritte, alle gleich laut"""
-    x, w = roh(name, versuch), int(0.01 * SR)
+    x, w = roh(name, versuch, filt), int(0.01 * SR)
     e = np.sqrt((x[:len(x) // w * w].reshape(-1, w) ** 2).mean(1))
     # ein Tritt beginnt, wo es nach einer leisen Stelle auf das Dreifache springt; der nächste kommt frühestens nach 0,2 s
     an = []
-    for i in range(6, len(e) - 28):
+    for i in range(6, len(e) - 34):
         if e[i:i + 3].max() > max(e[i - 5:i - 1].mean() * 3, e.max() * 0.12) and (not an or i - an[-1] > 20): an.append(i)
     an = sorted(sorted(an, key=lambda i: -e[i:i + 5].max())[:zahl])
     assert len(an) == zahl, (name, len(an))
     aus = []
     for i in an:
-        y = x[max((i - 1) * w, 0):(i + 23) * w].copy()
-        k = int(0.09 * SR); y[:32] *= np.linspace(0, 1, 32); y[-k:] *= np.linspace(1, 0, k) ** 2
+        y = x[max((i - 1) * w, 0):(i + 31) * w].copy()
+        k = int(0.12 * SR); y[:32] *= np.linspace(0, 1, 32); y[-k:] *= np.linspace(1, 0, k) ** 2
         aus.append(laut(y))
     return aus
 
 
-SCHRITTE = {'erde': 2, 'schnee': 3, 'stein': 1, 'sand': 1}
-BEWEGT = {'kettenlauf': 4, 'kettenschwer': 4, 'turmdreh': 3, 'generator': 1, 'band': 1, 'halle': 1, 'schmelze': 2, 'radar': 2, 'mast': 3, 'seilrad': 2, 'zug': 3}  # Dauerschleifen
+# nimmt den Mulm zwischen 150 und 500 Hz heraus und hebt die Höhen; für Aufnahmen, die sonst dumpf klingen
+HELL = 'equalizer=f=280:t=o:w=1.6:g=-8,treble=g=7:f=2500'
+
+
+def schlaege(name, versuch, zahl, filt=''):
+    """die kräftigsten einzelnen Schläge von Stahl auf Stahl aus einer Aufnahme"""
+    x, w = roh(name, versuch, 'highpass=f=250' + (filt and ',' + filt)), int(0.005 * SR)
+    e = np.sqrt((x[:len(x) // w * w].reshape(-1, w) ** 2).mean(1)); an = []
+    for i in sorted(range(8, len(e) - 40), key=lambda i: -e[i] / (e[i - 8:i - 2].mean() + e.max() * 0.01)):
+        if e[i] > e.max() * 0.04 and all(abs(i - j) > 25 for j in an): an.append(i)
+        if len(an) == zahl: break
+    aus = []
+    for i in an:
+        y = x[(i - 1) * w:(i + 39) * w].copy(); y[:24] *= np.linspace(0, 1, 24); y *= np.exp(-np.arange(len(y)) / SR * 14); y[-200:] *= np.linspace(1, 0, 200)
+        aus.append(y / np.sqrt((y[:int(0.03 * SR)] ** 2).mean()))
+    return aus
+
+
+def kette(schlag, takt, bett, grund=0.5):
+    """Laufende Kette: Glied für Glied schlägt Stahl auf Stahl, dazu das Grollen auf dem Boden. Alles läuft im Kreis, daher ohne Naht."""
+    n, zufall = len(bett) - int(0.4 * SR), np.random.default_rng(7); y = np.zeros(n)
+    glieder = round(n / SR * takt)
+    for i in range(glieder):
+        for links in (0, 1):  # beide Ketten, leicht gegeneinander versetzt
+            z = schlag[zufall.integers(len(schlag))]; r = zufall.uniform(0.85, 1.15) * (0.94 if links else 1)
+            z = np.interp(np.arange(0, len(z) - 1, r), np.arange(len(z)), z) * zufall.uniform(0.35, 1) * (1.4 if i % 4 == 0 else 1)
+            at = int(((i + links * 0.43 + zufall.uniform(-0.09, 0.09)) / glieder) * n) % n
+            np.add.at(y, (at + np.arange(len(z))) % n, z)
+    b = bett.copy(); k = len(b) - n; t = np.linspace(0, 1, k)
+    b[:k] = b[:k] * np.sqrt(t) + b[n:] * np.sqrt(1 - t); b = b[:n]
+    y = y / np.sqrt((y ** 2).mean()) + b / np.sqrt((b ** 2).mean()) * grund
+    y, r = laut(y.astype('f4'), 0.3), int(RAND * SR)
+    return np.concatenate([y[-r:], y, y[:r]])
+
+
+SCHRITTE = {'erde': lambda: tritte('kies', 1), 'schnee': lambda: tritte('schnee', 3, filt=HELL), 'stein': lambda: tritte('stein', 1, filt=HELL), 'sand': lambda: tritte('sandhell', 2)}
+BEWEGT = {  # Dauerschleifen
+    'kettenlauf': lambda: kette(schlaege('klirr', 1, 10) + schlaege('klirr', 2, 10), 8, roh('kettenlauf', 4, HELL), grund=0.55),
+    'kettenschwer': lambda: kette(schlaege('klirrschwer', 2, 8) + schlaege('klirrschwer', 1, 6), 5, roh('kettenschwer', 4, HELL), grund=0.8),
+    'turmdreh': lambda: lauf('turmdreh', 3), 'generator': lambda: lauf('genhell', 1), 'band': lambda: lauf('band', 1), 'halle': lambda: lauf('halle', 1), 'schmelze': lambda: lauf('schmelze', 2, HELL),
+    'radar': lambda: lauf('radar', 2), 'mast': lambda: lauf('mast', 3), 'seilrad': lambda: lauf('seilrad', 2, HELL), 'zug': lambda: lauf('zug', 3, HELL),
+}
 # Salz rieselt viel leiser, als die Klappe schlägt: anheben, sonst bleibt nur der Schlag
 RIESELN = 'acompressor=threshold=0.01:ratio=5:attack=3:release=120:makeup=6'
 BEWEGUNG = {
-    'ausruestung': lambda: neu('ausruestung', 3), 'magazin': lambda: neu('magazin', 2),
-    'anfahrkette': lambda: neu('anfahrkette', 1, weich=True, filt=TIEF), 'anfahrrad': lambda: neu('anfahrrad', 3, weich=True, filt=TIEF), 'haltkette': lambda: neu('haltkette', 2, weich=True), 'haltrad': lambda: neu('haltrad', 3, weich=True),
-    'rohr': lambda: neu('rohr', 1, weich=True), 'abbau': lambda: neu('abbau', 1, 1.8, weich=True, filt=RIESELN), 'kippen': lambda: neu('kippen', 1, weich=True, filt=RIESELN), 'luke': lambda: neu('luke', 3), 'geruest': lambda: neu('geruest', 2, weich=True),
-    'jetstart': lambda: neu('jetstart', 1, weich=True), 'aufsetzen': lambda: neu('aufsetzen', 2, weich=True), 'schirm': lambda: neu('schirm', 1, weich=True),
-    'stromaus': lambda: neu('stromaus', 3), 'stroman': lambda: neu('stroman', 1), 'lawine': lambda: neu('lawine', 2, weich=True, filt=TIEF), 'eisbruch': lambda: neu('eisbruch', 2),
+    'quietsch1': lambda: neu('quietsch', 1, 1.6, ab=0.85, weich=True), 'quietsch2': lambda: neu('quietsch', 2, 1.3, ab=1.4, weich=True), 'quietsch3': lambda: neu('quietsch', 3, 1.4, ab=1.0, weich=True),
+    'quietsch4': lambda: neu('quietsch', 4, 1.9, ab=0.6, weich=True), 'quietsch5': lambda: neu('quietschlauf', 2, 2.6, ab=2.3, weich=True, filt='highpass=f=350'),
+    'ausruestung': lambda: neu('schnallen', 1), 'magazin': lambda: neu('magazin', 2),
+    'anfahrkette': lambda: neu('ruck', 2, weich=True), 'anfahrrad': lambda: neu('anfahrrad', 3, weich=True, filt=TIEF), 'haltkette': lambda: neu('haltkette', 2, weich=True), 'haltrad': lambda: neu('haltrad', 3, weich=True),
+    'rohr': lambda: neu('rohrhell', 1, weich=True), 'abbau': lambda: neu('abbau', 1, 1.8, weich=True, filt=RIESELN), 'kippen': lambda: neu('kippen', 1, weich=True, filt=RIESELN), 'luke': lambda: neu('luke', 3, filt=HELL), 'geruest': lambda: neu('geruest', 2, weich=True),
+    'jetstart': lambda: neu('jetstart', 1, weich=True, filt=HELL), 'aufsetzen': lambda: neu('aufsetzen', 2, weich=True, filt=HELL), 'schirm': lambda: neu('schirm', 1, weich=True, filt=HELL),
+    'stromaus': lambda: neu('stromaus', 3), 'stroman': lambda: neu('stroman', 1), 'lawine': lambda: neu('lawine', 2, weich=True, filt=TIEF + ',treble=g=5:f=2500'), 'eisbruch': lambda: neu('eisbruch', 2, filt=HELL),
 }
 
 
 def bewegung():
-    teile = [(f'{n}{i + 1}', y) for n, v in SCHRITTE.items() for i, y in enumerate(tritte(n, v))]
-    teile += [(n, f()) for n, f in BEWEGUNG.items()] + [(n, lauf(n, v)) for n, v in BEWEGT.items()]
+    teile = [(f'{n}{i + 1}', y) for n, f in SCHRITTE.items() for i, y in enumerate(f())]
+    teile += [(n, f()) for n, f in BEWEGUNG.items()] + [(n, f()) for n, f in BEWEGT.items()]
     sprite('bewegung', teile, '80k', BEWEGT)
 
 
