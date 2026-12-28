@@ -48,7 +48,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
   const { root, canvas, game, renderer, sound } = ctx, st = game.state;
   root.classList.add('hud');
   const base = lookAt(ctx);
-  const cam = new Cam(renderer, st.map, base, innerWidth < innerHeight ? 56 : innerHeight < 500 ? 38 : 46);
+  const cam = new Cam(renderer, st.map, base, innerWidth < innerHeight ? 50 : innerHeight < 500 ? 33 : 42);
   const ctl = new Controller(ctx, cam);
   const map = createMinimap(ctl, cam);
   let speed = settings.speed, over: { el: HTMLElement; close(): void } | null = null, ended = false, endTimer = 0;

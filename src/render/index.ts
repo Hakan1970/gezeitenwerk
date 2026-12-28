@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MANN } from './massstab';
 import { MAX_ZOOM, MIN_ZOOM, TICK, UNITS, isUnitKind, liftOf, schneeAuf } from '../shared/data';
 import { heightAt, tileIndex } from '../shared/terrain';
 import { START, STUFEN, Takt, auto } from './takt';
@@ -216,7 +217,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
 
       fx.update(sim, army.parts.geschoss, army.parts.rakete, army.parts.truemmer, army.tints);
       // Auf dem Handy bei weitem Zoom wachsen Soldaten leicht, sonst sind die Waffen kaum zwei Pixel breit
-      army.mann = 1.14 * (1 + 0.32 * Math.min(Math.max((camera.dist * 620) / (cssH * 45) - 0.75, 0), 1));
+      army.mann = MANN * (1 + 0.4 * Math.min(Math.max((camera.dist * 620) / (cssH * 45) - 0.75, 0), 1));
       army.strich = Math.min(Math.max((camera.dist * 600) / (cssH * 40), 0.8), 1.7);
       const meter = (cssH * gl.getPixelRatio()) / (2 * Math.tan((cam3.fov * rad) / 2) * camera.dist); // Pixel je Meter
       army.fein(STUFEN[stufe]!.fein / meter);

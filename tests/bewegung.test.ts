@@ -1,3 +1,4 @@
+import { SCHRITT } from '../src/render/massstab';
 import { describe, expect, it } from 'vitest';
 import { BETRIEB, DAUER, KETTEN, QUIETSCH, SCHRITTE, bodenVon, createBewegung } from '../src/render/bewegung';
 import { MOTOR } from '../src/render/sound';
@@ -63,7 +64,7 @@ describe('Bewegungen im Spiel', () => {
   });
   it('lässt Trupps im Takt ihrer Beine laufen', async () => {
     const b = await buehne(); b.e.kind = 'schuetzen'; b.takt(10, 1.1);
-    const n = b.gespielt.filter(x => x.startsWith('erde')).length; expect(n).toBeGreaterThanOrEqual(8); expect(n).toBeLessThanOrEqual(10);
+    const n = b.gespielt.filter(x => x.startsWith('erde')).length; const soll = (10 * 1.1) / (SCHRITT / 2); expect(Math.abs(n - soll)).toBeLessThanOrEqual(1.5);
   });
   it('schweigt im Nebel des Krieges und bei getarnten Gegnern', async () => {
     const b = await buehne(); b.s.fog.fill(1); b.takt(8, 0.5); expect(b.gespielt).toEqual([]);
