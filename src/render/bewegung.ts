@@ -1,3 +1,4 @@
+import { SCHRITT } from './massstab';
 import { JETS, UNITS, isJet, isUnitKind, schneeAuf } from '../shared/data';
 import { ortAuf, zugStrecke } from '../shared/gleise';
 import { gegner, ich } from '../shared/seite';
@@ -54,7 +55,7 @@ export function bodenVon(s: Pick<GameState, 'map' | 'umwelt'>, x: number, z: num
 
 const wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 /** Schrittlänge der Laufbewegung in army.ts: ein Durchlauf sind 2,45 m und zwei Tritte */
-const TRITT = 2.45 / 2;
+const TRITT = SCHRITT / 2;
 const STIMMEN = 14, SCHRITTE_ZUGLEICH = 4;
 
 interface Spur { x: number; z: number; blick: number; rumpf: number; weg: number; steht: number; faehrt: number; ziel: boolean; bord: number; oben: boolean; stufe: number; naechst: number }

@@ -9,6 +9,8 @@ import type { BuildingKind, Kind } from '../shared/types';
 export const MANN = 0.66;
 /** Abstand der Männer im Trupp */
 export const REIHE = 0.78;
+/** Weg eines Soldaten für zwei Schritte, in Metern. Etwas länger als die Beinschwingung, sonst trippeln die kleinen Männer; Bild und Trittgeräusch nehmen denselben Wert */
+export const SCHRITT = 1.9;
 export const WAGEN_MASS = 0.74;
 const LUFT = 0.8;
 

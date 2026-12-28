@@ -10,7 +10,7 @@ import { STUFEN_LICHT, lichtVon } from './scheinwerfer';
 import { MINEN } from './buildings';
 import { Modelle, type Modell } from './modelle';
 import { DIM, EXTRA, buildParts, type PartName } from './models';
-import { MANN, REIHE, WAGEN_MASS, breit, hoch, umfang } from './massstab';
+import { MANN, REIHE, SCHRITT, WAGEN_MASS, breit, hoch, umfang } from './massstab';
 
 import { gegner, ich } from '../shared/seite';
 const CAP: Record<PartName, number> = {
@@ -874,7 +874,7 @@ export class Army {
       const quer = (Math.random() - 0.5) * 1.2; // die Blickrichtung zeigt beim Bergen aufs Wrack
       this.fx.schneiden(x + Math.sin(v.aim) * 2 + Math.cos(v.aim) * quer, v.y + 0.5 + Math.random() * 0.8, z + Math.cos(v.aim) * 2 - Math.sin(v.aim) * quer);
     }
-    if (moving) v.phase = (v.phase + (v.speed * dt) / 1.9) % 1; // etwas länger als die Beinschwingung, sonst trippeln die kleinen Männer
+    if (moving) v.phase = (v.phase + (v.speed * dt) / SCHRITT) % 1;
     const twist = moving && fight ? clamp(wrap(v.aim - heading), -1.3, 1.3) : 0, c = Math.cos(v.face), s = Math.sin(v.face);
     const seit = this.springt.get(e.id), faellt = seit === undefined ? 0 : 1 - (time - seit) / SPRUNG;
     if (faellt < 0) { this.springt.delete(e.id); for (let i = 0; i < 4; i++) this.fx.dust(x + (Math.random() - 0.5) * 2, v.y, z + (Math.random() - 0.5) * 2, 1); }
