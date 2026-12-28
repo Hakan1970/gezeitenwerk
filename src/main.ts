@@ -1,5 +1,7 @@
 import './ui/style.css';
+import './ui/leiste.css';
 import './ui/screens.css';
+import './ui/menues.css';
 import * as sim from './sim';
 import { createRenderer } from './render';
 import { createSound } from './render/sound';

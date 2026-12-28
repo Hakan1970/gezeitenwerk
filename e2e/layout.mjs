@@ -71,7 +71,7 @@ function measure({ min, field }) {
   for (const e of scope.querySelectorAll('button span, button b, .fam-h > span, .chip b, .who b, .sub, .place-t span')) if (e.checkVisibility() && !e.closest('.vh, .notes') && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline' && getComputedStyle(e).clipPath === 'none') out.push(`Text abgeschnitten: ${name(e)}`);
   // Vorräte und Kartenknopf brauchen sichtbar Luft
   const res = root.querySelector('.res'), bmap = root.querySelector('.bmap');
-  if (!big && res?.checkVisibility() && bmap?.checkVisibility()) { const gap = bmap.getBoundingClientRect().left - res.getBoundingClientRect().right; if (gap < 6) out.push(`Vorräte stoßen an den Kartenknopf: ${gap.toFixed(1)} px`); if (res.scrollWidth > res.clientWidth + 1) out.push('Vorräte laufen über'); }
+  if (!big && res?.checkVisibility() && bmap?.checkVisibility()) { const k = bmap.getBoundingClientRect(), v = res.getBoundingClientRect(), gap = Math.max(k.left - v.right, v.left - k.right); if (gap < 6) out.push(`Vorräte stoßen an den Kartenknopf: ${gap.toFixed(1)} px`); if (res.scrollWidth > res.clientWidth + 1) out.push('Vorräte laufen über'); }
   // freies Spielfeld: Anteil der Punkte, an denen nichts über der Karte liegt
   let free = 0, all = 0;
   for (let y = 8; y < H; y += 16) for (let x = 8; x < W; x += 16) { all++; if (document.elementFromPoint(x, y)?.id === 'view') free++; }
@@ -87,6 +87,8 @@ for (const [fmt, opts] of formats) {
   page.on('console', (m) => { if (m.type() === 'error') { failed++; console.log(fmt, 'KONSOLE', m.text()); } });
   await page.goto(url);
   await enter(page);
+  // die Umrechnung auf den Bildschirm gilt für das zuletzt gezeichnete Bild: auf langsamen Rechnern erst nach ein paar Bildern zielen
+  const bilder = () => page.evaluate(() => new Promise((ok) => { let n = 4; const f = () => (n-- ? requestAnimationFrame(f) : ok()); f(); }));
   const press = async (sel) => { const l = page.locator(sel).first(); await (finger ? l.tap({ timeout: 60000 }) : l.click({ timeout: 60000 })); };
   const cdp = finger ? await ctx.newCDPSession(page) : null;
   const longPress = async (sel) => {
@@ -98,7 +100,7 @@ for (const [fmt, opts] of formats) {
   /** Einheit oder Gebäude am Boden antippen */
   const poke = async (kind) => {
     await page.evaluate((k) => { const { game, renderer } = window.__gw, e = [...game.state.entities.values()].find((x) => x.side === 0 && x.kind === k); renderer.camera.x = e.x; renderer.camera.z = e.z + 4; }, kind);
-    await page.waitForTimeout(700);
+    await page.waitForTimeout(700); await bilder();
     // Truppen können davorstehen: rund um die Mitte probieren, bis das Gebäude gewählt ist
     for (const [dx, dy] of [[0, 0], [0, 14], [-16, 6], [16, 6], [0, -16], [-24, 0], [24, 0], [0, -28], [18, -22], [-18, -22], [28, -10]]) {
       const p = await page.evaluate((k) => { const { game, renderer } = window.__gw, e = [...game.state.entities.values()].find((x) => x.side === 0 && x.kind === k); return renderer.worldToScreen(e.x, 1.5, e.z); }, kind);
@@ -174,14 +176,15 @@ for (const [fmt, opts] of formats) {
     // Kamera schieben, bis die Baustelle neben den Tafeln frei liegt
     for (const [dx, dz] of [[0, 4], [0, 10], [0, 16], [8, 4], [14, 4], [14, 12]]) {
       await page.evaluate(([id, x, z]) => { const { game, renderer } = window.__gw, e = game.state.entities.get(id); renderer.camera.x = e.x + x; renderer.camera.z = e.z + z; }, [site, dx, dz]);
-      await page.waitForTimeout(700);
-      if (await page.evaluate((id) => { const { game, renderer } = window.__gw, e = game.state.entities.get(id), p = renderer.worldToScreen(e.x, 1, e.z); return document.elementFromPoint(p.x, p.y)?.id === 'view'; }, site)) break;
+      await page.waitForTimeout(700); await bilder();
+      if (await page.evaluate((id) => { const { game, renderer } = window.__gw, e = game.state.entities.get(id), p = renderer.worldToScreen(e.x, 1, e.z); return [0, 30].every((d) => document.elementFromPoint(p.x, p.y + d)?.id === 'view'); }, site)) break;
     }
     // Kontextbefehl auf die eigene Baustelle: weiterbauen
     // Der Boden ist uneben: die Bildzeile suchen, die wirklich auf die Baustelle fällt
     const sp = await page.evaluate((id) => { const { game, renderer } = window.__gw, e = game.state.entities.get(id), p = renderer.worldToScreen(e.x, 1, e.z); let best = 1e9, y = p.y; for (let d = -90; d < 60; d += 2) { const g = renderer.screenToGround(p.x, p.y + d), f = g ? Math.hypot(g.x - e.x, g.z - e.z) : 1e9; if (f < best) { best = f; y = p.y + d; } } return { x: p.x, y: y - 6 }; }, site);
     await (finger ? page.touchscreen.tap(sp.x, sp.y) : page.mouse.click(sp.x, sp.y, { button: 'right' }));
-    await page.waitForTimeout(300);
+    // der Befehl greift mit dem nächsten Spielschritt, auf langsamen Rechnern dauert das
+    await page.waitForFunction((id) => [...window.__gw.game.state.entities.values()].some((e) => e.kind === 'bauwagen' && e.targetId === id && e.state === 'build'), site, { timeout: 3000 }).catch(() => {});
     if (!(await page.evaluate((id) => [...window.__gw.game.state.entities.values()].some((e) => e.kind === 'bauwagen' && e.targetId === id && e.state === 'build'), site))) { failed++; console.log(`FEHLT ${fmt} Befehl auf die Baustelle baut nicht weiter`, await page.evaluate(([id, p]) => { const { game, ui } = window.__gw, e = game.state.entities.get(id); return JSON.stringify({ p, oben: document.elementFromPoint(p.x, p.y)?.className || document.elementFromPoint(p.x, p.y)?.id, wahl: [...ui.view.selected].map((i) => game.state.entities.get(i)?.kind), bau: [e.x, e.z, e.progress], wagen: [...game.state.entities.values()].filter((x) => x.side === 0 && x.kind === 'bauwagen').map((x) => [x.x, x.z, x.state, x.targetId]) }); }, [site, sp])); await page.screenshot({ path: `${dir}/${fmt}-FEHLT-weiterbauen.png` }); }
     await press('.sel .mini');
 
@@ -304,7 +307,7 @@ for (const [fmt, opts] of formats) {
     }
     const head = page.locator('.objs button').first();
     if (await head.count() && (await head.getAttribute('aria-expanded')) !== 'true') { await press('.objs button'); await check('mission-ziele', 0.2); }
-    if (!wide) { await page.evaluate(() => { const h = document.querySelector('.objs button[aria-expanded=true]'); h?.click(); }); await press('.dock .crew'); await check('mission-bauen', 0.15); await press('.sel .mini'); }
+    if (!wide) { await page.evaluate(() => { const h = document.querySelector('.objs button[aria-expanded=true]'); h?.click(); }); if (!(await page.locator('.dock .crew').isVisible())) await press('.sel .mini'); await press('.dock .crew'); await check('mission-bauen', 0.15); await press('.sel .mini'); }
     // Rettung aus der Grube mit allen Zuständen, danach die Frachtzeile
     await page.evaluate(() => {
       const m = window.__gw.game.state.mission, S = (name, rest, luft, an, aus = false) => ({ name, id: -1, rest, von: 300, an, luft, aus });

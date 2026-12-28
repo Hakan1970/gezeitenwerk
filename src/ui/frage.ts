@@ -15,7 +15,7 @@ export function createFrage(st: GameState, root: HTMLElement, antwort: (wahl: nu
   root.append(live, el);
   let id: string | null = null, seit = 0, ort = '';
 
-  const hindernisse = (): DOMRect[] => [...root.querySelectorAll('.res, .umw, .sys > button, .map, .notes > *, .groups, .powers, .sheet, .sel, .place, .dock')]
+  const hindernisse = (): DOMRect[] => [...root.querySelectorAll('.leiste, .groups, .notes > *, .general')]
     .filter(e => !(e as HTMLElement).hidden && !e.classList.contains('vh')).map(e => e.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0);
   function platz(): void {
     const auf = hindernisse(), W = innerWidth, H = innerHeight, L = 8;
