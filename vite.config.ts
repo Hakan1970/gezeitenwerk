@@ -8,5 +8,6 @@ export default defineConfig(({ mode }) => ({
   define: { __BAU__: JSON.stringify((process.env.GITHUB_SHA ?? 'lokal').slice(0, 10)) },
   plugins: mode === 'single' ? [viteSingleFile()] : [],
   build: { outDir: mode === 'single' ? 'dist-single' : 'dist', chunkSizeWarningLimit: 1200 },
-  test: { include: ['tests/**/*.test.ts'] },
+  // Die Rechner von GitHub sind deutlich langsamer als ein PC: fünf Sekunden je Test reichen dort nicht immer
+  test: { include: ['tests/**/*.test.ts'], testTimeout: 20_000 },
 }));
