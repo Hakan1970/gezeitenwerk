@@ -9,8 +9,8 @@ const EINHEITEN = Object.keys(UNITS) as UnitKind[];
 
 describe('Geräusche', () => {
   it('gibt jeder bewaffneten Einheit einen eigenen Schuss', () => {
-    // Der Sprengkarren zündet sich selbst, der Knall kommt mit dem Einschlag
-    for (const k of EINHEITEN) if (UNITS[k].weapon && k !== 'sprenger') expect(WAFFE[k], k).toBeDefined();
+    // Der Sprengkarren zündet sich selbst, der Knall kommt mit dem Einschlag; der Funkstoß des Rauschwagens entsteht ohne Aufnahme
+    for (const k of EINHEITEN) if (UNITS[k].weapon && k !== 'sprenger' && k !== 'rausch') expect(WAFFE[k], k).toBeDefined();
     for (const w of Object.values(WAFFE)) { expect(w.g).toBeGreaterThan(0); for (const n of w.n) expect(EFFEKTE).toHaveProperty(n); }
   });
   it('lässt nichts, was fliegt, auf Ketten fahren', () => {

@@ -61,7 +61,7 @@ export function buildParts(): Record<PartName, THREE.BufferGeometry> {
 }
 
 /** Was es nur als Blender-Modell gibt, borgt sich ein Bauteil, solange das Modell noch lädt */
-const ERSATZ: Partial<Record<Kind, PartName>> = { kraehe: 'jet', krad: 'spaeher', zoll: 'lage', tiefschacht: 'lage', kontor: 'lage' };
+const ERSATZ: Partial<Record<Kind, PartName>> = { kraehe: 'jet', krad: 'spaeher', rollbunker: 'lkw', habicht: 'transport', lanze: 'werfer', zwilling: 'panzer', maulwurf: 'bohrer', flicken: 'panzer', hornisse: 'drohne', rausch: 'stoerer', zoll: 'lage', tiefschacht: 'lage', kontor: 'lage' };
 export const teil = (k: Kind): PartName => ERSATZ[k] ?? (k as PartName);
 
 /** Höhe und Grundfläche für Gerüst, Balken und Bauvorschau */

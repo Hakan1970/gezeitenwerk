@@ -10,7 +10,7 @@ import type { CameraState, GameEvent, GameState, Kind, PowerId, Sound } from '..
 import { gegner, ich } from '../shared/seite';
 const MAX_VOICES = 18;
 /** Waffen mit Kugeln statt Granaten: ihr Treffer ist einzeln zu hören */
-const KUGEL: Partial<Record<Kind, 1>> = { schuetzen: 1, spaeher: 1, sturm: 1, saboteure: 1, scharf: 1, geleit: 1, soeldner: 1, elite: 1, besatzung: 1, kumpel: 1, krad: 1, schuetzin: 1, sprengmeister: 1 };
+const KUGEL: Partial<Record<Kind, 1>> = { rollbunker: 1, habicht: 1, hornisse: 1, schild: 1, schuetzen: 1, spaeher: 1, sturm: 1, saboteure: 1, scharf: 1, geleit: 1, soeldner: 1, elite: 1, besatzung: 1, kumpel: 1, krad: 1, schuetzin: 1, sprengmeister: 1 };
 const trupp = (k: Kind) => isUnitKind(k) && UNITS[k].armor === 'trupp';
 type Wave = OscillatorType;
 
@@ -20,6 +20,8 @@ export const WAFFE: Partial<Record<Kind, { n: Effekt[]; g: number; r?: number; m
   spaeher: { n: ['mg'], g: 0.43, r: 1.08 }, sturm: { n: ['gewehr2', 'gewehr3'], g: 0.35, r: 0.86, mal: 3, takt: 0.075 },
   saboteure: { n: ['gedaempft'], g: 0.2, mal: 3, takt: 0.09 }, scharf: { n: ['scharf'], g: 0.52 },
   soeldner: { n: ['gewehr3', 'gewehr1'], g: 0.41, r: 0.93, mal: 3, takt: 0.09 }, elite: { n: ['gewehr2', 'gewehr1'], g: 0.41, r: 1.08, mal: 3, takt: 0.08 },
+  rollbunker: { n: ['mg'], g: 0.44, r: 0.9 }, habicht: { n: ['bordkanone'], g: 0.27, r: 0.86 }, lanze: { n: ['jetrakete'], g: 0.62, r: 0.62 }, zwilling: { n: ['panzer1', 'panzer2'], g: 1.1, r: 0.86, mal: 2, takt: 0.16 }, flicken: { n: ['panzer2', 'panzer1'], g: 0.95, r: 1.14 },
+  hornisse: { n: ['bordkanone'], g: 0.18, r: 1.4 }, schild: { n: ['gewehr3'], g: 0.38, r: 0.95, mal: 3, takt: 0.08 },
   besatzung: { n: ['gewehr3'], g: 0.24, r: 1.22 }, kumpel: { n: ['gewehr1', 'gewehr2', 'gewehr3'], g: 0.42, r: 0.84, mal: 3, takt: 0.1 }, krad: { n: ['mg'], g: 0.38, r: 1.2 },
   schuetzin: { n: ['scharf'], g: 0.58, r: 0.92 }, sprengmeister: { n: ['mg'], g: 0.44, r: 0.84 }, kraehe: { n: ['jetrakete'], g: 0.3, r: 0.75 },
   brand: { n: ['flamme'], g: 0.57 }, geleit: { n: ['kanone'], g: 0.44 }, flak: { n: ['flak'], g: 0.3, r: 1.3 }, flakburg: { n: ['flakburg'], g: 0.47 },
@@ -32,11 +34,11 @@ export const WAFFE: Partial<Record<Kind, { n: Effekt[]; g: number; r?: number; m
 };
 /** Womit eine Einheit fährt oder fliegt; ohne Eintrag auf Ketten */
 export const MOTOR: Partial<Record<Kind, 'raeder' | 'rotor' | 'duese' | 'propeller' | 'drohne'>> = {
-  laster: 'raeder', krad: 'raeder', kraehe: 'duese', lkw: 'raeder', spaeher: 'raeder', moerser: 'raeder', stoerer: 'raeder', werkstatt: 'raeder', geleit: 'raeder', werfer: 'raeder', flakburg: 'raeder',
+  habicht: 'rotor', hornisse: 'drohne', rausch: 'raeder', laster: 'raeder', krad: 'raeder', kraehe: 'duese', lkw: 'raeder', spaeher: 'raeder', moerser: 'raeder', stoerer: 'raeder', werkstatt: 'raeder', geleit: 'raeder', werfer: 'raeder', flakburg: 'raeder',
   heli: 'rotor', transport: 'rotor', kundschafter: 'rotor', jet: 'duese', abfang: 'duese', raketer: 'duese', frachter: 'propeller', drohne: 'drohne',
 };
 /** schwere Motoren sind lauter, der kleine Sprengkarren leiser */
-const SCHWER: Partial<Record<Kind, number>> = { sprenger: 0.5, geleit: 1.3, bastion: 1.8, belagerer: 1.6, flakburg: 1.8, bohrer: 1.5 };
+const SCHWER: Partial<Record<Kind, number>> = { zwilling: 1.4, lanze: 1.4, rollbunker: 1.4, sprenger: 0.5, geleit: 1.3, bastion: 1.8, belagerer: 1.6, flakburg: 1.8, bohrer: 1.5 };
 
 /** Waffen, Explosionen, Motoren, Funk und Musik kommen aus Aufnahmen (src/render/ton), der Rest wird live erzeugt. Ohne AudioContext bleibt alles still. */
 export function createSound(): Sound {
@@ -136,7 +138,7 @@ export function createSound(): Sound {
     last[key] = t; return true;
   };
 
-  const GAP: Partial<Record<Kind, number>> = { schuetzen: 0.075, spaeher: 0.1, haubitze: 0.14, bastion: 0.14, scharf: 0.2, sturm: 0.09, saboteure: 0.1, geleit: 0.12, moerser: 0.13, jaeger: 0.14, soeldner: 0.09, elite: 0.09, kumpel: 0.12, krad: 0.12, schuetzin: 0.2, sprengmeister: 0.12, besatzung: 0.1, brand: 0.3, flak: 0.12, flakburg: 0.2, werfer: 0.2, abfang: 0.2, raketer: 0.18, transport: 0.14, bohrer: 0.2 };
+  const GAP: Partial<Record<Kind, number>> = { rollbunker: 0.12, habicht: 0.12, lanze: 0.3, zwilling: 0.14, flicken: 0.12, hornisse: 0.12, schild: 0.1, rausch: 0.25, schuetzen: 0.075, spaeher: 0.1, haubitze: 0.14, bastion: 0.14, scharf: 0.2, sturm: 0.09, saboteure: 0.1, geleit: 0.12, moerser: 0.13, jaeger: 0.14, soeldner: 0.09, elite: 0.09, kumpel: 0.12, krad: 0.12, schuetzin: 0.2, sprengmeister: 0.12, besatzung: 0.1, brand: 0.3, flak: 0.12, flakburg: 0.2, werfer: 0.2, abfang: 0.2, raketer: 0.18, transport: 0.14, bohrer: 0.2 };
   const shot = (kind: Kind, g: number, pan: number) => {
     const j = 0.9 + Math.random() * 0.2;
     if (kind === 'sprenger') return; // zündet selbst, der Knall kommt mit dem Einschlag
@@ -153,13 +155,16 @@ export function createSound(): Sound {
       for (let i = 0; i < 3; i++) hiss(v, 'bandpass', 900 + Math.random() * 700, 300, 1.4, 0.1 + Math.random() * 0.5, 0.06, 0.6, 0.002);
       return;
     }
-    if (kind === 'schuetzen' || kind === 'soeldner' || kind === 'elite' || kind === 'besatzung' || kind === 'kumpel') { // Gewehr: trockener Doppelschuss mit kurzem Nachhall
+    if (kind === 'schuetzen' || kind === 'soeldner' || kind === 'elite' || kind === 'besatzung' || kind === 'kumpel' || kind === 'schild') { // Gewehr: trockener Doppelschuss mit kurzem Nachhall
       const v = voice(g * 0.26, pan, 0.42); if (!v) return;
       for (const at of [0, 0.085]) { hiss(v, 'highpass', 2100 * j, 1300, 0.6, at, 0.035, 0.9, 0.0008); hiss(v, 'bandpass', 1150 * j, 420, 0.8, at, 0.09, 0.9, 0.001); tone(v, 'triangle', 330 * j, 90, at, 0.045, 0.5, 0.001); }
       hiss(v, 'lowpass', 1300, 260, 0.4, 0.1, 0.28, 0.12);
-    } else if (kind === 'spaeher' || kind === 'krad' || kind === 'sprengmeister') { // Maschinengewehr: kurzer Feuerstoß
+    } else if (kind === 'spaeher' || kind === 'krad' || kind === 'rollbunker' || kind === 'habicht' || kind === 'hornisse' || kind === 'sprengmeister') { // Maschinengewehr: kurzer Feuerstoß
       const v = voice(g * 0.3, pan, 0.5); if (!v) return;
       for (let i = 0; i < 4; i++) { const at = i * 0.068, q = j * (0.96 + Math.random() * 0.08); hiss(v, 'bandpass', 900 * q, 300, 0.7, at, 0.075, 1, 0.001); hiss(v, 'highpass', 2600, 1800, 0.6, at, 0.022, 0.45, 0.0008); tone(v, 'sine', 210 * q, 70, at, 0.06, 0.8, 0.001); }
+    } else if (kind === 'rausch') { // Funkstoß: ansteigendes Sirren, das in Rauschen zerfällt
+      const v = voice(g * 0.34, pan, 0.9); if (!v) return;
+      tone(v, 'sawtooth', 220 * j, 1900 * j, 0, 0.22, 0.4, 0.02); tone(v, 'sine', 90, 60, 0.18, 0.3, 0.8, 0.01); hiss(v, 'bandpass', 2400 * j, 700, 1.6, 0.2, 0.55, 0.8, 0.01);
     } else if (kind === 'raketen') { // Rakete: Ausstoß und wegziehendes Fauchen
       const v = voice(g * 0.46, pan, 1); if (!v) return;
       hiss(v, 'lowpass', 1500 * j, 300, 0.6, 0, 0.12, 1, 0.002); tone(v, 'sine', 140 * j, 50, 0, 0.14, 0.7);
@@ -271,7 +276,7 @@ export function createSound(): Sound {
     !view || view.dist > 74 || voices > MAX_VOICES * 0.6 || !ready(key, gap) ? null : voice(gain * Math.min(1.3 - view.dist / 90, 1), pan, dur);
   /** Nach dem Schuss: Hülsen klimpern auf Stein, im Panzer fällt der Verschluss zu */
   const nachher = (kind: Kind, g: number, pan: number) => {
-    if (kind === 'panzer' || kind === 'bastion' || kind === 'haubitze' || kind === 'jaeger' || kind === 'belagerer') {
+    if (kind === 'panzer' || kind === 'zwilling' || kind === 'flicken' || kind === 'bastion' || kind === 'haubitze' || kind === 'jaeger' || kind === 'belagerer') {
       const v = klein('laden', 0.5, 0.17 * g, pan, 1.6), at = 0.75 + Math.random() * 0.25, j = 0.92 + Math.random() * 0.16; if (!v || ton?.spiele('laden', v, j, at - 0.2)) return;
       hiss(v, 'bandpass', 1500 * j, 1000, 2, at - 0.22, 0.16, 0.5, 0.05);
       for (const [t, f] of [[at, 310], [at + 0.13, 235]] as const) { tone(v, 'triangle', f * j, f * 0.93 * j, t, 0.13, 0.8, 0.001); tone(v, 'sine', f * 3.1 * j, f * 3 * j, t, 0.07, 0.25, 0.001); hiss(v, 'bandpass', 1900, 900, 1.2, t, 0.04, 0.8, 0.001); }
@@ -577,7 +582,7 @@ export function createSound(): Sound {
               else if (ready('zielneu', 0.6)) bells([659, 659], 0.13, 0.15, 'sine', 0.25);
               break;
             case 'built': if (e.side === ich) { if (ready('fertig', 3)) ton?.sage('lage_fertig'); const b = state.entities.get(e.id); if (b && ready('built', 0.3)) { at(b.x, b.z); if (signal('fertig', 0.3 + 0.16 * g)) break; bells([392, 523, 784], 0.09, 0.22 + 0.12 * g); const v = voice(0.2, 0, 0.4); if (v) hiss(v, 'lowpass', 900, 120, 0.7, 0, 0.3, 0.9); } } break;
-            case 'trained': { const u = state.entities.get(e.id); if (u && !trupp(e.kind) && e.kind !== 'heli' && e.kind !== 'jet' && e.kind !== 'drohne' && at(u.x, u.z)) rolltor(g, pan); } if (e.side === ich && ready('neu', 14)) ton?.sage('lage_einheit'); if (e.side === ich && ready('trained', 0.25) && !signal('einheit', 0.36)) bells([587, 880], 0.08, 0.2, 'triangle', 0.28); break;
+            case 'trained': { const u = state.entities.get(e.id); if (u && !trupp(e.kind) && UNITS[e.kind].armor !== 'luft' && at(u.x, u.z)) rolltor(g, pan); } if (e.side === ich && ready('neu', 14)) ton?.sage('lage_einheit'); if (e.side === ich && ready('trained', 0.25) && !signal('einheit', 0.36)) bells([587, 880], 0.08, 0.2, 'triangle', 0.28); break;
             case 'deposit': if (e.side === ich && ready('dep', ton?.geladen() ? 0.35 : 0.12)) { at(e.x, e.z, false); const v = voice(0.05 + 0.13 * g, pan, 1.3); if (v && !ton?.spiele('salz', v, 1 + Math.random() * 0.1)) for (let i = 0; i < 4; i++) tone(v, 'sine', 1300 + i * 260 + Math.random() * 90, 1500 + i * 260, i * 0.045, 0.16, 0.5); } break;
             case 'underAttack': if (e.side === ich && ready('alarm', 6)) {
               if (ready('hilfe', 20)) {

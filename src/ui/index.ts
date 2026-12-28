@@ -157,7 +157,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
 
   /** Bergungen kurz sammeln, damit die Großbergung nur eine Meldung gibt */
   const haul = { n: 0, salt: 0, t: 0 };
-  let siege = false, tHud = 0, tMap = 0, lastAlarm = -1e9, lastPulse = -1e9;
+  let siege = false, tHud = 0, tMap = 0, lastAlarm = -1e9, lastPulse = -1e9, rauschAb = -1e9;
   return {
     get view() { return szene.an ? LEER : ctl.view; },
     get paused() { return !!over && !duell; },
@@ -241,11 +241,15 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
           dirty.v = true;
         } else if (e.type === 'vorteil') {
           if (e.side === ich) { hud.toast(`Vorteil genommen: ${VORTEILE[e.id].name}. ${VORTEILE[e.id].stufen[e.stufe - 1]}.`); dirty.v = true; }
+        } else if (e.type === 'lahm' && e.kurz) { // der Rauschwagen trifft alle paar Sekunden: selten melden
+          if (e.side !== ich || st.time - rauschAb < 25) continue;
+          rauschAb = st.time; const at = { x: e.x, z: e.z }; ctl.lastAlert = at;
+          hud.toast(`Funkstoß: ${defOf(st.entities.get(e.id)?.kind ?? 'panzer').name} steht kurz still.`, 'warn', at);
         } else if (e.type === 'lahm') {
           const u = st.entities.get(e.id), at = { x: e.x, z: e.z };
           if (e.side === ich) {
             // Ein Kurzschluss trifft viele auf einmal: dann eine Meldung mit der Anzahl
-            const alle = ev.filter(x => x.type === 'lahm' && x.side === ich); if (alle[0] !== e) continue;
+            const alle = ev.filter(x => x.type === 'lahm' && !x.kurz && x.side === ich); if (alle[0] !== e) continue;
             ctl.lastAlert = at; hud.toast(alle.length > 1 ? `Lahmgelegt: ${alle.length} Fahrzeuge. Sie können jetzt übernommen werden.` : `Lahmgelegt: ${defOf(u?.kind ?? 'panzer').name}. Es kann jetzt übernommen werden.`, 'warn', at);
           }
           else if (st.fog[tileIndex(st.map, e.x, e.z)] === 2) hud.toast(`Fahrzeug steht still: ${defOf(u?.kind ?? 'panzer').name}.`, 'info', at);

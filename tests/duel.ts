@@ -18,7 +18,7 @@ export function ausstatten(w: World, points: GameMap['points'], houses: HouseSpo
 
 /** punkte: Punktsekunden je Seite; wechsel: Einnahmen; haeuser: Haussekunden je Seite */
 export interface Duel { winner: Side | null; time: number; trained: [Record<string, number>, Record<string, number>]; powers: Record<string, number>; punkte: [number, number]; wechsel: number; haeuser: [number, number]; ruinen: number; /** fertige Gebäude je Seite */ gebaut: [Record<string, number>, Record<string, number>]; /** geworbenes Salz je Seite */ salz: [number, number] }
-export function duel(player: FactionId, enemy: FactionId, seed: number, level: Difficulty = 'normal', limit = 2700, map: MapKind = 'paesse', big = true, umwelt: Pick<NewGameOptions, 'tageszeit' | 'jahreszeit' | 'wetter'> = {}): Duel {
+export function duel(player: FactionId, enemy: FactionId, seed: number, level: Difficulty = 'normal', limit = 2700, map: MapKind = 'paesse', big = true, umwelt: Pick<NewGameOptions, 'tageszeit' | 'jahreszeit' | 'wetter' | 'chef' | 'enemyChef'> = {}): Duel {
   const w = new World({ seed, difficulty: level, player, enemy, map, big, ...umwelt }), me = rival(w, level, seed);
   w.bonus[0] = w.bonus[1];
   const out: Duel = { winner: null, time: 0, trained: [{}, {}], powers: {}, punkte: [0, 0], wechsel: 0, haeuser: [0, 0], ruinen: 0, gebaut: [{}, {}], salz: [0, 0] };

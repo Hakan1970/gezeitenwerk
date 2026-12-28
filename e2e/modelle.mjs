@@ -7,14 +7,14 @@ mkdirSync('e2e/shots', { recursive: true });
 const args = process.argv.slice(2), handy = args.includes('handy');
 const VOLK = ['halmark', 'varnholt', 'thalvor'].filter((v) => !args.some((a) => ['halmark', 'varnholt', 'thalvor'].includes(a)) || args.includes(v));
 const LAGE = ['ruhe', 'fahrt', 'kampf', 'bau', 'wrack', 'platz', 'mann'].filter((v) => args.includes(v));
-const EIN = { halmark: ['panzer', 'spaeher', 'flak', 'jaeger', 'haubitze', 'belagerer', 'werfer', 'bauwagen', 'laster', 'lkw', 'werkstatt', 'kundschafter', 'heli', 'transport', 'schuetzen', 'scharf', 'raketen', 'pioniere', 'sanitaeter', 'elite', 'besatzung', 'schuetzin', 'krad'], varnholt: ['panzer', 'bastion', 'bohrer', 'flakburg', 'schlacke', 'bauwagen', 'laster', 'lkw', 'werkstatt', 'flak', 'moerser', 'sprenger', 'heli', 'brand', 'elite', 'schuetzen', 'raketen', 'pioniere', 'sanitaeter', 'sturm', 'besatzung', 'kumpel', 'sprengmeister'], thalvor: ['panzer', 'flak', 'geleit', 'stoerer', 'bauwagen', 'laster', 'lkw', 'werkstatt', 'heli', 'abfang', 'frachter', 'jet', 'raketer', 'drohne', 'schuetzen', 'soeldner', 'raketen', 'pioniere', 'sanitaeter', 'saboteure', 'elite', 'besatzung', 'makler', 'agentin', 'kraehe'] };
+const EIN = { halmark: ['rollbunker', 'lanze', 'habicht', 'panzer', 'spaeher', 'flak', 'jaeger', 'haubitze', 'belagerer', 'werfer', 'bauwagen', 'laster', 'lkw', 'werkstatt', 'kundschafter', 'heli', 'transport', 'schuetzen', 'scharf', 'raketen', 'pioniere', 'sanitaeter', 'elite', 'besatzung', 'schuetzin', 'krad'], varnholt: ['zwilling', 'maulwurf', 'flicken', 'panzer', 'bastion', 'bohrer', 'flakburg', 'schlacke', 'bauwagen', 'laster', 'lkw', 'werkstatt', 'flak', 'moerser', 'sprenger', 'heli', 'brand', 'elite', 'schuetzen', 'raketen', 'pioniere', 'sanitaeter', 'sturm', 'besatzung', 'kumpel', 'sprengmeister'], thalvor: ['hornisse', 'rausch', 'schild', 'panzer', 'flak', 'geleit', 'stoerer', 'bauwagen', 'laster', 'lkw', 'werkstatt', 'heli', 'abfang', 'frachter', 'jet', 'raketer', 'drohne', 'schuetzen', 'soeldner', 'raketen', 'pioniere', 'sanitaeter', 'saboteure', 'elite', 'besatzung', 'makler', 'agentin', 'kraehe'] };
 const BAU = { halmark: ['kommando', 'kraftwerk', 'salzwerk', 'kaserne', 'lage', 'turm', 'bunker', 'hubplatz', 'geschuetz', 'mast', 'fabrik', 'blockwerk', 'minen', 'zoll'], varnholt: ['kommando', 'kraftwerk', 'salzwerk', 'kaserne', 'lage', 'turm', 'schmiede', 'grubenkopf', 'stollen', 'fabrik', 'tiefschacht'], thalvor: ['kommando', 'kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'lage', 'turm', 'mast', 'schwarmhof', 'flugplatz', 'kontor'] };
 // nur=krad,kraehe,zoll zeigt allein diese Arten, aus der Nähe und aus der Spielhöhe
 const nur = args.find((a) => a.startsWith('nur='))?.slice(4).split(',');
 if (nur) for (const v of VOLK) { EIN[v] = EIN[v].filter((k) => nur.includes(k)); BAU[v] = BAU[v].filter((k) => nur.includes(k)); }
 const browser = await launch(), errors = new Set();
 const page = await (await browser.newContext(handy ? { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : { viewport: { width: 1600, height: 900 } })).newPage();
-page.on('pageerror', (e) => errors.add(String(e)));
+page.on('pageerror', (e) => errors.add(String(e.stack ?? e).slice(0, 600)));
 page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/GPU stall|swiftshader/i.test(m.text()) && errors.add(m.text().slice(0, 1500)));
 await page.goto(url);
 await page.getByRole('button', { name: /^Gefecht/ }).click();
@@ -28,10 +28,10 @@ for (const volk of VOLK) for (const lage of LAGE.length ? LAGE : ['ruhe']) {
     const { game: g, renderer: r } = window.__gw, s = g.state; for (const id of [...s.entities.keys()]) s.entities.delete(id); s.wrecks.clear(); s.fog.fill(2);
     const cx = s.map.size / 2, cz = s.map.size / 2; let i = 0;
     const feind = g.addUnit('panzer', 1, cx, cz - 60); feind.x = cx; feind.z = cz - 60;
-    if (lage === 'wrack') { ein.filter((k) => !['schuetzen', 'scharf', 'brand', 'elite', 'soeldner', 'raketen', 'pioniere', 'sanitaeter', 'sturm', 'saboteure', 'besatzung', 'schuetzin', 'kumpel', 'sprengmeister', 'makler', 'agentin'].includes(k)).forEach((k, n) => { const id = 9000 + n * 3; s.factions[0] = volk; s.wrecks.set(id, { id, kind: k, side: 0, volk, x: cx - 24 + (n % 6) * 9, z: cz - 4 + Math.floor(n / 6) * 9, heading: 0.5, salt: 1, until: s.time + 60 }); }); }
+    if (lage === 'wrack') { ein.filter((k) => !['schild', 'schuetzen', 'scharf', 'brand', 'elite', 'soeldner', 'raketen', 'pioniere', 'sanitaeter', 'sturm', 'saboteure', 'besatzung', 'schuetzin', 'kumpel', 'sprengmeister', 'makler', 'agentin'].includes(k)).forEach((k, n) => { const id = 9000 + n * 3; s.factions[0] = volk; s.wrecks.set(id, { id, kind: k, side: 0, volk, x: cx - 24 + (n % 6) * 9, z: cz - 4 + Math.floor(n / 6) * 9, heading: 0.5, salt: 1, until: s.time + 60 }); }); }
     else if (lage !== 'bau') for (const k of ein) {
       const e = g.addUnit(k, 0, cx, cz); e.tracht = volk; e.x = nur ? cx + (i - (ein.length - 1) / 2) * 4.6 : cx - 22 + (i % 7) * 7.4; e.z = nur ? cz + 3 : cz + 4 + Math.floor(i / 7) * 7; e.px = e.x; e.pz = e.z; e.heading = e.pheading = 0.5; e.aim = 0.5; i++;
-      if (['heli', 'abfang', 'frachter', 'jet', 'raketer', 'drohne', 'transport', 'kundschafter', 'kraehe'].includes(k)) e.alt = lage === 'ruhe' ? 0 : 1;
+      if (['heli', 'abfang', 'frachter', 'jet', 'raketer', 'drohne', 'transport', 'kundschafter', 'kraehe', 'habicht', 'hornisse'].includes(k)) e.alt = lage === 'ruhe' ? 0 : 1;
       if (k === 'laster') e.cargo = 100;
       if (lage === 'fahrt') { e.px = e.x - 0.12; e.pz = e.z - 0.2; }
       if (lage === 'kampf') { e.targetId = feind.id; e.aim = -0.9; e.state = { bauwagen: 'build', werkstatt: 'repair', laster: 'harvest' }[k] ?? 'attack'; }

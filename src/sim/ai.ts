@@ -1,7 +1,7 @@
 import { sin, cos, atan2, hypot } from '../shared/mathe';
 import { VORTEILE, powerPreis, vorteileVon, vorteilSperre } from '../shared/vorteile';
 import type { VorteilId, BuildingKind, Difficulty, FactionId, PowerId, Side, SonderbauKind, SuperId, TechId, UnitKind, Vec2 } from '../shared/types';
-import { type Werk, AUSBAU, BUILDINGS, FACTIONS, POWERS, JETS, SPEZIAL, TECH_COST, TICK, UNITS, isJet, isSuper, isSonderbau, ERTRAG, HELDEN, isErtrag, isHeld } from '../shared/data';
+import { type Werk, AUSBAU, BUILDINGS, CHEFS, FACTIONS, POWERS, JETS, SPEZIAL, TECH_COST, TICK, UNITS, isJet, isSuper, isSonderbau, ERTRAG, HELDEN, isErtrag, isHeld } from '../shared/data';
 import { LANE, LANE_HALF, laneCoords } from '../shared/superwaffen';
 import { Aussen } from './aussen';
 import { TILE } from './map';
@@ -74,11 +74,11 @@ const CONFIG: Record<Difficulty, Config> = {
  * und Wellenabstand; turm rückt die Ausbauzeiten der Türme vor (unter 1) oder zurück; pioniere kommen zur üblichen Zahl dazu
  */
 /** kennt der Computer nur im freien Gefecht, die Missionen sind ohne sie ausgewogen */
-const NEU: ReadonlySet<UnitKind> = new Set<UnitKind>(['werkstatt', 'sanitaeter', 'jaeger', 'brand', 'sprenger', 'drohne', 'soeldner', 'heli', 'jet', 'abfang', 'raketer', 'frachter', 'transport', 'kundschafter', 'belagerer', 'werfer', 'bohrer', 'flakburg', 'schlacke', 'lkw', 'elite', 'kraehe', 'makler', 'kumpel', 'krad', 'schuetzin', 'sprengmeister', 'agentin']);
+const NEU: ReadonlySet<UnitKind> = new Set<UnitKind>(['rollbunker', 'habicht', 'lanze', 'zwilling', 'maulwurf', 'flicken', 'hornisse', 'schild', 'rausch', 'werkstatt', 'sanitaeter', 'jaeger', 'brand', 'sprenger', 'drohne', 'soeldner', 'heli', 'jet', 'abfang', 'raketer', 'frachter', 'transport', 'kundschafter', 'belagerer', 'werfer', 'bohrer', 'flakburg', 'schlacke', 'lkw', 'elite', 'kraehe', 'makler', 'kumpel', 'krad', 'schuetzin', 'sprengmeister', 'agentin']);
 /** Gebäude, aus denen er Kampftruppen holt */
 const WERKE: ReadonlySet<string> = new Set<Werk>(['kaserne', 'fabrik', 'flugplatz', 'hubplatz', 'geschuetz', 'schmiede']);
 /** Zieht nicht mit der Truppe: Flugzeuge haben eigene Einsätze, Transporthubschrauber und Lkw holen Trupps ab */
-const apart = (k: string): boolean => isJet(k as UnitKind) || k === 'transport' || k === 'lkw' || k === 'makler' || k === 'agentin';
+const apart = (k: string): boolean => isJet(k as UnitKind) || k === 'transport' || k === 'lkw' || k === 'maulwurf' || k === 'makler' || k === 'agentin';
 const STYLE: Record<FactionId, { trupps: number; wave: number; army: number; gap: number; turm: number; pioniere: number }> = {
   halmark: { trupps: 0.32, wave: 1, army: 1, gap: 1, turm: 0.75, pioniere: 0 },
   varnholt: { trupps: 0.35, wave: 1.2, army: 1, gap: 1, turm: 1, pioniere: 1 },
@@ -95,7 +95,7 @@ const RESEARCH: Record<FactionId, TechId[]> = { halmark: ['trupps', 'fahrzeuge',
 /** schnell und leicht: Raketen lohnen gegen sie kaum */
 const FAST: ReadonlySet<UnitKind> = new Set<UnitKind>(['spaeher', 'geleit', 'krad']);
 /** So viel zählt eine Einheit für Armeegröße und Wellen: Trupps und leichte Fahrzeuge sind billiger und schwächer als Panzer */
-const load = (kind: UnitKind): number => (kind === 'makler' || kind === 'agentin' || kind === 'besatzung' ? 0 : isHeld(kind) || kind === 'kumpel' ? 1 : UNITS[kind].armor === 'trupp' || FAST.has(kind) ? 0.5 : kind === 'moerser' ? 0.8 : kind === 'frachter' || kind === 'transport' || kind === 'lkw' || kind === 'kundschafter' ? 0 : 1);
+const load = (kind: UnitKind): number => (kind === 'makler' || kind === 'agentin' || kind === 'besatzung' ? 0 : isHeld(kind) || kind === 'kumpel' ? 1 : UNITS[kind].armor === 'trupp' || FAST.has(kind) || kind === 'hornisse' ? 0.5 : kind === 'moerser' ? 0.8 : kind === 'frachter' || kind === 'transport' || kind === 'lkw' || kind === 'maulwurf' || kind === 'kundschafter' ? 0 : 1);
 /** so lange erinnert er sich an gesehene Einheiten */
 const MEMORY = 150;
 
@@ -291,9 +291,12 @@ export class Computer {
     if (this.count('salzwerk') < Math.max(due(cfg.salzwerk), this.dry(t) ? 3 : 0)) plan.push('salzwerk');
     // Erst die Kerntruppe, dann das Werk für die Waffen, die nur sein Volk hat. In Missionen bleibt es beim Drehbuch
     if (!w.state.mission && this.troops >= 4 && this.count('turm')) {
-      const werk: BuildingKind = this.fac === 'halmark' ? 'geschuetz' : this.fac === 'varnholt' ? 'schmiede' : 'flugplatz';
+      // Wessen eigene Einheit vom Hubschrauberplatz kommt, der baut ihn in jeder zweiten Partie zuerst
+      const chef = w.state.chefs[side], luft = !!chef && !!CHEFS[chef].mit?.some((k) => UNITS[k].from === 'hubplatz');
+      const werk: BuildingKind = this.fac === 'halmark' ? (luft && (this.luftZuerst ??= this.rng() < 0.5) ? 'hubplatz' : 'geschuetz') : this.fac === 'varnholt' ? 'schmiede' : 'flugplatz';
       if (this.count(werk) < due(this.fac === 'thalvor' ? cfg.flugplatz : cfg.werk) && !w.requirement(side, werk)) plan.push(werk);
-      if (this.fac === 'halmark' && this.count(werk) && !this.count('hubplatz') && due(cfg.flugplatz)) plan.push('hubplatz');
+      const zweit = werk === 'hubplatz' ? 'geschuetz' : 'hubplatz';
+      if (this.fac === 'halmark' && this.count(werk) && !this.count(zweit) && due(cfg.flugplatz)) plan.push(zweit);
     }
     // Spätes Einkommen, wenn die Truppe steht
     const markt = (Object.keys(ERTRAG) as BuildingKind[]).find((k) => BUILDINGS[k].volk === this.fac)!;
@@ -474,7 +477,7 @@ export class Computer {
         return;
       }
       // Hubschrauber setzen selbst ab; das Flugzeug wirft über dem Ziel ab
-      const lkw = c?.kind === 'lkw', spaet = t - lift.t >= (lkw ? 100 : 60);
+      const lkw = (c?.kind === 'lkw' || c?.kind === 'maulwurf'), spaet = t - lift.t >= (lkw ? 100 : 60);
       if (c && !c.dead && c.aboard && (lkw || !spaet)) {
         if (!isJet(c.kind) && (spaet || hypot(c.x - lift.at.x, c.z - lift.at.z) < (lkw ? 8 : 5) || c.hp < c.maxHp * (lkw ? 0.55 : 0.35)) && w.command(side, { type: 'leave', ids: [c.id] }).ok) w.command(side, { type: 'move', ids: [c.id], to: this.home });
         return;
@@ -484,12 +487,12 @@ export class Computer {
       return;
     }
     if (t < this.nextLift || t < 240) return;
-    const c = w.units.find((u) => u.side === side && !u.dead && !u.script && (u.kind === 'transport' || u.kind === 'lkw' || (u.kind === 'frachter' && u.parked)) && w.isIdle(u) && u.hp > u.maxHp * 0.7);
+    const c = w.units.find((u) => u.side === side && !u.dead && !u.script && (u.kind === 'transport' || u.kind === 'lkw' || u.kind === 'maulwurf' || (u.kind === 'frachter' && u.parked)) && w.isIdle(u) && u.hp > u.maxHp * 0.7);
     if (!c) return;
     const busy = new Set<number>(this.raid.ids);
     for (const a of this.active) for (const id of a.ids) busy.add(id);
-    const crew = w.units.filter((u) => u.side === side && u.trupp && !u.script && u.weapon && !busy.has(u.id) && u.id !== this.scout && w.isIdle(u) && hypot(u.x - c.x, u.z - c.z) < 45).sort((a, b) => hypot(a.x - c.x, a.z - c.z) - hypot(b.x - c.x, b.z - c.z) || a.id - b.id).slice(0, c.kind === 'lkw' ? 4 : 2);
-    if (crew.length < (c.kind === 'lkw' ? 3 : 2)) return;
+    const crew = w.units.filter((u) => u.side === side && u.trupp && !u.script && u.weapon && !busy.has(u.id) && u.id !== this.scout && w.isIdle(u) && hypot(u.x - c.x, u.z - c.z) < 45).sort((a, b) => hypot(a.x - c.x, a.z - c.z) - hypot(b.x - c.x, b.z - c.z) || a.id - b.id).slice(0, c.kind === 'lkw' || c.kind === 'maulwurf' ? 4 : 2);
+    if (crew.length < (c.kind === 'lkw' || c.kind === 'maulwurf' ? 3 : 2)) return;
     let target: Vec2 | null = null, bs = -Infinity;
     for (const k of this.known.values()) {
       let s = (k.kind === 'salzwerk' ? 30 : k.kind === 'kraftwerk' ? 26 : k.kind === 'turm' || k.kind === 'minen' || k.kind === 'bunker' ? -40 : 12) + this.rng() * 10;
@@ -523,6 +526,7 @@ export class Computer {
   }
 
   private pick: Partial<Record<Werk, UnitKind>> = {};
+  private luftZuerst: boolean | undefined;
   /** ab wann er sich den nächsten Elitetrupp leistet */
   private nextElite = 0;
   /** ab wann er seinen Helden (wieder) ausbildet */
@@ -537,14 +541,17 @@ export class Computer {
       for (const [k, v] of can) if ((r -= v) < 0) return k;
       return last;
     };
+    // Die eigene Einheit des Kommandanten soll man in jeder Partie sehen: eine davon hält er sich, sobald ein paar Truppen stehen
+    const chef = w.state.chefs[side], eigen = chef && !w.state.mission ? CHEFS[chef].mit?.at(-1) : undefined;
+    if (eigen && UNITS[eigen].from === from && army >= 3 && own(eigen) < 1 && !w.requirement(side, eigen) && this.rng() < 0.7) return eigen;
     const [helis, planes] = this.cfg.air, attack = this.aloft('jet', 'raketer', 'kraehe');
     if (from === 'flugplatz') return draw({
       frachter: this.aloft('frachter') < (attack ? 2 : 1) ? (attack ? 0.3 : 0.6) : 0,
       abfang: this.aloft('abfang') < Math.ceil(air * 5) ? 0.4 + 2 * air : 0,
-      raketer: attack < planes ? 0.2 + 0.7 * heavy : 0, jet: attack < planes ? 0.4 : 0, kraehe: attack < planes && t > 420 ? 0.3 : 0, heli: this.aloft('heli') < helis ? 0.6 : 0,
+      raketer: attack < planes ? 0.2 + 0.7 * heavy : 0, jet: attack < planes ? 0.4 : 0, kraehe: attack < planes && t > 420 ? 0.3 : 0, heli: this.aloft('heli') < helis ? 0.6 : 0, hornisse: this.aloft('hornisse') < helis * 2 ? 0.9 : 0,
     }, 'heli');
-    if (from === 'hubplatz') return draw({ kundschafter: own('kundschafter') < 1 ? 1 : 0, transport: own('transport') < 1 ? 0.8 : 0, heli: this.aloft('heli') < helis ? 1.2 : 0 }, 'kundschafter');
-    if (from === 'geschuetz') return draw({ werfer: own('werfer') < 1 + army / 9 ? 0.65 : 0, belagerer: army >= 8 && own('belagerer') < 1 + army / 16 ? 0.4 : 0 }, 'werfer');
+    if (from === 'hubplatz') return draw({ kundschafter: own('kundschafter') < 1 ? 1 : 0, transport: own('transport') < 1 ? 0.8 : 0, heli: this.aloft('heli') < helis ? 1.2 : 0, habicht: this.aloft('habicht') < 2 ? 1.6 : 0 }, 'kundschafter');
+    if (from === 'geschuetz') return draw({ werfer: own('werfer') < 1 + army / 9 ? 0.65 : 0, belagerer: army >= 8 && own('belagerer') < 1 + army / 16 ? 0.4 : 0, lanze: army >= 4 && own('lanze') < 1 + army / 14 ? 0.8 : 0 }, 'werfer');
     if (from === 'schmiede') return draw({ bohrer: own('bohrer') < 1 + army / 9 ? 0.55 : 0, schlacke: own('schlacke') < 1 + army / 12 ? 0.35 : 0, heli: this.aloft('heli') < helis ? 0.4 : 0 }, 'bohrer');
     if (from === 'kaserne') {
       if (t > 240 && this.rng() > 0.8 && army >= 5 && own('pioniere') < 1 + STYLE[fac].pioniere + Math.floor(army / 10) + (this.threatSite('grubenkopf') ? 2 : 0)) return 'pioniere';
@@ -558,13 +565,14 @@ export class Computer {
         brand: own('brand') < 1 + army / 7 ? 0.35 : 0,
         soeldner: t > 240 ? 0.45 : 0,
         kumpel: t > 240 ? 0.4 : 0,
+        schild: army >= 3 && own('schild') < 1 + army / 8 ? 0.55 : 0,
         sanitaeter: army >= 8 && own('sanitaeter') < 1 ? 0.35 : 0,
       }, 'schuetzen');
     }
     const light = 0.45 - 0.35 * heavy, werkstatt = army >= 9 && own('werkstatt') < 1 + Math.floor(army / 25) ? 0.25 : 0, lkw = this.cfg.retreat && army >= 7 && own('lkw') < 1 ? 0.35 : 0;
-    if (fac === 'varnholt') return draw({ panzer: 0.6, moerser: t < 120 ? 0.2 : light, bastion: t > this.cfg.bastion && army >= 8 && own('bastion') < 3 ? 0.25 : 0, sprenger: army >= 6 && own('sprenger') < 3 ? 0.35 : 0, werkstatt, lkw }, 'panzer');
-    if (fac === 'thalvor') return draw({ panzer: 0.55, geleit: light + 0.1, stoerer: army >= 6 && own('stoerer') < (army > 15 ? 2 : 1) ? 0.4 : 0, drohne: army >= 3 && own('drohne') < (army > 15 ? 2 : 1) ? 0.3 : 0, werkstatt, lkw }, 'panzer');
-    return draw({ panzer: t < 120 ? 0.85 - light : 0.8 - light, spaeher: t < 120 ? light + 0.15 : light * 0.4, krad: light * 0.5, haubitze: 0.3, jaeger: t < 180 ? 0 : 0.1 + 0.3 * heavy, werkstatt, lkw }, 'panzer');
+    if (fac === 'varnholt') return draw({ panzer: 0.6, zwilling: army >= 2 ? 0.6 : 0, flicken: 0.6, maulwurf: army >= 5 && own('maulwurf') < 1 ? 0.6 : 0, moerser: t < 120 ? 0.2 : light, bastion: t > this.cfg.bastion && army >= 8 && own('bastion') < 3 ? 0.25 : 0, sprenger: army >= 6 && own('sprenger') < 3 ? 0.35 : 0, werkstatt, lkw }, 'panzer');
+    if (fac === 'thalvor') return draw({ panzer: 0.55, rausch: army >= 3 && own('rausch') < 1 + army / 10 ? 0.6 : 0, geleit: light + 0.1, stoerer: army >= 6 && own('stoerer') < (army > 15 ? 2 : 1) ? 0.4 : 0, drohne: army >= 3 && own('drohne') < (army > 15 ? 2 : 1) ? 0.3 : 0, werkstatt, lkw }, 'panzer');
+    return draw({ panzer: t < 120 ? 0.85 - light : 0.8 - light, spaeher: t < 120 ? light + 0.15 : light * 0.4, krad: light * 0.5, haubitze: 0.3, jaeger: t < 180 ? 0 : 0.1 + 0.3 * heavy, rollbunker: army >= 2 && own('rollbunker') < 1 + army / 9 ? 0.7 : 0, werkstatt, lkw }, 'panzer');
   }
 
   /** Im freien Spiel eine Stufe nach der anderen; in Missionen bleibt der Gegner, wie die Mission ihn stellt */
@@ -597,7 +605,7 @@ export class Computer {
     // Flugzeuge und schwere Waffen sind teuer: steht ein Spezialwerk leer, wächst dafür nach und nach eine Rücklage, damit die Bodentruppen nicht stocken
     const soll: Partial<Record<Werk, boolean>> = {
       flugplatz: this.aloft('heli') < cfg.air[0] || this.aloft('jet', 'raketer', 'kraehe') < cfg.air[1] || this.aloft('frachter') < 1,
-      hubplatz: this.aloft('kundschafter') < 1 || this.aloft('transport') < 1 || (this.aloft('heli') < cfg.air[0] && !w.requirement(side, 'heli')),
+      hubplatz: this.aloft('kundschafter') < 1 || this.aloft('transport') < 1 || (this.aloft('habicht') < 2 && !w.requirement(side, 'habicht')) || (this.aloft('heli') < cfg.air[0] && !w.requirement(side, 'heli')),
       geschuetz: this.aloft('werfer') < 1 + army / 9 || this.aloft('belagerer') < 1 + army / 16,
       schmiede: this.aloft('bohrer') < 1 + army / 9 || this.aloft('schlacke') < 1 + army / 12,
     };
