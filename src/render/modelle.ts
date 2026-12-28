@@ -10,6 +10,12 @@ import { STUFEN_LICHT } from './scheinwerfer';
 const NETZE = import.meta.glob<string>('./modelle/*.bin', { eager: true, query: '?url', import: 'default' });
 const BILDER = import.meta.glob<string>('./modelle/*.webp', { eager: true, query: '?url', import: 'default' });
 
+/** Name eines Modells nach Volk und Art, dazu für jede Art irgendeines */
+const NAMEN = new Map<string, string>();
+for (const p of Object.keys(NETZE)) { const k = p.slice(10, -4); NAMEN.set(k, k); NAMEN.set(k.slice(k.indexOf('_') + 1), k); }
+/** Was ein Volk selbst nicht baut, etwa ein geflicktes Wrack, sieht aus wie bei dem Volk, das es baut */
+const name = (volk: FactionId, art: Kind): string | undefined => NAMEN.get(`${volk}_${art}`) ?? NAMEN.get(art);
+
 type Ort = [number, number, number];
 interface NetzKopf { punkte: number; ecken: number; skala: number; pos: number; nor: number; uv: number; glied: number; index: number; weg?: number }
 interface Kopf {
@@ -210,12 +216,21 @@ export class Modell {
   dispose(): void { for (const b of this.stapel) { b.mesh.removeFromParent(); b.dispose(); } for (const x of this.weg) x.dispose(); }
 }
 
+/** Holt eine Datei. Nach einem Funkloch noch dreimal, erst dann gilt sie als nicht ladbar. */
+export async function datei(url: string): Promise<Response> {
+  for (const warte of [1000, 3000, 8000]) {
+    try { const r = await fetch(url); if (r.ok) return r; } catch { /* gleich noch einmal */ }
+    await new Promise((ok) => setTimeout(ok, warte));
+  }
+  const r = await fetch(url); if (!r.ok) throw new Error(url);
+  return r;
+}
 export async function entpackt(url: string): Promise<ArrayBuffer> {
-  const r = await fetch(url); if (!r.ok || !r.body) throw new Error(url);
+  const r = await datei(url); if (!r.body) throw new Error(url);
   return new Response(r.body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
 }
 export async function bild(url: string, halb: boolean): Promise<THREE.Texture> {
-  const roh = await createImageBitmap(await (await fetch(url)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  const roh = await createImageBitmap(await (await datei(url)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   let b = roh; if (halb) { b = await createImageBitmap(roh, { resizeWidth: roh.width >> 1, resizeHeight: roh.height >> 1, resizeQuality: 'high', premultiplyAlpha: 'none' }); roh.close(); }
   const t = new THREE.Texture(b); t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = halb ? 2 : 4; t.needsUpdate = true;
   t.addEventListener('dispose', () => b.close());
@@ -227,22 +242,26 @@ export class Modelle {
   readonly group = new THREE.Group();
   private readonly da = new Map<string, Modell | null>();
   private readonly wartet: string[] = [];
+  private readonly unterwegs = new Set<string>();
   private laeuft = 0;
   private zu = false;
   /** halb: Bilder in halber Kantenlänge, für Handys */
   constructor(private readonly sh: Shared, private readonly halb = false) {}
   /** null, solange noch geladen wird, das Laden misslang oder es kein Modell gibt */
   holen(volk: FactionId, art: Kind): Modell | null {
-    const k = `${volk}_${art}`, m = this.da.get(k); if (m !== undefined) return m;
-    this.da.set(k, null); if (`./modelle/${k}.bin` in NETZE) { this.wartet.push(k); this.weiter(); }
+    const k = name(volk, art); if (k === undefined) return null;
+    const m = this.da.get(k); if (m !== undefined) return m;
+    this.da.set(k, null); this.unterwegs.add(k); this.wartet.push(k); this.weiter();
     return null;
   }
+  /** Lädt dieses Modell gerade oder wartet es darauf? */
+  laedt(volk: FactionId, art: Kind): boolean { const k = name(volk, art); return k !== undefined && this.unterwegs.has(k); }
   /** Wie viele Modelle noch geladen werden */
   get offen(): number { return this.laeuft + this.wartet.length; }
   private weiter(): void {
     while (this.laeuft < 4 && this.wartet.length && !this.zu) {
       const k = this.wartet.shift()!; this.laeuft++;
-      void this.laden(k).catch(() => { /* dann bleiben die Baukastenteile */ }).finally(() => { this.laeuft--; this.weiter(); });
+      void this.laden(k).catch(() => { /* dann bleiben die Baukastenteile */ }).finally(() => { this.unterwegs.delete(k); this.laeuft--; this.weiter(); });
     }
   }
   private async laden(k: string): Promise<void> {
