@@ -148,7 +148,7 @@ if (pfanne > .01) {
   vec3 sa = mix(vec3(.74,.67,.58), vec3(.93,.90,.86), smoothstep(.25, .7, nB.g + (nC.r - .5) * .4));
   sa = mix(sa * (1. + wulst * .12), vec3(.42,.32,.23), riss * .75 * (1. - smoothstep(.25, .8, fw)));
   sa = mix(sa, vec3(.78,.60,.55), smoothstep(.55, .8, nA.r) * .35);
-  erde = mix(erde, sa, pfanne); gwN = normalize(mix(gwN, vec3(0., 1., 0.), pfanne * .7));
+  gwGlitzer = pfanne * .55; erde = mix(erde, sa, pfanne); gwN = normalize(mix(gwN, vec3(0., 1., 0.), pfanne * .7));
 }`;
 
 const TERRAIN_COLOR = /* glsl */ `
@@ -231,7 +231,7 @@ if (uSchnee > 0.) {
   float sl = smoothstep(-.035, .045, sm - sv) * smoothstep(.62, .78, mix(wN.y, gwN.y, .55) + (nB.g - .5) * .16 + uSchnee * .06)/*WEG*/;
   float wr = dot(gp, vec2(.55, .83)) * .34 + (nB.r - .5) * 3.4; vec4 sN = vec4(.5); if (uKorn > .5) sN = texture2D(uSchneeN, gp * .13); vec3 sc = mix(vec3(.45,.505,.60), vec3(.655,.675,.705), smoothstep(.25, .85, nA.b * .25 + nB.g * .45 + vInfo.x * .2 + sN.b * .25));
   sc *= mix(.80, 1.04, smoothstep(.2, .7, vInfo.x));
-  gc = mix(gc * (1. - .25 * smoothstep(0., .5, sl) * (1. - sl)), sc, sl); gwN = normalize(mix(gwN, normalize(wN + vec3(nB.b - .5, 0., nB.a - .5) * .42 + vec3(nC.b - .5, 0., nC.a - .5) * .16 + vec3(sN.r - .5, 0., .5 - sN.g) * .8 + vec3(.55, 0., .83) * cos(wr * 6.2832) * .05), sl * .92));
+  gwGlitzer = max(gwGlitzer * (1. - sl), sl); gc = mix(gc * (1. - .25 * smoothstep(0., .5, sl) * (1. - sl)), sc, sl); gwN = normalize(mix(gwN, normalize(wN + vec3(nB.b - .5, 0., nB.a - .5) * .42 + vec3(nC.b - .5, 0., nC.a - .5) * .16 + vec3(sN.r - .5, 0., .5 - sN.g) * .8 + vec3(.55, 0., .83) * cos(wr * 6.2832) * .05), sl * .92));
 }
 diffuseColor.rgb = gc;`;
 

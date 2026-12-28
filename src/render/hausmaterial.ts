@@ -53,7 +53,7 @@ export function hausMaterial(sh: Shared, art: Verwendung): THREE.MeshPhongMateri
         float hS = uSchnee > .01 ? smoothstep(.0, .22, smoothstep(.22, .72, hN.y) * (uSchnee * 1.25 + .1) - (hW.r * .5 + hW.g * .3) * (1.12 - uSchnee * .7) - .06) : 0.;
         hS *= (1. - hRu * .5) * (1. - vMask.x * .8) * (gwIst(.82) ? .12 : gwIst(.94) || gwIst(.05) ? 0. : ${art === 'fest' ? "gwIst(.4) ? .5 : gwIst(.65) ? .75 :" : ''} ${art === 'zug' ? '.6' : art === 'fest' ? '.85' : '1.'});
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.74, .79, .87) * (.86 + .22 * hW.g), hS);`)
-      .replace('#include <specularmap_fragment>', 'float specularStrength = (hGlas || gwIst(.94) ? .9 : gwIst(.05) ? .6 : gwIst(.25) ? .22 * hB.glanz : gwIst(.7) ? .1 : .03) * (1. - hS);')
+      .replace('#include <specularmap_fragment>', 'float specularStrength = 1. - hS; gwRau = hGlas || gwIst(.94) ? .12 : gwIst(.05) ? .36 : gwIst(.25) ? mix(.9, .42, hB.glanz) : gwIst(.7) ? .62 : .92; gwRau = clamp(gwRau + (hF.g - .5) * .2, .1, 1.); gwF0 = gwIst(.05) || gwIst(.7) ? diffuseColor.rgb * .8 : vec3(.04);')
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
         normal = normalize(normal + mat3(viewMatrix) * gwDreh(hB.neigung) * (1. - hS * .75));`)
       .replace('#include <emissivemap_fragment>', /* glsl */ `
@@ -63,18 +63,8 @@ export function hausMaterial(sh: Shared, art: Verwendung): THREE.MeshPhongMateri
         else if (gwIst(1.)) totalEmissiveRadiance += vec3(1., .52, .16) * min(uFenster * 1.3, 1.6) * step(hRuss, .7);`}`)
       .replace('/*POST*/', /* glsl */ `
         vec3 gN = inverseTransformDirection(normal, viewMatrix), gV = normalize(cameraPosition - vWP);
-        if (hGlas) { vec3 gR = reflect(-gV, gN); gl_FragColor.rgb += mix(vec3(.16, .15, .14), vec3(.5, .62, .75), smoothstep(-.3, .5, gR.y)) * .11 * (1. - .6 * hRuss) / (1. + uFenster); }
+        if (hGlas) { vec3 gR = reflect(-gV, gN); gl_FragColor.rgb += gwHimmel(gR, .06) * (.1 + .8 * pow(1. - max(dot(gN, gV), 0.), 3.)) * (1. - .6 * hRuss) / (1. + .5 * uFenster); }
+        else if (gwRau < .8) gl_FragColor.rgb += gwHimmel(reflect(-gV, gN), gwRau) * gwSchlick(max(dot(gN, gV), 0.)) * gwAuf * (1. - hS);
         gl_FragColor.rgb += vec3(.55, .62, .72) * pow(1. - max(dot(gN, gV), 0.), 3.) * .05;`);
-  });
-}
-
-/** Lichtkegel der Laternen auf dem Pflaster: rein additiv, unter Kriegsnebel aus */
-export function scheinMaterial(sh: Shared): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    uniforms: { ...sh }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8,
-    vertexShader: 'attribute float aK; varying float vK; varying vec3 vWP; void main(){ vK = aK; vWP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
-    fragmentShader: /* glsl */ `uniform sampler2D uFow; uniform float uSize, uFenster; varying float vK; varying vec3 vWP;
-      void main(){ float f = smoothstep(.45, .96, texture2D(uFow, vWP.xz / uSize).r);
-        gl_FragColor = vec4(vec3(1., .55, .2) * vK * vK * min(uFenster, 1.6) * .34 * f, 1.); }`,
   });
 }

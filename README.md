@@ -72,6 +72,8 @@ node e2e/layout.mjs    # vermisst das HUD in zwölf Formaten ab 320 Pixel Breite
 
 `node e2e/gleichlauf.mjs` rechnet dieselben Partien in Node, Chrome, Firefox und WebKit und vergleicht sie; auf GitHub läuft das bei jedem Pull Request. `node e2e/duell.mjs` lässt PC und Handy gegeneinander antreten, samt Abbruch und Revanche. Es braucht eine eigene Vermittlung, die Befehle stehen oben in der Datei.
 
+`node e2e/lichter.mjs zeit=nacht` stellt ein Gefecht mit Explosionen und Scheinwerfern nach und misst die Zeit je Bild; `stufe=0` bis `stufe=6` wählt die Grafikstufe.
+
 `node e2e/checkpoints.mjs` verliert eine Mission und spielt ab dem Checkpoint weiter, am PC und am Handy.
 
 `node e2e/groessen.mjs vorher halmark` stellt immer dieselbe Basis mit Fahrzeugen und Trupps auf, für Vorher-Nachher-Bilder. Die Größenverhältnisse stehen in `src/render/massstab.ts` und gelten nur für das Bild, nicht für die Regeln.
@@ -116,7 +118,7 @@ Die Leiste zeigt nur, was die Auswahl kann. Jede Taste steht für genau eine Kar
 - `src/shared`: Schnittstellen, Spielwerte (`data.ts`) und Geländefunktionen
 - `src/sim`: Spiellogik, Wegfindung, Karte, Missionsablauf und Computergegner, ohne Browser lauffähig
 - `src/campaign`: Kapitel, Missionen, Briefings, Zwischensequenzen und Sprecher als reine Daten; alle Bedingungen und Aktionen stehen in `types.ts`
-- `src/render`: 3D-Darstellung mit three.js, Effekte und Ton; `takt.ts` enthält die Stufen der Darstellung und regelt die Bildrate
+- `src/render`: 3D-Darstellung mit three.js, Effekte und Ton; `lichtfeld.ts` malt alle Lampen, Feuer und Körper von oben in kleine Bilder, aus denen jedes Material sein Licht liest, `nachbild.ts` lässt helle Stellen überstrahlen; `takt.ts` enthält die Stufen der Darstellung und regelt die Bildrate
 - `src/ui`: alles, was über der Karte liegt
   - `menu.ts`, `campaign.ts`, `briefing.ts`, `skirmish.ts`, `nation.ts`, `pages.ts`, `ending.ts`: Bildschirme vom Hauptmenü bis zum Abschluss
   - `hud.ts`, `minimap.ts`, `objectives.ts`, `radio.ts`, `coach.ts`: Anzeigen in der Partie

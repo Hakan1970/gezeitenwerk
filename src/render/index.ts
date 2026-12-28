@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { MANN } from './massstab';
-import { MAX_ZOOM, MIN_ZOOM, TICK, UNITS, isUnitKind, liftOf, schneeAuf } from '../shared/data';
+import { MANN, WAGEN_MASS } from './massstab';
+import { MAX_ZOOM, MIN_ZOOM, TICK, UNITS, dirAngle, isUnitKind, liftOf, schneeAuf } from '../shared/data';
 import { heightAt, tileIndex } from '../shared/terrain';
 import { START, STUFEN, Takt, auto } from './takt';
-import type { CameraState, GameEvent, GameState, Kind, Quality, Renderer, Umwelt, Vec2 } from '../shared/types';
+import type { CameraState, GameEvent, GameState, Kind, MapKind, Quality, Renderer, Umwelt, Vec2 } from '../shared/types';
 import { Baustoffe, baustoffUniformen } from './baustoff';
 import { Modelle } from './modelle';
 import { Army } from './army';
@@ -13,8 +13,9 @@ import { HAZE, SUN, machineMaterial, noiseTexture, type Shared, type StimmungNam
 import { Punkte } from './punkte';
 import { Stadt } from './stadt';
 import { Lichtfeld } from './lichtfeld';
+import { Nachbild } from './nachbild';
 import { lichtVon } from './scheinwerfer';
-import { Wetter } from './wetter';
+import { Wetter, type Licht } from './wetter';
 import { Zonen } from './zones';
 import { Eis } from './eis';
 import { Viadukt } from './viadukt';
@@ -30,7 +31,7 @@ export interface RenderStats { calls: number; triangles: number; quality: Qualit
 export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Renderer & { stats(): RenderStats; stimmung(name: StimmungName): void; umwelt(u: Partial<Umwelt> | null): void } {
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   const calm = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
-  const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false });
+  const gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
   gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05;
   gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; gl.shadowMap.autoUpdate = false; gl.info.autoReset = false;
   const map = state.map;
@@ -41,7 +42,8 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   const sh: Shared = {
     ...baustoffUniformen(),
     uFow: { value: fow.tex }, uNoise: { value: noise }, uSize: { value: map.size }, uTime: { value: 0 }, uSun: { value: SUN }, uHaze: { value: HAZE }, uFern: { value: new THREE.Color() }, uFenster: { value: 0 }, uSchnee: { value: schneeAuf(state.map.kind, state.umwelt.jahreszeit) },
-    uDunst: { value: new THREE.Vector4() }, uZug: { value: new THREE.Vector4(0, 0, 1, 0) }, uGlanz: { value: 1 }, uKorn: { value: 1 }, uNacht: { value: 0 }, uLicht: { value: null }, uLichtRaum: { value: new THREE.Vector4() },
+    uDunst: { value: new THREE.Vector4() }, uZug: { value: new THREE.Vector4(0, 0, 1, 0) }, uGlanz: { value: 1 }, uKorn: { value: 1 }, uNacht: { value: 0 }, uLicht: { value: null }, uLichtZu: { value: null }, uUmfeld: { value: null }, uLichtRaum: { value: new THREE.Vector4() }, uLichtAn: { value: 0 }, uUmfeldAn: { value: 0 }, uStrahl: { value: 1 },
+    uHimO: { value: new THREE.Color() }, uHimH: { value: new THREE.Color() }, uHimB: { value: new THREE.Color() }, uStaub: { value: new THREE.Color() },
   };
   const sun = new THREE.DirectionalLight(0xffc68c, 4.1);
   sun.castShadow = true; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.camera.near = 1; sun.shadow.camera.far = 170;
@@ -50,8 +52,9 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   const fill = new THREE.DirectionalLight(0x9db8e8, 0.65); fill.position.set(0.5, 0.6, 1); scene.add(fill);
 
   const baustoffe = new Baustoffe(sh, coarse);
+  const nach = new Nachbild(gl, coarse), modelle = new Modelle(sh, coarse);
   const mat = machineMaterial(sh), soldat = machineMaterial(sh, true), ground = new Ground(map, sh, state.salts.values(), state.umwelt.jahreszeit, coarse), dec = new Decals(sh, map), bars = new Bars(), fx = new Effects(sh, map, dec);
-  const army = new Army(mat, soldat, new Modelle(sh, coarse), state.factions, dec, bars, fx, ground);
+  const army = new Army(mat, soldat, modelle, state.factions, dec, bars, fx, ground);
   army.anfang(state);
   const feld = new Lichtfeld(sh, coarse);
   const zonen = new Zonen(map, army, dec, fx);
@@ -60,7 +63,9 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   const stadt = new Stadt(map, sh, state), punkte = new Punkte(map, sh, state, army, dec, fx), wetter = new Wetter(sh, map.kind, fx.mesh.material as THREE.ShaderMaterial);
   const zuege = new Zuege(sh, dec, fx, map);
   const viadukt = new Viadukt(map, sh, fx), eis = new Eis(map, sh, dec, fx);
-  scene.add(viadukt.group, eis.group, zuege.group, stadt.group, punkte.group, ground.group, army.group, dec.mesh, fx.mesh, wetter.mesh, bars.mesh);
+  scene.add(viadukt.group, eis.group, zuege.group, stadt.group, punkte.group, ground.group, army.group, dec.mesh, fx.mesh, wetter.mesh);
+  const anzeige = new THREE.Scene(); anzeige.matrixAutoUpdate = false; anzeige.add(bars.mesh); // Balken kommen zuletzt unverändert auf das fertige Bild
+  modelle.feld = dec.feld = fx.feld = stadt.feld = feld;
 
   for (const s of state.salts.values()) ground.clear(s.x, s.z, 2.2);
 
@@ -76,9 +81,10 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   let schattenR = -1, letzter = -1;
   let cssW = 1, cssH = 1, left = 0, top = 0;
 
+  const px = new THREE.Vector2();
   const applyQuality = () => {
     const q = STUFEN[stufe]!, s = q.schatten;
-    fx.budget = q.teilchen; sh.uKorn.value = q.koernung ? 1 : 0;
+    fx.budget = q.teilchen; sh.uKorn.value = q.koernung ? 1 : 0; nach.glut = q.glut; sh.uStrahl.value = q.strahl ? 1 : 0; feld.an = q.umfeld;
     if (sun.shadow.mapSize.x !== s) { sun.shadow.map?.dispose(); sun.shadow.map = null; sun.shadow.mapSize.set(s, s); }
     for (const m of ground.small) m.castShadow = q.klein;
     shadowR = 0; schattenR = -1;
@@ -88,7 +94,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
     const r = canvas.getBoundingClientRect();
     cssW = Math.max(r.width || canvas.clientWidth || innerWidth, 1); cssH = Math.max(r.height || canvas.clientHeight || innerHeight, 1); left = r.left; top = r.top;
     gl.setPixelRatio(Math.min(devicePixelRatio || 1, STUFEN[stufe]!.dpr));
-    gl.setSize(cssW, cssH, false);
+    gl.setSize(cssW, cssH, false); gl.getDrawingBufferSize(px); nach.groesse(px.x, px.y);
     bars.px.set(cssW, cssH); bars.scale = Math.min(cssW, cssH) < 500 ? 0.8 : 1;
     placeCamera(0, 0, 0);
   };
@@ -129,6 +135,17 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
     vz1 += 5; // hohe Modelle am unteren Rand
   };
   const lr = new THREE.Vector3(), lu = new THREE.Vector3();
+  /** Boden dieser Landschaft: er färbt das Licht von unten, die Spiegelung im Blech und den Staub auf den Fahrzeugen */
+  const grund = new THREE.Color(...GRUND[map.kind]), schneeig = new THREE.Color(0.62, 0.66, 0.72), ton = new THREE.Color(), hell = new THREE.Color();
+  const umgebung = (l: Licht) => {
+    ton.copy(grund).lerp(schneeig, Math.min(sh.uSchnee.value, 1) * 0.85); sh.uStaub.value.copy(ton);
+    // Licht, das der besonnte Boden zurückwirft: Sonne mal Einfall plus Himmel, mal Bodenfarbe
+    hell.copy(l.farbe).multiplyScalar(l.kraft * l.sonne.y * (0.4 + 0.6 * l.schatten)); hell.r += l.himmel.r * l.umgebung; hell.g += l.himmel.g * l.umgebung; hell.b += l.himmel.b * l.umgebung;
+    hell.multiply(ton).multiplyScalar(1 / Math.PI); sh.uHimB.value.copy(hell);
+    // three.js rechnet das Bodenlicht mal Stärke des Himmelslichts; zum gestimmten Ton kommt der wirkliche Boden
+    const m = Math.max(l.umgebung, 0.2); sky.groundColor.copy(l.boden).multiplyScalar(0.55); sky.groundColor.r += (hell.r * 0.4) / m; sky.groundColor.g += (hell.g * 0.4) / m; sky.groundColor.b += (hell.b * 0.4) / m;
+    sh.uHimO.value.copy(l.himmel).multiplyScalar(l.umgebung * 0.75); sh.uHimH.value.copy(l.ferne).multiplyScalar(1.15);
+  };
   /** Übersteuerung für Tests und Bilder */
   let fest: Partial<Umwelt> | null = null;
   const beleuchten = (st: GameState, dt: number) => {
@@ -138,6 +155,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
     if (!SUN.equals(l.sonne) || !lr.lengthSq()) { SUN.copy(l.sonne); lr.set(0, 1, 0).cross(SUN).normalize(); lu.crossVectors(SUN, lr); shadowR = 0; schattenR = -1; }
     sun.color.copy(l.farbe); sun.intensity = l.kraft; sun.shadow.radius = l.weich; sun.shadow.intensity = l.schatten; sky.color.copy(l.himmel); sky.groundColor.copy(l.boden); sky.intensity = l.umgebung; fill.intensity = l.gegen;
     gl.toneMappingExposure = l.belichtung; HAZE.copy(l.dunst); sh.uFern.value.copy(l.ferne); sh.uFenster.value = l.fenster; sh.uGlanz.value = l.glanz; sh.uNacht.value = l.nacht;
+    umgebung(l);
   };
   beleuchten(state, 0);
   const aimSun = () => {
@@ -179,9 +197,9 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       const w = e.pheading + Math.atan2(Math.sin(e.heading - e.pheading), Math.cos(e.heading - e.pheading)) * alpha, s = Math.sin(w), c = Math.cos(w), [quer, hoch, vor] = army.lampen(e), y = heightAt(map, x, z);
       for (const q of [-quer, quer]) {
         const lx = x + s * vor + c * q, lz = z + c * vor - s * q, r = 4.5;
-        feld.lampe(lx, y, lz, s, c, 1.7 * a);
+        feld.lampe(lx, y + hoch, lz, s, c, 1.7 * a);
         dec.put(SHAPE.kegel, lx + s * r, y + hoch, lz + c * r, r, w, 0, 0, 1, 0.9, 0.74, dunst * a);
-        dec.put(SHAPE.glow, lx + s * 0.06, y + hoch, lz + c * 0.06, 0.36, 0, 0, 0.9, 1, 0.94, 0.82, 0.95 * a);
+        dec.put(SHAPE.glow, lx + s * 0.06, y + hoch, lz + c * 0.06, 0.34 * WAGEN_MASS, 0, 0, 0.9, 1, 0.94, 0.82, 0.95 * a);
       }
       if (++n >= 60) break;
     }
@@ -189,7 +207,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
 
   applyQuality(); footprint();
   // Alle Shader übersetzen, solange das Ladebild steht: sonst stockt die Partie beim ersten Feuergefecht und bei der ersten Bauvorschau
-  gl.compile(scene, cam3);
+  gl.setRenderTarget(nach.ziel); gl.compile(scene, cam3); gl.setRenderTarget(null);
 
   return {
     camera, resize,
@@ -212,7 +230,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
 
       let ox = 0, oy = 0, oz = 0;
       if (fx.shake > 0.004 && !calm?.matches) { const t = sh.uTime.value; ox = Math.sin(t * 71) * fx.shake * 0.5; oy = Math.sin(t * 93 + 1) * fx.shake * 0.45; oz = Math.cos(t * 64) * fx.shake * 0.4; }
-      placeCamera(ox, oy, oz); footprint(); aimSun(); ground.cull(vx0, vx1, vz0, vz1);
+      placeCamera(ox, oy, oz); footprint(); aimSun(); ground.cull(vx0, vx1, vz0, vz1); feld.steht(ground.koerper, ground.koerperN, ground.stand);
       fx.cx = camera.x; fx.cz = camera.z; fx.cd = camera.dist; fx.rechts.setFromMatrixColumn(cam3.matrixWorld, 0); fx.hoch.setFromMatrixColumn(cam3.matrixWorld, 1);
 
       fx.update(sim, army.parts.geschoss, army.parts.rakete, army.parts.truemmer, army.tints);
@@ -227,11 +245,13 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       viadukt.draw(st, sim, vx0, vx1, vz0, vz1); eis.draw(st, sim);
       army.bedarf = wetter.licht.lampen; army.draw(st, view, alpha, sim, dt, time, vx0, vx1, vz0, vz1);
       // Bei wenig Licht fällt der Schein der Fenster auf den Boden
-      if (sh.uFenster.value > 0.3) for (const b of st.entities.values()) if (b.isBuilding && b.progress >= 1 && b.kind !== 'turm' && b.kind !== 'minen' && b.kind !== 'bunker' && b.x > vx0 - 6 && b.x < vx1 + 6 && b.z > vz0 - 6 && b.z < vz1 + 6 && seen(b.x, b.z)) dec.onGround(SHAPE.glow, b.x, b.z + b.radius * 0.7, b.radius * 1.9, 0, 1, 0.5, 0.17, 0.3 * sh.uFenster.value);
+      if (sh.uFenster.value > 0.3) for (const b of st.entities.values()) if (b.isBuilding && b.progress >= 1 && b.kind !== 'turm' && b.kind !== 'minen' && b.kind !== 'bunker' && b.x > vx0 - 6 && b.x < vx1 + 6 && b.z > vz0 - 6 && b.z < vz1 + 6 && seen(b.x, b.z)) { const w = dirAngle(b.dir), v = b.radius + 2; feld.punkt(b.x + Math.sin(w) * v, heightAt(map, b.x, b.z) + 1.7, b.z + Math.cos(w) * v, 6 + b.radius * 1.6, 1, 0.42, 0.11, 0.36 * sh.uFenster.value); }
       if (wetter.licht.lampen > 0.02 || st.mission?.licht) scheinwerfer(st, alpha);
       dec.flush(dt); wetter.draw(camera, cam3, cssW, cssH);
       if (shadowR !== schattenR || bild++ % STUFEN[stufe]!.jedes === 0) { gl.shadowMap.needsUpdate = true; schattenR = shadowR; }
-      gl.info.reset(); feld.male(gl, vx0, vx1, vz0, vz1); gl.render(scene, cam3);
+      gl.info.reset(); feld.male(gl, vx0, vx1, vz0, vz1);
+      gl.setRenderTarget(nach.ziel); gl.render(scene, cam3); nach.zeige();
+      if (bars.mesh.visible) { const a = gl.autoClear; gl.autoClear = false; gl.render(anzeige, cam3); gl.autoClear = a; }
     },
 
     stimmung(name) { fest = { ...fest, tageszeit: name }; wetter.sofort(); },
@@ -348,11 +368,14 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       if (disposed) return;
       disposed = true;
       canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onBack);
-      feld.dispose(); baustoffe.dispose(); viadukt.dispose(); eis.dispose(); zuege.dispose(); stadt.dispose(); punkte.dispose(); wetter.dispose(); army.dispose(); ground.dispose(); dec.dispose(); bars.dispose(); fx.dispose(); mat.dispose(); soldat.dispose(); noise.dispose(); fow.tex.dispose();
+      nach.dispose(); feld.dispose(); baustoffe.dispose(); viadukt.dispose(); eis.dispose(); zuege.dispose(); stadt.dispose(); punkte.dispose(); wetter.dispose(); army.dispose(); ground.dispose(); dec.dispose(); bars.dispose(); fx.dispose(); mat.dispose(); soldat.dispose(); noise.dispose(); fow.tex.dispose();
       sun.shadow.dispose(); sun.dispose(); scene.clear(); gl.dispose(); gl.forceContextLoss();
     },
   };
 }
+
+/** mittlere Farbe des Bodens je Landschaft, linear */
+const GRUND: Record<MapKind, [number, number, number]> = { paesse: [0.5, 0.36, 0.24], pfanne: [0.56, 0.49, 0.4], schlucht: [0.52, 0.28, 0.16], oase: [0.56, 0.42, 0.27], hochgebirge: [0.27, 0.28, 0.27], revier: [0.2, 0.17, 0.15], stadt: [0.26, 0.27, 0.15] };
 
 const DEATH: Partial<Record<string, number>> = { laster: 1.4, lkw: 1.4, spaeher: 0.95, panzer: 1.6, haubitze: 1.5, bastion: 2.4, kommando: 3.4, kraftwerk: 2.3, salzwerk: 2.8, kaserne: 2.3, fabrik: 2.9, turm: 2.1, lage: 2.4, flugplatz: 3.2, moerser: 1.25, geleit: 1.3, stoerer: 1.4, bauwagen: 1.5, werkstatt: 1.4, jaeger: 1.5, sprenger: 2.4, bunker: 2.2, minen: 0.8, stollen: 2.3, mast: 2, blockwerk: 3.4, grubenkopf: 3.4, schwarmhof: 3.4,
   hubplatz: 2.6, geschuetz: 3.1, schmiede: 3.3, belagerer: 2, werfer: 2.1, bohrer: 2.1, flakburg: 1.9, schlacke: 2 };
