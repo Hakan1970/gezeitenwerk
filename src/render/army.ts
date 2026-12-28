@@ -333,6 +333,8 @@ export class Army {
       const x = e.px + (e.x - e.px) * alpha, z = e.pz + (e.z - e.pz) * alpha;
       const fog = szene ? 2 : state.fog[tileIndex(map, x, z)]!; // Zwischensequenzen zeigen alles im Bild
       v.recoil = Math.max(v.recoil - dt * (e.kind === 'belagerer' ? 1.1 : e.kind === 'haubitze' ? 2 : 5), 0);
+      // Eigenes schon laden, bevor es ins Bild kommt oder das Tor verlässt
+      if (e.side === ich) { this.modelle.holen(this.bauart(e), e.kind); if (e.queue.length) this.modelle.holen(this.volk[ich]!, e.queue[0]!.kind); }
       if (e.side === gegner && (e.hidden || (e.isBuilding ? fog < 1 : fog !== 2))) { v.men = -1; continue; }
       const w = e.isBuilding ? 9 : 3;
       if (x < vx0 - w || x > vx1 + w || z < vz0 - w || z > vz1 + w) { v.men = -1; continue; }
