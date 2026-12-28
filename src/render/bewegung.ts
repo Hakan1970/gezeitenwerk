@@ -54,7 +54,7 @@ export function bodenVon(s: Pick<GameState, 'map' | 'umwelt'>, x: number, z: num
 }
 
 const wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
-/** Schrittlänge der Laufbewegung in army.ts: ein Durchlauf sind 2,45 m und zwei Tritte */
+/** Ein Durchlauf der Laufbewegung sind zwei Tritte */
 const TRITT = SCHRITT / 2;
 const STIMMEN = 14, SCHRITTE_ZUGLEICH = 4;
 
