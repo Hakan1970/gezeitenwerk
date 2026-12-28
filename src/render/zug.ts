@@ -3,54 +3,57 @@ import { TICK } from '../shared/data';
 import { LAWINE_DAUER, LAWINE_WARNUNG, laenge, ortAuf, wagenOrt, zugStrecke } from '../shared/gleise';
 import { heightAt, tileIndex } from '../shared/terrain';
 import type { GameState, Lawine, WagenArt, Zug } from '../shared/types';
-import { wagen as gueterwagen } from './bahn';
+import { gestell, wagen as gueterwagen } from './bahn';
 import { gleisHoehe } from './viadukt';
+import { fl, hausMaterial } from './hausmaterial';
 import { SHAPE, type Decals, type Effects } from './fx';
 import { Geo, ball, box, cyl, rng, torus, type Mat } from './geo';
 import { Batch, propMaterial, type Shared } from './materials';
 
 /* Züge der Mission und abgegangene Lawinen. Die Simulation fährt sie, hier werden sie nur gezeichnet. */
 const PI = Math.PI;
-const m = (c: string, metal = 0.1): Mat => ({ c, flat: true, metal });
-const DUNKEL = m('#262627', 0.2), ROST = m('#5b4032'), STAHL = m('#8d8a86', 0.5), HOLZ = m('#6d543a'), SCHEIBE: Mat = { c: '#22343d', metal: 0.77, flat: true };
-const LICHT: Mat = { c: '#fff0c8', glow: 1, metal: 0.1 }, SCHLUSS: Mat = { c: '#ff2a14', glow: 0.8, metal: 0.1 };
-
-/** Untergestell eines vierachsigen Wagens; die Radsätze kommen einzeln dazu, weil sie sich drehen */
-function gestell(g: Geo, hoehe = 0.98): void {
-  g.add(box(1.9, 0.22, 5.9, 0.03), DUNKEL, 0, hoehe, 0);
-  for (const z of [-1.95, 1.95]) { g.add(box(1.1, 0.3, 1.5, 0.05), DUNKEL, 0, 0.72, z); for (const s of [-1, 1]) { g.add(box(0.1, 0.24, 1.55, 0.02), ROST, s * 0.86, 0.5, z); g.add(cyl(0.12, 0.12, 0.3, 7), DUNKEL, s * 0.88, 0.66, z); } }
-  for (const s of [-1, 1]) for (const x of [-0.6, 0.6]) { g.beam(DUNKEL, x, 0.98, s * 2.9, x, 0.98, s * 3.16, 0.07, 0.07, 5); g.add(cyl(0.17, 0.17, 0.06, 8), STAHL, x, 0.98, s * 3.2, PI / 2); }
-}
+const m = (c: string, art: Parameters<typeof fl>[1] = 'lack', flat = true): Mat => ({ ...fl(c, art), flat });
+const DUNKEL = m('#2b2a2a', 'rost'), ROST = m('#5b4032', 'rost'), STAHL = m('#8d8a86', 'stahl'), HOLZ = m('#7d6245', 'holz'), SCHEIBE = m('#22343d', 'glas');
+const LICHT = fl('#fff0c8', 'lampe', 1), SCHLUSS = fl('#ff2a14', 'lampe', 0.8);
 
 /** Dieselelektrische Streckenlok: breite Front mit schrägen Scheiben, langer Maschinenraum mit Lüftern und Auspuff */
 function lok(): Geo {
-  const g = new Geo(), ROT = m('#8f2f22', 0.3), CREME = m('#d9cfb6', 0.2), GRAU = m('#4c5153', 0.3), GITTER = m('#191b1c', 0.3);
-  gestell(g, 0.92);
-  g.add(box(1.3, 0.42, 1.7, 0.06), DUNKEL, 0, 0.6, 0); // Tank
-  g.add(box(2.18, 1.0, 6.0, 0.1), ROT, 0, 1.55, 0); g.add(box(2.21, 0.2, 6.02, 0.03), CREME, 0, 1.96, 0);
-  g.add(box(2.1, 0.75, 4.1, 0.07, 0.86, 1), ROT, 0, 2.42, -0.75); g.add(box(1.72, 0.12, 4.5, 0.04), GRAU, 0, 2.83, -0.6);
+  const g = new Geo(), ROT = m('#86301f'), TIEF = m('#5e2318'), CREME = m('#cfc4a6'), GRAU = m('#565b5c'), GITTER = m('#191b1c', 'glatt'), RAND = m('#1c1d1e', 'glatt');
+  gestell(g, true);
+  g.add(box(1.35, 0.46, 1.6, 0.08), DUNKEL, 0, 0.62, 0); for (const s of [-1, 1]) { g.add(cyl(0.13, 0.13, 1.2, 10), GRAU, s * 0.78, 0.72, 0, PI / 2); g.add(cyl(0.05, 0.05, 0.1, 6), STAHL, s * 0.72, 0.6, 0.6, 0, 0, PI / 2); } // Tank und Druckluft
+  g.add(box(2.2, 0.16, 6.05, 0.02), TIEF, 0, 1.12, 0); g.add(box(2.18, 0.9, 6.0, 0.1), ROT, 0, 1.6, 0); g.add(box(2.21, 0.17, 6.02, 0.02), CREME, 0, 1.98, 0); g.add(box(2.205, 0.05, 6.01, 0), CREME, 0, 1.72, 0);
+  g.add(box(2.1, 0.75, 4.1, 0.07, 0.86, 1), ROT, 0, 2.42, -0.75);
+  for (let i = 0; i < 7; i++) g.add(box(1.8, 0.05, 0.05, 0), RAND, 0, 2.81, -2.7 + i * 0.6); g.add(box(1.74, 0.1, 4.5, 0.04), GRAU, 0, 2.83, -0.6);
   // Führerstand
-  g.add(box(2.16, 1.05, 1.5, 0.08, 0.86, 0.68), ROT, 0, 2.5, 2.02); g.add(box(1.9, 0.12, 1.25, 0.04), GRAU, 0, 3.05, 1.98);
-  for (const s of [-1, 1]) { g.add(box(0.76, 0.5, 0.05, 0.01), SCHEIBE, s * 0.45, 2.6, 2.66, -0.27); g.add(box(0.05, 0.42, 0.62, 0.01), SCHEIBE, s * 1.0, 2.6, 2.0, 0, 0, s * 0.14); }
+  g.add(box(2.16, 1.05, 1.5, 0.08, 0.86, 0.68), ROT, 0, 2.5, 2.02); g.add(box(1.94, 0.1, 1.3, 0.04), GRAU, 0, 3.05, 1.98); g.add(box(1.7, 0.07, 0.24, 0.02), RAND, 0, 2.95, 2.62, 0.35);
+  for (const s of [-1, 1]) {
+    g.add(box(0.84, 0.58, 0.04, 0.01), RAND, s * 0.45, 2.6, 2.655, -0.27); g.add(box(0.74, 0.48, 0.05, 0.01), SCHEIBE, s * 0.45, 2.6, 2.665, -0.27); g.beam(RAND, s * 0.2, 2.38, 2.77, s * 0.52, 2.66, 2.7, 0.012, 0.012, 3);
+    g.add(box(0.05, 0.5, 0.7, 0.01), RAND, s * 0.995, 2.6, 1.95, 0, 0, s * 0.14); g.add(box(0.06, 0.4, 0.58, 0.01), SCHEIBE, s * 1.0, 2.6, 1.95, 0, 0, s * 0.14);
+    // Tür mit Griffstangen und Tritten
+    g.add(box(0.04, 1.35, 0.6, 0), TIEF, s * 1.085, 1.84, 1.1); g.add(box(0.05, 0.34, 0.4, 0), SCHEIBE, s * 1.07, 2.3, 1.1); for (const z of [0.72, 1.48]) g.add(cyl(0.02, 0.02, 1.2, 5), STAHL, s * 1.14, 1.75, z); for (let i = 0; i < 3; i++) g.add(box(0.16, 0.04, 0.44, 0), STAHL, s * 1.06, 0.42 + i * 0.24, 1.1);
+  }
   g.add(box(0.05, 0.6, 0.06, 0), ROT, 0, 2.58, 2.69, -0.27);
-  // Lüftergitter, Dachlüfter, Auspuff
-  for (const s of [-1, 1]) { for (let i = 0; i < 5; i++) { g.add(box(0.05, 0.5, 0.52, 0), GITTER, s * 1.0, 2.45, -2.45 + i * 0.68, 0, 0, s * 0.19); for (let k = 0; k < 3; k++) g.add(box(0.06, 0.05, 0.5, 0), GRAU, s * 1.01, 2.3 + k * 0.15, -2.45 + i * 0.68, 0, 0, s * 0.19); }
-    g.add(box(0.05, 0.05, 5.2, 0), STAHL, s * 1.14, 1.5, 0); for (let i = 0; i < 4; i++) g.add(box(0.12, 0.05, 0.34, 0), STAHL, s * 1.12, 0.62 + i * 0.22, 1.05); }
-  for (const z of [-2.2, -1.2]) { g.add(cyl(0.46, 0.5, 0.14, 14), GRAU, 0, 2.94, z); g.add(cyl(0.38, 0.38, 0.02, 14), GITTER, 0, 3.02, z); for (let i = 0; i < 3; i++) g.add(box(0.74, 0.02, 0.06, 0), STAHL, 0, 3.04, z, 0, (i * PI) / 3, 0); }
-  for (const s of [-0.28, 0.28]) g.add(cyl(0.12, 0.14, 0.4, 8), GITTER, s, 3.05, 0.1);
-  g.add(cyl(0.08, 0.08, 0.5, 6), STAHL, 0.5, 3.18, 1.75, PI / 2); g.beam(STAHL, -0.6, 3.05, 1.5, -0.6, 3.75, 1.4, 0.015, 0.015, 3);
-  // Front: Räumer mit Warnstreifen, drei Lampen
-  g.add(box(2.1, 0.34, 0.16, 0.02), m('#d8b13a'), 0, 0.62, 2.98); for (let i = -3; i <= 3; i++) g.add(box(0.14, 0.35, 0.17, 0), GITTER, i * 0.3, 0.62, 2.985, 0, 0, 0.45);
-  g.add(box(1.8, 0.3, 0.2, 0.04), DUNKEL, 0, 0.4, 2.9, 0.4);
-  for (const [x, y, z] of [[-0.72, 1.55, 3.0], [0.72, 1.55, 3.0], [0, 3.0, 2.56]] as const) { g.add(cyl(0.2, 0.2, 0.12, 10), GITTER, x, y, z, PI / 2); g.add(cyl(0.15, 0.15, 0.14, 10), LICHT, x, y, z + 0.01, PI / 2); }
-  for (const s of [-0.85, 0.85]) g.add(box(0.16, 0.16, 0.05, 0), SCHLUSS, s, 1.5, -3.0);
+  // Lüftergitter mit Lamellen, Klappen, Dachlüfter, Auspuff
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 5; i++) { const z = -2.45 + i * 0.68; g.add(box(0.05, 0.52, 0.54, 0), GITTER, s * 1.0, 2.45, z, 0, 0, s * 0.19); for (let k = 0; k < 5; k++) g.add(box(0.07, 0.035, 0.5, 0), GRAU, s * 1.01, 2.26 + k * 0.095, z, 0, 0, s * 0.6); }
+    for (let i = 0; i < 4; i++) { g.add(box(0.03, 0.5, 0.74, 0.01), TIEF, s * 1.09, 1.48, -2.45 + i * 0.86); g.add(box(0.05, 0.05, 0.12, 0), STAHL, s * 1.1, 1.48, -2.2 + i * 0.86); }
+    g.add(cyl(0.02, 0.02, 3.4, 5), STAHL, s * 1.15, 2.08, -1.2, PI / 2); for (let i = 0; i < 4; i++) g.add(box(0.08, 0.03, 0.03, 0), STAHL, s * 1.12, 2.08, -2.8 + i * 1.07);
+  }
+  for (const z of [-2.2, -1.2]) { g.add(cyl(0.46, 0.5, 0.14, 20), GRAU, 0, 2.94, z); g.add(cyl(0.4, 0.4, 0.02, 20), GITTER, 0, 3.02, z); for (let i = 0; i < 4; i++) g.add(box(0.78, 0.02, 0.05, 0), STAHL, 0, 3.04, z, 0, (i * PI) / 4, 0); g.add(torus(0.42, 0.025, 20, PI * 2, 4), STAHL, 0, 3.04, z, PI / 2); }
+  g.add(box(0.95, 0.12, 0.5, 0.03), GRAU, 0, 2.92, 0.1); for (const s of [-0.28, 0.28]) { g.add(cyl(0.12, 0.14, 0.4, 12), GITTER, s, 3.05, 0.1); g.add(cyl(0.135, 0.135, 0.05, 12), ROST, s, 3.24, 0.1); }
+  for (const x of [0.42, 0.58]) { g.add(cyl(0.035, 0.035, 0.36, 7), STAHL, x, 3.16, 1.8, PI / 2); g.add(cyl(0.09, 0.035, 0.16, 9), STAHL, x, 3.16, 2.05, PI / 2); } g.beam(STAHL, -0.6, 3.05, 1.5, -0.6, 3.75, 1.4, 0.015, 0.015, 3);
+  // Front: Räumer mit Warnstreifen, drei Lampen, Bremsschläuche
+  g.add(box(2.1, 0.34, 0.16, 0.02), m('#c9a02f'), 0, 0.62, 2.98); for (let i = -3; i <= 3; i++) g.add(box(0.14, 0.35, 0.17, 0), GITTER, i * 0.3, 0.62, 2.985, 0, 0, 0.45);
+  g.add(box(1.8, 0.3, 0.2, 0.04), DUNKEL, 0, 0.4, 2.9, 0.4); g.add(box(0.5, 0.3, 0.04, 0), CREME, 0, 1.6, 3.0); for (const s of [-1, 1]) { g.beam(RAND, s * 0.25, 1.0, 3.0, s * 0.3, 0.66, 3.14, 0.03, 0.03, 5); g.add(cyl(0.018, 0.018, 0.7, 5), STAHL, s * 0.45, 2.12, 3.02, 0, 0, PI / 2); }
+  for (const [x, y, z] of [[-0.72, 1.55, 3.0], [0.72, 1.55, 3.0], [0, 3.0, 2.56]] as const) { g.add(cyl(0.2, 0.2, 0.12, 14), STAHL, x, y, z, PI / 2); g.add(cyl(0.15, 0.15, 0.14, 14), LICHT, x, y, z + 0.01, PI / 2); }
+  for (const s of [-0.85, 0.85]) g.add(cyl(0.1, 0.1, 0.06, 10), SCHLUSS, s, 1.5, -3.02, PI / 2); g.add(box(0.7, 1.3, 0.05, 0), TIEF, 0, 2.05, -2.96);
   return g;
 }
 
 /** Zwei Schachtlüfter auf dem Flachwagen, festgezurrt */
 function luefter(): Geo {
-  const g = new Geo(), GELB = m('#c99a35', 0.3), BLATT = m('#aab0b0', 0.5), GURT = m('#3d4247');
-  gestell(g); g.add(box(2.1, 0.08, 5.8, 0), HOLZ, 0, 1.13, 0);
+  const g = new Geo(), GELB = m('#c99a35'), BLATT = m('#aab0b0'), GURT = m('#3d4247');
+  gestell(g, true); g.add(box(2.1, 0.08, 5.8, 0), HOLZ, 0, 1.13, 0);
   for (const z of [-1.45, 1.45]) {
     const y = 2.3;
     g.add(cyl(1.12, 1.12, 1.25, 20, true), GELB, 0, y, z, PI / 2); g.add(cyl(1.04, 1.04, 1.24, 20, true), DUNKEL, 0, y, z, PI / 2, 0, 0, -1, 1, 1);
@@ -65,40 +68,45 @@ function luefter(): Geo {
 /** leerer Rungenwagen mit Resten der Ladung */
 function leer(): Geo {
   const g = new Geo();
-  gestell(g); for (let i = 0; i < 9; i++) g.add(box(2.1, 0.09, 0.6, 0.01), i % 3 ? HOLZ : m('#5b4631'), 0, 1.13, -2.6 + i * 0.65);
+  gestell(g, true); for (let i = 0; i < 9; i++) g.add(box(2.1, 0.09, 0.6, 0.01), i % 3 ? HOLZ : m('#5b4631', 'holz'), 0, 1.13, -2.6 + i * 0.65);
   for (const s of [-1, 1]) for (let i = 0; i < 5; i++) g.add(box(0.09, 0.85, 0.12, 0), ROST, s * 1.05, 1.5, -2.5 + i * 1.25);
   g.add(box(0.9, 0.12, 0.1, 0), HOLZ, 0.2, 1.24, 0.6, 0, 0.5); g.add(box(0.5, 0.3, 0.5, 0.02), HOLZ, -0.6, 1.32, -1.9, 0, 0.3); g.add(torus(0.28, 0.05, 10, PI * 2, 4), m('#3d4247'), 0.5, 1.2, 1.7, PI / 2);
   return g;
 }
 /** Reisezugwagen mit erleuchteten Fenstern */
 function person(): Geo {
-  const g = new Geo(), GRUEN = m('#2f5047', 0.25), CREME = m('#d8ceb2', 0.2), FENSTER: Mat = { c: '#ffd48a', glow: 0.42, metal: 0.4, flat: true };
-  gestell(g, 0.94); g.add(box(2.16, 0.95, 6.1, 0.06), GRUEN, 0, 1.52, 0); g.add(box(2.16, 0.85, 6.1, 0.04), CREME, 0, 2.38, 0); g.add(box(2.12, 0.3, 6.14, 0.12, 0.8, 0.98), m('#6c7070', 0.3), 0, 2.92, 0);
-  for (const s of [-1, 1]) { for (let i = 0; i < 5; i++) { g.add(box(0.05, 0.56, 0.68, 0.01), GRUEN, s * 1.075, 2.36, -1.72 + i * 0.86); g.add(box(0.06, 0.46, 0.58, 0.01), FENSTER, s * 1.085, 2.36, -1.72 + i * 0.86); }
-    for (const z of [-2.62, 2.62]) { g.add(box(0.06, 1.45, 0.62, 0.02), m('#25413a', 0.25), s * 1.07, 1.95, z); g.add(box(0.07, 0.4, 0.34, 0), FENSTER, s * 1.08, 2.36, z); g.add(box(0.3, 0.06, 0.6, 0), STAHL, s * 1.05, 0.72, z); }
-    g.add(box(0.8, 1.7, 0.16, 0.03), DUNKEL, 0, 1.95, s * 3.08); }
-  for (const z of [-1.6, 0, 1.6]) g.add(box(0.5, 0.12, 0.5, 0.03), m('#515656', 0.3), 0, 3.12, z);
+  const g = new Geo(), GRUEN = m('#2f5047'), TIEF = m('#223d36'), CREME = m('#cfc4a4'), RAHMEN = m('#8f8468'), DACH = m('#666b6b'), FENSTER = fl('#ffd48a', 'glas', 0.42);
+  gestell(g, true); g.add(box(2.18, 0.12, 6.12, 0.02), TIEF, 0, 1.12, 0); g.add(box(2.14, 0.9, 6.1, 0.05), GRUEN, 0, 1.56, 0); g.add(box(2.14, 0.82, 6.1, 0.04), CREME, 0, 2.38, 0); g.add(box(2.17, 0.06, 6.12, 0), RAHMEN, 0, 1.99, 0);
+  for (const [w, y, h] of [[2.24, 2.82, 0.14], [1.96, 2.93, 0.14], [1.4, 3.03, 0.12]] as const) g.add(box(w, h, 6.2, 0.05, 0.88, 1), DACH, 0, y, 0);
+  for (let i = 0; i < 6; i++) g.add(box(1.9, 0.03, 0.05, 0), m('#4e5353'), 0, 3.0, -2.6 + i * 1.04);
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 5; i++) { const z = -1.72 + i * 0.86; g.add(box(0.05, 0.6, 0.7, 0.01), RAHMEN, s * 1.07, 2.36, z); g.add(box(0.06, 0.48, 0.58, 0.01), FENSTER, s * 1.075, 2.36, z); g.add(box(0.07, 0.04, 0.6, 0), RAHMEN, s * 1.08, 2.46, z); g.add(box(0.03, 0.56, 0.72, 0.01), TIEF, s * 1.065, 1.54, z); }
+    for (const z of [-2.62, 2.62]) { g.add(box(0.06, 1.55, 0.64, 0.02), TIEF, s * 1.06, 1.93, z); g.add(box(0.07, 0.42, 0.36, 0), FENSTER, s * 1.07, 2.36, z); for (const k of [-0.38, 0.38]) g.add(cyl(0.018, 0.018, 0.8, 5), STAHL, s * 1.12, 1.75, z + k); for (let i = 0; i < 2; i++) g.add(box(0.26, 0.05, 0.56, 0), STAHL, s * 1.05, 0.58 + i * 0.28, z); }
+    for (let i = 0; i < 5; i++) g.add(box(0.96 - (i % 2) * 0.1, 1.72, 0.05, 0), DUNKEL, 0, 1.95, s * (3.06 + i * 0.035)); for (const x of [-0.78, 0.78]) g.add(box(0.36, 0.42, 0.04, 0), SCHEIBE, x, 2.36, s * 3.05);
+  }
+  for (const z of [-1.6, 0, 1.6]) { g.add(cyl(0.2, 0.24, 0.12, 10), DACH, 0, 3.12, z); g.add(cyl(0.27, 0.27, 0.04, 10), m('#4e5353'), 0, 3.2, z); }
+  for (const s of [-0.8, 0.8]) g.add(cyl(0.08, 0.08, 0.05, 8), SCHLUSS, s, 1.35, -3.07, PI / 2);
   return g;
 }
 /** Wagen 13: gepanzert, fensterlos, mit Antennen und Lautsprechern */
 function panzer(): Geo {
-  const g = new Geo(), P = m('#3a4147', 0.45), P2 = m('#2b3136', 0.45);
-  gestell(g, 0.96);
+  const g = new Geo(), P = m('#3a4147'), P2 = m('#2b3136');
+  gestell(g, true);
   g.add(box(2.36, 0.5, 6.0, 0.04), P2, 0, 0.86, 0); g.add(box(2.3, 1.75, 6.1, 0.1, 0.86, 0.96), P, 0, 1.98, 0); g.add(box(1.7, 0.16, 5.3, 0.05), P2, 0, 2.92, 0);
   for (const s of [-1, 1]) { for (let i = 0; i < 4; i++) { g.add(box(0.06, 1.3, 1.3, 0.03), P2, s * 1.09, 1.95, -2.2 + i * 1.47, 0, 0, s * 0.09); for (const [a, b] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]] as const) g.add(cyl(0.05, 0.05, 0.05, 5), STAHL, s * (1.125 - b * 0.09), 1.95 + b, -2.2 + i * 1.47 + a, 0, 0, PI / 2); }
-    g.add(box(0.08, 0.09, 0.7, 0), { c: '#ff9a3a', glow: 0.5, metal: 0.2 }, s * 1.1, 2.2, 0.0); }
+    g.add(box(0.08, 0.09, 0.7, 0), fl('#ff9a3a', 'lampe', 0.5), s * 1.1, 2.2, 0.0); }
   // Sendemast, Schüssel, Peilrahmen, Trichter
   g.beam(STAHL, 0.45, 3, -2.1, 0.45, 5.4, -2.1, 0.05, 0.03, 5); for (let i = 0; i < 3; i++) g.add(box(0.9 - i * 0.22, 0.04, 0.04, 0), STAHL, 0.45, 4.2 + i * 0.45, -2.1);
   g.add(torus(0.42, 0.04, 14, PI * 2, 4), STAHL, -0.4, 3.55, -1.2); g.beam(STAHL, -0.4, 3, -1.2, -0.4, 3.15, -1.2, 0.05, 0.05, 5);
-  g.add(ball(0.62, 12, 5, PI * 0.42), m('#c9cdcb', 0.3), 0, 3.62, 0.9, 2.2); g.beam(STAHL, 0, 3, 0.9, 0, 3.5, 0.9, 0.07, 0.06, 5);
-  for (const s of [-1, 1]) g.add(cyl(0.3, 0.09, 0.45, 9, true), m('#9aa09c', 0.3), s * 0.5, 3.2, 2.35, PI / 2 - 0.1, s * 0.4);
+  g.add(ball(0.62, 12, 5, PI * 0.42), m('#c9cdcb'), 0, 3.62, 0.9, 2.2); g.beam(STAHL, 0, 3, 0.9, 0, 3.5, 0.9, 0.07, 0.06, 5);
+  for (const s of [-1, 1]) g.add(cyl(0.3, 0.09, 0.45, 9, true), m('#9aa09c'), s * 0.5, 3.2, 2.35, PI / 2 - 0.1, s * 0.4);
   g.add(box(0.5, 0.45, 0.05, 0), m('#d8d2c2'), 0.75, 1.6, 3.07);
   return g;
 }
 function radsatz(): Geo {
   const g = new Geo();
   g.add(cyl(0.07, 0.07, 1.5, 6), ROST, 0, 0, 0, 0, 0, PI / 2);
-  for (const s of [-1, 1]) { g.add(cyl(0.36, 0.36, 0.12, 14), m('#4b3a30', 0.35), s * 0.72, 0, 0, 0, 0, PI / 2); g.add(cyl(0.29, 0.29, 0.02, 12), m('#7c7672', 0.5), s * 0.79, 0, 0, 0, 0, PI / 2); for (let i = 0; i < 2; i++) g.add(box(0.03, 0.56, 0.08, 0), DUNKEL, s * 0.8, 0, 0, i * PI / 2); }
+  for (const s of [-1, 1]) { g.add(cyl(0.36, 0.36, 0.12, 14), m('#4b3a30'), s * 0.72, 0, 0, 0, 0, PI / 2); g.add(cyl(0.29, 0.29, 0.02, 12), m('#7c7672'), s * 0.79, 0, 0, 0, 0, PI / 2); for (let i = 0; i < 2; i++) g.add(box(0.03, 0.56, 0.08, 0), DUNKEL, s * 0.8, 0, 0, i * PI / 2); }
   return g;
 }
 /** Weichenlaterne: Pfeil zur Seite (an) oder senkrechter Balken */
@@ -106,7 +114,7 @@ function laterne(an: boolean): Geo {
   const g = new Geo();
   g.add(box(0.9, 0.2, 0.5, 0.03), m('#75654f'), 0, 0.1, 0); g.beam(STAHL, 0.2, 0.2, 0, 0.2, 0.7, 0.28, 0.04, 0.04, 5); g.add(ball(0.12, 7, 5), m('#b23a26'), 0.2, 0.72, 0.3);
   g.beam(DUNKEL, 0, 0.1, 0, 0, 1.5, 0, 0.07, 0.07, 6); g.add(box(0.95, 0.95, 0.5, 0.05), DUNKEL, 0, 1.95, 0);
-  const F: Mat = { c: an ? '#ffc23a' : '#e9f2ff', glow: 1, metal: 0.1 };
+  const F = fl(an ? '#ffc23a' : '#e9f2ff', 'lampe', 1);
   for (const s of [-1, 1]) if (an) { g.add(box(0.55, 0.16, 0.04, 0), F, -0.08, 1.95, s * 0.27); for (const k of [-1, 1]) g.add(box(0.42, 0.15, 0.04, 0), F, 0.2, 1.95 + k * 0.13, s * 0.27, 0, 0, -k * 0.75); } else g.add(box(0.2, 0.72, 0.04, 0), F, 0, 1.95, s * 0.27);
   return g;
 }
@@ -116,7 +124,7 @@ const glatt = (t: number): number => { const c = t < 0 ? 0 : t > 1 ? 1 : t; retu
 
 /** Kaputtes Gleis: aufgeworfener Trichter über dem Bett, hochgebogene Schienen, zersplitterte Schwellen. z läuft am Gleis entlang. */
 function bruch(): Geo {
-  const g = new Geo(), q = rng(29), ERDE = m('#5a4636', 0), ERDE2 = m('#46372c', 0), RUSS = m('#1f1a17', 0), n = 14, B = 5.2, L = 8.6, h: number[][] = [];
+  const g = new Geo(), q = rng(29), ERDE = m('#6a5646', 'schotter'), ERDE2 = m('#54453a', 'schotter'), RUSS = m('#1f1a17', 'glatt'), n = 14, B = 5.2, L = 8.6, h: number[][] = [];
   for (let i = 0; i <= n; i++) { h.push([]); for (let k = 0; k <= n; k++) {
     const x = (i / n - 0.5) * B, z = (k / n - 0.5) * L, d = Math.hypot(x / 1.45, z / 2.0), kante = glatt((1 - Math.max(Math.abs(x) / (B / 2), Math.abs(z) / (L / 2))) * 2.6);
     h[i]!.push(-0.35 + kante * (0.83 + 0.75 * Math.exp(-((d - 1.05) ** 2) / 0.16) * (0.7 + 0.5 * q())) + q() * 0.07);
@@ -129,16 +137,16 @@ function bruch(): Geo {
   // Schienen: laufen an und biegen sich vor dem Trichter nach oben und außen
   for (const e of [-1, 1]) for (const s of [-1, 1]) { let a = [s * 0.72, 0.34, e * 4.6]; const f = 0.75 + q() * 0.7, w = (q() - 0.25) * s * 0.8;
     for (let k = 1; k <= 6; k++) { const t = k / 6, b = [s * 0.72 + w * t * t, 0.34 + f * 1.5 * t * t * t, e * (4.6 - 3.3 * t)]; g.beam(k > 4 ? STAHL : ROST, a[0]!, a[1]!, a[2]!, b[0]!, b[1]!, b[2]!, 0.085, 0.085, 4); a = b; } }
-  for (let i = 0; i < 11; i++) { const a = q() * 6.28, d = 1.2 + q() * 1.5; g.add(box(0.24, 0.13, 0.7 + q() * 1.3, 0), i % 3 ? HOLZ : m('#3a2d22', 0), Math.sin(a) * d * 1.05, 0.72 + q() * 0.25, Math.cos(a) * d * 1.45, (q() - 0.5) * 1.1, q() * 3, (q() - 0.5) * 0.7); }
-  for (let i = 0; i < 12; i++) { const a = q() * 6.28, d = 1.3 + q() * 1.4, r = 0.12 + q() * 0.2; g.add(new THREE.IcosahedronGeometry(r, 0), i % 2 ? ERDE2 : m('#8a857e', 0), Math.sin(a) * d, 0.62 + q() * 0.2, Math.cos(a) * d * 1.4, q() * 3, q() * 3); }
+  for (let i = 0; i < 11; i++) { const a = q() * 6.28, d = 1.2 + q() * 1.5; g.add(box(0.24, 0.13, 0.7 + q() * 1.3, 0), i % 3 ? HOLZ : m('#3a2d22', 'glatt'), Math.sin(a) * d * 1.05, 0.72 + q() * 0.25, Math.cos(a) * d * 1.45, (q() - 0.5) * 1.1, q() * 3, (q() - 0.5) * 0.7); }
+  for (let i = 0; i < 12; i++) { const a = q() * 6.28, d = 1.3 + q() * 1.4, r = 0.12 + q() * 0.2; g.add(new THREE.IcosahedronGeometry(r, 0), i % 2 ? ERDE2 : m('#8a857e', 'glatt'), Math.sin(a) * d, 0.62 + q() * 0.2, Math.cos(a) * d * 1.4, q() * 3, q() * 3); }
   return g;
 }
 /** Frisch geflicktes Gleis: neuer Schotter, helle Schwellen, blanke Schienen */
 function flick(): Geo {
-  const g = new Geo(), q = rng(31), NEU = [m('#b58d5c', 0), m('#c49a66', 0), m('#a98151', 0)];
-  g.add(box(2.7, 0.3, 8.6, 0.06), m('#a19b92', 0), 0, 0.17, 0);
+  const g = new Geo(), q = rng(31), NEU = [m('#b58d5c', 'holz'), m('#c49a66', 'holz'), m('#a98151', 'holz')];
+  g.add(box(2.7, 0.3, 8.6, 0.06), m('#a19b92', 'schotter'), 0, 0.17, 0);
   for (let i = 0; i < 12; i++) g.add(box(2.2 + q() * 0.1, 0.12, 0.3, 0.01), NEU[i % 3]!, 0, 0.32, -4.1 + i * 0.745, 0, (q() - 0.5) * 0.05);
-  for (const s of [-1, 1]) { g.add(box(0.15, 0.06, 8.7, 0), ROST, s * 0.72, 0.4, 0); g.add(box(0.12, 0.05, 8.7, 0), m('#b9bcbd', 0.55), s * 0.72, 0.44, 0); }
+  for (const s of [-1, 1]) { g.add(box(0.15, 0.06, 8.7, 0), ROST, s * 0.72, 0.4, 0); g.add(box(0.12, 0.05, 8.7, 0), m('#b9bcbd'), s * 0.72, 0.44, 0); }
   g.add(box(0.27, 0.12, 2.1, 0), NEU[0]!, 2.0, 0.12, 1.2, 0, 0.2); g.add(box(0.27, 0.12, 2.1, 0), NEU[1]!, 2.05, 0.23, 1.15, 0, 0.32);
   return g;
 }
@@ -166,7 +174,10 @@ export class Zuege {
   private readonly kegelMat: THREE.ShaderMaterial;
   private readonly kegelGeo: THREE.BufferGeometry;
 
-  constructor(mat: THREE.Material, private readonly sh: Shared, private readonly dec: Decals, private readonly fx: Effects, private readonly map: GameState['map']) {
+  private readonly mat: THREE.Material;
+
+  constructor(private readonly sh: Shared, private readonly dec: Decals, private readonly fx: Effects, private readonly map: GameState['map']) {
+    const mat = (this.mat = hausMaterial(sh, 'zug'));
     for (const k of Object.keys(BAU) as Teil[]) { const b = (this.teile[k] = new Batch(BAU[k]().build(0.25), mat, k === 'rad' ? 240 : k === 'ab' || k === 'grade' || k === 'bruch' || k === 'flick' ? 12 : 24, k !== 'rad')); b.mesh.name = `zug-${k}`; this.group.add(b.mesh); }
     this.schnee = propMaterial(sh, false);
     // Weiche Hänge im Streiflicht werfen sonst Streifen auf sich selbst
@@ -319,7 +330,7 @@ export class Zuege {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
     const mesh = new THREE.Mesh(g, this.schnee); mesh.customDepthMaterial = this.tiefe; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
     // Trümmer: Felsbrocken, Stämme, Schneeklumpen
-    const t = new Geo(), FELS = [m('#6d6259', 0), m('#5a514a', 0)], STAMM = m('#4a3828', 0), AST = m('#33452f', 0), KLUMPEN = m('#dfe7f2', 0), zahl = Math.round((lang * l.r) / 5.5);
+    const t = new Geo(), FELS = [m('#6d6259', 'glatt'), m('#5a514a', 'glatt')], STAMM = m('#4a3828', 'glatt'), AST = m('#33452f', 'glatt'), KLUMPEN = m('#dfe7f2', 'glatt'), zahl = Math.round((lang * l.r) / 5.5);
     for (let i = 0; i < zahl; i++) {
       const s = -l.r * 0.3 + Math.pow(q(), 0.7) * (lang + l.r * 0.25), b = (q() * 2 - 1) * (l.r - 0.6), a = Math.min(Math.max(Math.round((s + l.r + 1.5) / SCHRITT), 0), na), k = Math.min(Math.max(Math.round(((b + R) * nq) / (2 * R)), 0), nq), o = a * w + k;
       const x = pos[o * 3]!, z = pos[o * 3 + 2]!, y = basis[o]! + Math.max(voll[o]!, 0), d = q(), gr = 0.35 + q() * 0.75;
@@ -366,6 +377,6 @@ export class Zuege {
   }
   private abbau(w: Wall): void { this.group.remove(w.mesh, w.zeug); w.mesh.geometry.dispose(); w.zeug.geometry.dispose(); }
 
-  dispose(): void { for (const k in this.teile) this.teile[k as Teil].dispose(); for (const w of this.waelle.values()) this.abbau(w); this.schnee.dispose(); this.tiefe.dispose(); this.kegelGeo.dispose(); this.kegelMat.dispose(); }
+  dispose(): void { for (const k in this.teile) this.teile[k as Teil].dispose(); for (const w of this.waelle.values()) this.abbau(w); this.schnee.dispose(); this.mat.dispose(); this.tiefe.dispose(); this.kegelGeo.dispose(); this.kegelMat.dispose(); }
 }
 const E = new THREE.Matrix4(), L = new THREE.Matrix4(), W = new THREE.Matrix4(), Q = new THREE.Quaternion(), EU = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();

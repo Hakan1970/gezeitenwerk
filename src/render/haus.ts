@@ -12,6 +12,9 @@ type Zufall = () => number;
 const PI = Math.PI;
 const GLAS = (z: number): Mat => fl('#26323a', 'glas', z);
 const LAMPE = fl('#e8c890', 'lampe'), EISEN = fl('#2b2c2e', 'glatt'), DUNKEL = fl('#17120f', 'glatt'), BALKEN = fl('#4a3222', 'holz'), KISTE = fl('#8a6a42', 'holz');
+/** Graue Dächer sind aus Schiefer, rote aus Pfannen */
+const ziegeldach = (c: string): Mat => fl(c, new THREE.Color(c).getHSL({ h: 0, s: 0, l: 0 }).s > 0.2 ? 'pfannen' : 'schiefer');
+const RINNE = fl('#6f7472', 'stahl');
 const wahl = <T>(r: Zufall, a: readonly T[]): T => a[Math.floor(r() * a.length) % a.length]!;
 
 /** Dreieck in der xy-Ebene, Blick nach +z */
@@ -32,14 +35,21 @@ class Kasten {
     const a = (s * PI) / 2, r = (s % 2 ? this.w : this.d) / 2 + vor;
     this.g.add(new THREE.PlaneGeometry(w, h), m, this.cx + Math.sin(a) * r + Math.cos(a) * u, y + h / 2, this.cz + Math.cos(a) * r - Math.sin(a) * u, 0, a);
   }
-  /** Fenster mit Rahmen; vorn zusätzlich Bank und Sprosse */
+  /** Leiste vor der Vorderwand: vor ihr stehen vier sichtbare Seiten, die Rückseite fehlt */
+  leiste(m: Mat, x: number, y: number, w: number, h: number, vor: number): void {
+    const g = new THREE.BufferGeometry(), a = w / 2, b = h / 2, p: number[] = [], f = (...e: number[][]) => { for (const i of [0, 1, 2, 0, 2, 3]) p.push(...e[i]!); };
+    f([-a, -b, vor], [a, -b, vor], [a, b, vor], [-a, b, vor]); f([-a, b, vor], [a, b, vor], [a, b, 0], [-a, b, 0]); f([-a, -b, 0], [a, -b, 0], [a, -b, vor], [-a, -b, vor]);
+    f([a, -b, vor], [a, -b, 0], [a, b, 0], [a, b, vor]); f([-a, -b, 0], [-a, -b, vor], [-a, b, vor], [-a, b, 0]);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); this.g.add(g, m, this.cx + x, y + b, this.cz + this.d / 2);
+  }
+  /** Fenster mit Rahmen; vorn mit tiefer Laibung, Bank, Sturz und Sprossen */
   fenster(r: Zufall, rahmen: Mat, s: number, u: number, y: number, w = 0.62, h = 1.05, laden?: Mat): void {
-    this.wand(rahmen, s, u, y - 0.08, w + 0.2, h + 0.17);
     const z = r();
-    if (s) { this.wand(GLAS(z), s, u, y, w, h, 0.035); return; }
-    for (const k of [-1, 1]) this.wand(GLAS(z), 0, u + k * (w / 4 + 0.015), y, w / 2 - 0.03, h, 0.035);
-    this.wand(rahmen, 0, u, y - 0.12, w + 0.3, 0.1, 0.15); this.g.add(new THREE.PlaneGeometry(w + 0.3, 0.15), rahmen, this.cx + u, y - 0.02, this.cz + this.d / 2 + 0.075, -PI / 2);
-    if (laden) for (const k of [-1, 1]) this.wand(laden, 0, u + k * (w / 2 + 0.25), y - 0.04, 0.26, h + 0.1, 0.05);
+    if (s) { this.wand(rahmen, s, u, y - 0.08, w + 0.2, h + 0.17); this.wand(GLAS(z), s, u, y, w, h, 0.035); this.wand(rahmen, s, u, y, 0.05, h, 0.05); this.wand(rahmen, s, u, y + h * 0.62, w, 0.05, 0.05); return; }
+    this.wand(GLAS(z), 0, u, y, w, h, 0.012); this.leiste(rahmen, u, y, 0.05, h, 0.035); this.leiste(rahmen, u, y + h * 0.64, w, 0.045, 0.035);
+    for (const k of [-1, 1]) this.leiste(rahmen, u + k * (w / 2 + 0.05), y, 0.1, h, 0.11);
+    this.leiste(rahmen, u, y + h, w + 0.28, 0.12, 0.14); this.leiste(rahmen, u, y - 0.1, w + 0.34, 0.1, 0.2);
+    if (laden) for (const k of [-1, 1]) this.leiste(laden, u + k * (w / 2 + 0.26), y - 0.04, 0.3, h + 0.1, 0.07);
   }
   /** Fensterreihen auf allen Seiten; vorn n Achsen */
   reihen(r: Zufall, rahmen: Mat, ab: number, bis: number, n: number, hoch = 0, laden?: Mat, eh = ETAGE): void {
@@ -52,7 +62,8 @@ class Kasten {
     }
   }
   tuer(m: Mat, u: number, rahmen: Mat, hoch = 1.65, w = 0.85): void {
-    this.wand(rahmen, 0, u, 0, w + 0.24, hoch + 0.14); this.wand(m, 0, u, 0.04, w, hoch, 0.04);
+    this.wand(m, 0, u, 0.04, w, hoch, 0.015); this.leiste(rahmen, u, hoch + 0.04, w + 0.3, 0.14, 0.14); for (const k of [-1, 1]) this.leiste(rahmen, u + k * (w / 2 + 0.06), 0, 0.12, hoch + 0.04, 0.12);
+    for (const k of [-1, 1]) for (const [y, h] of [[0.2, 0.55], [0.9, 0.55]] as const) this.leiste(m, u + k * w * 0.22, y, w * 0.3, h, 0.045);
     this.k(fl('#8d857a', 'stein'), w + 0.5, 0.16, 0.34, this.cx + u, 0, this.cz + this.d / 2 + 0.17);
   }
   /** Satteldach samt Giebeln; First entlang x oder z */
@@ -63,7 +74,13 @@ class Kasten {
       else this.g.add(box(l + 0.05, dicke, laengs + 0.36, 0), dach, this.cx + s * mq, my, this.cz, 0, 0, -s * a);
       this.g.add(giebel(quer * 2, h), wand, this.cx + (first === 'x' ? (s * laengs) / 2 : 0), y, this.cz + (first === 'x' ? 0 : (s * laengs) / 2), 0, first === 'x' ? (s * PI) / 2 : s > 0 ? 0 : PI);
     }
-    this.k({ ...dach, c: '#4a3a34', metal: 0 }, first === 'x' ? laengs + 0.4 : 0.2, 0.12, first === 'x' ? 0.2 : laengs + 0.4, this.cx, y + h + 0.06, this.cz);
+    // Regenrinne an der Traufe, Stirnbretter am Giebel
+    for (const s of [-1, 1]) {
+      const rq = quer + ueber + 0.05, ry = y - ab - 0.02, rl = (laengs + 0.36) / 2;
+      if (first === 'x') this.g.beam(RINNE, this.cx - rl, ry, this.cz + s * rq, this.cx + rl, ry, this.cz + s * rq, 0.07, 0.07, 6); else this.g.beam(RINNE, this.cx + s * rq, ry, this.cz - rl, this.cx + s * rq, ry, this.cz + rl, 0.07, 0.07, 6);
+      for (const e of [-1, 1]) { const o = e * (rl + 0.02); if (first === 'x') this.g.beam(BALKEN, this.cx + o, y - ab, this.cz + s * (quer + ueber), this.cx + o, y + h, this.cz, 0.09, 0.09, 4); else this.g.beam(BALKEN, this.cx + s * (quer + ueber), y - ab, this.cz + o, this.cx, y + h, this.cz + o, 0.09, 0.09, 4); }
+    }
+    this.k({ ...dach, c: dach.metal === fl('', 'pfannen').metal ? '#6e3f30' : '#3f4246', metal: 0 }, first === 'x' ? laengs + 0.4 : 0.2, 0.12, first === 'x' ? 0.2 : laengs + 0.4, this.cx, y + h + 0.06, this.cz);
   }
   /** Flachdach mit Brüstung */
   flach(m: Mat, belag: Mat, y: number, h = 0.42, dick = 0.2, ueber = 0.08): void {
@@ -83,6 +100,12 @@ class Kasten {
     this.k(platte, w, 0.12, 0.6, x, y, z + 0.3); this.k(gelaender, w, 0.07, 0.06, x, y + 0.72, z + 0.56); this.k(gelaender, w, 0.4, 0.03, x, y + 0.16, z + 0.56);
     for (const s of [-1, 1]) this.k(gelaender, 0.05, 0.72, 0.56, x + (s * w) / 2, y + 0.06, z + 0.28);
   }
+  /** Quader an den vier Hausecken, abwechselnd lang und kurz */
+  ecksteine(m: Mat, y: number, h: number): void {
+    const n = Math.round(h / 0.46); for (const x of [-1, 1]) for (let i = 0; i < n; i++) { const l = i % 2 ? 0.34 : 0.52; this.k(m, l, h / n - 0.04, 0.36, this.cx + x * (this.w / 2 + 0.05 - l / 2), y + (i * h) / n, this.cz + this.d / 2 + 0.05 - 0.18); }
+  }
+  /** Fallrohr vorn an der Hausecke */
+  rohr(u: number, h: number): void { const x = this.cx + u, z = this.cz + this.d / 2 + 0.09; this.g.beam(RINNE, x, 0.1, z, x, h, z, 0.05, 0.05, 6, true); for (let y = 0.8; y < h; y += 1.6) this.k(EISEN, 0.14, 0.05, 0.12, x, y, z - 0.02); }
   /** Wandlaterne mit Ausleger; liefert den Punkt darunter */
   laterne(u: number, y: number): [number, number] {
     const x = this.cx + u, z = this.cz + this.d / 2;
@@ -105,9 +128,9 @@ function ruine(r: Zufall, w: number, d: number, cz: number, h: number, wand: Mat
   zug(n, w, 0.62, (u, l, hh) => { b.k(wand, l, hh, T, u, 0, cz + d / 2 - T / 2); if (hh > 1.9) b.wand(DUNKEL, 0, u, 0.75, l * 0.62, 1); if (hh > 4) b.wand(DUNKEL, 0, u, 2.95, l * 0.62, 0.95); });
   zug(n, w, 1, (u, l, hh) => { b.k(wand, l, hh, T, u, 0, cz - d / 2 + T / 2); if (hh > 1.9) g.add(new THREE.PlaneGeometry(l * 0.6, 1), DUNKEL, u, 1.25, cz - d / 2 + T + 0.02); if (hh > 4.1) g.add(new THREE.PlaneGeometry(l * 0.6, 1), DUNKEL, u, 3.45, cz - d / 2 + T + 0.02); });
   for (const s of [-1, 1]) zug(m, d - T * 2, s < 0 ? 0.95 : 0.7, (u, l, hh) => { b.k(wand, T, hh, l, s * (w / 2 - T / 2), 0, cz + u); if (hh > 2) b.wand(DUNKEL, s > 0 ? 1 : 3, s > 0 ? -u : u, 0.75, l * 0.6, 1); });
-  if (decke) g.add(box(w * 0.55, 0.16, d * 0.5, 0), innen, -w * 0.2, ETAGE * 0.92, cz - d * 0.2, 0.12, 0, -0.16);
+  if (decke) g.add(box(w * 0.55, 0.16, d * 0.5, 0), fl('#6f675c', 'schotter'), -w * 0.2, ETAGE * 0.92, cz - d * 0.2, 0.12, 0, -0.16);
   // Schutt innen und ein Fächer vor der Front
-  for (let i = 0; i < 4; i++) g.add(new THREE.IcosahedronGeometry(1, 0), i % 2 ? { ...wand, metal: 0 } : fl('#4a4540', 'glatt'), (r() - 0.5) * w * 0.55, 0.05, cz + (r() - 0.4) * d * 0.5, r(), r() * 3, 0, 0.8 + r() * 0.7, 0.45 + r() * 0.55, 0.8 + r() * 0.5);
+  for (let i = 0; i < 4; i++) g.add(new THREE.IcosahedronGeometry(1, 0), i % 2 ? fl('#7a7064', 'schotter') : fl('#5a534b', 'schotter'), (r() - 0.5) * w * 0.55, 0.05, cz + (r() - 0.4) * d * 0.5, r(), r() * 3, 0, 0.8 + r() * 0.7, 0.45 + r() * 0.55, 0.8 + r() * 0.5);
   for (let i = 0; i < 9; i++) { const q = 0.2 + r() * 0.4; g.add(box(q * 1.4, q * 0.7, q, 0), i % 3 ? wand : innen, (r() - 0.5) * w * 0.95, 0.12 + r() * 0.3, cz + d * (0.15 + 0.4 * r()), r(), r() * 3, r()); }
   const kohle = fl('#1c1714', 'holz');
   for (let i = 0; i < 6; i++) { const x = (r() - 0.5) * w * 0.7, z = cz + (r() - 0.5) * d * 0.5; g.beam(kohle, x, 0.3, z, x + (r() - 0.5) * 2, Math.min(h * 0.55, 2) * (0.6 + r() * 0.7), z - r() * d * 0.4, 0.085, 0.085, 4); }
@@ -122,7 +145,7 @@ function stadthaus(s: HouseSpot, r: Zufall, nr: number): Bau {
   const ziegelhaus = art === 0 || art === 3, eg = 0.25, h = eg + E * ETAGE, n = Math.max(2, Math.round(w / 1.6));
   const wand = ziegelhaus ? fl(wahl(r, ['#8a5a45', '#7a4f3e', '#9a6f50', '#7c6353']), 'ziegel') : fl(wahl(r, ['#cdb88f', '#c39a72', '#a9ad9c', '#c7ab9b', '#d6ccb4', '#97a0a4', '#b9a262']), 'putz');
   const rahmen = fl(ziegelhaus ? '#cdc2ab' : wahl(r, ['#e4dccb', '#6b5a48', '#d8d2c4']), 'glatt'), sims = fl(ziegelhaus ? '#b8ab94' : '#ddd3bf', 'glatt');
-  const dach = fl(wahl(r, ['#7d4836', '#5a4a46', '#8a5236', '#4d5257']), 'pfannen'), laden = !ziegelhaus && r() < 0.6 ? fl(wahl(r, ['#4d6350', '#5b4a3c', '#54697a']), 'holz') : undefined;
+  const dach = ziegeldach(wahl(r, ['#8a4c38', '#5a4f4c', '#97583a', '#555b61'])), laden = !ziegelhaus && r() < 0.6 ? fl(wahl(r, ['#4d6350', '#5b4a3c', '#54697a']), 'holz') : undefined;
   const geschaeft = E > 1 && r() < 0.75;
   b.k(fl('#6d675f', 'stein'), w + 0.1, 3 + eg, d + 0.1, 0, -3, cz);
   b.k(wand, w, h - eg, d, 0, eg, cz);
@@ -144,6 +167,7 @@ function stadthaus(s: HouseSpot, r: Zufall, nr: number): Bau {
     b.kisten(r, -Math.sign(tu) * (w / 2 - 0.4), cz + d / 2 + 0.28);
   }
   b.reihen(r, rahmen, 1, E, n, eg, laden);
+  if (!ziegelhaus && nr % 2 === 0) b.ecksteine(sims, geschaeft ? eg + ETAGE : eg, h - eg - (geschaeft ? ETAGE : 0)); b.rohr(Math.sign(tu) * (w / 2 - 0.12), h);
   if (E > 1) b.k(sims, w + 0.12, 0.12, d + 0.12, 0, eg + ETAGE - 0.02, cz);
   let mast: [number, number, number];
   if (art === 0 || art === 1) { // Satteldach
@@ -159,7 +183,7 @@ function stadthaus(s: HouseSpot, r: Zufall, nr: number): Bau {
     for (const u of [-1, 1]) b.schlot(fl('#7a5040', 'ziegel'), u * w * 0.3, h + hh, cz - d * 0.2, 0.7);
     mast = [0, h + hh + 0.1, cz + d * 0.12];
   } else { // Flachdach mit Aufbauten
-    b.flach(art === 3 ? sims : wand, fl('#5c5852', 'glatt'), h, 0.45); if (art === 3) b.k(sims, w + 0.34, 0.16, d + 0.34, 0, h - 0.14, cz);
+    b.flach(art === 3 ? sims : wand, fl('#6c675f', 'schotter'), h, 0.45); if (art === 3) b.k(sims, w + 0.34, 0.16, d + 0.34, 0, h - 0.14, cz);
     b.k(wand, 1.3, 1.35, 1.2, -w / 2 + 1, h + 0.05, cz - d / 2 + 1); b.k(fl('#3c4245', 'blech'), 1.5, 0.1, 1.4, -w / 2 + 1, h + 1.4, cz - d / 2 + 1); g.add(new THREE.PlaneGeometry(0.6, 1.05), fl('#54402e', 'holz'), -w / 2 + 1, h + 0.6, cz - d / 2 + 1.62);
     if (r() < 0.5) { // Wasserbehälter auf Stelzen
       const x = w / 2 - 0.95, z = cz - d / 2 + 1; for (const p of [-1, 1]) for (const q of [-1, 1]) b.k(EISEN, 0.07, 0.75, 0.07, x + p * 0.38, h, z + q * 0.38);
@@ -225,7 +249,7 @@ function lehmhaus(s: HouseSpot, r: Zufall, nr: number): Bau {
 
 function arbeiterhaus(s: HouseSpot, r: Zufall, nr: number): Bau {
   const { w, d, cz } = koerper(s), g = new Geo(), b = new Kasten(g, w, d, 0, cz), E = Math.min(Math.max(Math.round(s.etagen), 1), 3), art = nr % 3, h = 0.2 + E * ETAGE, n = Math.max(2, Math.round(w / 1.6));
-  const c = wahl(r, ['#7a4c3a', '#6e483a', '#875b42', '#725547']), wand = fl(c, 'ziegel'), rahmen = fl(wahl(r, ['#c9bfa8', '#b3aa97']), 'glatt'), sturz = fl('#4f3a33', 'ziegel'), dach = fl(wahl(r, ['#4b4644', '#5c4138', '#41464a']), 'pfannen');
+  const c = wahl(r, ['#7a4c3a', '#6e483a', '#875b42', '#725547']), wand = fl(c, 'ziegel'), rahmen = fl(wahl(r, ['#c9bfa8', '#b3aa97']), 'glatt'), sturz = fl('#4f3a33', 'ziegel'), dach = ziegeldach(wahl(r, ['#524d4b', '#6b483c', '#4a5055']));
   const tu = art === 1 ? 0 : (r() < 0.5 ? -1 : 1) * w * 0.3;
   b.k(sturz, w + 0.12, 3.5, d + 0.12, 0, -3, cz); b.k(wand, w, h - 0.2, d, 0, 0.2, cz);
   b.tuer(fl(wahl(r, ['#3e4f45', '#4e3a2c', '#5b5142']), 'holz'), tu, rahmen);
@@ -245,14 +269,14 @@ function arbeiterhaus(s: HouseSpot, r: Zufall, nr: number): Bau {
   }
   // Kohlenhaufen und Eimer an der Wand
   g.add(new THREE.IcosahedronGeometry(1, 0), fl('#1d1c1e', 'glatt'), -Math.sign(tu || 1) * w * 0.3, 0, cz + d / 2 + 0.25, 0.3, 1, 0, 0.55, 0.36, 0.32); b.kisten(r, -Math.sign(tu || 1) * (w / 2 - 0.2), cz + d / 2 + 0.3);
-  if (r() < 0.6) b.k(EISEN, 0.1, h, 0.1, w / 2 - 0.4, 0, cz + d / 2 + 0.06);
+  if (r() < 0.6) b.rohr(w / 2 - 0.42, h);
   const licht = [b.laterne(tu + (tu > 0 ? -0.8 : 0.8), 1.75)];
   return { heil: g, ruine: ruine(r, w, d, cz, h, wand, fl('#5a4a40', 'holz'), E > 1), mast: [f === 'x' ? w * 0.1 : 0, h + hh, f === 'x' ? cz : cz + d * 0.3], tuer: [tu, cz + d / 2], licht };
 }
 
 function berghuette(s: HouseSpot, r: Zufall, nr: number): Bau {
   const k = koerper(s), w = k.w - 0.3, d = k.d, cz = k.cz, g = new Geo(), b = new Kasten(g, w, d, 0, cz), E = Math.min(Math.max(Math.round(s.etagen), 1), 3), art = nr % 3, h = 0.3 + E * 2.05;
-  const holz = fl(wahl(r, ['#7a5233', '#8c6138', '#65452f', '#6f5a42']), 'holz'), stein = fl(wahl(r, ['#8b8780', '#7d7a77', '#948a7c']), 'stein'), rahmen = fl(wahl(r, ['#e0d6c0', '#c9b48c']), 'glatt'), dach = fl(wahl(r, ['#4f4640', '#5d4636', '#54585c']), art === 1 ? 'pfannen' : 'holz'), laden = fl(wahl(r, ['#4a6350', '#7a5a34', '#4d6072']), 'holz');
+  const holz = fl(wahl(r, ['#7a5233', '#8c6138', '#65452f', '#6f5a42']), 'holz'), stein = fl(wahl(r, ['#8b8780', '#7d7a77', '#948a7c']), 'stein'), rahmen = fl(wahl(r, ['#e0d6c0', '#c9b48c']), 'glatt'), dach = fl(wahl(r, art === 1 ? ['#5a5550', '#54585c', '#4f4a4c'] : ['#5d5148', '#6b5340', '#62584e']), 'schiefer'), laden = fl(wahl(r, ['#4a6350', '#7a5a34', '#4d6072']), 'holz');
   const sockel = art === 1 ? h : E > 1 ? 2.2 : 0.7, tu = (r() < 0.5 ? -1 : 1) * w * 0.26, first = art === 2 ? 'x' : 'z';
   b.k(stein, w + 0.1, 3 + sockel, d + 0.1, 0, -3, cz); if (sockel < h) b.k(holz, w, h - sockel, d, 0, sockel, cz);
   const v = new Kasten(g, w + 0.1, d + 0.1, 0, cz), f = E > 1 || art === 1 ? v : b;
