@@ -63,8 +63,8 @@ export function hausMaterial(sh: Shared, art: Verwendung): THREE.MeshPhongMateri
         else if (gwIst(1.)) totalEmissiveRadiance += vec3(1., .52, .16) * min(uFenster * 1.3, 1.6) * step(hRuss, .7);`}`)
       .replace('/*POST*/', /* glsl */ `
         vec3 gN = inverseTransformDirection(normal, viewMatrix), gV = normalize(cameraPosition - vWP);
-        if (hGlas) { vec3 gR = reflect(-gV, gN); gl_FragColor.rgb += gwHimmel(gR, .06) * (.1 + .8 * pow(1. - max(dot(gN, gV), 0.), 3.)) * (1. - .6 * hRuss) / (1. + .5 * uFenster); }
+        if (hGlas) { vec3 gR = reflect(-gV, gN); gl_FragColor.rgb += gwHimmel(gR, .06) * (.1 + .8 * pow(max(1. - max(dot(gN, gV), 0.), 0.), 3.)) * (1. - .6 * hRuss) / (1. + .5 * uFenster); }
         else if (gwRau < .8) gl_FragColor.rgb += gwHimmel(reflect(-gV, gN), gwRau) * gwSchlick(max(dot(gN, gV), 0.)) * gwAuf * (1. - hS);
-        gl_FragColor.rgb += vec3(.55, .62, .72) * pow(1. - max(dot(gN, gV), 0.), 3.) * .05;`);
+        gl_FragColor.rgb += vec3(.55, .62, .72) * pow(max(1. - max(dot(gN, gV), 0.), 0.), 3.) * .05;`);
   });
 }

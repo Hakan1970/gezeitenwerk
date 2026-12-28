@@ -52,6 +52,7 @@ export class Decals {
   private readonly boden = new Float32Array((KRATER + SPUREN) * 10);
   private kn = 0; private sn = 0;
   constructor(sh: Shared, private readonly map: GameMap) {
+    // Mit Kantenglättung reicht vU am Rand etwas über 1 hinaus: pow() nie mit negativer Zahl, sonst malen echte Grafikchips dort weiße Striche
     // Lichtkegel (15) sind lang und eben: sie liegen weiter vorn, sonst stechen Bodenwellen dunkel hindurch
     this.q = new Quads(['aP', 'aR', 'aC'], 1500, premul(
       /* glsl */ `attribute vec4 aP, aR, aC; varying vec2 vU; varying vec4 vC; varying float vS, vRad; varying vec3 vWP;
@@ -85,7 +86,7 @@ export class Decals {
           float wall = smoothstep(.36, .5, k) * (1. - smoothstep(.55, .74, k)), aus = smoothstep(1., .5, k) * (.35 + .65 * smoothstep(-.1, .8, sin(an * 13. + z) * sin(an * 4. - z)));
           float hell = .5 + .5 * dot(vU / max(l, .001), vec2(.8, -.6));
           c = mix(c, mix(c * .8, vec3(.74, .56, .40), hell), wall); a = max(max(1. - smoothstep(.34, .56, k), wall * .85), aus * .5); }
-        else if (s == 15) { float t = vU.y * .5 + .5, w = mix(.03, .34, t), q = vU.x / w; a = exp(-q * q * 2.2) * pow(1. - t, 1.7) * smoothstep(0., .03, t) * step(abs(vU.x), .99); add = 1.; } // Scheinwerferstrahl in der Luft
+        else if (s == 15) { float t = vU.y * .5 + .5, w = mix(.03, .34, t), q = vU.x / w; a = exp(-q * q * 2.2) * pow(max(1. - t, 0.), 1.7) * smoothstep(0., .03, t) * step(abs(vU.x), .99); add = 1.; } // Scheinwerferstrahl in der Luft
         else if (s > 15) { a = (exp(-vU.x * vU.x * 60.) + .3 * exp(-vU.x * vU.x * 7.)) * (s == 17 ? 1. - smoothstep(-.6, 1., vU.y) : 1.); add = 1.; } // Laser: feiner Kern mit schwachem Saum; 17 läuft ins Leere aus
         else { float y = vU.y + abs(vU.x) * .8; a = band(y - .25, .22) * step(abs(vU.x), .8); }
         a *= vC.a; if (a < .004) discard;
@@ -297,7 +298,7 @@ export class Effects {
       void main(){ float l = length(vU); if (l > 1.) discard;
         float n = texture2D(uNoise, vU * .16 + vec2(vX.z, vX.z * 1.7)).r;
         float puff = smoothstep(0., .55, (1. - l) - (1. - n) * .55 * (.4 + vX.w));
-        float glow = pow(1. - l, 3.6), add = max(vX.x, 0.), feuer = step(.28, vX.x) * step(vX.x, .45);
+        float glow = pow(max(1. - l, 0.), 3.6), add = max(vX.x, 0.), feuer = step(.28, vX.x) * step(vX.x, .45);
         float a = mix(puff, glow, add * (1. - feuer)) * vC.a;
         vec3 c = vC.rgb * mix(.72 + .42 * smoothstep(.8, -.8, vU.x * .5 - vU.y + (n - .5)), 1., add);
         // Feuer: innen weißglühend, nach außen und mit dem Alter rot und rußig

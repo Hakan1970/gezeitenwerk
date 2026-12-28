@@ -297,10 +297,10 @@ export function machineMaterial(sh: Shared, soldat = false): THREE.MeshPhongMate
         vec3 gR = reflect(-gV, gN);
         gl_FragColor.rgb += gwHimmel(gR, gwRau) * gwSchlick(max(dot(gN, gV), 0.)) * gwAuf * (gVk > 3.5 ? .3 : 1.);
         // Scheiben von Fahrzeugen und Hubschraubern (KANZEL) spiegeln den Himmel, statt wie Fenster zu leuchten
-        if (gVk < 3.5) gl_FragColor.rgb += gwHimmel(gR, .05) * step(abs(vMask.z - .86), .004) * (.12 + .7 * pow(1. - max(dot(gN, gV), 0.), 2.));
-        gl_FragColor.rgb += vec3(.55,.62,.72) * pow(1. - max(dot(gN, gV), 0.), 3.) * ${soldat ? '.10' : '.07'} * (2.6 - 1.6 * uGlanz); // nachts hebt der helle Saum Einheiten vom Boden ab
+        if (gVk < 3.5) gl_FragColor.rgb += gwHimmel(gR, .05) * step(abs(vMask.z - .86), .004) * (.12 + .7 * pow(max(1. - max(dot(gN, gV), 0.), 0.), 2.));
+        gl_FragColor.rgb += vec3(.55,.62,.72) * pow(max(1. - max(dot(gN, gV), 0.), 0.), 3.) * ${soldat ? '.10' : '.07'} * (2.6 - 1.6 * uGlanz); // nachts hebt der helle Saum Einheiten vom Boden ab
         ${soldat ? `// getarnt: heller, kühler Saum. Der Körper bleibt ganz, sonst sieht man die eigenen Leute nicht (die gegnerischen zeichnet niemand)
-        if (vTint.w > 1.5) gl_FragColor.rgb = gl_FragColor.rgb * 1.12 + vec3(.03, .07, .08) + vec3(.35, .75, .85) * pow(1. - max(dot(gN, gV), 0.), 2.) * (.55 + .15 * sin(uTime * 2.4 + vWP.y * 3.));` : ''}`);
+        if (vTint.w > 1.5) gl_FragColor.rgb = gl_FragColor.rgb * 1.12 + vec3(.03, .07, .08) + vec3(.35, .75, .85) * pow(max(1. - max(dot(gN, gV), 0.), 0.), 2.) * (.55 + .15 * sin(uTime * 2.4 + vWP.y * 3.));` : ''}`);
   });
 }
 
@@ -363,7 +363,7 @@ export function ghostMaterial(): THREE.ShaderMaterial {
     vertexShader: /* glsl */ `varying vec3 vN; varying vec3 vP; varying vec3 vC; attribute vec3 color;
       void main(){ vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position,1.); vP = w.xyz; vC = color; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `uniform vec3 uC; uniform float uT; varying vec3 vN; varying vec3 vP; varying vec3 vC;
-      void main(){ vec3 V = normalize(cameraPosition - vP); float r = pow(1. - abs(dot(normalize(vN), V)), 1.6);
+      void main(){ vec3 V = normalize(cameraPosition - vP); float r = pow(max(1. - abs(dot(normalize(vN), V)), 0.), 1.6);
         float li = .45 + .55 * max(dot(vN, normalize(vec3(-.7,.7,.1))), 0.);
         float b = .9 + .1 * sin(vP.y * 9. - uT * 5.);
         gl_FragColor = vec4(uC * (li * (.18 + dot(vC, vec3(.28))) + r * .5) * b, .66 + r * .3);

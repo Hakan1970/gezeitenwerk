@@ -79,7 +79,9 @@ node e2e/layout.mjs    # vermisst das HUD in zwölf Formaten ab 320 Pixel Breite
 
 `node e2e/gleichlauf.mjs` rechnet dieselben Partien in Node, Chrome, Firefox und WebKit und vergleicht sie; auf GitHub läuft das bei jedem Pull Request. `node e2e/duell.mjs` lässt PC und Handy gegeneinander antreten, samt Abbruch und Revanche. Es braucht eine eigene Vermittlung, die Befehle stehen oben in der Datei.
 
-`node e2e/lichter.mjs zeit=nacht` stellt ein Gefecht mit Explosionen und Scheinwerfern nach und misst die Zeit je Bild; `stufe=0` bis `stufe=6` wählt die Grafikstufe.
+`node e2e/lichter.mjs zeit=nacht` stellt ein Gefecht mit Explosionen und Scheinwerfern nach und misst die Zeit je Bild; `stufe=0` bis `stufe=6` wählt die Grafikstufe. Mit `streng` rechnen `pow()` und `sqrt()` wie echte Grafikchips, dann fallen fehlerhafte Lichtpunkte auch ohne Grafikeinheit auf.
+
+`node e2e/bedienung.mjs` prüft Tipps am Handy, den Stand unter „Fortsetzen“, Escape, Zurück und den Blitz bei Strommangel.
 
 `node e2e/checkpoints.mjs` verliert eine Mission und spielt ab dem Checkpoint weiter, am PC und am Handy.
 

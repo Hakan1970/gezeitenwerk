@@ -1,5 +1,6 @@
 // Lichtschau: Gefecht mit Explosionen, brennenden Wracks und Scheinwerfern, dazu Fahrzeuge aus der Nähe. Zum Vergleich von Licht und Oberflächen.
-// Aufruf: URL=http://localhost:5190/ node e2e/lichter.mjs [zeit=nacht] [land=paesse] [jahr=sommer] [stufe=0..6] [handy] [ziel=e2e/shots]
+// Aufruf: URL=http://localhost:5190/ node e2e/lichter.mjs [zeit=nacht] [land=paesse] [jahr=sommer] [stufe=0..6] [handy] [streng] [ziel=e2e/shots]
+// streng: pow() und sqrt() aus negativen Zahlen liefern NaN wie auf echten Grafikchips; ohne Grafikeinheit fällt so ein Fehler sonst nicht auf
 import { mkdirSync } from 'node:fs';
 import { launch, ready, url } from './helfer.mjs';
 
@@ -12,6 +13,10 @@ page.on('pageerror', (e) => fehler.add(String(e)));
 page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/GPU stall|swiftshader/i.test(m.text()) && fehler.add(m.text().slice(0, 1500)));
 // Bilder nur auf Zuruf, wie in landschaft.mjs
 await page.addInitScript(() => { const raf = window.requestAnimationFrame.bind(window); window.__warte = []; window.requestAnimationFrame = (f) => (window.__halt ? (window.__warte.push(f), 0) : raf(f)); window.__bild = () => new Promise((ok) => raf((t) => { const l = window.__warte; window.__warte = []; for (const f of l) f(t); ok(); })); });
+if (args.includes('streng')) await page.addInitScript(() => {
+  const P = WebGL2RenderingContext.prototype, alt = P.shaderSource, je = (t) => `${t} gwPow(${t} a, ${t} b){ return pow(a, b) + ${t}(${t === 'float' ? 'a < 0.' : 'any(lessThan(a, ' + t + '(0.)))'} ? uintBitsToFloat(0x7fc00000u) : 0.); } ${t} gwSqrt(${t} a){ return sqrt(a) + ${t}(${t === 'float' ? 'a < 0.' : 'any(lessThan(a, ' + t + '(0.)))'} ? uintBitsToFloat(0x7fc00000u) : 0.); }`;
+  P.shaderSource = function (s, q) { return alt.call(this, s, q.includes('void main') && this.getShaderParameter(s, this.SHADER_TYPE) === this.FRAGMENT_SHADER ? q.replace('precision highp int;', (m) => `${m}\n${['float', 'vec2', 'vec3', 'vec4'].map(je).join('\n')}\n#define pow gwPow\n#define sqrt gwSqrt\n`) : q); };
+});
 await page.goto(url);
 await page.getByRole('button', { name: /^Gefecht/ }).click();
 await page.locator(`[data-map=${land}]`).first().click();
