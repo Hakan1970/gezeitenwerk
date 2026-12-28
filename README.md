@@ -76,6 +76,8 @@ node e2e/layout.mjs    # vermisst das HUD in zwölf Formaten ab 320 Pixel Breite
 
 `node e2e/checkpoints.mjs` verliert eine Mission und spielt ab dem Checkpoint weiter, am PC und am Handy.
 
+`node e2e/groessen.mjs vorher halmark` stellt immer dieselbe Basis mit Fahrzeugen und Trupps auf, für Vorher-Nachher-Bilder. Die Größenverhältnisse stehen in `src/render/massstab.ts` und gelten nur für das Bild, nicht für die Regeln.
+
 `VOLK=thalvor node e2e/musik.mjs` prüft im Browser, dass die Musik der Lage folgt und auf dem Takt wechselt. `VOLK=varnholt node e2e/funk.mjs` prüft, dass die passenden Funksprüche kommen und nur das eigene Volk lädt. `node e2e/geschichte.mjs` prüft, dass Erzähler, Briefing, Zwischenszene und Funk den Satz sprechen, der gerade dasteht. `node e2e/umgebung.mjs` prüft die Umgebungsklänge je Landschaft und Wetter, `node e2e/umgebung-karten.mjs` in echten Partien auf den vier neuen Landschaften.
 
 Eine andere Adresse geht mit `URL=http://localhost:5204/ node e2e/play.mjs`.

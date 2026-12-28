@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MANN, WAGEN_MASS } from './massstab';
 import { MAX_ZOOM, MIN_ZOOM, TICK, UNITS, dirAngle, isUnitKind, liftOf, schneeAuf } from '../shared/data';
 import { heightAt, tileIndex } from '../shared/terrain';
 import { START, STUFEN, Takt, auto } from './takt';
@@ -198,7 +199,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
         const lx = x + s * vor + c * q, lz = z + c * vor - s * q, r = 4.5;
         feld.lampe(lx, y + hoch, lz, s, c, 1.7 * a);
         dec.put(SHAPE.kegel, lx + s * r, y + hoch, lz + c * r, r, w, 0, 0, 1, 0.9, 0.74, dunst * a);
-        dec.put(SHAPE.glow, lx + s * 0.06, y + hoch, lz + c * 0.06, 0.3, 0, 0, 0.9, 1, 0.94, 0.82, 0.95 * a);
+        dec.put(SHAPE.glow, lx + s * 0.06, y + hoch, lz + c * 0.06, 0.34 * WAGEN_MASS, 0, 0, 0.9, 1, 0.94, 0.82, 0.95 * a);
       }
       if (++n >= 60) break;
     }
@@ -234,7 +235,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
 
       fx.update(sim, army.parts.geschoss, army.parts.rakete, army.parts.truemmer, army.tints);
       // Auf dem Handy bei weitem Zoom wachsen Soldaten leicht, sonst sind die Waffen kaum zwei Pixel breit
-      army.mann = 1.14 * (1 + 0.32 * Math.min(Math.max((camera.dist * 620) / (cssH * 45) - 0.75, 0), 1));
+      army.mann = MANN * (1 + 0.4 * Math.min(Math.max((camera.dist * 620) / (cssH * 45) - 0.75, 0), 1));
       army.strich = Math.min(Math.max((camera.dist * 600) / (cssH * 40), 0.8), 1.7);
       const meter = (cssH * gl.getPixelRatio()) / (2 * Math.tan((cam3.fov * rad) / 2) * camera.dist); // Pixel je Meter
       army.fein(STUFEN[stufe]!.fein / meter);

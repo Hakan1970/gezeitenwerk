@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { heightAt } from '../shared/terrain';
 import type { GameMap, Kind } from '../shared/types';
 import type { Lichtfeld } from './lichtfeld';
+import { WAGEN_MASS as GESCHOSS } from './massstab';
 import { FOW_GLSL, upload, type Batch, type Shared } from './materials';
 
 /** Ein Viereck, instanziert, mit frei benannten vec4-Attributen */
@@ -507,8 +508,8 @@ export class Effects {
       if (!s.seen) continue;
       D.set(s.x1 - s.x0, s.y1 - s.y0 + s.arc * 4 * (1 - 2 * k), s.z1 - s.z0).normalize();
       Q.setFromUnitVectors(FWD, D);
-      if (ROCKET.has(s.kind)) rocket.push(M.compose(P, Q, S.setScalar(s.kind === 'raketen' ? 1.25 : m.w)), tints[0]!, 1);
-      else bolt.push(M.compose(P, Q, S.set(m.w, m.w, m.l)), s.kind === 'schlacke' ? GLUT : s.arc ? GRANATE : TRACER, 1);
+      if (ROCKET.has(s.kind)) rocket.push(M.compose(P, Q, S.setScalar((s.kind === 'raketen' ? 1.25 : m.w) * GESCHOSS)), tints[0]!, 1);
+      else bolt.push(M.compose(P, Q, S.set(m.w * GESCHOSS, m.w * GESCHOSS, m.l * GESCHOSS)), s.kind === 'schlacke' ? GLUT : s.arc ? GRANATE : TRACER, 1);
       if (ROCKET.has(s.kind)) {
         this.trail(s, P.x - D.x * 0.5, P.y - D.y * 0.5, P.z - D.z * 0.5, 0.02, 0.22, 0.6, 0.95, 0.78, dt);
         this.part(P.x - D.x * 0.55, P.y - D.y * 0.55, P.z - D.z * 0.55, 0, 0, 0, 0.05, 0.42, 0.2, 1, 0.6, 0.2, 0.9, 0.9, 0);

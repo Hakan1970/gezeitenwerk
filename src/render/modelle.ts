@@ -105,7 +105,7 @@ function material(sh: Shared, k: Kopf, farbe: THREE.Texture, form: THREE.Texture
         else diffuseColor.rgb = mix(diffuseColor.rgb * uHell, vTint.rgb * (.6 + dot(diffuseColor.rgb, vec3(.6))), gM.r); // im Abendlicht des Spiels wären die Bilder zu dunkel
         // Staub der Landschaft setzt sich unten und auf waagerechten Flächen fest
         float gStaub = ${mann ? '0.' : `smoothstep(.25, .75, gD.r * .7 + gD.g * .3) * (${haus ? '1. - smoothstep(.0, 1.3, vLP.y)' : '.12 + .6 * (1. - smoothstep(.1, 1., vLP.y))'}) * .42 * (1. - gWr)`}; diffuseColor.rgb = mix(diffuseColor.rgb, uStaub * (.75 + .5 * gD.r), gStaub * (1. - .6 * gM.r));
-        ${haus ? `if (vTint.w < -.5) { float gOb = step(-1.03 - vTint.w, vWP.y - vBoden); vec2 gR2 = abs(fract(vLP.xz * 1.1) - .5);
+        ${haus ? `if (vTint.w < -.5) { float gOb = step(-1.03 - vTint.w, (vWP.y - vBoden.x) / vBoden.y); vec2 gR2 = abs(fract(vLP.xz * 1.1) - .5);
           diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(.40, .37, .33), .62), mix(vec3(.50, .47, .42), vec3(.24, .20, .16), smoothstep(.42, .47, max(gR2.x, gR2.y))) * (.8 + .4 * gD.r), gOb); }` : ''}`)
       .replace('#include <normal_fragment_maps>', `vec3 mapN; mapN.xy = texture2D(normalMap, vNormalMapUv).xy * 2. - 1.; mapN.z = sqrt(max(1. - dot(mapN.xy, mapN.xy), .05)); mapN.xy *= normalScale; normal = normalize(tbn * mapN);
         ${haus ? 'if (vTint.w < -.5) normal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));' : ''}`)
@@ -119,8 +119,8 @@ function material(sh: Shared, k: Kopf, farbe: THREE.Texture, form: THREE.Texture
         gl_FragColor.rgb += vec3(.55,.62,.72) * pow(1. - max(dot(gN, gV), 0.), 3.) * ${mann ? '.10' : '.07'} * (2.6 - 1.6 * uGlanz);
         ${mann ? `if (vTint.w > 1.5) gl_FragColor.rgb = gl_FragColor.rgb * 1.12 + vec3(.03, .07, .08) + vec3(.35, .75, .85) * pow(1. - max(dot(gN, gV), 0.), 2.) * .6;` : ''}`);
     if (haus) {
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vBoden;').replace('#include <project_vertex>', '#include <project_vertex>\nvBoden = instanceMatrix[3].y;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vBoden;');
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vBoden;').replace('#include <project_vertex>', '#include <project_vertex>\nvBoden = vec2(instanceMatrix[3].y, length(instanceMatrix[1].xyz));');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vBoden;');
     }
   });
 }
@@ -240,7 +240,7 @@ export class Modell {
   }
   private koerper(m: THREE.Matrix4, glow: number): void {
     const e = m.elements, g = Math.hypot(e[8]!, e[10]!) || 1, hoch = Math.hypot(e[4]!, e[5]!, e[6]!), y = e[13]!, [b, , l] = this.k.mass;
-    if (this.k.art === 'soldat') { this.feld!.koerper(e[12]!, e[14]!, 0.3 * g, 0.3 * g, 0, 1, y, y + 0.5, 0.5, 1); return; }
+    if (this.k.art === 'soldat') { this.feld!.koerper(e[12]!, e[14]!, 0.3 * g, 0.3 * g, 0, 1, y, y + 0.45 * g, 0.5, 1); return; }
     const haus = this.k.art === 'gebaeude', oben = haus && glow < -0.5 ? Math.min(-1 - glow, this.k.hoch) : this.k.hoch * (haus ? 0.8 : 0.85);
     this.feld!.koerper(e[12]!, e[14]!, b * g * (haus ? 0.46 : 0.44), l * g * (haus ? 0.46 : 0.45), e[8]! / g, e[10]! / g, y, y + oben * hoch, haus ? 0.78 : 0.85, haus ? 0.1 : 0.4);
   }
