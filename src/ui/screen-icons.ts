@@ -20,6 +20,8 @@ const ART = {
   ziel: '<path class="s" d="M8 29V4"/><path d="M8 5h17l-5 6 5 6H8z"/>',
   neben: '<path class="s" d="M16 4l11 12-11 12L5 16z"/><path d="M16 11l5 5-5 5-5-5z"/>',
   weg: '<path class="s" d="M6 9h20M12 9V5h8v4M9 9l1 19h12l1-19M14 14v9M18 14v9"/>',
+  orden: '<path d="M16 2l3.800 8.300 9 1-6.700 6.100 1.900 8.900-8-4.600-8 4.600 1.900-8.900L3.200 11.300l9-1z"/><path class="s l" d="M8 30h16"/>',
+  buch: '<path class="s" d="M16 8c-3-3-7-3-12-3v20c5 0 9 0 12 3 3-3 7-3 12-3V5c-5 0-9 0-12 3zM16 8v20"/>',
   funk: '<path class="s" d="M16 29V13M10 29h12M9 17a9 9 0 0 1 0-12M23 17a9 9 0 0 0 0-12"/><circle cx="16" cy="11" r="3"/>',
 };
 export type ScreenIcon = keyof typeof ART;

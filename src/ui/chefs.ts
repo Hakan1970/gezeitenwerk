@@ -29,10 +29,10 @@ export function chefPick(label: string, f: FactionId, value: ChefId, pick: (c: C
     click: () => pick(c), keydown: (e: KeyboardEvent) => step(e, all, c, pick) }, ...chefRow(c))));
 }
 
-/** Kompakte Wahl mit einem freien ersten Feld (null), darunter die Wirkung der Auswahl */
+/** Kompakte Wahl, darunter die Wirkung der Auswahl. free benennt ein freies erstes Feld (null), leer gibt es keines. */
 export function chefMini(label: string, f: FactionId, value: ChefId | null, free: string, pick: (c: ChefId | null) => void, note = ''): HTMLElement {
-  const all: (ChefId | null)[] = [null, ...chefsOf(f)];
-  return h('div', { class: 'chefs-s' }, h('div', { class: 'minis', role: 'radiogroup', 'aria-label': label }, ...all.map(c => h('button', {
+  const all: (ChefId | null)[] = [...(free ? [null] : []), ...chefsOf(f)];
+  return h('div', { class: `chefs-s ${free ? '' : 'chefs'}` }, h('div', { class: 'minis', role: 'radiogroup', 'aria-label': label }, ...all.map(c => h('button', {
     type: 'button', role: 'radio', class: 'foe', 'data-chef': c ?? 'zufall', 'aria-checked': String(c === value), tabindex: c === value ? '0' : '-1',
     click: () => pick(c), keydown: (e: KeyboardEvent) => step(e, all, c, pick) }, c ? portrait(c) : h('span', { class: 'face none' }, sicon(note ? 'wuerfel' : 'baum')), h('b', {}, c ? CHEFS[c].name : free)))),
   value ? h('div', { class: 'chef-n' }, h('em', {}, `„${CHEFS[value].beiname}“`), traits(value)) : note ? h('p', { class: 'soft' }, note) : null);

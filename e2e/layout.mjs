@@ -71,7 +71,7 @@ function measure({ min, field }) {
   for (const e of scope.querySelectorAll('button span, button b, .fam-h > span, .chip b, .who b, .sub, .place-t span')) if (e.checkVisibility() && !e.closest('.vh, .notes') && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline' && getComputedStyle(e).clipPath === 'none') out.push(`Text abgeschnitten: ${name(e)}`);
   // Vorräte und Kartenknopf brauchen sichtbar Luft
   const res = root.querySelector('.res'), bmap = root.querySelector('.bmap');
-  if (!big && res?.checkVisibility() && bmap?.checkVisibility()) { const gap = bmap.getBoundingClientRect().left - res.getBoundingClientRect().right; if (gap < 6) out.push(`Vorräte stoßen an den Kartenknopf: ${gap.toFixed(1)} px`); if (res.scrollWidth > res.clientWidth + 1) out.push('Vorräte laufen über'); }
+  if (!big && res?.checkVisibility() && bmap?.checkVisibility()) { const k = bmap.getBoundingClientRect(), v = res.getBoundingClientRect(), gap = Math.max(k.left - v.right, v.left - k.right); if (gap < 6) out.push(`Vorräte stoßen an den Kartenknopf: ${gap.toFixed(1)} px`); if (res.scrollWidth > res.clientWidth + 1) out.push('Vorräte laufen über'); }
   // freies Spielfeld: Anteil der Punkte, an denen nichts über der Karte liegt
   let free = 0, all = 0;
   for (let y = 8; y < H; y += 16) for (let x = 8; x < W; x += 16) { all++; if (document.elementFromPoint(x, y)?.id === 'view') free++; }
@@ -175,7 +175,7 @@ for (const [fmt, opts] of formats) {
     for (const [dx, dz] of [[0, 4], [0, 10], [0, 16], [8, 4], [14, 4], [14, 12]]) {
       await page.evaluate(([id, x, z]) => { const { game, renderer } = window.__gw, e = game.state.entities.get(id); renderer.camera.x = e.x + x; renderer.camera.z = e.z + z; }, [site, dx, dz]);
       await page.waitForTimeout(700);
-      if (await page.evaluate((id) => { const { game, renderer } = window.__gw, e = game.state.entities.get(id), p = renderer.worldToScreen(e.x, 1, e.z); return document.elementFromPoint(p.x, p.y)?.id === 'view'; }, site)) break;
+      if (await page.evaluate((id) => { const { game, renderer } = window.__gw, e = game.state.entities.get(id), p = renderer.worldToScreen(e.x, 1, e.z); return [0, 30].every((d) => document.elementFromPoint(p.x, p.y + d)?.id === 'view'); }, site)) break;
     }
     // Kontextbefehl auf die eigene Baustelle: weiterbauen
     // Der Boden ist uneben: die Bildzeile suchen, die wirklich auf die Baustelle fällt
@@ -304,7 +304,7 @@ for (const [fmt, opts] of formats) {
     }
     const head = page.locator('.objs button').first();
     if (await head.count() && (await head.getAttribute('aria-expanded')) !== 'true') { await press('.objs button'); await check('mission-ziele', 0.2); }
-    if (!wide) { await page.evaluate(() => { const h = document.querySelector('.objs button[aria-expanded=true]'); h?.click(); }); await press('.dock .crew'); await check('mission-bauen', 0.15); await press('.sel .mini'); }
+    if (!wide) { await page.evaluate(() => { const h = document.querySelector('.objs button[aria-expanded=true]'); h?.click(); }); if (!(await page.locator('.dock .crew').isVisible())) await press('.sel .mini'); await press('.dock .crew'); await check('mission-bauen', 0.15); await press('.sel .mini'); }
     // Rettung aus der Grube mit allen Zuständen, danach die Frachtzeile
     await page.evaluate(() => {
       const m = window.__gw.game.state.mission, S = (name, rest, luft, an, aus = false) => ({ name, id: -1, rest, von: 300, an, luft, aus });

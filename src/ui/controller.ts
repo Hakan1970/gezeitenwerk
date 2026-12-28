@@ -697,7 +697,7 @@ export class Controller {
     if (this.touch) {
       const near = this.findSpot(kind, p, 12);
       this.cam.atLeast(44);
-      if (near) { p = near; const q = this.project(near); if (q.y < innerHeight * 0.32 || q.y > innerHeight * 0.65 || q.x < 60 || q.x > innerWidth - 60) this.cam.goTo(near); }
+      if (near) { p = near; const q = this.project(near), frei = innerHeight - this.cam.inset; if (q.y < frei * 0.25 || q.y > frei * 0.72 || q.x < 60 || q.x > innerWidth - 60) this.cam.goTo(near); }
       else {
         const home = this.own(e => e.isBuilding && e.kind !== 'haus' && e.progress >= 1).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
         const s = home && this.findSpot(kind, home, 14);

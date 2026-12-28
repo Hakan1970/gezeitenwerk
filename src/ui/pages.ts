@@ -1,7 +1,8 @@
 import { BUILDINGS, BUILD_ORDER, FACTIONS } from '../shared/data';
 import { clearAllCheckpoints } from './checkpoints';
 import { h } from './dom';
-import { icon, kindIcon } from './icons';
+import { icon } from './icons';
+import { foto } from './kartenbild';
 import { TUTORIAL } from './menu';
 import { nationLex, nationPick } from './nation';
 import { edgeScroll, graphics, howTo, speed, sure, music, voice, volume } from './overlay';
@@ -45,7 +46,7 @@ export function buildGuide(nav: Nav, r: Extract<Route, { s: 'guide' }>): HTMLEle
   draw();
   return screen(nav, 'Anleitung', 'guide', [
     h('div', { class: 'col' }, h('section', { class: 'block' }, h('h2', {}, 'So wird gespielt'), howTo(touch)),
-      h('section', { class: 'block' }, h('h2', {}, 'Gebäude'), h('ul', { class: 'lex' }, ...BUILD_ORDER.map(k => { const d = BUILDINGS[k]; return h('li', {}, icon(kindIcon(k)), h('div', {}, h('b', {}, d.name), h('span', {}, d.info + (d.volk ? ` Nur bei ${FACTIONS[d.volk].name}.` : '') + (d.needs ? ` Braucht das Gebäude „${d.needs.map(n => BUILDINGS[n].name).join('“ und „')}“.` : ''))), h('span', { class: 'cost' }, icon('salz'), String(d.cost))); })))),
+      h('section', { class: 'block' }, h('h2', {}, 'Gebäude'), h('ul', { class: 'lex bilder' }, ...BUILD_ORDER.map(k => { const d = BUILDINGS[k]; return h('li', {}, foto(d.volk ?? 'halmark', k), h('div', {}, h('b', {}, d.name), h('span', {}, d.info + (d.volk ? ` Nur bei ${FACTIONS[d.volk].name}.` : '') + (d.needs ? ` Braucht das Gebäude „${d.needs.map(n => BUILDINGS[n].name).join('“ und „')}“.` : ''))), h('span', { class: 'cost' }, icon('salz'), String(d.cost))); })))),
     units, h('section', { class: 'block' }, h('h2', {}, 'Urheber'), ...URHEBER.map(([werk, von, ort]) => h('p', { class: 'soft' }, 'Die Soldaten beruhen zum Teil auf ', link(`„${werk}“`, ort), ` von ${von}, `, link('CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'), ', verändert.')),
       h('p', { class: 'soft' }, 'Oberflächen der Modelle, Felsen, Bäume und Boden: Poly Haven (CC0). Geräusche, Musik der Partien und Stimmen: elevenlabs.io. Schrift: Barlow von Jeremy Tribby (SIL Open Font License).'))],
   [h('button', { type: 'button', class: 'btn prime', click: () => nav.go({ s: 'game', mode: 'tutorial', opts: { ...TUTORIAL } }) }, sicon('lehre'), h('span', {}, 'Tutorial spielen'))]);
