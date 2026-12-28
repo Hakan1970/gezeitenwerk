@@ -96,6 +96,9 @@ export function createGeneral(ctl: Controller): { el: HTMLElement; readonly offe
       const why = ctl.whyNotPower(k.p.id); show(k.el, true); attr(k.el, 'aria-disabled', String(!!why)); cls(k.el, 'frei', !why); txt(k.text, why || `Bereit. ${isSuper(k.p.id) ? 'Superwaffe' : ctl.powerCost(k.p.id) ? `${num(ctl.powerCost(k.p.id))} Salz` : 'Kostet nichts.'}`);
     }
   }
-  function toggle(an = el.hidden): void { if (an !== el.hidden) return; ctl.ctx.sound.ui(an ? 'open' : 'close'); if (an && me.punkte) blatt = 'punkte'; el.hidden = !an; update(); }
+  function toggle(an = el.hidden): void { if (an !== el.hidden) return; ctl.ctx.sound.ui(an ? 'open' : 'close'); if (an && me.punkte) blatt = 'punkte'; el.hidden = !an; update();
+    // Auf kleinen Bildschirmen steht die Tafel unter dem Porträt: mit freien Punkten gleich dorthin
+    if (an) { if (me.punkte && el.scrollHeight > el.clientHeight + 40 && innerWidth < 700) reiter[0]!.el.parentElement!.scrollIntoView({ block: 'start' }); else el.scrollTop = 0; }
+  }
   return { el, get offen() { return !el.hidden; }, toggle, update };
 }
