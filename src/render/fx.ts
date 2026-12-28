@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { heightAt } from '../shared/terrain';
 import type { GameMap, Kind } from '../shared/types';
+import type { Lichtfeld } from './lichtfeld';
+import { WAGEN_MASS as GESCHOSS } from './massstab';
 import { FOW_GLSL, upload, type Batch, type Shared } from './materials';
-
-const TAIL = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}';
 
 /** Ein Viereck, instanziert, mit frei benannten vec4-Attributen */
 class Quads {
@@ -39,7 +39,7 @@ const premul = (vs: string, fs: string, uniforms: Record<string, THREE.IUniform>
   blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
 });
 
-export const SHAPE = { ring: 0, disc: 1, tile: 2, dash: 3, ping: 4, glow: 5, wave: 6, chevron: 7, tarn: 8, flieger: 9, pfeil: 7, feuer: 11, kette: 12, reifen: 13, krater: 14, kegel: 15 } as const;
+export const SHAPE = { ring: 0, disc: 1, tile: 2, dash: 3, ping: 4, glow: 5, wave: 6, chevron: 7, tarn: 8, flieger: 9, pfeil: 7, feuer: 11, kette: 12, reifen: 13, krater: 14, kegel: 15, laser: 16, laserAus: 17 } as const;
 
 const KRATER = 40, SPUREN = 320;
 /** Markierungen am Boden: Auswahlringe, Schatten, Pings, Reichweite, Brandflecken */
@@ -57,7 +57,7 @@ export class Decals {
       /* glsl */ `attribute vec4 aP, aR, aC; varying vec2 vU; varying vec4 vC; varying float vS, vRad; varying vec3 vWP;
       void main(){ vec3 n = normalize(vec3(aR.x, 1., aR.y)); float c = cos(aR.z), s = sin(aR.z);
         vec3 f = normalize(vec3(s, 0., c) - n * dot(vec3(s,0.,c), n)); vec3 r = cross(n, f);
-        float ax = aR.w > 2.5 && aR.w < 3.5 ? .42 : 1.;
+        float ax = aR.w > 2.5 && aR.w < 3.5 ? .42 : aR.w > 15.5 ? .1 / aP.w : 1.; // Laser: 10 cm Saum, egal wie lang
         vU = position.xy; vC = aC; vS = aR.w; vRad = aP.w;
         vec3 w = aP.xyz + (r * position.x * ax + f * position.y) * aP.w; vWP = w;
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); gl_Position.z -= (aR.w > 14.5 ? .0085 : .0025) * gl_Position.w; }`,
@@ -86,17 +86,21 @@ export class Decals {
           float hell = .5 + .5 * dot(vU / max(l, .001), vec2(.8, -.6));
           c = mix(c, mix(c * .8, vec3(.74, .56, .40), hell), wall); a = max(max(1. - smoothstep(.34, .56, k), wall * .85), aus * .5); }
         else if (s == 15) { float t = vU.y * .5 + .5, w = mix(.03, .34, t), q = vU.x / w; a = exp(-q * q * 2.2) * pow(1. - t, 1.7) * smoothstep(0., .03, t) * step(abs(vU.x), .99); add = 1.; } // Scheinwerferstrahl in der Luft
+        else if (s > 15) { a = (exp(-vU.x * vU.x * 60.) + .3 * exp(-vU.x * vU.x * 7.)) * (s == 17 ? 1. - smoothstep(-.6, 1., vU.y) : 1.); add = 1.; } // Laser: feiner Kern mit schwachem Saum; 17 läuft ins Leere aus
         else { float y = vU.y + abs(vU.x) * .8; a = band(y - .25, .22) * step(abs(vU.x), .8); }
         a *= vC.a; if (a < .004) discard;
         float f = smoothstep(.06, .46, texture2D(uFow, vWP.xz / uSize).r);
-        gl_FragColor = vec4(c * c * mix(1., .9, a), 1.);
-        #include <colorspace_fragment>
+        if (add > .5) a *= a * 1.4; // Leuchten addiert sich linear
+        gl_FragColor = vec4(c * c * mix(.55, 1.5, max(c.r, max(c.g, c.b))), 1.); // damit Ringe und Krater nach dem Umrechnen (nachbild.ts) ihre Farbe behalten
         a *= f; gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1. - add)); }`, { ...sh }), 3);
   }
   get mesh(): THREE.Mesh { return this.q.mesh; }
 
+  /** Schein am Boden ist auch eine echte Lichtquelle für alles in der Nähe */
+  feld: Lichtfeld | null = null;
   /** nx/nz: Bodenneigung (Gefälle) */
   put(shape: number, x: number, y: number, z: number, r: number, rot: number, nx: number, nz: number, cr: number, cg: number, cb: number, ca: number): void {
+    if (shape === SHAPE.glow && r > 1.5) { this.feld?.punkt(x, y + 0.9 + r * 0.22, z, r * 2, cr ** 1.6, cg ** 1.6, cb ** 1.6, ca * 1.7); ca *= 0.5; }
     const q = this.q; if (q.n >= q.cap) return;
     const i = q.n++;
     q.set(0, i, x, y, z, r); q.set(1, i, nx, nz, rot, shape); q.set(2, i, cr, cg, cb, ca);
@@ -266,6 +270,8 @@ export class Effects {
   private readonly q: Quads;
   private readonly p = new Float32Array(PMAX * PF);
   private n = 0;
+  feld: Lichtfeld | null = null;
+  private readonly feuer = new Map<number, number[]>();
   private readonly d = new Float32Array(DMAX * DF);
   private dn = 0;
   private readonly shots: Shot[] = [];
@@ -290,14 +296,14 @@ export class Effects {
       void main(){ float l = length(vU); if (l > 1.) discard;
         float n = texture2D(uNoise, vU * .16 + vec2(vX.z, vX.z * 1.7)).r;
         float puff = smoothstep(0., .55, (1. - l) - (1. - n) * .55 * (.4 + vX.w));
-        float glow = pow(1. - l, 2.2), add = max(vX.x, 0.), feuer = step(.28, vX.x) * step(vX.x, .45);
+        float glow = pow(1. - l, 3.6), add = max(vX.x, 0.), feuer = step(.28, vX.x) * step(vX.x, .45);
         float a = mix(puff, glow, add * (1. - feuer)) * vC.a;
         vec3 c = vC.rgb * mix(.72 + .42 * smoothstep(.8, -.8, vU.x * .5 - vU.y + (n - .5)), 1., add);
         // Feuer: innen weißglühend, nach außen und mit dem Alter rot und rußig
         float h = 1.25 * (1. - l) + (n - .5) * 1.5 + .4 - vX.w * .95;
         c = mix(c, mix(mix(vec3(.20, .05, .02), vec3(1., .40, .05), smoothstep(.05, .5, h)), vec3(1., .90, .56), smoothstep(.55, 1.1, h)), feuer);
-        gl_FragColor = vec4(gwFow(c, vWP), 1.); ${TAIL.replace('}', '')}
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, c, step(.2, vX.x));
+        gl_FragColor = vec4(gwFow(c, vWP), 1.);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, c * c * mix(2.4, 3.4, feuer * smoothstep(.5, 1.1, h)), step(.2, vX.x)); // Glut ist heller als alles, was die Sonne bescheint
         gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1. - add)); }`, { ...sh }), 6);
     for (let i = 0; i < SMAX; i++) this.shots.push({ on: false, kind: 'spaeher', x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, t: 0, dur: 1, arc: 0, boom: 0, trail: 0, seen: true, hart: false });
   }
@@ -502,8 +508,8 @@ export class Effects {
       if (!s.seen) continue;
       D.set(s.x1 - s.x0, s.y1 - s.y0 + s.arc * 4 * (1 - 2 * k), s.z1 - s.z0).normalize();
       Q.setFromUnitVectors(FWD, D);
-      if (ROCKET.has(s.kind)) rocket.push(M.compose(P, Q, S.setScalar(s.kind === 'raketen' ? 1.25 : m.w)), tints[0]!, 1);
-      else bolt.push(M.compose(P, Q, S.set(m.w, m.w, m.l)), s.kind === 'schlacke' ? GLUT : s.arc ? GRANATE : TRACER, 1);
+      if (ROCKET.has(s.kind)) rocket.push(M.compose(P, Q, S.setScalar((s.kind === 'raketen' ? 1.25 : m.w) * GESCHOSS)), tints[0]!, 1);
+      else bolt.push(M.compose(P, Q, S.set(m.w * GESCHOSS, m.w * GESCHOSS, m.l * GESCHOSS)), s.kind === 'schlacke' ? GLUT : s.arc ? GRANATE : TRACER, 1);
       if (ROCKET.has(s.kind)) {
         this.trail(s, P.x - D.x * 0.5, P.y - D.y * 0.5, P.z - D.z * 0.5, 0.02, 0.22, 0.6, 0.95, 0.78, dt);
         this.part(P.x - D.x * 0.55, P.y - D.y * 0.55, P.z - D.z * 0.55, 0, 0, 0, 0.05, 0.42, 0.2, 1, 0.6, 0.2, 0.9, 0.9, 0);
@@ -529,7 +535,7 @@ export class Effects {
       M.compose(P.set(d[o]!, d[o + 1]!, d[o + 2]!), Q.setFromEuler(EU.set(d[o + 6]!, d[o + 7]!, d[o + 8]!)), S.set(s, art === 3 ? s : s * (art === 2 ? 0.8 : 1), art === 3 ? s * 2.6 : s));
       if (art > 1) bolt.push(M, art === 2 ? ERDE : MESSING, 0); else chunk.push(M, tints[art]!, 0);
     }
-    const p = this.p, q = this.q;
+    const p = this.p, q = this.q, feuer = this.feuer; feuer.clear();
     for (let i = 0; i < this.n; i++) {
       const o = i * PF, k = (p[o + 6]! += dt) / p[o + 7]!;
       if (k >= 1) { this.n--; p.copyWithin(o, this.n * PF, this.n * PF + PF); i--; continue; }
@@ -539,11 +545,18 @@ export class Effects {
       p[o]! += p[o + 3]! * dt; p[o + 1]! += p[o + 4]! * dt; p[o + 2]! += p[o + 5]! * dt;
       const add = p[o + 14]!, sz = p[o + 8]! + (p[o + 9]! - p[o + 8]!) * (add > 0 ? k : 1 - (1 - k) * (1 - k));
       const a = p[o + 13]! * (add > 0 ? 1 - k * k : Math.min(k * 9, 1) * (1 - (add ? k * k : k)));
+      // Flammen und Blitze, die dicht beieinander brennen, werden zu einer Lichtquelle
+      if (add > 0.28 && sz > 0.45 && this.feld) {
+        const kx = Math.floor(p[o]! / 3), kz = Math.floor(p[o + 2]! / 3), key = kx * 4096 + kz, m = sz * sz * a; let g = feuer.get(key);
+        if (!g) feuer.set(key, (g = [0, 0, 0, 0, 0, 0, 0]));
+        g[0]! += p[o]! * m; g[1]! += p[o + 1]! * m; g[2]! += p[o + 2]! * m; g[3]! += p[o + 10]! ** 1.5 * m; g[4]! += p[o + 11]! ** 1.5 * m; g[5]! += p[o + 12]! ** 1.5 * m; g[6]! += m;
+      }
       const j = q.n++, seed = (p[o + 7]! * 37.7) % 1;
       q.set(0, j, p[o]!, p[o + 1]!, p[o + 2]!, sz); q.set(1, j, p[o + 10]!, p[o + 11]!, p[o + 12]!, a); let w = seed * 6.28 + k * 0.5;
       if (add < 0) { D.set(p[o + 3]!, p[o + 4]!, p[o + 5]!); w = Math.atan2(-D.dot(this.rechts), D.dot(this.hoch)); }
       q.set(2, j, add, w, seed, k);
     }
+    for (const g of feuer.values()) { const m = g[6]!, k = Math.sqrt(m); this.feld!.punkt(g[0]! / m, g[1]! / m + 1.2, g[2]! / m, Math.min(5 + k * 3.2, 20), g[3]! / m, g[4]! / m, g[5]! / m, Math.min(0.5 * k, 3.2)); }
     q.flush();
     this.shake *= Math.exp(-dt * 6);
   }

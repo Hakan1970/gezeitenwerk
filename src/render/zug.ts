@@ -187,7 +187,7 @@ export class Zuege {
     this.kegelGeo = new THREE.CylinderGeometry(2.6, 0.16, 15, 18, 6, true).translate(0, 7.5, 0).rotateX(PI / 2);
     this.kegelMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uK: { value: 1 } },
       vertexShader: 'varying float vL; varying vec3 vN, vV; void main(){ vL = position.z / 15.; vec4 p = modelViewMatrix * vec4(position, 1.); vN = normalize(normalMatrix * normal); vV = normalize(-p.xyz); gl_Position = projectionMatrix * p; }',
-      fragmentShader: 'uniform float uK; varying float vL; varying vec3 vN, vV; void main(){ float a = pow(1. - vL, 2.) * pow(abs(dot(normalize(vN), normalize(vV))), 1.5) * .2 * uK; gl_FragColor = vec4(vec3(1., .86, .6) * a, 1.); }' });
+      fragmentShader: 'uniform float uK; varying float vL; varying vec3 vN, vV; void main(){ float a = pow(1. - vL, 2.) * pow(abs(dot(normalize(vN), normalize(vV))), 1.5) * .2 * uK; gl_FragColor = vec4(vec3(1., .72, .33) * a * a * 6., 1.); }' });
   }
 
   draw(st: GameState, alpha: number, dt: number, time: number, lampen: number, vx0: number, vx1: number, vz0: number, vz1: number): void {

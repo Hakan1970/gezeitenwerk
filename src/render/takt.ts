@@ -80,15 +80,15 @@ export class Bremse {
 }
 
 /** Eine Stufe der Darstellung. Schatten bleiben immer an, sie machen das Licht aus. */
-export interface Stufe { dpr: number; schatten: number; /** Schatten nur jedes n-te Bild neu */ jedes: number; teilchen: number; klein: boolean; /** Pixel, unter denen ein Bauteil wegfällt */ fein: number; /** Teilchen und Schwaden bei Sturm, 0 = nur noch gleichmäßiger Dunst */ wetter: number; /** feinste Körnung und Risse im Boden, das Teuerste je Pixel */ koernung: boolean }
+export interface Stufe { dpr: number; schatten: number; /** Schatten nur jedes n-te Bild neu */ jedes: number; teilchen: number; klein: boolean; /** Pixel, unter denen ein Bauteil wegfällt */ fein: number; /** Teilchen und Schwaden bei Sturm, 0 = nur noch gleichmäßiger Dunst */ wetter: number; /** feinste Körnung und Risse im Boden, das Teuerste je Pixel */ koernung: boolean; /** Stufen des Überstrahlens heller Stellen, 0 = aus */ glut: number; /** Lampen werfen Schatten */ strahl: boolean; /** Schattenfugen unter allem, was steht und fährt */ umfeld: boolean }
 export const STUFEN: readonly Stufe[] = [
-  { dpr: 2, schatten: 2048, jedes: 1, teilchen: 1, klein: true, fein: 2, wetter: 1, koernung: true },
-  { dpr: 1.6, schatten: 2048, jedes: 2, teilchen: 0.85, klein: true, fein: 2.5, wetter: 0.85, koernung: true },
-  { dpr: 1.5, schatten: 1024, jedes: 2, teilchen: 0.7, klein: false, fein: 3, wetter: 0.7, koernung: true },
-  { dpr: 1.25, schatten: 1024, jedes: 2, teilchen: 0.55, klein: false, fein: 4, wetter: 0.5, koernung: false },
-  { dpr: 1, schatten: 1024, jedes: 3, teilchen: 0.4, klein: false, fein: 5, wetter: 0.3, koernung: false },
-  { dpr: 0.8, schatten: 512, jedes: 3, teilchen: 0.3, klein: false, fein: 6, wetter: 0, koernung: false },
-  { dpr: 0.65, schatten: 512, jedes: 4, teilchen: 0.25, klein: false, fein: 7, wetter: 0, koernung: false },
+  { dpr: 2, schatten: 2048, jedes: 1, teilchen: 1, klein: true, fein: 2, wetter: 1, koernung: true, glut: 5, strahl: true, umfeld: true },
+  { dpr: 1.6, schatten: 2048, jedes: 2, teilchen: 0.85, klein: true, fein: 2.5, wetter: 0.85, koernung: true, glut: 4, strahl: true, umfeld: true },
+  { dpr: 1.5, schatten: 1024, jedes: 2, teilchen: 0.7, klein: false, fein: 3, wetter: 0.7, koernung: true, glut: 3, strahl: false, umfeld: true },
+  { dpr: 1.25, schatten: 1024, jedes: 2, teilchen: 0.55, klein: false, fein: 4, wetter: 0.5, koernung: false, glut: 3, strahl: false, umfeld: true },
+  { dpr: 1, schatten: 1024, jedes: 3, teilchen: 0.4, klein: false, fein: 5, wetter: 0.3, koernung: false, glut: 3, strahl: false, umfeld: true },
+  { dpr: 0.8, schatten: 512, jedes: 3, teilchen: 0.3, klein: false, fein: 6, wetter: 0, koernung: false, glut: 0, strahl: false, umfeld: true },
+  { dpr: 0.65, schatten: 512, jedes: 4, teilchen: 0.25, klein: false, fein: 7, wetter: 0, koernung: false, glut: 0, strahl: false, umfeld: false },
 ];
 /** Einstellung im Menü: die schönste erlaubte Stufe */
 export const START = { hoch: 0, mittel: 2, niedrig: 4 } as const;
