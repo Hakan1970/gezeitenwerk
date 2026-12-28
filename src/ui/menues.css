@@ -62,7 +62,7 @@
 .heer-s { position: relative; overflow: hidden; height: 62px; border-radius: 6px; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 55%, #11161d), color-mix(in srgb, var(--c) 18%, #11161d) 70%); box-shadow: 0 0 0 1px #000, inset 4px 0 0 var(--c), inset 0 0 0 1px rgba(255, 255, 255, .16); } .heer-s b { position: absolute; left: 16px; bottom: 10px; font: 700 23px/1 var(--head); text-shadow: 0 1px 4px #000; } .heer-s .foto { position: absolute; inset: 4px 8px 4px 40%; filter: drop-shadow(0 4px 4px rgba(0, 0, 0, .5)) brightness(1.25); } .heer-s .foto img { object-position: 100% 60%; }
 .heer-v { display: grid; gap: 7px; align-content: start; } .skir .foe { min-height: 66px; padding: 6px 4px; } .skir .foe .flag { width: 28px; height: 28px; } .skir .minis .foe { min-height: 84px; } .skir .chefs .minis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .skir .chef-n { gap: 5px; } .skir .pm { font-size: 13.5px; } .skir .pm li > span:last-child { font-size: 13.5px; line-height: 1.25; }
 .sk-m { display: grid; gap: 10px; align-content: start; } .sky-w { display: grid; gap: 10px; } .sky-w > .soft { min-height: 2.6em; }
-.sky-w .seg button { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 50px; padding: 0 1px; font-size: 13px; letter-spacing: -.01em; } .sky-w .ic { width: 20px; height: 20px; } .sky-w [aria-checked="true"] .ic { color: var(--brass); }
+.sky-w .seg button { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 50px; padding: 0 1px; font-size: 12.5px; letter-spacing: -.02em; } .sky-w .ic { width: 20px; height: 20px; } .sky-w [aria-checked="true"] .ic { color: var(--brass); }
 .sk-z { display: grid; gap: 10px; }
 .sk-p { display: grid; gap: 10px; align-content: start; } .prev { width: 100%; max-width: min(300px, 40vh); margin: 0 auto; padding: 4px; border-radius: 6px; background: #06080b; box-shadow: var(--rand); } .prev canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 3px; }
 .skir .key { font-size: 13px; } .skir .good { font-size: 13.5px; } .sk-k { display: grid; gap: 8px; align-content: start; }
@@ -88,3 +88,15 @@
 }
 @media (max-width: 699px) { .skirmish .scr-f .scr-i { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .skirmish .scr-f :is(.said, .prime) { grid-column: 1 / -1; } .skirmish .scr-f .btn { padding-inline: 8px; } .prev { max-width: min(100%, 34vh); } }
 @media (orientation: landscape) and (max-height: 499px) { .skir .key { display: none; } }
+
+/* ---------- Pause und Abschluss: dieselbe Tafel wie Leiste und Menüs ---------- */
+.over > .dlg { --well: linear-gradient(#0c1016, #131922); --rand: inset 0 2px 7px rgba(0, 0, 0, .75), inset 0 0 0 1px rgba(0, 0, 0, .55), 0 1px 0 rgba(255, 255, 255, .1); border: 0; border-radius: 8px; background: repeating-linear-gradient(92deg, rgba(255, 255, 255, .017) 0 1px, transparent 1px 3px), linear-gradient(#27303c, #141920); box-shadow: 0 0 0 1px #05070a, inset 0 0 0 1px rgba(255, 255, 255, .13), inset 0 3px 0 var(--brass), 0 20px 60px rgba(0, 0, 0, .6); }
+.over > .dlg h2 { font: 700 28px/1.1 var(--head); letter-spacing: 0; }
+.dlg .seg { background: var(--well); box-shadow: var(--rand); border-radius: 6px; } .dlg .seg button[aria-checked="true"] { background: linear-gradient(#4b586a, #303a47); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 -2px 0 var(--brass); }
+.dlg .btn { border-radius: 6px; background: linear-gradient(#3c4756, #252d38); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), inset 0 0 0 1px rgba(0, 0, 0, .35), 0 1px 2px #000; } .dlg .btn.prime { background: linear-gradient(#ffc784, #f0a045); } .dlg .btn.armed { background: var(--rustbg); }
+@media (hover: hover) { .dlg .btn:not(.prime, .armed, :disabled):hover { background: linear-gradient(#4b586a, #303a47); } .dlg .btn.prime:hover { background: linear-gradient(#ffd6a3, #f7b062); } }
+/* quer: Regler links, alles andere rechts, sonst dehnt die Grafikwahl die Zeile der Musik */
+@media (orientation: landscape) and (max-height: 499px) { .pause .fields { align-items: start; } .pause .fields > .grafik { grid-column: 2; grid-row: 2 / span 2; } .pause .fields > .vol { gap: 0 10px; } }
+.dlg .stick { background: #151a21; }
+/* vier Felder nebeneinander: „Zufällig“ passt sonst nicht hinein */
+.skir .chefs-s:not(.chefs) .foe { padding-inline: 2px; } .skir .chefs-s:not(.chefs) .foe b { font-size: 12.5px; letter-spacing: -.01em; }

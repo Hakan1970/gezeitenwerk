@@ -93,7 +93,7 @@ Eine andere Adresse geht mit `URL=http://localhost:5204/ node e2e/play.mjs`.
 | Einzelne dazunehmen oder weglassen | weitere eigene Einheiten einrahmen | Umschalt und Klick |
 | Mehrere auswählen | lange drücken und ziehen | ziehen |
 | Bewegen, angreifen, Salz abbauen, Wrack bergen, weiterbauen | Ziel antippen | Rechtsklick |
-| Gebäude bauen | Baufahrzeug antippen, Karte wählen, Vorschau ziehen, „Hier bauen“ | Baufahrzeug wählen, dann Karte oder Z, U, I, O und H, J, K, L, Ä, Minus, Superwaffe mit ß, dann Linksklick auf den Bauplatz |
+| Gebäude bauen | Baufahrzeug antippen, Karte wählen, Vorschau ziehen, „Hier bauen“ | Baufahrzeug wählen, dann Karte oder Z, U, I, O und H, J, L, Ä, Minus, Superwaffe mit ß, dann Linksklick auf den Bauplatz |
 | Vorschau drehen | lange drücken oder „Drehen“ | Mausrad oder R (Zoomen mit Strg und Mausrad) |
 | Nächstes Baufahrzeug ohne Arbeit | „Baufahrzeug“ | D oder B |
 | Einheiten bestellen | Gebäude antippen, dann Karte | Gebäude wählen, dann Karte oder Q und Komma, Fahrzeuge W, E, R, T, Ö, Plus, Trupps Y, X, C, V, ´, #, Flugzeuge mit P und Ü |
@@ -105,7 +105,7 @@ Eine andere Adresse geht mit `URL=http://localhost:5204/ node e2e/play.mjs`.
 | Leeres Wohnhaus besetzen | Trupp wählen, dann das Haus antippen | Trupp wählen, dann Rechtsklick auf das Haus |
 | Rohstoffpunkt einnehmen | Truppe hinschicken, sie muss im Kreis stehen | genauso |
 | Zum nächsten Rohstoffpunkt springen | Rohstoffknopf in der Leiste | Rohstoffknopf in der Leiste |
-| Kommandant, Fähigkeiten und alle Forschungen ansehen | Stern in der Leiste | „General“ oder K, solange K keine Karte auslöst |
+| Kommandant, Fähigkeiten und alle Forschungen ansehen | Stern in der Leiste | „General“ oder K |
 | Aussteigen | Knopf „Aussteigen“ | G |
 | Angriffsmarsch, Stopp, Reparatur | Knöpfe in der Auswahl | A, S, F |
 | Gruppe speichern, abrufen | Gruppenknopf lange drücken, antippen | Strg oder Umschalt und Zahl, Zahl |

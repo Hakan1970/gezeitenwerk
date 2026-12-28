@@ -32,6 +32,8 @@ import type { Game, GameEvent, Renderer, SaveGame } from './shared/types';
 
 type GameRoute = Extract<Route, { s: 'game' }>;
 const AUTOSAVE = 60;
+/** Sekunden, die eine neue Partie laufen muss, bevor sie den automatischen Stand einer anderen ersetzt */
+const SCHNUPPERN = 60;
 const app = document.getElementById('app')!;
 const sound = createSound();
 sound.setVolume(settings.volume); sound.setMusic(settings.music); sound.setVoice(settings.voice);
@@ -76,7 +78,8 @@ addEventListener('popstate', e => {
   show();
 });
 addEventListener('keydown', e => {
-  if (e.key === 'Escape' && !e.repeat && !running && stack.length > 1) { e.preventDefault(); nav.back(); }
+  // Im Mehrspielerraum würde Escape die Einladung zerstören, dort gilt nur der Zurück-Knopf
+  if (e.key === 'Escape' && !e.repeat && !running && stack.length > 1 && top().s !== 'raum') { e.preventDefault(); nav.back(); }
 });
 // vor den Knöpfen: Schon der erste Druck kann zu einer Seite führen, auf der jemand spricht
 app.addEventListener('click', () => { if (!running?.ui) sound.unlock(); }, { capture: true });
@@ -172,6 +175,7 @@ function begin(r: GameRoute, game: Game, veil: HTMLElement): void {
   const saveTo = (s: Slot): boolean => {
     if (r.mode === 'duell') return true; // eine Partie zu zweit lässt sich nicht speichern
     if (game.state.winner !== null) return true; // nichts mehr zu sichern
+    if (s === 'auto' && fremd()) return true;
     let save: SaveGame;
     try { save = game.save(); } catch (err) { console.warn('Speichern gescheitert', err); return false; }
     return writeSlot(s, { at: Date.now(), mode: r.mode, time: game.state.time, save });
@@ -181,9 +185,11 @@ function begin(r: GameRoute, game: Game, veil: HTMLElement): void {
     const a = readSlot('auto');
     return a.state === 'ok' && a.rec.mode === mode && a.rec.save.opts.seed === opts.seed && a.rec.save.opts.mission === opts.mission;
   };
+  /** Ein kurzer Blick in eine andere Partie und das Tutorial löschen den Stand unter „Fortsetzen“ nicht */
+  const fremd = (): boolean => (mode === 'tutorial' || game.state.time < SCHNUPPERN) && readSlot('auto').state === 'ok' && !sameMatch();
   const fresh = (o: typeof opts) => nav.swap({ s: 'game', mode, opts: o });
   const session: Session = {
-    mode, save: saveTo,
+    mode, save: saveTo, fremd,
     duell: takt && r.sitzung ? { sitzung: r.sitzung, takt, raus: () => nav.path(...stack.slice(1, -1)) } : undefined,
     load: (rec, slot) => { saved = true; nav.swap({ s: 'game', mode: rec.mode, opts: rec.save.opts, from: { rec, slot } }); },
     checkpoints: () => { const c = opts.mission ? readCheckpoints(opts.mission) : null; return passt(c, opts) ? c : null; },

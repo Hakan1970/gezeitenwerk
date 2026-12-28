@@ -2,6 +2,7 @@ import { SCHRITT } from './massstab';
 import { JETS, UNITS, isJet, isUnitKind, schneeAuf } from '../shared/data';
 import { ortAuf, zugStrecke } from '../shared/gleise';
 import { gegner, ich } from '../shared/seite';
+import { stromlos } from '../shared/strom';
 import { tileIndex } from '../shared/terrain';
 import type { BuildingKind, CameraState, Entity, GameEvent, GameState, Kind, UnitKind, Vec2 } from '../shared/types';
 import LISTE from './ton/bewegung.json';
@@ -121,7 +122,7 @@ export function createBewegung(c: AudioContext, out: AudioNode): Bewegung {
       const dazu = (n: Dauer, k: number, pan: number, r = 1) => { const a = summe.get(n) ?? { k: 0, pan: 0, r: 0 }; a.k += k; a.pan += k * pan; a.r += k * r; summe.set(n, a); };
       const t = c.currentTime, dt = Math.min(Math.max(t - alt, 0.05), 0.6);
       if (s && cam && laeuft) {
-        const zoom = hoehe(cam), mangel = [0, 1].map(i => s.players[i]!.powerUsed > s.players[i]!.powerMade);
+        const zoom = hoehe(cam), mangel = ([0, 1] as const).map(i => stromlos(s, i));
         if (strom !== null && strom !== mangel[ich] && frei('strom', 3)) spiele(mangel[ich] ? 'stromaus' : 'stroman', 0.3, 0);
         strom = mangel[ich]!;
         const laeufer: { e: Entity; k: number; n: number }[] = [], da = new Set<number>();

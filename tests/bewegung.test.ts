@@ -42,8 +42,8 @@ const buehne = async () => {
   const alt = globalThis.fetch; globalThis.fetch = (async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) })) as never;
   const b = createBewegung(c as never, {} as never), cam: CameraState = { x: 0, z: 0, dist: 30 };
   const e = { id: 1, side: 0, kind: 'panzer', isBuilding: false, x: 0, z: 0, heading: 0, aim: 0, progress: 1, state: 'idle', targetId: null as number | null, queue: [] as unknown[], hidden: false, aboard: 0, alt: 0, jammed: false };
-  const spieler = () => ({ powerMade: 10, powerUsed: 5 });
-  const s = { map: { kind: 'paesse', roads: [], n: 50, tile: 2, size: 100 }, umwelt: { jahreszeit: 'sommer' }, fog: new Uint8Array(2500).fill(2), players: [spieler(), spieler()], entities: new Map([[1, e]]), zuege: [] };
+  const spieler = () => ({ powerMade: 10, powerUsed: 5, tech: { gebaeude: 0 } });
+  const s = { map: { kind: 'paesse', roads: [], n: 50, tile: 2, size: 100 }, umwelt: { jahreszeit: 'sommer' }, fog: new Uint8Array(2500).fill(2), factions: ['varnholt', 'halmark'], chefs: [null, null], players: [spieler(), spieler()], entities: new Map([[1, e]]), zuege: [] };
   const takt = (n = 1, dx = 0, laeuft = true) => { for (let i = 0; i < n; i++) { c.currentTime += 0.2; e.x += dx; b.takt(s as never, cam, laeuft); } };
   takt(); await new Promise(r => setTimeout(r, 5)); globalThis.fetch = alt;
   return { e, s, gespielt, takt, laut: (n: string) => pegel.get(n)?.value ?? 0 };
@@ -78,5 +78,10 @@ describe('Bewegungen im Spiel', () => {
     b.e.queue = [{}]; b.takt(2); expect(b.laut('halle')).toBeGreaterThan(0.02);
     b.s.players[0]!.powerUsed = 20; b.takt(5); expect(b.laut('halle')).toBe(0); expect(b.gespielt).toEqual(['stromaus']);
     b.takt(15); b.s.players[0]!.powerUsed = 5; b.takt(2); expect(b.gespielt).toEqual(['stromaus', 'stroman']); expect(b.laut('halle')).toBeGreaterThan(0.02);
+  });
+  it('lässt die Halle mit Varnholts Grubenstrom auch bei Strommangel weiterlaufen', async () => {
+    const b = await buehne(); Object.assign(b.e, { kind: 'fabrik', isBuilding: true, queue: [{}] });
+    b.s.players[0]!.tech.gebaeude = 4; b.s.players[0]!.powerUsed = 20; b.takt(5);
+    expect(b.laut('halle')).toBeGreaterThan(0.02); expect(b.gespielt).toEqual([]);
   });
 });

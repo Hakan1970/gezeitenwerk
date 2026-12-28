@@ -91,6 +91,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
   function resume(): void { over?.close(); over = null; sound.halt(false); sound.ui('close'); }
   function pause(): void {
     if (over || ended) return;
+    hud.zu(); // sonst schluckt ein offenes Fenster darunter das erste Escape
     sound.ui('open');
     if (duell) {
       over = dialog(root, 'Menü', 'pause',
@@ -103,7 +104,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
     sound.halt(true);
     const leaveNote = h('p', { class: 'slot-note', role: 'status' });
     let stuck = false;
-    const leave = button('Sichern und beenden', '', () => {
+    const leave = button(ses.fremd?.() ? 'Beenden' : 'Sichern und beenden', '', () => {
       if (stuck || ses.save('auto')) { (ctx.opts.mission ? ctx.onCampaign : ctx.onMenu)(); return; }
       stuck = true; leave.lastElementChild!.textContent = 'Trotzdem beenden';
       leaveNote.textContent = 'Speichern hat nicht geklappt. Der Speicher des Browsers ist voll oder gesperrt. Beendest du jetzt, ist die Partie verloren.';
@@ -263,7 +264,8 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
     },
     back() {
       if (ended || over) return false;
-      pause(); return true;
+      if (!hud.zu()) pause();
+      return true;
     },
     notify: (t, kind = 'warn') => hud.toast(t, kind),
     dispose() {
