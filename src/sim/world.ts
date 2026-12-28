@@ -660,6 +660,7 @@ export class World implements Game {
   }
   /** Forschung oder Vorteil dazugekommen: Zuschläge neu rechnen und alles, was schon steht, nachrüsten */
   private verstaerke(side: Side, zweige: readonly TechId[]): void {
+    if (!zweige.length) return;
     const p = this.state.players[side];
     for (const t of zweige) this.boosts[side][t] = boostOf(t, p.tech[t], this.state.factions[side], this.state.chefs[side], vorteilBoost(p.vorteile, t));
     for (const list of [this.units, this.buildings]) for (const e of list) if (e.side === side && !e.dead && e.kind !== 'haus') this.refit(e);
