@@ -11,9 +11,14 @@ import { gegner } from '../shared/seite';
 type PowerEvent = Extract<GameEvent, { type: 'power' }>;
 /** Vorwarnzeit des Trommelfeuers in Sekunden; das Gebiet steht so lange schon vor seinem Beginn (from) in state.zones */
 const WARNUNG = 3;
+/** Dasselbe für die Fähigkeiten aus Generalspunkten, wie ANFLUG in src/sim/powers.ts */
+const VORLAUF: Partial<Record<PowerId, number>> = { trommelfeuer: WARNUNG, absetzung: 2.5, minensperre: 2.5, ausbruch: 2.5, grubengas: 1.5, tiefflug: 2.5, kurzschluss: 2 };
+/** Tiefflug: halbe Länge des Streifens, Dauer, Abstand der Flieger, wie in src/sim/powers.ts */
+const STREIFEN = 14, UEBERFLUG = 1.4, REIHE = 4.2;
 /** Ringfarbe je Fähigkeit, gegnerische Gebiete bekommen einen roten Innenring */
 const FARBE: Record<PowerId, [number, number, number]> = {
   aufklaerung: [0.55, 0.88, 1], versorgung: [0.4, 1, 0.5], trommelfeuer: [1, 0.22, 0.12], bergung: [1, 0.66, 0.2], konvoi: [0.95, 0.9, 0.6], funkstoerung: [0.72, 0.42, 1],
+  absetzung: [0.35, 0.95, 0.85], minensperre: [1, 0.78, 0.2], ausbruch: [1, 0.55, 0.25], grubengas: [0.62, 0.95, 0.2], tiefflug: [0.86, 0.5, 1], kurzschluss: [0.45, 0.75, 1.3],
   steinschlag: [1, 0.62, 0.2], grubenbruch: [1, 0.4, 0.14], frachtschwarm: [0.86, 0.5, 1],
 };
 const M = new THREE.Matrix4(), L = new THREE.Matrix4(), Q = new THREE.Quaternion(), EU = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1);
@@ -35,7 +40,7 @@ export class Zonen {
       if (z.strike) { this.schlag(z, state, dt, time, vx0, vx1, vz0, vz1); continue; }
       // Fremde Gebiete sieht man dort, wo man hinsieht. Vor Trommelfeuer wird immer gewarnt.
       const sicht = state.fog[tileIndex(this.map, z.x, z.z)] === 2;
-      if (z.side === gegner && !sicht && z.power !== 'trommelfeuer') continue;
+      if (z.side === gegner && !sicht && z.power !== 'trommelfeuer' && z.power !== 'tiefflug') continue;
       if (z.x < vx0 - pad || z.x > vx1 + pad || z.z < vz0 - pad || z.z > vz1 + pad) continue;
       this.zone(z, state, dt, time);
     }
@@ -60,7 +65,7 @@ export class Zonen {
   }
 
   private zone(z: PowerZone, state: GameState, dt: number, time: number): void {
-    const [r, g, b] = FARBE[z.power], t = state.time - z.from + (z.power === 'trommelfeuer' ? WARNUNG : 0), rest = z.until - state.time, d = this.dec, a = Math.min(t * 4, 1) * Math.min(rest * 1.5, 1);
+    const [r, g, b] = FARBE[z.power], vor = VORLAUF[z.power] ?? 0, t = state.time - z.from + vor, rest = z.until - state.time, d = this.dec, a = Math.min(t * 4, 1) * Math.min(rest * 1.5, 1);
     if (z.side === gegner) this.army.circle(z.x, z.z, z.r * 0.95, -time * 2, 1, 0.2, 0.12, 0.5 * a, 0.45);
     if (z.power === 'aufklaerung') {
       this.army.circle(z.x, z.z, z.r, time * 2, r, g, b, 0.8 * a);
@@ -88,6 +93,49 @@ export class Zonen {
         const k = t / WARNUNG; this.army.circle(z.x, z.z, Math.max(z.r * (1 - k), 0.8), 0, 1, 0.75, 0.3, 0.9, 0.6);
         d.onGround(SHAPE.feuer, z.x, z.z, 2.6, 0, r, g, b, 0.55 + 0.45 * puls);
         for (let i = 0; i < 4; i++) { const w = 0.785 + i * 1.571, s = Math.sin(w), c = Math.cos(w); d.onGround(SHAPE.chevron, z.x + s * z.r * 0.7, z.z + c * z.r * 0.7, 1.4, w + Math.PI, r, g, b, 0.5 + 0.5 * puls); }
+      }
+    } else if (z.power === 'absetzung' || z.power === 'minensperre') {
+      // Ein Flugzeug zieht über das Ziel; Trupps und Minen kommen, wenn es genau darüber ist
+      this.army.circle(z.x, z.z, z.r, time * 2, r, g, b, 0.85 * a);
+      if (t < vor) for (let i = 0; i < 2; i++) d.onGround(SHAPE.wave, z.x, z.z, z.r * (1 - ((t * 0.8 + i * 0.5) % 1)) + 0.4, 0, r, g, b, 0.5 * a);
+      this.ueberflug(z, z.x, z.z, z.id * 1.7, (t - vor) * 19, 11, time);
+    } else if (z.power === 'ausbruch') {
+      // Der Boden bebt und wölbt sich, dann bricht die Mannschaft durch
+      const k = Math.min(t / vor, 1);
+      this.army.circle(z.x, z.z, z.r, -time, r, g, b, 0.8 * a);
+      d.onGround(SHAPE.disc, z.x, z.z, 0.8 + 2.4 * k, 0, 0.1, 0.07, 0.05, 0.85 * Math.min(rest, 1));
+      d.onGround(SHAPE.glow, z.x, z.z, 1 + 3 * k, 0, 1, 0.42, 0.12, 0.5 * a * k);
+      if (Math.random() < dt * (t < vor ? 10 + 22 * k : 5)) { const w = rand(0, 6.28), q = rand(0, 2.6) * k + 0.3, x = z.x + Math.sin(w) * q, y = z.z + Math.cos(w) * q, h = heightAt(this.map, x, y); this.fx.dust(x, h, y, 1.6 + k); if (t < vor && Math.random() < 0.4) this.fx.debris(x, h + 0.3, y, 1, 2, 0.35); }
+    } else if (z.power === 'grubengas') {
+      // Träge grünliche Schwaden dicht am Boden
+      this.army.circle(z.x, z.z, z.r, time * 0.6, r, g, b, 0.8 * a, 0.7);
+      d.onGround(SHAPE.disc, z.x, z.z, z.r, 0, 0.36, 0.46, 0.08, 0.3 * a);
+      for (let n = dt * 34 * a * this.fx.budget; n > 0; n--) {
+        if (Math.random() > n) break;
+        const w = rand(0, 6.28), q = Math.sqrt(Math.random()) * z.r * 0.92, x = z.x + Math.sin(w) * q, y = z.z + Math.cos(w) * q;
+        this.fx.part(x, heightAt(this.map, x, y) + rand(0.2, 0.7), y, rand(-0.5, 0.5), rand(0.12, 0.4), rand(-0.5, 0.5), rand(2, 3.4), 1, 2.7, rand(0.5, 0.62), rand(0.66, 0.76), 0.16, 0.34, 0.05, 0);
+      }
+    } else if (z.power === 'tiefflug') {
+      // Leuchtender Streifen als Warnung, dann ziehen die Flieger mit Dauerfeuer darüber
+      const w = z.kurs ?? 0, s = Math.sin(w), c = Math.cos(w), n = z.stufe ?? 1, breit = ((n - 1) / 2) * REIHE + 1.8, u = (t - vor) / UEBERFLUG, puls = 0.55 + 0.45 * Math.sin(time * 12), an = t < vor ? puls : Math.min(Math.max(1.4 - u, 0), 1) * 0.5;
+      if (an > 0) for (let l = -STREIFEN; l <= STREIFEN; l += 2) for (const q of [-breit, breit]) d.onGround(SHAPE.dash, z.x + s * l + c * q, z.z + c * l - s * q, 0.8 * this.army.strich, w, r, g, b, 0.9 * an);
+      if (t < vor) for (let i = -1; i <= 1; i++) d.onGround(SHAPE.pfeil, z.x + s * (i * 7 + ((time * 5) % 3)), z.z + c * (i * 7 + ((time * 5) % 3)), 1.3, w, r, g, b, 0.7 * puls);
+      for (let i = 0; i < n; i++) {
+        const q = (i - (n - 1) / 2) * REIHE, l = (u * 2 - 1) * STREIFEN - 7, fx = z.x + c * q, fz = z.z - s * q;
+        this.ueberflug(z, fx, fz, w, l, 7.5 + i * 0.4, time);
+        if (u > 0 && u < 1) for (let k = 0; k < 2; k++) {
+          const f = Math.random(), x = fx + s * (l + 1.5 + 5.5 * f), y = fz + c * (l + 1.5 + 5.5 * f), h = heightAt(this.map, fx + s * (l + 7), fz + c * (l + 7)) + 7 * (1 - f);
+          this.fx.part(x, h, y, s * 40, -48, c * 40, 0.07, 0.2, 0.08, 1, 0.75, 0.35, 1, 0.9, 0);
+        }
+      }
+    } else if (z.power === 'kurzschluss') {
+      if (t < vor) { // Ladung zieht sich zusammen
+        const k = t / vor; this.army.circle(z.x, z.z, Math.max(z.r * (1 - k), 0.7), time * 5, r, g, b, 0.9, 0.9); this.army.circle(z.x, z.z, z.r, 0, r, g, b, 0.45, 0.5);
+        d.onGround(SHAPE.glow, z.x, z.z, 1 + 2.5 * k, 0, r, g, b, 0.4 + 0.5 * k);
+      } else {
+        const e = t - vor; if (e < 0.7) { d.onGround(SHAPE.wave, z.x, z.z, 1 + (z.r / 0.7) * e, 0, r, g, b, 1.2 * (1 - e / 0.7)); d.onGround(SHAPE.glow, z.x, z.z, z.r * 1.2, 0, r, g, b, 1 - e / 0.7); }
+        this.army.circle(z.x, z.z, z.r, time * 0.5, r, g, b, 0.45 * a, 0.45);
+        if (Math.random() < dt * 14) { const w = rand(0, 6.28), q = Math.sqrt(Math.random()) * z.r, x = z.x + Math.sin(w) * q, y = z.z + Math.cos(w) * q; this.fx.zisch(x, heightAt(this.map, x, y) + rand(0.1, 1.4), y); }
       }
     } else if (z.power === 'funkstoerung') {
       const n = Math.round(z.r * 2.4);
@@ -188,6 +236,17 @@ export class Zonen {
     this.dec.timed(SHAPE.wave, x, z, r * 0.4, r * 1.9, 1.2, 0.9, 0.7, 0.5, 0.7); this.dec.timed(SHAPE.disc, x, z, r * 0.9, r, 40, 0.13, 0.09, 0.07, 0.7);
     for (let i = 0; i < 5; i++) this.fx.later(x + rand(-r, r) * 0.6, z + rand(-r, r) * 0.6, 0.2 + i * 0.28, 1.2, 0);
     this.fx.bump(x, z, 0.8);
+  }
+
+  /** Geradeausflug über (x, z) in Richtung kurs; l = Weg seit dem Ziel, vorher negativ */
+  private ueberflug(z: PowerZone, x: number, q: number, kurs: number, l: number, hoch: number, time: number): void {
+    if (Math.abs(l) > 60) return;
+    const c = this.army.tints[z.side]!, px = x + Math.sin(kurs) * l, pz = q + Math.cos(kurs) * l, h = Math.max(heightAt(this.map, z.x, z.z)) + hoch;
+    M.compose(P.set(px, h, pz), Q.setFromEuler(EU.set(0.02, kurs, Math.sin(time * 1.7 + x) * 0.05, 'YXZ')), S.set(1, 1, 1));
+    this.army.parts.flieger.push(M, c, 1);
+    L.compose(P.set(0, 0, -0.95), Q.setFromEuler(EU.set(0, 0, time * 40)), S.set(1.35, 1.35, 1.35));
+    this.army.parts.propeller.push(M.multiply(L), c, 1);
+    const k = hoch / SUN.y; this.dec.onGround(SHAPE.flieger, px - SUN.x * k, pz - SUN.z * k, 3.6, kurs, 0.12, 0.1, 0.12, 0.42);
   }
 
   /** Bahn: spiralt aus der Ferne ein, kreist über dem Gebiet und zieht wieder ab */

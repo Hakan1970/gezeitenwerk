@@ -190,6 +190,7 @@ export function createSound(): Sound {
   };
   const MACHT: Record<Exclude<PowerId, 'trommelfeuer'>, [Effekt, number]> = {
     aufklaerung: ['aufklaerung', 0.2], versorgung: ['versorgung', 0.3], bergung: ['bergung', 0.2], konvoi: ['konvoi', 0.16], funkstoerung: ['stoer', 0.14],
+    absetzung: ['aufklaerung', 0.22], minensperre: ['aufklaerung', 0.2], ausbruch: ['grubenbruch', 0.2], grubengas: ['stoer', 0.12], tiefflug: ['duese', 0.3], kurzschluss: ['stoer', 0.2],
     steinschlag: ['steinschlag', 0.36], grubenbruch: ['grubenbruch', 0.27], frachtschwarm: ['frachtschwarm', 0.2],
   };
   /** Kommandofähigkeiten: ein kurzes Klangbild je Fähigkeit, höchstens zwei Stimmen */
@@ -204,7 +205,7 @@ export function createSound(): Sound {
       const [n, laut] = MACHT[p], v = voice(laut * l, pan, dauer(n)); if (v) ton.spiele(n, v);
       return;
     }
-    if (p === 'aufklaerung') { // Kolbenmotor zieht vorbei
+    if (p === 'aufklaerung' || p === 'absetzung' || p === 'minensperre' || p === 'tiefflug') { // Kolbenmotor zieht vorbei
       const v = voice(0.2 * l, pan, 6); if (!v || !ac) return;
       const c = ac, t = c.currentTime, o = c.createOscillator(), f = c.createBiquadFilter(), a = c.createGain(), lfo = c.createOscillator(), lg = c.createGain(), trem = c.createGain();
       o.type = 'sawtooth'; o.frequency.setValueAtTime(118, t); o.frequency.linearRampToValueAtTime(96, t + 5.6); f.type = 'lowpass'; f.frequency.setValueAtTime(260, t); f.frequency.linearRampToValueAtTime(900, t + 2.4); f.frequency.linearRampToValueAtTime(240, t + 5.6);
@@ -587,6 +588,8 @@ export function createSound(): Sound {
               if (signal('alarm', 0.13)) break;
               const v = voice(0.2, 0, 1); if (v) for (let i = 0; i < 4; i++) tone(v, 'square', i % 2 ? 440 : 587, i % 2 ? 436 : 583, i * 0.16, 0.15, 0.4, 0.01); } break;
             case 'gekapert': if (e.side === ich && !signal('erobert', 0.4, 1.1)) bells([392, 587], 0.1, 0.2); if (at(e.x, e.z)) werkstatt(g, pan); if (e.side === ich) ton?.sage('pioniere_erobern'); break;
+            case 'befoerdert': if (e.side === ich && !signal('forschung', 0.32)) bells([392, 523, 659, 784], 0.1, 0.24); break;
+            case 'vorteil': if (e.side === ich && !signal('fertig', 0.3)) bells([523, 784], 0.09, 0.2); break;
             case 'lahm': if (at(e.x, e.z) && ready('lahm', 0.3)) { const v = voice(0.2 * g, pan, 0.7); if (v) { hiss(v, 'bandpass', 2400, 700, 2.2, 0, 0.35, 0.8, 0.002); tone(v, 'sawtooth', 190, 38, 0.04, 0.55, 0.5, 0.004); } } break;
             case 'raub': if (e.side === ich && !signal('bergung', 0.3)) bells([784, 988, 1175], 0.07, 0.18); break;
             case 'entgleist': if (at(e.x, e.z)) { boom(2, g, pan); prasseln(g, pan); } break;
