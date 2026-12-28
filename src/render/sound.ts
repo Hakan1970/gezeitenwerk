@@ -3,6 +3,7 @@ import { tileIndex } from '../shared/terrain';
 import { zeilenId } from '../campaign/sprechtext';
 import { createStimmung, type Stimmung } from './stimmung';
 import { createTon, dauer, type Effekt, type Ton } from './ton';
+import { createBewegung, type Bewegung } from './bewegung';
 import { createUmgebung, type Umgebung } from './umgebung';
 import type { CameraState, GameEvent, GameState, Kind, PowerId, Sound } from '../shared/types';
 
@@ -38,7 +39,7 @@ const SCHWER: Partial<Record<Kind, number>> = { sprenger: 0.5, geleit: 1.3, bast
 /** Waffen, Explosionen, Motoren, Funk und Musik kommen aus Aufnahmen (src/render/ton), der Rest wird live erzeugt. Ohne AudioContext bleibt alles still. */
 export function createSound(): Sound {
   let ac: AudioContext | null = null, master: GainNode | null = null, bus: GainNode | null = null, noise: AudioBuffer | null = null;
-  let ton: Ton | null = null, umgebung: Umgebung | null = null, schuss = -99, musikLaut = 0.5, szene: 'menue' | 'spiel' = 'menue', letzteWaffe = 0;
+  let ton: Ton | null = null, umgebung: Umgebung | null = null, bewegung: Bewegung | null = null, schuss = -99, musikLaut = 0.5, szene: 'menue' | 'spiel' = 'menue', letzteWaffe = 0;
   let vol = 0.7, stimme = 0.8, funkBus: GainNode | null = null, storyBus: GainNode | null = null, voices = 0, failed = false;
   const last: Record<string, number> = {};
 
@@ -70,7 +71,7 @@ export function createSound(): Sound {
     const mg = c.createGain(), ml = c.createDynamicsCompressor(); mg.gain.value = 1.9; ml.threshold.value = -5; ml.knee.value = 4; ml.ratio.value = 14; ml.attack.value = 0.003; ml.release.value = 0.15;
     mg.connect(ml); ml.connect(m);
     ton = createTon(c, fg, sg, mg, () => aufnahmen(c)); ton.setMusik(musikLaut); ton.menue(szene === 'menue');
-    umgebung = createUmgebung(c, b, wg.gain, lp.frequency);
+    umgebung = createUmgebung(c, b, wg.gain, lp.frequency); bewegung = createBewegung(c, b);
     ambience(c, wg, buf); motoren(c, b, buf);
   };
 
@@ -412,6 +413,7 @@ export function createSound(): Sound {
     if (szene === 'spiel' && !umgebung?.bereit()) grollen();
     const viel: Record<Lauf, number> = { raeder: 0, ketten: 0, rotor: 0, duese: 0, propeller: 0, drohne: 0, feuer: 0 };
     // Steht die Spielzeit (Pause, Menü), gehen die Motoren aus
+    bewegung?.takt(szene === 'spiel' ? world : null, view, !!world && world.tick !== seenTick);
     if (world && view && world.tick !== seenTick) {
       const reach = view.dist * 0.7;
       if (baustellen && baustellen.st !== world) baustellen = null;
@@ -540,6 +542,7 @@ export function createSound(): Sound {
       safe(() => {
         ton?.volk(state.factions[ich]);
         if (partie?.st === state) partie.stimmung.hoere(events, state);
+        bewegung?.hoere(events, state, cam);
         let g = 0, pan = 0;
         /** Lautstärke nach Entfernung zur Kamera; im Nebel bleibt es still */
         const at = (x: number, z: number, fog = true): boolean => {
@@ -589,6 +592,7 @@ export function createSound(): Sound {
               if (signal('alarm', 0.13)) break;
               const v = voice(0.2, 0, 1); if (v) for (let i = 0; i < 4; i++) tone(v, 'square', i % 2 ? 440 : 587, i % 2 ? 436 : 583, i * 0.16, 0.15, 0.4, 0.01); } break;
             case 'gekapert': if (e.side === ich && !signal('erobert', 0.4, 1.1)) bells([392, 587], 0.1, 0.2); if (at(e.x, e.z)) werkstatt(g, pan); if (e.side === ich) ton?.sage('pioniere_erobern'); break;
+            case 'entgleist': if (at(e.x, e.z)) { boom(2, g, pan); prasseln(g, pan); } break;
             case 'geraeumt': if (at(e.x, e.z)) { boom(0.5, g * 0.8, pan); prasseln(g, pan); } break;
             case 'captured': if (e.side === ich && !signal('erobert', 0.46)) bells([392, 587, 784], 0.1, 0.24); ton?.sage(e.side === ich ? 'lage_erobert' : 'lage_weg', true); break;
             case 'researched': if (e.side === ich) { if (!signal('forschung', 0.2)) bells([523, 659, 784], 0.09, 0.2); ton?.sage('lage_forschung'); } break;

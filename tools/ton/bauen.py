@@ -2,10 +2,10 @@
 Die Funksprüche baut tools/ton/schneiden.py, die Musik der Partien schneidet tools/ton/musik/schneiden.py.
 
   python3 -m venv v && v/bin/pip install mido numpy    (dazu ffmpeg, fluidsynth und fluid-soundfont-gm)
-  v/bin/python tools/ton/bauen.py <Arbeitsordner> [effekte] [umgebung] [musik]
+  v/bin/python tools/ton/bauen.py <Arbeitsordner> [effekte] [bewegung] [umgebung] [musik]
 
 Der Arbeitsordner enthält roh/<Name>_<Versuch>.flac (Geräusche) oder .mp3 (Umgebung), alles von ElevenLabs, siehe quellen.md.
-Geräusche und Umgebung liegen in getrennten Ordnern, also einzeln bauen.
+Geräusche, Bewegung und Umgebung liegen in getrennten Ordnern, also einzeln bauen.
 """
 import json, os, random, re, subprocess, sys
 import mido
@@ -113,11 +113,11 @@ EFFEKTE = {
 }
 
 
-def sprite(datei, teile, rate):
+def sprite(datei, teile, rate, schleifen=SCHLEIFEN):
     """alles hintereinander in eine Datei, dazu ein Verzeichnis [Beginn, Dauer]"""
     pos, stueck, liste = 0, [], {}
     for name, x in teile:
-        rand = RAND if name in SCHLEIFEN else 0
+        rand = RAND if name in schleifen else 0
         liste[name] = [round(pos / SR + rand, 4), round(len(x) / SR - 2 * rand, 4)]
         stueck += [x, np.zeros(int(0.08 * SR), 'f4')]
         pos += len(stueck[-2]) + len(stueck[-1])
@@ -125,6 +125,44 @@ def sprite(datei, teile, rate):
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-c:a', 'libmp3lame', '-b:a', rate, f'{OUT}/{datei}.mp3'], input=pcm.astype('<f4').tobytes(), check=True)
     json.dump(liste, open(f'{OUT}/{datei}.json', 'w'), separators=(',', ':'))
     print(datei, f'{pos / SR:.1f} s', os.path.getsize(f'{OUT}/{datei}.mp3') // 1000, 'kB')
+
+
+# ---- Bewegung: Schritte, Ketten, Türme, laufende Gebäude. Wie laut etwas ist, steht in src/render/bewegung.ts ----
+def tritte(name, versuch, zahl=4):
+    """schneidet aus einer Laufaufnahme die kräftigsten einzelnen Tritte, alle gleich laut"""
+    x, w = roh(name, versuch), int(0.01 * SR)
+    e = np.sqrt((x[:len(x) // w * w].reshape(-1, w) ** 2).mean(1))
+    # ein Tritt beginnt, wo es nach einer leisen Stelle auf das Dreifache springt; der nächste kommt frühestens nach 0,2 s
+    an = []
+    for i in range(6, len(e) - 28):
+        if e[i:i + 3].max() > max(e[i - 5:i - 1].mean() * 3, e.max() * 0.12) and (not an or i - an[-1] > 20): an.append(i)
+    an = sorted(sorted(an, key=lambda i: -e[i:i + 5].max())[:zahl])
+    assert len(an) == zahl, (name, len(an))
+    aus = []
+    for i in an:
+        y = x[max((i - 1) * w, 0):(i + 23) * w].copy()
+        k = int(0.09 * SR); y[:32] *= np.linspace(0, 1, 32); y[-k:] *= np.linspace(1, 0, k) ** 2
+        aus.append(laut(y))
+    return aus
+
+
+SCHRITTE = {'erde': 2, 'schnee': 3, 'stein': 1, 'sand': 1}
+BEWEGT = {'kettenlauf': 4, 'kettenschwer': 4, 'turmdreh': 3, 'generator': 1, 'band': 1, 'halle': 1, 'schmelze': 2, 'radar': 2, 'mast': 3, 'seilrad': 2, 'zug': 3}  # Dauerschleifen
+# Salz rieselt viel leiser, als die Klappe schlägt: anheben, sonst bleibt nur der Schlag
+RIESELN = 'acompressor=threshold=0.01:ratio=5:attack=3:release=120:makeup=6'
+BEWEGUNG = {
+    'ausruestung': lambda: neu('ausruestung', 3), 'magazin': lambda: neu('magazin', 2),
+    'anfahrkette': lambda: neu('anfahrkette', 1, weich=True, filt=TIEF), 'anfahrrad': lambda: neu('anfahrrad', 3, weich=True, filt=TIEF), 'haltkette': lambda: neu('haltkette', 2, weich=True), 'haltrad': lambda: neu('haltrad', 3, weich=True),
+    'rohr': lambda: neu('rohr', 1, weich=True), 'abbau': lambda: neu('abbau', 1, 1.8, weich=True, filt=RIESELN), 'kippen': lambda: neu('kippen', 1, weich=True, filt=RIESELN), 'luke': lambda: neu('luke', 3), 'geruest': lambda: neu('geruest', 2, weich=True),
+    'jetstart': lambda: neu('jetstart', 1, weich=True), 'aufsetzen': lambda: neu('aufsetzen', 2, weich=True), 'schirm': lambda: neu('schirm', 1, weich=True),
+    'stromaus': lambda: neu('stromaus', 3), 'stroman': lambda: neu('stroman', 1), 'lawine': lambda: neu('lawine', 2, weich=True, filt=TIEF), 'eisbruch': lambda: neu('eisbruch', 2),
+}
+
+
+def bewegung():
+    teile = [(f'{n}{i + 1}', y) for n, v in SCHRITTE.items() for i, y in enumerate(tritte(n, v))]
+    teile += [(n, f()) for n, f in BEWEGUNG.items()] + [(n, lauf(n, v)) for n, v in BEWEGT.items()]
+    sprite('bewegung', teile, '80k', BEWEGT)
 
 
 # ---- Umgebung: Dauerklänge je Landschaft, Tageszeit und Wetter, dazu einzelne Rufe und fernes Gefecht ----
@@ -255,5 +293,6 @@ def musik():
 os.makedirs(OUT, exist_ok=True)
 NUR = sys.argv[2:]  # z. B. nur 'umgebung'
 if not NUR or 'effekte' in NUR: sprite('effekte', ((n, f()) for n, f in EFFEKTE.items()), '80k')
+if not NUR or 'bewegung' in NUR: bewegung()
 if not NUR or 'umgebung' in NUR: umgebung()
 if not NUR or 'musik' in NUR: musik()
