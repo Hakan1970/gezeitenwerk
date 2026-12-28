@@ -22,6 +22,7 @@ import { Viadukt } from './viadukt';
 import { Zuege } from './zug';
 
 import { gegner, ich } from '../shared/seite';
+import { stromlos } from '../shared/strom';
 const rad = Math.PI / 180;
 const trupp = (k: Kind) => isUnitKind(k) && UNITS[k].armor === 'trupp';
 
@@ -255,7 +256,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       viadukt.draw(st, sim, vx0, vx1, vz0, vz1); eis.draw(st, sim);
       army.bedarf = wetter.licht.lampen; army.draw(st, view, alpha, sim, dt, time, vx0, vx1, vz0, vz1);
       // Bei wenig Licht fällt der Schein der Fenster auf den Boden
-      if (sh.uFenster.value > 0.3) for (const b of st.entities.values()) if (b.isBuilding && b.progress >= 1 && b.kind !== 'turm' && b.kind !== 'minen' && b.kind !== 'bunker' && b.x > vx0 - 6 && b.x < vx1 + 6 && b.z > vz0 - 6 && b.z < vz1 + 6 && seen(b.x, b.z)) { const w = dirAngle(b.dir), v = b.radius + 2; feld.punkt(b.x + Math.sin(w) * v, heightAt(map, b.x, b.z) + 1.7, b.z + Math.cos(w) * v, 6 + b.radius * 1.6, 1, 0.42, 0.11, 0.36 * sh.uFenster.value); }
+      if (sh.uFenster.value > 0.3) { const aus = [stromlos(st, 0), stromlos(st, 1)]; for (const b of st.entities.values()) if (b.isBuilding && !b.jammed && (b.kind === 'haus' || !aus[b.side]) && b.progress >= 1 && b.kind !== 'turm' && b.kind !== 'minen' && b.kind !== 'bunker' && b.x > vx0 - 6 && b.x < vx1 + 6 && b.z > vz0 - 6 && b.z < vz1 + 6 && seen(b.x, b.z)) { const w = dirAngle(b.dir), v = b.radius + 2; feld.punkt(b.x + Math.sin(w) * v, heightAt(map, b.x, b.z) + 1.7, b.z + Math.cos(w) * v, 6 + b.radius * 1.6, 1, 0.42, 0.11, 0.36 * sh.uFenster.value); } }
       if (wetter.licht.lampen > 0.02 || st.mission?.licht) scheinwerfer(st, alpha);
       if (st.ladungen.length) ladungen(st);
       dec.flush(dt); wetter.draw(camera, cam3, cssW, cssH);

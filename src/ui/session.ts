@@ -11,6 +11,8 @@ export interface Session {
   duell?: { sitzung: Sitzung; takt: Gleichtakt; /** zurück in den Raum, eine laufende Partie gilt als aufgegeben */ raus(): void };
   /** false, wenn der Speicher fehlt oder voll ist */
   save(s: Slot): boolean;
+  /** true, solange ein automatischer Stand einer anderen Partie Vorrang hat und diese hier nicht gesichert wird */
+  fremd?(): boolean;
   load(r: SaveRecord, s: Slot): void;
   /** Checkpoints dieser Mission auf derselben Schwierigkeit; null ohne */
   checkpoints(): CheckpointRecord | null;

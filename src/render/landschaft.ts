@@ -199,7 +199,7 @@ wc = mix(wc, mix(vec3(.36,.47,.53), vec3(.62,.68,.73), smoothstep(.35, .65, w1.g
 diffuseColor = vec4(wc, mix(smoothstep(-.03, .10, vTief) * mix(.72, .97, tq), 1., eis));`)
       .replace('#include <normal_fragment_maps>', 'vec3 wn = normalize(vec3((w1.b + w2.b * .8 + w3.b * .7 - 1.25) * .13, 1., (w1.a + w2.a * .8 + w3.a * .7 - 1.25) * .13) * vec3(1. - eis * .8, 1., 1. - eis * .8)); normal = normalize((viewMatrix * vec4(wn, 0.)).xyz);')
       .replace('/*POST*/', /* glsl */ `/*POST*/
-{ vec3 V = normalize(cameraPosition - vWP); float fr = .05 + .75 * pow(1. - max(dot(V, wn), 0.), 4.);
+{ vec3 V = normalize(cameraPosition - vWP); float fr = .05 + .75 * pow(max(1. - max(dot(V, wn), 0.), 0.), 4.);
 #if NUM_HEMI_LIGHTS > 0
   gl_FragColor.rgb = mix(gl_FragColor.rgb, hemisphereLights[0].skyColor * .26, fr * (1. - eis));
 #endif

@@ -7,6 +7,7 @@ import type { Cam } from './camera';
 import { clamp, mmss, vibrate } from './dom';
 import { bekannt } from './umwelt';
 
+import { hoch, TOP } from '../render/massstab';
 import { gegner, ich } from '../shared/seite';
 export type Mode = 'normal' | 'attack' | 'rally' | 'repair' | 'enter';
 export interface Pick { own: Entity | null; ownB: Entity | null; enemy: Entity | null; salt: SaltNode | null; wreck: Wreck | null; /** Haus ohne Besatzung, auch zerschossen */ house: House | null }
@@ -134,6 +135,9 @@ export class Controller {
     const p = R.worldToScreen(e.x, y + r * 0.6, e.z), q = R.worldToScreen(e.x + r, y + r * 0.6, e.z), q2 = R.worldToScreen(e.x, y + r * 0.6, e.z + r);
     return { x: p.x, y: p.y, r: Math.max(Math.hypot(q.x - p.x, q.y - p.y), Math.hypot(q2.x - p.x, q2.y - p.y)), visible: p.visible };
   }
+
+  /** Bildpunkt knapp über dem Dach, für Zeichen über Gebäuden */
+  dach(e: Entity): { x: number; y: number; visible: boolean } { return this.ctx.renderer.worldToScreen(e.x, heightAt(this.state.map, e.x, e.z) + TOP[e.kind] * hoch(e.kind), e.z); }
 
   pick(sx: number, sy: number, minR: number): Pick {
     const res: Pick = { own: null, ownB: null, enemy: null, salt: null, wreck: null, house: null };

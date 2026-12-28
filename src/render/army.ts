@@ -10,9 +10,10 @@ import { STUFEN_LICHT, lampentraeger, lichtVon, scheinwerferAn } from './scheinw
 import { MINEN } from './buildings';
 import { Modelle, type Modell } from './modelle';
 import { DIM, EXTRA, buildParts, teil, type PartName } from './models';
-import { MANN, REIHE, SCHRITT, WAGEN_MASS, breit, hoch, umfang } from './massstab';
+import { MANN, REIHE, SCHRITT, WAGEN_MASS, breit, hoch, umfang, TOP } from './massstab';
 
 import { gegner, ich } from '../shared/seite';
+import { stromlos } from '../shared/strom';
 const CAP: Record<PartName, number> = {
   schuetze: 900, raketner: 280, pionier: 400, laster: 60, rad: 1040, schaufel: 60, ladung: 160, spaeher: 130, mg: 130,
   panzer: 130, panzerturm: 130, haubitze: 130, haubitzturm: 130, bastion: 60, bastionturm: 60, kette: 520, rohr: 320, panzerung: 200, verkleidung: 200, zusatz: 130, abzeichen: 900, antenne: 160, schutz: 90,
@@ -29,10 +30,6 @@ const NOSHADOW: PartName[] = ['nachtsicht', 'windsack', 'katze', 'geschoss', 'ra
 const SOLDATEN: PartName[] = ['schuetze', 'raketner', 'pionier', 'scharf', 'stuermer', 'saboteur', 'sani', 'flammer', 'soeldner', 'elite'];
 /** Gebäude, die im Bau auf ihre Bauhöhe gekappt werden, auch im Schatten */
 const ROHBAU: PartName[] = ['kommando', 'kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'turm', 'lage', 'flugplatz', 'bunker', 'minen', 'stollen', 'mast', 'blockwerk', 'grubenkopf', 'schwarmhof', 'hubplatz', 'geschuetz', 'schmiede'];
-const TOP: Record<Kind, number> = { blockwerk: 7.4, grubenkopf: 10.4, schwarmhof: 8, flak: 3.2, heli: 3.0, jet: 2.4, flugplatz: 5.2, haus: 6, laster: 2.8, schuetzen: 2.5, raketen: 2.5, spaeher: 2.7, panzer: 2.7, haubitze: 3.0, pioniere: 2.5, bastion: 3.9, kommando: 8.4, kraftwerk: 5, salzwerk: 5.2, kaserne: 3.4, fabrik: 5.4, turm: 4.0, scharf: 2.4, sturm: 2.5, saboteure: 2.4, moerser: 2.8, geleit: 2.7, bauwagen: 4.2, stoerer: 4.6, lage: 5.6,
-  abfang: 2.8, raketer: 2.6, frachter: 3.6, transport: 4, kundschafter: 3.4, belagerer: 3.9, werfer: 3.4, bohrer: 4, flakburg: 4.6, schlacke: 3.6, hubplatz: 4.6, geschuetz: 5.6, schmiede: 8.4,
-  werkstatt: 3.6, sanitaeter: 2.5, jaeger: 2.4, brand: 2.5, sprenger: 2.4, drohne: 2, soeldner: 2.5, bunker: 3, minen: 1.1, stollen: 3.6, mast: 8, lkw: 3.2, elite: 2.5,
-  besatzung: 2.5, kraehe: 2.6, makler: 2.5, kumpel: 2.5, krad: 2.8, schuetzin: 2.5, sprengmeister: 2.5, agentin: 2.5, zoll: 5, tiefschacht: 8.4, kontor: 5.4 };
 
 /** ab dieser Feinheit zeichnen geladene Modelle ihre leichte Fassung */
 const GROB = 0.05;
@@ -337,7 +334,7 @@ export class Army {
     const szene = !!state.mission?.szene, wache = !szene && state.mission?.wache && !state.mission.wache.alarm ? state.mission.wache : null;
     const { map } = state, stamp = ++this.stamp; this.jetzt = state.time + (alpha - 1) * TICK;
     this.dec.drawBoden(dt, vx0, vx1, vz0, vz1);
-    const lack0 = state.players[ich].powerUsed > state.players[ich].powerMade, lack1 = state.players[gegner].powerUsed > state.players[gegner].powerMade;
+    const lack0 = stromlos(state, ich), lack1 = stromlos(state, gegner);
     for (const s of [0, 1] as const) for (const p of state.players[s].powers) if (POWERS[p.id].site) { this.ladung[s] = p.locked ? 0 : 1 - p.ready / (p.span ?? POWERS[p.id].cooldown); this.steht[s] = !!p.paused; }
     for (const e of state.entities.values()) {
       const v = this.getVis(e); v.stamp = stamp;

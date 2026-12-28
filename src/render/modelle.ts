@@ -116,8 +116,8 @@ function material(sh: Shared, k: Kopf, farbe: THREE.Texture, form: THREE.Texture
       .replace('/*POST*/', /* glsl */ `
         vec3 gN = inverseTransformDirection(normal, viewMatrix), gV = normalize(cameraPosition - vWP), gR = reflect(-gV, gN);
         gl_FragColor.rgb += gwHimmel(gR, gwRau) * gwSchlick(max(dot(gN, gV), 0.)) * gwAuf * (1. - .8 * gWr);
-        gl_FragColor.rgb += vec3(.55,.62,.72) * pow(1. - max(dot(gN, gV), 0.), 3.) * ${mann ? '.10' : '.07'} * (2.6 - 1.6 * uGlanz);
-        ${mann ? `if (vTint.w > 1.5) gl_FragColor.rgb = gl_FragColor.rgb * 1.12 + vec3(.03, .07, .08) + vec3(.35, .75, .85) * pow(1. - max(dot(gN, gV), 0.), 2.) * .6;` : ''}`);
+        gl_FragColor.rgb += vec3(.55,.62,.72) * pow(max(1. - max(dot(gN, gV), 0.), 0.), 3.) * ${mann ? '.10' : '.07'} * (2.6 - 1.6 * uGlanz);
+        ${mann ? `if (vTint.w > 1.5) gl_FragColor.rgb = gl_FragColor.rgb * 1.12 + vec3(.03, .07, .08) + vec3(.35, .75, .85) * pow(max(1. - max(dot(gN, gV), 0.), 0.), 2.) * .6;` : ''}`);
     if (haus) {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vBoden;').replace('#include <project_vertex>', '#include <project_vertex>\nvBoden = vec2(instanceMatrix[3].y, length(instanceMatrix[1].xyz));');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vBoden;');

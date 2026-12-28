@@ -50,7 +50,7 @@ const STEPS: Step[] = [
  * Lehrer für das Tutorial und die erste Mission. Das Tutorial läuft immer,
  * in der Mission bleibt er weg, wenn man ihn schon einmal durchgespielt oder geschlossen hat.
  */
-export function createCoach(ctl: Controller, slot: HTMLElement, hint: (id: string | null) => void, where: 'tutorial' | 'mission' | null, toCampaign: () => void): { update(): void } {
+export function createCoach(ctl: Controller, slot: HTMLElement, hint: (id: string | null) => boolean | void, where: 'tutorial' | 'mission' | null, toCampaign: () => void): { update(): void } {
   if (!where || (where === 'mission' && settings.coachDone)) return { update() {} };
   const allowed = ctl.state.mission?.allowed;
   const steps = STEPS.filter(s => !(s.needs && s.needs in BUILDINGS && mine(ctl, s.needs as BuildingKind)) && (!s.needs || !allowed || [...allowed.buildings, ...allowed.units].includes(s.needs as never)));
@@ -76,8 +76,8 @@ export function createCoach(ctl: Controller, slot: HTMLElement, hint: (id: strin
       const moved = i !== was;
       const s = steps[i];
       if (!s) { finish(); return; }
-      txt(n, `Tipp ${i + 1} von ${steps.length}`); const say = ctl.touch ? s.touch : s.mouse; txt(t, typeof say === 'string' ? say : say(ctl));
-      hint(s.hint ?? null);
+      txt(n, `Tipp ${i + 1} von ${steps.length}`); const say = ctl.touch ? s.touch : s.mouse, verdeckt = hint(s.hint ?? null);
+      txt(t, verdeckt ? 'Schließe zuerst die Auswahl mit dem X. Dann sind unten wieder alle Knöpfe da.' : typeof say === 'string' ? say : say(ctl));
       if (moved) { el.classList.remove('coach-pop'); requestAnimationFrame(() => el.classList.add('coach-pop')); }
     },
   };

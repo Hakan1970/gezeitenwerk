@@ -55,7 +55,7 @@ ec = mix(ec, vec3(.74, .79, .85) * (.92 + .16 * e3.r), schnee);
 diffuseColor = vec4(ec, smoothstep(-1.4, -.2, vRand + (e3.g - .5) * 1.4));`)
         .replace('#include <normal_fragment_maps>', 'vec3 en = normalize(vec3((e2.a - .5) * .10 + (e3.b - .5) * .05, 1., (e2.r - .5) * .10 + (e3.r - .5) * .05)); normal = normalize((viewMatrix * vec4(en, 0.)).xyz);')
         .replace('/*POST*/', /* glsl */ `/*POST*/
-{ vec3 V = normalize(cameraPosition - vWP); float fr = (.10 + .7 * pow(1. - max(dot(V, en), 0.), 3.)) * (1. - schnee);
+{ vec3 V = normalize(cameraPosition - vWP); float fr = (.10 + .7 * pow(max(1. - max(dot(V, en), 0.), 0.), 3.)) * (1. - schnee);
 #if NUM_HEMI_LIGHTS > 0
   gl_FragColor.rgb = mix(gl_FragColor.rgb, hemisphereLights[0].skyColor * .34, fr);
 #endif

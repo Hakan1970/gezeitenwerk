@@ -33,7 +33,7 @@ export function createGeneral(ctl: Controller): { el: HTMLElement; readonly offe
         foto(volk, motiv(t, i - 1)), lauf, h('b', {}, s.name), h('span', { class: 'ge-i' }, s.info), preis, icon('ok', 'ge-ok'));
       return { i, el, preis, lauf, name: s.name, info: s.info };
     });
-    return { t, stand, stufen, el: h('section', { class: 'ge-z', 'aria-label': TECHS[t].name }, h('h3', {}, TECHS[t].name, stand), h('div', { class: 'ge-r' }, ...stufen.map(s => s.el))) };
+    const naechste = h('p', { class: 'ge-n' }); return { t, stand, naechste, stufen, el: h('section', { class: 'ge-z', 'aria-label': TECHS[t].name }, h('h3', {}, TECHS[t].name, stand), h('div', { class: 'ge-r' }, ...stufen.map(s => s.el)), naechste) };
   });
   // ---- Generalspunkte: Rang, Fortschritt und die Tafel des Volks, nach dem nötigen Rang geordnet
   const sterne = Array.from({ length: RANG_MAX }, () => icon('ruhm')), rangName = h('b'), rangText = h('span'), balken = h('i', { class: 'fill' }), frei = h('strong', { class: 'gp-n' }), freiText = h('span');
@@ -82,7 +82,7 @@ export function createGeneral(ctl: Controller): { el: HTMLElement; readonly offe
     }
     for (let i = kraefte.length; i < me.powers.length; i++) { const k = kraft(me.powers[i]!); kraefte.push(k); kasten.append(k.el); }
     for (const z of zweige) {
-      const n = me.tech[z.t], why = ctl.whyNotResearch(z.t); txt(z.stand, `${n} von 4`);
+      const n = me.tech[z.t], why = ctl.whyNotResearch(z.t); txt(z.stand, `${n} von 4`); { const s = z.stufen[n]; txt(z.naechste, s ? `${s.name}: ${s.info}` : ''); show(z.naechste, !!s); }
       for (const s of z.stufen) {
         const da = s.i <= n, dran = s.i === n + 1, laeuft = dran && run?.tech === z.t, arm = dran && !run && me.salt < TECH_COST[s.i - 1]!;
         attr(s.el, 'data-lage', da ? 'da' : laeuft ? 'laeuft' : dran && !why ? 'frei' : 'zu'); cls(s.el, 'poor', arm); attr(s.el, 'aria-disabled', String(!laeuft && (!dran || !!why)));

@@ -1,4 +1,4 @@
-import { boostOf, JETS, isJet, SEATS, AUSBAU, BUILDINGS, ROHSTOFFE, WETTER, BUILD_ORDER, FACTIONS, POWERS, RANKS, TECHS, TECH_COST, TECH_IDS, TECH_TIME, UNITS, defOf, isSuper, isUnitKind, techStep, isSonderbau } from '../shared/data';
+import { JETS, isJet, SEATS, AUSBAU, BUILDINGS, ROHSTOFFE, WETTER, BUILD_ORDER, FACTIONS, POWERS, RANKS, TECHS, TECH_COST, TECH_IDS, TECH_TIME, UNITS, defOf, isSuper, isUnitKind, techStep, isSonderbau } from '../shared/data';
 import type { Werk } from '../shared/data';
 import type { BuildingKind, Entity, Kind, ObjectiveState, PowerId, TechId, UnitKind, Vec2, Wreck } from '../shared/types';
 import { LANE, LANE_HALF } from '../shared/superwaffen';
@@ -14,6 +14,7 @@ import { sicon } from './screen-icons';
 import { rohstoffIcon, stuermt, umweltName, wetterIcon, zeitIcon } from './umwelt';
 
 import { gegner, ich } from '../shared/seite';
+import { stromlos } from '../shared/strom';
 export interface HudHooks { pause(): void; jump(p: Vec2): void }
 const num = (n: number): string => Math.floor(n).toLocaleString('de-DE');
 const LAST: Record<NonNullable<Entity['last']>, string> = { luefter: 'beladen mit einem Lüfter', verwundete: 'an Bord sind Verwundete', geld: 'beladen mit Lohngeldern' }, LASTNAME: typeof LAST = { luefter: 'Förderlaster mit Lüfter', verwundete: 'Verwundetenwagen', geld: 'Geldtransporter' };
@@ -24,8 +25,8 @@ const flight = (e: Entity): string => {
   if (!max) return e.alt <= 0 ? 'Steht bereit' : e.state === 'harvest' ? 'Holt Salz' : e.state === 'return' && e.cargo > 0 ? `Bringt ${Math.floor(e.cargo)} Salz` : e.state === 'return' ? 'Kehrt heim' : e.aboard ? 'Bringt Trupps ans Ziel' : 'Unterwegs';
   return `${e.alt > 0 ? way : e.ammo < max ? 'Lädt nach' : 'Startbereit'}, ${e.ammo} von ${max} ${e.kind === 'abfang' ? 'Salven' : 'Raketen'}`;
 };
-/** Tasten je Kartenreihe. Jede steht für genau eine Karte und gilt, solange diese Karte zu sehen ist. */
-const UNIT_KEYS = [['KeyQ', 'Comma'], ['KeyW', 'KeyE', 'KeyR', 'KeyT', 'Semicolon', 'BracketRight'], ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'Equal', 'Backslash'], ['KeyP', 'BracketLeft']], BUILD_KEYS = ['KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyH', 'KeyJ', 'KeyK', 'KeyL', 'Quote', 'Slash'];
+/** Tasten je Kartenreihe. Jede steht für genau eine Karte und gilt, solange diese Karte zu sehen ist. K fehlt mit Absicht, es öffnet immer das Fenster des Kommandanten. */
+const UNIT_KEYS = [['KeyQ', 'Comma'], ['KeyW', 'KeyE', 'KeyR', 'KeyT', 'Semicolon', 'BracketRight'], ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'Equal', 'Backslash'], ['KeyP', 'BracketLeft']], BUILD_KEYS = ['KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyH', 'KeyJ', 'KeyL', 'Quote', 'Slash'];
 /** Ausweichtasten für Karten, die in ihrer Reihe keine mehr abbekommen; zuletzt die Funktionstasten, die der Browser nicht selbst braucht */
 const MORE_KEYS = ['Digit0', 'IntlBackslash', 'Backquote', 'F2', 'F4', 'F8', 'F9'];
 /** Aufschrift der Taste; ohne Auskunft des Browsers gilt die deutsche Tastatur */
@@ -222,9 +223,9 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
   const salt = h('b'), delta = h('i', { class: 'delta', 'aria-hidden': 'true' }), power = h('b'), rest = h('b', { class: 'rest' }), units = h('b');
   /** Strombalken: Grün, Gelb und Rot liegen fest, die Füllung zeigt den Verbrauch, der Strich die Erzeugung */
   const gauge = h('span', { class: 'balken' }, h('i', { class: 'voll' }), h('i', { class: 'strich' }));
-  const saltChip = tip(h('div', { class: 'chip salt', role: 'img' }, icon('salz'), salt, delta), () => ({ t: 'Salz', d: 'Bezahlt Gebäude und Einheiten.', rows: [['Gefördert', num(me.stats.mined)]] }));
-  const powerChip = tip(h('div', { class: 'chip strom', role: 'meter', 'aria-valuemin': '0' }, icon('strom'), gauge, power, rest), () => ({ t: 'Strom', d: 'Grün: genug Strom. Gelb: fast ausgelastet. Rot: zu wenig, Gebäude mit Blitz arbeiten nicht richtig.', rows: [['Verbrauch', String(me.powerUsed)], ['Erzeugung', String(me.powerMade)], [me.powerMade < me.powerUsed ? 'Es fehlen' : 'Frei', String(Math.abs(me.powerMade - me.powerUsed))]], why: me.powerUsed > me.powerMade ? 'Zu wenig: Produktion halb so schnell, Verteidigung aus.' : '' }));
-  const unitChip = tip(h('div', { class: 'chip trupp', role: 'img' }, icon('trupp'), units), () => ({ t: 'Einheiten', d: `Höchstens ${me.unitCap} zur gleichen Zeit.` }));
+  const saltChip = tip(h('div', { class: 'chip salt', role: 'img' }, icon('salz'), salt, delta), () => ({ t: 'Salz', d: 'Bezahlt Gebäude und Einheiten.', rows: [['Gefördert', num(me.stats.mined)]] }), true);
+  const powerChip = tip(h('div', { class: 'chip strom', role: 'meter', 'aria-valuemin': '0' }, icon('strom'), gauge, power, rest), () => ({ t: 'Strom', d: 'Grün: genug Strom. Gelb: fast ausgelastet. Rot: zu wenig, Gebäude mit Blitz arbeiten nicht richtig.', rows: [['Verbrauch', String(me.powerUsed)], ['Erzeugung', String(me.powerMade)], [me.powerMade < me.powerUsed ? 'Es fehlen' : 'Frei', String(Math.abs(me.powerMade - me.powerUsed))]], why: me.powerUsed <= me.powerMade ? '' : stromlos(st, ich) ? 'Zu wenig: Produktion und Forschung halb so schnell, Verteidigung aus.' : 'Zu wenig: Der Grubenstrom hält Türme und Fertigung am Laufen, nur die Superwaffe steht.' }), true);
+  const unitChip = tip(h('div', { class: 'chip trupp', role: 'img' }, icon('trupp'), units), () => ({ t: 'Einheiten', d: `Höchstens ${me.unitCap} zur gleichen Zeit.` }), true);
   const res = h('div', { class: 'res panel', role: 'group', 'aria-label': 'Vorräte' }, saltChip, powerChip, unitChip);
   const speedTag = h('span', { class: 'speed', hidden: true });
   const bMap = btn('karte', 'Karte', () => bigMap(!big), 'bmap');
@@ -232,6 +233,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
   attr(bMap, 'aria-label', 'Karte groß'); attr(bPause, 'aria-label', 'Pause');
   const general = createGeneral(ctl), bGeneral = tip(btn(sicon('orden'), 'General', () => general.toggle(), 'general-b'), () => ({ t: 'Kommandant', key: 'K', d: me.rang ? `Rang ${me.rang}: ${RAENGE[me.rang - 1]}. ${me.punkte ? `${me.punkte} ${me.punkte === 1 ? 'Generalspunkt' : 'Generalspunkte'} frei.` : 'Generalspunkte, Forschung und Fähigkeiten.'}` : 'Forschung und Fähigkeiten deines Kommandanten auf einen Blick.' }));
   const gBadge = h('span', { class: 'badge', hidden: true }); bGeneral.append(gBadge);
+  attr(bGeneral, 'aria-label', 'Kommandant');
   const sys = h('div', { class: 'sys' }, bGeneral, bMap, bPause, speedTag);
   // Umwelt: Tageszeit und Wetter, daneben die gehaltenen Rohstoffpunkte. Ohne beides bleibt der Streifen weg.
   const U = st.umwelt, art = st.points[0]?.art, held = h('b'), storm = U.wetter !== 'klar' ? icon(wetterIcon(U.wetter), 'um-s') : null;
@@ -434,7 +436,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
   // ---- Baustellen -------------------------------------------------------
   /** Schilder über geplanten Bauplätzen und über Baustellen, an denen niemand arbeitet. Sie fangen keine Klicks ab. */
   const signs = h('div', { class: 'signs', 'aria-hidden': 'true' });
-  const signEls = new Map<string, { el: HTMLElement; at: { x: number; z: number; radius: number } }>();
+  const signEls = new Map<string, { el: HTMLElement; at: { x: number; z: number; radius: number }; dach?: Entity }>();
   let plans: ReturnType<Controller['planned']> = [];
   let resting = new Set<number>();
   const calm = new Map<number, number>(); // seit wann ein Bau ruht, für die Meldung
@@ -448,21 +450,27 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
       else if (t >= 0 && now - t > 2) { calm.set(e.id, -1); toast(`Der Bau ruht: ${defOf(e.kind).name}.`, 'warn', e); }
     }
     plans = ctl.planned();
-    const want = new Map<string, () => { el: HTMLElement; at: { x: number; z: number; radius: number } }>();
+    const want = new Map<string, () => { el: HTMLElement; at: { x: number; z: number; radius: number }; dach?: Entity }>();
     for (const e of l) want.set(`r${e.id}`, () => ({ el: h('div', { class: 'sign' }, icon('bauen'), h('span', {}, 'Bau ruht')), at: e }));
     for (const p of plans) want.set(`p${p.x}:${p.z}`, () => ({ el: h('div', { class: 'sign plan' }, icon(p.kind ? kindIcon(p.kind) : 'bauen'), h('span', {}, 'Geplant')), at: { x: p.x, z: p.z, radius: 1 } }));
     // Blitz über jedem Gebäude, das der Strommangel bremst oder abschaltet
     if (me.powerUsed > me.powerMade) {
-      const notstrom = boostOf('gebaeude', me.tech.gebaeude, volk, st.chefs[ich]).emergency;
-      for (const e of st.entities.values()) if (e.side === ich && e.isBuilding && e.progress >= 1 && !isUnitKind(e.kind) && BUILDINGS[e.kind].power < 0 && (!notstrom || isSonderbau(e.kind)))
-        want.set(`s${e.id}`, () => ({ el: h('div', { class: 'blitz' }, icon('strom')), at: e }));
+      const bremst = stromlos(st, ich);
+      for (const e of st.entities.values()) if (e.side === ich && e.isBuilding && e.progress >= 1 && !isUnitKind(e.kind) && (BUILDINGS[e.kind].power < 0 || e.kind === 'kommando' && e.queue.length > 0) && (bremst || isSonderbau(e.kind)))
+        want.set(`s${e.id}`, () => ({ el: h('div', { class: 'blitz' }, icon('strom')), at: e, dach: e }));
     }
     for (const [k, s] of signEls) if (!want.has(k)) { s.el.remove(); signEls.delete(k); }
     for (const [k, make] of want) if (!signEls.has(k)) { const s = make(); signEls.set(k, s); signs.append(s.el); }
   }
   /** jedes Bild, damit die Schilder an der Baustelle kleben */
   function track(): void {
-    for (const { el, at } of signEls.values()) {
+    for (const { el, at, dach } of signEls.values()) {
+      if (dach) {
+        // Über dem Dach; ragt es oben aus dem Bild, bleibt der Blitz am Rand sichtbar
+        const d = ctl.dach(dach), fuss = ctl.project(at), on = fuss.visible && d.x > -20 && d.x < innerWidth + 20 && fuss.y > 0 && d.y < innerHeight - cam.inset;
+        show(el, on); if (on) css(el, 'transform', `translate(${Math.round(d.x)}px,${Math.round(Math.max(d.y - 8, 44))}px) translate(-50%,-100%)`);
+        continue;
+      }
       const p = ctl.project(at), on = p.visible && p.x > -60 && p.x < innerWidth + 60 && p.y > -40 && p.y < innerHeight + 40;
       show(el, on); if (on) css(el, 'transform', `translate(${Math.round(p.x)}px,${Math.round(p.y - p.r * 0.7)}px) translate(-50%,-100%)`);
     }
@@ -485,6 +493,8 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
   for (const k of BUILD_ORDER) hintEls[k] = [bCrew];
   let selCards: Card[] = [];
   let hinted: string | null = null;
+  /** Knopf zum Abwählen; steht der Hinweis des Lehrers hinter einer Auswahl, führt der Weg darüber */
+  let zuEl: HTMLElement | null = null, verdeckt = false;
 
   if (powerEls.length) hintEls['power'] = [powerEls[0]!.el];
   notes.append(foeEl);
@@ -519,8 +529,8 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
       sel.replaceChildren(...(w ? [h('p', { class: 'sub' }, 'Nichts gewählt.'), h('p', { class: 'sub' }, 'Linksklick wählt, Ziehen wählt mehrere. Rechtsklick befiehlt.')] : []));
       return;
     }
-    const close = mini('zu', 'Abwählen', () => ctl.clear());
-    const keys = cmds.map(c => ({ c, el: tip(btn(c.icon, c.label, () => c.run(ctl, ctl.building()), `do-${c.id}`), () => ({ t: c.title ?? c.label, key: c.key, d: typeof c.info === 'string' ? c.info : c.info(ctl), why: c.why?.(ctl) })) }));
+    const close = (zuEl = mini('zu', 'Abwählen', () => ctl.clear()));
+    const keys = cmds.map(c => ({ c, el: tip(btn(c.icon, c.label, () => c.run(ctl, ctl.building()), `do-${c.id}`), () => ({ t: c.title ?? c.label, key: c.key, d: typeof c.info === 'string' ? c.info : c.info(ctl), why: c.why?.(ctl) }), true) }));
     const acts = h('div', { class: 'acts' }, ...keys.map(k => k.el));
     const modes = () => { for (const { c, el } of keys) { if (c.on) attr(el, 'aria-pressed', String(c.on(ctl))); if (c.why) attr(el, 'aria-disabled', String(!!c.why(ctl))); } };
     const shut = () => acts.append(close); // immer ganz rechts, damit der Daumen es blind findet
@@ -636,10 +646,10 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
     const gap = me.salt - shown; shown = Math.abs(gap) < 2 || reducedMotion() ? me.salt : shown + gap * 0.45;
     txt(salt, num(shown)); attr(saltChip, 'aria-label', `Salz ${num(me.salt)}`);
     txt(power, `${me.powerUsed}/${me.powerMade}`); { const frei = me.powerMade - me.powerUsed, last = me.powerMade > 0 ? me.powerUsed / me.powerMade : me.powerUsed ? 2 : 0;
-      txt(rest, frei < 0 ? `−${-frei}` : `+${frei}`); css(gauge, '--v', clamp(last * 0.75, 0, 1).toFixed(3)); attr(powerChip, 'data-lage', frei < 0 ? 'mangel' : last > 0.8 ? 'knapp' : 'gut'); attr(powerChip, 'aria-valuenow', String(me.powerUsed)); attr(powerChip, 'aria-valuemax', String(me.powerMade)); } attr(powerChip, 'aria-label', `Strom: ${me.powerUsed} von ${me.powerMade} verbraucht`);
+      txt(rest, frei < 0 ? `−${-frei}` : `+${frei}`); css(gauge, '--v', clamp(last * 0.75, 0, 1).toFixed(3)); attr(powerChip, 'data-lage', frei < 0 ? 'mangel' : last > 0.8 ? 'knapp' : 'gut'); attr(powerChip, 'aria-valuenow', String(me.powerUsed)); attr(powerChip, 'aria-valuemax', String(Math.max(me.powerMade, me.powerUsed, 1))); attr(powerChip, 'aria-label', `Strom: ${me.powerUsed} von ${me.powerMade} verbraucht${frei < 0 ? ', zu wenig Strom' : last > 0.8 ? ', fast ausgelastet' : ''}`); }
     txt(units, `${me.unitCount}/${me.unitCap}`); attr(unitChip, 'aria-label', `Einheiten: ${me.unitCount} von ${me.unitCap}`);
     const low = me.powerUsed > me.powerMade; cls(powerChip, 'low', low);
-    if (low && !lowPower && ctl.mayBuild('kraftwerk')) ctl.notify(`Strom ist knapp. Es fehlt: ${BUILDINGS.kraftwerk.name}.`, 'warn');
+    if (low && !lowPower && ctl.mayBuild('kraftwerk')) ctl.notify(`Zu wenig Strom. Es fehlt: ${BUILDINGS.kraftwerk.name}.`, 'warn');
     lowPower = low;
     const jam = ctl.own(e => e.jammed && e.isBuilding);
     if (jam.length && !jammed) ctl.notify(`Funk gestört: ${defOf(jam[0]!.kind).name}${jam.length > 1 ? ' und weitere Gebäude' : ''}.`, 'warn', jam[0]);
@@ -667,7 +677,10 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
     attr(root, 'data-low', held && ctl.touch ? 'place' : ctl.building() || (!w && ctl.crew().length > 0 && selCards.length > 0) ? 'bld' : ctl.selected.size ? 'units' : 'leer');
     attr(root, 'data-bar', w ? 'an' : 'aus');
     // Hinweis des Lehrers: Karte markieren, sonst den Knopf, der dorthin führt
-    const target = hinted ? [...selCards.filter(c => c.kind === hinted).map(c => c.el), ...(hintEls[hinted] ?? [])].find(seenEl) ?? null : null;
+    const target = hinted ? [...selCards.filter(c => c.kind === hinted).map(c => c.el), ...(hintEls[hinted] ?? [])].find(e => seenEl(e) && e.checkVisibility()) ?? null : null;
+    // Am Handy blendet die Auswahl den Schnellzugriff aus: dann zuerst abwählen
+    verdeckt = !!hinted && !target && ctl.selected.size > 0 && !held && !!hintEls[hinted]?.some(seenEl);
+    if (zuEl) cls(zuEl, 'hint', verdeckt);
     // Neu freigeschaltet: Karte hervorheben, solange sie verdeckt ist den Weg dorthin
     const fresh = new Set<HTMLElement>();
     for (const [k, till] of freshTill) {
@@ -703,7 +716,10 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
     update() { paintMarks(); numbers(); paintEnv(); const idle = ctl.idleHarvesters().length; show(idleBadge, idle > 0); txt(idleBadge, idle); const free = ctl.freeBuilders().length; show(crewBadge, free > 0); txt(crewBadge, free); cls(bCrew, 'free', free > 0); sites(); general.update(); show(gBadge, me.punkte > 0); txt(gBadge, me.punkte); cls(bGeneral, 'punkte', me.punkte > 0); paint(); },
     track, wreck,
     paint, toast,
-    hint(id: string | null) { hinted = id; },
+    /** markiert ein Bedienelement; true, wenn die Auswahl es gerade verdeckt */
+    hint(id: string | null): boolean { hinted = id; return !!id && verdeckt; },
+    /** Kommandantenfenster und große Karte schließen; false, wenn nichts offen war */
+    zu(): boolean { if (!big && !general.offen) return false; bigMap(false); general.toggle(false); return true; },
     speed(v: number) { show(speedTag, v !== 1); txt(speedTag, `${String(v).replace('.', ',')}x`); },
     hotkey(code: string): boolean {
       const pi = POWER_KEYS.findIndex(p => p[0] === code);
