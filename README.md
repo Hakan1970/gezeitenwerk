@@ -39,6 +39,9 @@ Icons, Porträts, Karten und Texte entstehen im Code dieses Projekts. Die Modell
   - Thalvor, Frachtschwarm aus dem Schwarmhof: Vierzig Drohnen suchen sich im Zielkreis einzelne Ziele. Flakpanzer, Raketentrupps und Geschütztürme schießen sie ab
 - **Forschung:** Im Lagezentrum gibt es je vier Stufen für Soldaten, Fahrzeuge, Gebäude und Versorgung, im Gefecht dazu vier Stufen für die eigenen Waffen des Volks. Die vierte Stufe ist bei jedem Volk eine andere. Erforschte Stufen sieht man an den Modellen
 - **Erfahrung:** Einheiten steigen durch Abschüsse in drei Graden auf, werden stärker und heilen sich im höchsten Grad selbst
+- **Helden:** Jedes Volk hat eine Person, die es nur einmal gibt: Silja Krogh schaltet Fahrer aus, Bruno Esch legt Sprengladungen an Gebäude, Mirea Voss übernimmt aus der Ferne, stiehlt Salz und legt Fahrzeuge lahm
+- **Besatzungen:** Aus zerstörten Fahrzeugen mit Dienstgrad rettet sich die Besatzung. Steigt sie in ein anderes Fahrzeug um, bringt sie ihren Dienstgrad mit
+- **Spätes Einkommen:** Nach dem Lagezentrum verdienen Zollstation, Tiefschacht und Handelskontor dauerhaft Salz, auch wenn die Salzfelder leer sind
 - **Überrollen:** Panzer, Panzerhaubitze und Bastion überfahren in voller Fahrt gegnerische Trupps
 - **Ausbau:** Kraftwerke liefern nach dem Ausbau mehr Strom, Geschütztürme schießen weiter und härter
 - **Drehen:** Gebäude lassen sich vor dem Bau in Vierteln drehen, Einheiten verlassen sie nach vorn
