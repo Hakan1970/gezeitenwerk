@@ -11,19 +11,19 @@ const SZENEN = {
     zeit: 'abend', himmel: ['#27304a', '#6d5a6b', '#e39a62'], heere: [
       [0, 'kommando', -13, -17], [0, 'turm', -5.5, -12], [0, 'kraftwerk', -24, -16], [1, 'fabrik', 15, -20], [1, 'kraftwerk', 25, -15], [1, 'turm', 7.5, -14],
       [0, 'panzer', -7.5, -2.5, 62], [0, 'panzer', -12.5, 0.5, 55], [0, 'haubitze', -16, -7, 60], [0, 'spaeher', -4.5, -6.5, 75],
-      [0, 'schuetzen', -4, 2.5, 40], [0, 'elite', -8, 5, 25], [0, 'raketen', -11.5, 5, 35],
+      [0, 'schuetzen', -3, 3, 40], [0, 'elite', -4.6, 7, 25], [0, 'raketen', -7.5, 5.5, 35],
       [1, 'panzer', 7.5, -2.5, -62], [1, 'panzer', 12.5, 0.5, -55], [1, 'haubitze', 16, -7, -60], [1, 'spaeher', 4.5, -7, -75],
-      [1, 'schuetzen', 4, 2.5, -40], [1, 'elite', 8, 5, -25], [1, 'raketen', 11.5, 5, -35],
+      [1, 'schuetzen', 3, 3, -40], [1, 'elite', 4.6, 7, -25], [1, 'raketen', 7.5, 5.5, -35],
     ],
-    quer: { x: 0, z: 0, dist: 19.5, neigung: 13, unten: -0.12, drehung: 0, winkel: 36 }, hoch: { x: -6, z: 2, dist: 17, neigung: 15, unten: 0.42, drehung: 14, winkel: 46 },
+    quer: { x: 0, z: 1.5, dist: 14.5, neigung: 11, unten: -0.16, drehung: 0, winkel: 36 }, hoch: { x: -6, z: 3, dist: 13.5, neigung: 15, unten: 0.42, drehung: 14, winkel: 46 },
   },
   // Thalvors Lager bei Nacht: ruhiger, liegt abgedunkelt hinter den Untermenüs
   lager: {
     volk: ['thalvor', 'halmark'], zeit: 'nacht', himmel: ['#0c1120', '#1a2238', '#39456a'], heere: [
       [0, 'kommando', 1, -12], [0, 'lage', 14, -10], [0, 'kaserne', -12, -11], [0, 'fabrik', 25, -16], [0, 'kraftwerk', -23, -15], [0, 'turm', 8, -4],
-      [0, 'panzer', -8, -1, 20], [0, 'panzer', -2.5, -2, 15], [0, 'laster', 14, -1, -50], [0, 'schuetzen', -10, 4.5, 10], [0, 'elite', -4, 4, 0], [0, 'raketen', 3, 4, -15], [0, 'scharf', 9, 3.5, -20],
+      [0, 'panzer', -8, -1, 20], [0, 'panzer', -2.5, -2, 15], [0, 'laster', 14, -1, -50], [0, 'schuetzen', -7, 5.5, 10], [0, 'elite', -3.2, 7, 0], [0, 'raketen', 2.5, 6.5, -15], [0, 'scharf', 6, 5.5, -20],
     ],
-    quer: { x: 0, z: -1, dist: 20, neigung: 14, drehung: -8, winkel: 36 }, hoch: { x: -3, z: 0, dist: 19, neigung: 16, drehung: -8, winkel: 46 },
+    quer: { x: 0, z: 1, dist: 14.5, neigung: 11, unten: -0.12, drehung: -8, winkel: 36 }, hoch: { x: -3, z: 2, dist: 14.5, neigung: 16, drehung: -8, winkel: 46 },
   },
 };
 const FORMAT = { quer: [2240, 1260], hoch: [1080, 1920] }, probe = !!process.env.PROBE;
@@ -37,7 +37,7 @@ for (const [name, szene] of Object.entries(SZENEN)) if (willst(name, Object.keys
   // Die Szene merken, um dem Bild einen Abendhimmel zu geben
   await page.evaluate(async () => {
     const src = performance.getEntriesByType('resource').map((r) => r.name).find((n) => /deps\/three\.js/.test(n)), T = await import(src), add = T.Object3D.prototype.add;
-    T.Object3D.prototype.add = function (...o) { if (this.isScene) window.__szene = this; return add.apply(this, o); }; window.__T = T;
+    T.Object3D.prototype.add = function (...o) { if (this.isScene && this.background) window.__szene = this; return add.apply(this, o); }; window.__T = T;
   });
   await page.getByRole('button', { name: /^Gefecht/ }).click();
   const [ich, er] = szene.volk ?? ['halmark', 'varnholt'];
@@ -66,7 +66,7 @@ for (const [name, szene] of Object.entries(SZENEN)) if (willst(name, Object.keys
   const bild = await page.evaluate(([W, H, himmel]) => {
     const { game, renderer: r } = window.__gw, cv = document.querySelector('#view'), T = window.__T;
     const v = document.createElement('canvas'); v.width = 4; v.height = 512; const p = v.getContext('2d'), l = p.createLinearGradient(0, 0, 0, 200); himmel.forEach((c, i) => l.addColorStop(i / 2, c)); p.fillStyle = l; p.fillRect(0, 0, 4, 512);
-    const t = new T.CanvasTexture(v); t.colorSpace = T.SRGBColorSpace; const alt = window.__szene.background; window.__szene.background = t; window.__grund = alt?.getHexString?.();
+    const t = new T.CanvasTexture(v); t.colorSpace = T.SRGBColorSpace; const alt = window.__szene.background; window.__szene.background = t; window.__szene.backgroundIntensity = 1.6; window.__grund = alt?.getHexString?.();
     r.render(game.state, { selected: new Set(), hoverId: null, ghost: null }, 1, 0);
     const o = document.createElement('canvas'); o.width = W; o.height = H; const x = o.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(cv, 0, 0, W, H); return o.toDataURL('image/webp', 0.8);
   }, [Math.round(W * k), Math.round(H * k), szene.himmel]);

@@ -18,7 +18,7 @@ await page.goto(url);
 // Die Szene des Spiels merken, um Gelände und Himmel auszublenden
 await page.evaluate(async () => {
   const src = performance.getEntriesByType('resource').map((r) => r.name).find((n) => /deps\/three\.js/.test(n)), T = await import(src), add = T.Object3D.prototype.add;
-  T.Object3D.prototype.add = function (...o) { if (this.isScene) window.__szene = this; return add.apply(this, o); }; window.__T = T;
+  T.Object3D.prototype.add = function (...o) { if (this.isScene && this.background) window.__szene = this; return add.apply(this, o); }; window.__T = T;
 });
 await page.getByRole('button', { name: /^Gefecht/ }).click();
 await page.locator(`[data-nation=${eigen}]`).first().click();
@@ -39,7 +39,7 @@ for (const n of liste) {
     let e; try { e = g.addUnit(art, 0, c, c); if (!e?.kind) throw 0; } catch { e = null; }
     if (!e || e.isBuilding) { try { e = g.placeBuilding(art, 0, { x: c, z: c }); } catch { return false; } }
     e.tracht = volk; e.x = e.px = c; e.z = e.pz = c; e.progress = 1; e.rank = 0; e.dir = 0; e.heading = e.pheading = 0.62; e.aim = e.paim = 0.62; e.alt = 0; if (art === 'laster') e.cargo = 100;
-    const cam = r.camera, haus = e.isBuilding; cam.x = c; cam.z = c; cam.dist = haus ? 30 : 14; cam.szene = { neigung: haus ? 30 : 20, drehung: haus ? 24 : 0, winkel: 32 };
+    const cam = r.camera, haus = e.isBuilding; cam.x = c; cam.z = c; cam.dist = haus ? 30 : 10; cam.szene = { neigung: haus ? 30 : 20, drehung: haus ? 24 : 0, winkel: 32 };
     Object.defineProperty(cam, 'x', { get: () => window.__c, set() {}, configurable: true }); Object.defineProperty(cam, 'z', { get: () => window.__c, set() {}, configurable: true });
     window.__ui ??= window.__gw.ui.update; window.__gw.ui.update = () => {}; return true;
   }, [volk, art]).catch((e) => { console.log(n, String(e)); return false; });
@@ -51,16 +51,17 @@ for (const n of liste) {
     const { game, renderer: r } = window.__gw, S = window.__szene, T = window.__T; 
     const cv = document.querySelector('#view'), W = cv.width, HH = cv.height, sicht = S.children.map((o) => o.visible), grund = S.background;
     // zwei Aufnahmen vor Schwarz und Weiß ergeben die Deckkraft
-    const lies = (farbe) => {
+    const lies = (farbe, leer = false) => {
       const alt = S.onBeforeRender; S.background = new T.Color(farbe);
       S.children.forEach((o) => { if (!o.isLight && !o.isObject3D) return; if (!o.isLight && !(o.type === 'Group' && o.name === '' && o === window.__heer)) o.visible = !!o.isLight; });
-      if (window.__heer) window.__heer.visible = true; r.render(game.state, { selected: new Set(), hoverId: null, ghost: null }, 1, 0); S.onBeforeRender = alt;
+      if (window.__heer) window.__heer.visible = !leer; r.render(game.state, { selected: new Set(), hoverId: null, ghost: null }, 1, 0); S.onBeforeRender = alt;
       const k = document.createElement('canvas'); k.width = W; k.height = HH; const x = k.getContext('2d'); x.drawImage(cv, 0, 0); return x.getImageData(0, 0, W, HH);
     };
     if (!window.__heer) window.__heer = S.children.filter((o) => o.type === 'Group').at(-1);
-    const a = lies(0x000000), b = lies(0xffffff), o = new ImageData(W, HH); let x0 = W, x1 = 0, y0 = HH, y1 = 0;
+    // die leeren Aufnahmen zeigen, wie hell Schwarz und Weiß nach der Umrechnung für den Bildschirm an jeder Stelle sind
+    const a = lies(0x000000), b = lies(0xffffff), a0 = lies(0x000000, true), b0 = lies(0xffffff, true), o = new ImageData(W, HH); let x0 = W, x1 = 0, y0 = HH, y1 = 0;
     for (let i = 0; i < a.data.length; i += 4) {
-      const al = 255 - Math.max(0, Math.min(255, Math.round((b.data[i] - a.data[i] + b.data[i + 1] - a.data[i + 1] + b.data[i + 2] - a.data[i + 2]) / 3))); if (al < 8) continue;
+      const um = (q) => q.data[i] + q.data[i + 1] + q.data[i + 2], al = 255 - Math.max(0, Math.min(255, Math.round((255 * (um(b) - um(a))) / Math.max(1, um(b0) - um(a0))))); if (al < 8) continue;
       for (let k = 0; k < 3; k++) o.data[i + k] = Math.min(255, (a.data[i + k] * 255) / al); o.data[i + 3] = al > 235 ? 255 : Math.max(0, (al - 60) * 1.45);
       const x = (i / 4) % W, y = Math.floor(i / 4 / W); if (al > 200) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     }
