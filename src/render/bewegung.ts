@@ -35,7 +35,7 @@ const TURM: Partial<Record<Kind, number>> = { panzer: 1, bastion: 1.5, flak: 0.9
 /** Schwere Rohre fahren vor dem ersten Schuss hoch */
 const ROHR: Partial<Record<Kind, 1>> = { haubitze: 1, belagerer: 1, werfer: 1, moerser: 1 };
 /** Wer hier steht, wechselt im Gefecht hörbar das Magazin */
-const MAGAZIN: Partial<Record<Kind, 1>> = { schuetzen: 1, sturm: 1, saboteure: 1, scharf: 1, soeldner: 1, elite: 1 };
+const MAGAZIN: Partial<Record<Kind, 1>> = { schuetzen: 1, sturm: 1, saboteure: 1, scharf: 1, soeldner: 1, elite: 1, kumpel: 1, schuetzin: 1, sprengmeister: 1 };
 
 const abstand = (linie: readonly Vec2[], x: number, z: number): number => {
   let best = Infinity;

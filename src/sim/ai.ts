@@ -288,6 +288,9 @@ export class Computer {
       if (this.count(werk) < due(this.fac === 'thalvor' ? cfg.flugplatz : cfg.werk) && !w.requirement(side, werk)) plan.push(werk);
       if (this.fac === 'halmark' && this.count(werk) && !this.count('hubplatz') && due(cfg.flugplatz)) plan.push('hubplatz');
     }
+    // Spätes Einkommen, wenn die Truppe steht
+    const markt = (Object.keys(ERTRAG) as BuildingKind[]).find((k) => BUILDINGS[k].volk === this.fac)!;
+    if (!w.state.mission && this.troops >= 6 && this.count(markt) < due(cfg.ertrag)) plan.push(markt);
     if (this.count('turm') < due(cfg.turm)) plan.push('turm');
     // Spezialgebäude seines Volks; in Missionen steht nur, was das Drehbuch vorsieht
     if (!w.state.mission) {
@@ -298,9 +301,6 @@ export class Computer {
     if (this.count('fabrik') < due(cfg.fabrik)) plan.push('fabrik');
     if (this.count('kaserne') < due(cfg.kaserne)) plan.push('kaserne');
     if (this.count('lage') < due(cfg.lage)) plan.splice(margin < 0 ? 1 : 0, 0, 'lage');
-    // Spätes Einkommen, wenn die Truppe steht
-    const markt = (Object.keys(ERTRAG) as BuildingKind[]).find((k) => BUILDINGS[k].volk === this.fac)!;
-    if (!w.state.mission && this.troops >= 6 && this.count(markt) < due(cfg.ertrag)) plan.push(markt);
     if (this.vault && p.salt >= BUILDINGS[site].cost) plan.unshift(site);
     for (let kind of plan) {
       if (w.requirement(side, kind)) continue;
@@ -308,7 +308,7 @@ export class Computer {
       if ((this.noSite.get(kind) ?? -99) > t - 25) continue;
       this.saving = BUILDINGS[kind].cost;
       // Strom, Salz und Zentrale gehen an die Rücklage für Superwaffe und eigene Waffen, alles andere nicht
-      if (p.salt < BUILDINGS[kind].cost + (kind === site || kind === 'kraftwerk' || kind === 'salzwerk' || kind === 'kommando' ? 0 : Math.max(this.vault, this.wing))) return;
+      if (p.salt < BUILDINGS[kind].cost + (kind === site || kind === 'kraftwerk' || kind === 'salzwerk' || kind === 'kommando' || isErtrag(kind) ? 0 : Math.max(this.vault, this.wing))) return;
       const at = this.site(kind, t);
       if (!at) { this.noSite.set(kind, t); continue; }
       const u = free.reduce((a, b) => (hypot(a.x - at.x, a.z - at.z) <= hypot(b.x - at.x, b.z - at.z) ? a : b));
@@ -519,7 +519,7 @@ export class Computer {
   /** ab wann er sich den nächsten Elitetrupp leistet */
   private nextElite = 0;
   /** ab wann er seinen Helden (wieder) ausbildet */
-  private nextHeld = 0;
+  private nextHeld = 0; private nextMakler = 0;
   private choose(from: Werk, t: number, army: number): UnitKind {
     const { w, side, fac } = this, heavy = this.heavy(), air = this.airborne();
     const own = (kind: UnitKind): number => { let n = 0; for (const u of w.units) if (u.side === side && u.kind === kind && !u.script) n++; return n; };
@@ -551,7 +551,6 @@ export class Computer {
         brand: own('brand') < 1 + army / 7 ? 0.35 : 0,
         soeldner: t > 240 ? 0.45 : 0,
         kumpel: t > 240 ? 0.4 : 0,
-        makler: t > 330 && army >= 5 && this.aloft('makler') < this.cfg.ertrag.length * 2 - 2 ? 0.35 : 0,
         sanitaeter: army >= 8 && own('sanitaeter') < 1 ? 0.35 : 0,
       }, 'schuetzen');
     }
@@ -621,6 +620,8 @@ export class Computer {
       // Ab und zu ein Elitetrupp, auch an den Rücklagen vorbei: im normalen Betrieb käme er nie an die Reihe
       if (from === 'kaserne' && !w.state.mission && cfg.retreat && builders && army >= 5 && t > 360 && t >= this.nextElite && this.pick.fabrik !== 'bastion' && !b.queue.length && this.aloft('elite') < 1 + Math.floor(army / 16) && w.command(side, { type: 'train', buildingId: b.id, kind: 'elite' }).ok) { tally('elite'); this.nextElite = t + 240; continue; }
       if (from === 'kaserne' && !w.state.mission && cfg.retreat && builders && army >= 6 && t > 400 && t >= this.nextHeld && this.pick.fabrik !== 'bastion' && !b.queue.length && w.command(side, { type: 'train', buildingId: b.id, kind: HELDEN[this.fac] }).ok) { tally(HELDEN[this.fac]); this.nextHeld = t + 200; continue; }
+      // Frachtmakler kämpfen nicht: Sie kommen nach eigener Uhr, sonst verliert die Wahl der Truppe Plätze
+      if (from === 'kaserne' && this.fac === 'thalvor' && !w.state.mission && cfg.retreat && builders && army >= 5 && t > 330 && t >= this.nextMakler && !b.queue.length && this.aloft('makler') < cfg.ertrag.length * 2 - 2 && w.command(side, { type: 'train', buildingId: b.id, kind: 'makler' }).ok) { tally('makler'); this.nextMakler = t + 75; continue; }
       while (b.queue.length < cfg.queue && army < cfg.army(t) * (from in soll ? 1.3 : 1)) {
         // Trupps sind schnell ausgebildet: sie dürfen den Fahrzeugen nicht alle Plätze wegnehmen
         if (from === 'kaserne' && trupps >= Math.max(1, army * (fabrik ? STYLE[this.fac].trupps : 0.6))) break;

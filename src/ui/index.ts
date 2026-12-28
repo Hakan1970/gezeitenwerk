@@ -233,6 +233,14 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
           if (e.side === ich) hud.toast(`Fahrzeug übernommen: ${was}.`, 'info', at);
           else { ctl.lastAlert = at; hud.toast(`Der Gegner hat dein Fahrzeug übernommen: ${was}.`, 'alarm', at); }
           dirty.v = true;
+        } else if (e.type === 'lahm') {
+          const u = st.entities.get(e.id), at = { x: e.x, z: e.z };
+          if (e.side === ich) { ctl.lastAlert = at; hud.toast(`Lahmgelegt: ${defOf(u?.kind ?? 'panzer').name}. Es kann jetzt übernommen werden.`, 'warn', at); }
+          else if (st.fog[tileIndex(st.map, e.x, e.z)] === 2) hud.toast(`Fahrzeug steht still: ${defOf(u?.kind ?? 'panzer').name}.`, 'info', at);
+        } else if (e.type === 'raub') {
+          const at = { x: e.x, z: e.z };
+          if (e.side === ich) hud.toast(`Salz gestohlen: ${Math.round(e.amount)}.`, 'info', at);
+          else { ctl.lastAlert = at; map.pulse(at); hud.toast(`Eine Agentin hat dir ${Math.round(e.amount)} Salz gestohlen.`, 'alarm', at); }
         } else if (e.type === 'geraeumt') {
           if (e.side === ich) hud.toast('Deine Trupps wurden aus dem Gebäude getrieben.', 'warn', { x: e.x, z: e.z });
           else if (st.fog[tileIndex(st.map, e.x, e.z)] === 2) hud.toast('Der Gegner räumt das Gebäude.', 'info', { x: e.x, z: e.z });

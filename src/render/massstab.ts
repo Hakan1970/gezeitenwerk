@@ -16,7 +16,7 @@ const LUFT = 0.8;
 
 /** Gebäude in der Breite. Zwischen zwei Bauplätzen bleibt immer eine Kachel (2 m) frei, davon darf jedes Haus nur einen kleinen Teil bedecken. */
 const BREIT: Partial<Record<BuildingKind, number>> = {
-  kommando: 1.14, kraftwerk: 1.16, kaserne: 1.17, lage: 1.17, salzwerk: 1.1, turm: 1.08, bunker: 1.1, stollen: 1.07, mast: 1.15, hubplatz: 1.04, blockwerk: 1.06, grubenkopf: 1.1, schwarmhof: 1.02,
+  kommando: 1.14, kraftwerk: 1.16, kaserne: 1.17, lage: 1.17, salzwerk: 1.1, turm: 1.08, bunker: 1.1, stollen: 1.07, mast: 1.15, hubplatz: 1.04, blockwerk: 1.06, grubenkopf: 1.1, schwarmhof: 1.02, zoll: 1.08, tiefschacht: 1.08, kontor: 1.08,
 };
 /** Zuschlag in der Höhe: Wo der Platz in der Breite fehlt, wächst das Haus nach oben */
 const HOCH: Partial<Record<BuildingKind, number>> = { fabrik: 1.2, geschuetz: 1.15, schmiede: 1.1, flugplatz: 1.12, kommando: 1.1, kaserne: 1.14, salzwerk: 1.1, kraftwerk: 1.06, lage: 1.06, hubplatz: 1.05, stollen: 1.08, schwarmhof: 1.08 };

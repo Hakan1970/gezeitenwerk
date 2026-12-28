@@ -1,4 +1,4 @@
-import { AUSBAU, BUILDINGS, KAPER_HP, KAPER_ZEIT, kaperbar, FACTIONS, POWERS, TECH_COST, UNITS, boostOf, SEATS, buildsKind, costOf, defOf, isSuper, isUnitKind, liftOf, isSonderbau, madeAt, unitsOf, type Werk } from '../shared/data';
+import { AUSBAU, BUILDINGS, KAPER_HP, KAPER_ZEIT, kaperbar, FACTIONS, POWERS, TECH_COST, UNITS, boostOf, SEATS, buildsKind, costOf, defOf, isSuper, isUnitKind, liftOf, isJet, isSonderbau, madeAt, unitsOf, type Werk } from '../shared/data';
 import { missionById } from '../campaign/missions';
 import { heightAt, tileIndex } from '../shared/terrain';
 import type { Funk, BuildingKind, Command, Entity, FactionId, House, Kind, PowerId, ResourcePoint, SaltNode, Side, TechId, UIContext, UnitKind, Vec2, Wreck } from '../shared/types';
@@ -16,8 +16,13 @@ export const armed = (e: Entity): boolean => !!UNITS[e.kind as UnitKind]?.weapon
 export const foot = (e: Entity): boolean => !e.isBuilding && UNITS[e.kind as UnitKind].armor === 'trupp';
 export const mender = (e: Entity): boolean => !!UNITS[e.kind as UnitKind]?.repair;
 /** übernimmt schwer beschädigte Fahrzeuge */
-export const kaperer = (e: Entity): boolean => e.kind in KAPER_ZEIT;
-/** nur sie erobern Gebäude und bergen */
+export const kaperer = (e: Entity): boolean => e.kind in KAPER_ZEIT || e.kind === 'agentin';
+/** legt auch heile Fahrzeuge lahm */
+const agentin = (e: Entity): boolean => e.kind === 'agentin';
+/** Kann diese Besatzung das Fahrzeug übernehmen und besser machen? Wie umsteigen() in der Simulation. */
+const steigtUm = (u: Entity, t: Entity): boolean => u.kind === 'besatzung' && !t.isBuilding && !foot(t) && !!UNITS[t.kind as UnitKind].weapon && t.kind !== 'sprenger' && t.rank < u.rank && !(t.alt && isJet(t.kind));
+/** erobern Gebäude: Pioniere aus der Nähe, die Agentin aus der Ferne. Bergen und an Missionsorten arbeiten können nur Pioniere. */
+export const eroberer = (e: Entity): boolean => e.kind === 'pioniere' || e.kind === 'agentin';
 export const pionier = (e: Entity): boolean => e.kind === 'pioniere';
 export const damaged = (e: Entity): boolean => e.side === ich && e.kind !== 'haus' && e.progress >= 1 && e.hp < e.maxHp - 0.5;
 /** Baufahrzeug */
@@ -376,7 +381,7 @@ export class Controller {
     const patient = this.patient(p, sx, sy), menders = patient ? us.filter(e => mender(e) && e.id !== patient.id) : [];
     const am = this.mode === 'attack' && fighters.length > 0;
     if (this.canCapture(p) && !am) {
-      const t = p.enemy!, crew = us.filter(t.isBuilding ? pionier : kaperer);
+      const t = p.enemy!, crew = us.filter(t.isBuilding ? eroberer : kaperer);
       if (this.send({ type: 'capture', ids: ids(crew), targetId: t.id })) this.ordered(t, 'repair', 'erobern');
       const rest = t.schutz ? us.filter(e => !crew.includes(e)) : [];
       if (rest.length && this.mode === 'normal') this.send({ type: 'move', ids: ids(rest), to: { x: t.x, z: t.z } });
@@ -404,7 +409,7 @@ export class Controller {
     const host = this.host(p), house = !p.enemy && !host && !am && us.some(foot) ? p.house : null;
     if (house && this.settle(house, us)) return true;
     if (this.mode === 'enter' || (host && !am && !(patient && menders.length))) {
-      if (!host) { this.fail('Trupps können nur in Transport-Lkw und Gebäude, und nur solange Platz ist.'); return true; }
+      if (!host) { this.fail('Trupps können nur in Transportfahrzeuge und Gebäude, und nur solange Platz ist.'); return true; }
       if (this.send({ type: 'enter', ids: ids(us.filter(foot)), targetId: host.id })) this.ordered(host, 'move');
       if (this.mode === 'enter') { this.mode = 'normal'; this.changed(); }
       return true;
@@ -513,7 +518,7 @@ export class Controller {
   }
   /** Eigener Transport-Lkw, eigenes Fluggerät oder Gebäude unter dem Zeiger, in dem noch Platz für die gewählten Trupps ist */
   host(p: Pick): Entity | null {
-    const t = [p.own, p.ownB].find(e => e && e.progress >= 1 && e.seats > e.aboard) ?? null;
+    const t = [p.own, p.ownB].find(e => e && e.progress >= 1 && e.seats > e.aboard) ?? (p.own && this.units().some(e => steigtUm(e, p.own!)) ? p.own : null);
     return t && !p.enemy && this.units().some(e => foot(e) && e.id !== t.id) ? t : null;
   }
   /** Haus unter dem Zeiger, das die gewählten Trupps besetzen können */
@@ -528,10 +533,10 @@ export class Controller {
   canCapture(p: Pick): boolean {
     const t = p.enemy, us = this.units(), knopf = this.mode === 'repair';
     if (!t) return false;
-    if (t.schutz) return t.beute && t.progress >= 1 && us.some(pionier);
+    if (t.schutz) return t.beute && t.progress >= 1 && us.some(eroberer);
     if (!knopf && us.some(armed)) return false;
-    if (t.isBuilding) return t.kind !== 'haus' && t.progress >= 1 && us.some(pionier);
-    return kaperbar(t.kind) && us.some(kaperer) && (knopf || t.hp <= t.maxHp * KAPER_HP);
+    if (t.isBuilding) return t.kind !== 'haus' && t.kind !== 'minen' && t.progress >= 1 && us.some(eroberer);
+    return kaperbar(t.kind) && us.some(kaperer) && (knopf || t.hp <= t.maxHp * KAPER_HP || us.some(agentin));
   }
   /** Nur Pioniere gewählt und das Ziel ist beschädigt: Antippen repariert, statt neu zu wählen */
   wantsRepair(p: Pick): boolean {
