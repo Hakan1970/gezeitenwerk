@@ -139,7 +139,7 @@ describe('Spätes Einkommen', () => {
     for (let i = 0; i < 3; i++) w.placeBuilding('kraftwerk', 0, w.starts[0]);
     w.step(); const p = w.state.players[0], s = p.salt; run(w, ERTRAG_TAKT * 2 + 0.1);
     expect(p.salt - s).toBe(ERTRAG[k as keyof typeof ERTRAG].salz * 2);
-    b.alter = 3600; if (k === 'kontor') expect(w.ertrag(b)).toBe(38);
+    b.alter = 3600; if (k === 'kontor') expect(w.ertrag(b)).toBe(32);
     for (let i = 1; i < ERTRAG_MAX; i++) w.placeBuilding(k, 0, { x: 60 + i * 12, z: 60 });
     expect(w.canPlace(0, k, at).ok).toBe(false);
   });

@@ -98,7 +98,7 @@ export const AIR_REPAIR = 0.04;
 export const GARRISON_HIT = 0.5;
 /** Spätes Einkommen: alle ERTRAG_TAKT Sekunden Salz. je: Zuschlag für jeden gehaltenen Rohstoffpunkt, wuchs: Zuschlag für jede Minute seit dem Bau, höchstens bis max. */
 export const ERTRAG_TAKT = 10, ERTRAG_MAX = 4;
-export const ERTRAG: Record<ErtragKind, { salz: number; je?: number; wuchs?: number; max?: number }> = { zoll: { salz: 24, je: 5 }, tiefschacht: { salz: 30 }, kontor: { salz: 20, wuchs: 2, max: 38 } };
+export const ERTRAG: Record<ErtragKind, { salz: number; je?: number; wuchs?: number; max?: number }> = { zoll: { salz: 24, je: 5 }, tiefschacht: { salz: 30 }, kontor: { salz: 20, wuchs: 2, max: 32 } };
 export const isErtrag = (k: Kind): k is ErtragKind => k in ERTRAG;
 /** power: positiv = Erzeugung, negativ = Verbrauch */
 export interface BuildingDef extends Def { power: number; footprint: number; /** Störmast: Umkreis, in dem Gegner schwächer treffen und Getarnte auffallen */ stoer?: number; /** nur dieses Volk baut es */ volk?: FactionId }
@@ -175,7 +175,7 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   schmiede: { volk: 'varnholt', name: 'Grubenschmiede', info: 'Rüstet Bergbaumaschinen um: Bohrpanzer, Flakburg und Schlackenwagen.', cost: 650, time: 18, hp: 2300, radius: 3.4, sight: 18, power: -25, footprint: 4, needs: ['fabrik'] },
   zoll: { volk: 'halmark', name: 'Zollstation', info: 'Kassiert alle 10 Sekunden 24 Salz Wegzoll und 5 weitere für jeden gehaltenen Rohstoffpunkt. Höchstens vier.', cost: 900, time: 24, hp: 1500, radius: 3.2, sight: 18, power: -15, footprint: 3, needs: ['lage'] },
   tiefschacht: { volk: 'varnholt', name: 'Tiefschacht', info: 'Fördert alle 10 Sekunden 30 Salz aus einer Sohle, die nie versiegt. Höchstens vier.', cost: 900, time: 24, hp: 1900, radius: 3.2, sight: 16, power: -25, footprint: 3, needs: ['lage'] },
-  kontor: { volk: 'thalvor', name: 'Handelskontor', info: 'Bringt alle 10 Sekunden 20 Salz. Mit jeder Minute wächst die Kundschaft und der Ertrag, bis auf 38 Salz. Höchstens vier.', cost: 900, time: 24, hp: 1250, radius: 3.2, sight: 18, power: -20, footprint: 3, needs: ['lage'] },
+  kontor: { volk: 'thalvor', name: 'Handelskontor', info: 'Bringt alle 10 Sekunden 20 Salz. Mit jeder Minute wächst die Kundschaft und der Ertrag, bis auf 32 Salz. Höchstens vier.', cost: 900, time: 24, hp: 1250, radius: 3.2, sight: 18, power: -20, footprint: 3, needs: ['lage'] },
   haus: { name: 'Wohnhaus', info: 'Zwei Trupps können sich darin verschanzen und herausschießen. Feuer und Artillerie treiben sie hinaus.', cost: 0, time: 1, hp: 900, radius: 2.6, sight: 18, power: 0, footprint: 2 },
   blockwerk: { name: 'Blockwerk', info: 'Schleudert Granitblöcke aus dem Gebirge, die eine Schneise durch die Gegnerbasis rollen. Der Gegner sieht das Bauwerk und seinen Countdown.', cost: 1500, time: 40, hp: 2600, radius: 4, sight: 18, power: -40, footprint: 4, needs: ['lage'], volk: 'halmark' },
   grubenkopf: { name: 'Grubenkopf', info: 'Schickt eine Vortriebsmaschine unter das Ziel und lässt den Boden einbrechen. Der Gegner sieht das Bauwerk und seinen Countdown.', cost: 1500, time: 40, hp: 2600, radius: 4, sight: 18, power: -40, footprint: 4, needs: ['lage'], volk: 'varnholt' },
