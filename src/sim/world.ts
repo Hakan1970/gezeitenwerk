@@ -4,7 +4,7 @@ import type { VorteilId,
   NewGameOptions, PlayerState, SaltNode, SaveGame, SuperId, Side, TechId, UnitKind, Vec2, Wreck,
 } from '../shared/types';
 import {
-  ERHOLT, ERTRAG, ERTRAG_MAX, ERTRAG_TAKT, FERNGRIFF, LADUNG, LADUNG_PAUSE, LADUNG_ZEIT, LAHM, LAHM_PAUSE, MAKLER_RUHE, MAKLER_SALZ, RAUB_PAUSE, RAUB_SALZ, RAUB_ZEIT, UMSTIEG, isErtrag, isHeld, AUSTREIBEN, AUSTREIBEN_RUHE, AUSTREIBEN_SPERRE, BUNKER_DICHT, SCHEINWERFER_SICHT, KAPER_HP, KAPER_ZEIT, kaperbar, AIR_REPAIR, FIRE_FAHRZEUG, FIRE_GEBAEUDE, FIRE_SECONDS, FIRE_TRUPP, MARK_BONUS, MINES, MINE_REACH, MINE_SHELL, SIEGE_FROM, SIEGE_MAX, SIEGE_STEP, STOER_DAMAGE, AUSBAU, dirAngle, BUILDINGS, EIGEN, CAPTURE_CREW, CAPTURE_TIME, EXTRA_BUILDER, FACTIONS, POWERS, HARD_YIELD, PADS, RELOAD, JETS, isJet, FLUG_SALZ, FLUG_PAUSE, WERFER_SALVE, WERFER_PAUSE, CHEFS, unitsOf, madeAt, SEATS, GARRISON_HIT, SALT_REGROW, SAVE_VERSION, START_BUILDERS, START_SALT, STEALTH_SIGHT, TICK, UNITS, UNIT_CAP, WRECK_SECONDS, WRECK_SHARE,
+  ERHOLT, ERTRAG, ERTRAG_MAX, ERTRAG_TAKT, FERNGRIFF, LADUNG, LADUNG_PAUSE, LADUNG_ZEIT, LAHM, FLICK, FLICK_XP, RAUSCH, SCHILD, SCHILD_R, LAHM_PAUSE, MAKLER_RUHE, MAKLER_SALZ, RAUB_PAUSE, RAUB_SALZ, RAUB_ZEIT, UMSTIEG, isErtrag, isHeld, AUSTREIBEN, AUSTREIBEN_RUHE, AUSTREIBEN_SPERRE, BUNKER_DICHT, SCHEINWERFER_SICHT, KAPER_HP, KAPER_ZEIT, kaperbar, AIR_REPAIR, FIRE_FAHRZEUG, FIRE_GEBAEUDE, FIRE_SECONDS, FIRE_TRUPP, MARK_BONUS, MINES, MINE_REACH, MINE_SHELL, SIEGE_FROM, SIEGE_MAX, SIEGE_STEP, STOER_DAMAGE, AUSBAU, dirAngle, BUILDINGS, EIGEN, CAPTURE_CREW, CAPTURE_TIME, EXTRA_BUILDER, FACTIONS, POWERS, HARD_YIELD, PADS, RELOAD, JETS, isJet, FLUG_SALZ, FLUG_PAUSE, WERFER_SALVE, WERFER_PAUSE, CHEFS, unitsOf, madeAt, SEATS, GARRISON_HIT, SALT_REGROW, SAVE_VERSION, START_BUILDERS, START_SALT, STEALTH_SIGHT, TICK, UNITS, UNIT_CAP, WRECK_SECONDS, WRECK_SHARE,
   RANK_AT, RANK_BONUS, RICH, RANK_REGEN, TECHS, TECH_COST, TECH_IDS, TECH_TIME, boostOf, costOf, defOf, isUnitKind, techOf, buildsKind, isSonderbau, type Boost, type UnitDef, type WeaponDef,
 } from '../shared/data';
 import { missionById } from '../campaign/missions';
@@ -201,7 +201,7 @@ const NEED_BUILDER = 'Gebäude errichten nur Baufahrzeuge.';
 const OK: CommandResult = { ok: true };
 const no = (reason: string): CommandResult => ({ ok: false, reason });
 const NEVER = -99;
-const SHOT_SPEED: Partial<Record<Kind, number>> = { jaeger: 75, brand: 40, soeldner: 90, elite: 90, schuetzen: 90, raketen: 38, scharf: 140, sturm: 45, saboteure: 45, moerser: 24, geleit: 90, spaeher: 90, panzer: 60, haubitze: 30, bastion: 45, turm: 55, flak: 120, heli: 45, jet: 50, abfang: 120, raketer: 48, transport: 90, belagerer: 34, werfer: 32, flakburg: 120, schlacke: 20, bohrer: 200, besatzung: 90, kraehe: 30, kumpel: 60, krad: 90, schuetzin: 160, sprengmeister: 90 };
+const SHOT_SPEED: Partial<Record<Kind, number>> = { rollbunker: 90, habicht: 90, lanze: 36, zwilling: 60, flicken: 55, hornisse: 100, schild: 90, rausch: 200, jaeger: 75, brand: 40, soeldner: 90, elite: 90, schuetzen: 90, raketen: 38, scharf: 140, sturm: 45, saboteure: 45, moerser: 24, geleit: 90, spaeher: 90, panzer: 60, haubitze: 30, bastion: 45, turm: 55, flak: 120, heli: 45, jet: 50, abfang: 120, raketer: 48, transport: 90, belagerer: 34, werfer: 32, flakburg: 120, schlacke: 20, bohrer: 200, besatzung: 90, kraehe: 30, kumpel: 60, krad: 90, schuetzin: 160, sprengmeister: 90 };
 const CELL = 8;
 /** Ab diesem Abstand weicht man Stehenden und Entgegenkommenden aus */
 const AUSWEICHEN = 4.5;
@@ -220,15 +220,18 @@ const RANK: Record<UnitKind, number> = {
   bastion: -1, panzer: 0, spaeher: 1, geleit: 1, sturm: 1.5, schuetzen: 2, saboteure: 2, raketen: 3, scharf: 4, moerser: 4, haubitze: 4.5, stoerer: 5, pioniere: 5, laster: 6, bauwagen: 6, flak: 3, heli: 1, jet: 1,
   werkstatt: 5, sanitaeter: 5, jaeger: 3.5, brand: 1.5, sprenger: 0.5, drohne: 3, soeldner: 2,
   abfang: 1, raketer: 1, frachter: 5, transport: 5, kundschafter: 3, belagerer: 5, werfer: 4.5, bohrer: -0.5, flakburg: 3, schlacke: 2.5, lkw: 4, elite: 2,
+  rollbunker: 0.5, habicht: 2, lanze: 5.5, zwilling: -0.3, maulwurf: 4, flicken: 0, hornisse: 1.5, schild: 1, rausch: 3,
   besatzung: 5, kraehe: 1, makler: 6, kumpel: 1.5, krad: 1, schuetzin: 4, sprengmeister: 2, agentin: 5,
 };
 /** ab diesem Tempo gilt eine Einheit als schnell und passt sich im Angriffsmarsch den übrigen an */
 const FAST_SPEED = 8;
 /** Schwere Kettenfahrzeuge überrollen gegnerische Trupps ab diesem Tempo; Schaden als Anteil der Lebenspunkte je Sekunde, Ausweichtempo in Metern je Takt */
-const HEAVY: ReadonlySet<Kind> = new Set<Kind>(['panzer', 'haubitze', 'bastion', 'jaeger', 'bohrer', 'flakburg', 'belagerer', 'schlacke']);
+const HEAVY: ReadonlySet<Kind> = new Set<Kind>(['panzer', 'haubitze', 'bastion', 'jaeger', 'bohrer', 'flakburg', 'belagerer', 'schlacke', 'zwilling', 'flicken', 'rollbunker']);
 const CRUSH_SPEED = 2.5, CRUSH = 1.9, DODGE = 0.07;
+/** eigene Waffe und dazu schießen die Trupps an Bord */
+const SCHARTEN: ReadonlySet<Kind> = new Set<Kind>(['krad', 'rollbunker', 'habicht']);
 /** Steilfeuer: schießt auf den vorhergesagten Punkt statt auf das Ziel selbst */
-const ARC: ReadonlySet<Kind> = new Set<Kind>(['haubitze', 'moerser', 'belagerer', 'werfer', 'schlacke']);
+const ARC: ReadonlySet<Kind> = new Set<Kind>(['haubitze', 'moerser', 'belagerer', 'werfer', 'schlacke', 'lanze']);
 /** ohne drehbaren Turm: im Stand dreht sich das ganze Fahrzeug zum Ziel */
 const STARR: ReadonlySet<Kind> = new Set<Kind>(['haubitze', 'jaeger', 'belagerer', 'bohrer']);
 /** Umkreis der eigenen Basis, in dem Abfangjäger von selbst aufsteigen, und wie nah am Zielpunkt ein Flugzeug als angekommen gilt */
@@ -271,6 +274,7 @@ export class World implements Game {
   readonly size: number;
   private readonly cells: number;
   private readonly drohnen: Ent[] = [];
+  private readonly schilde: Ent[] = [];
   private readonly masten: Ent[] = [];
   readonly starts: [Vec2, Vec2];
   /** Sicht je Seite; state.fog ist eine davon */
@@ -704,9 +708,11 @@ export class World implements Game {
 
   /** Abschuss gutschreiben */
   private credit(by: Ent, victim: Ent): void {
-    if (by.dead || by.isBuilding || by.rank >= 3) return;
+    if (by.dead || by.isBuilding) return;
+    if (by.rank >= 3) { if (by.kind === 'flicken') by.hp = Math.min(by.maxHp, by.hp + by.maxHp * FLICK); return; }
     const own = costOf(this.state.factions[by.side], by.kind as UnitKind);
-    by.xp += isUnitKind(victim.kind) ? costOf(this.state.factions[victim.side], victim.kind) : BUILDINGS[victim.kind].cost * 0.5;
+    if (by.kind === 'flicken') by.hp = Math.min(by.maxHp, by.hp + by.maxHp * FLICK);
+    by.xp += (by.kind === 'flicken' ? FLICK_XP : 1) * (isUnitKind(victim.kind) ? costOf(this.state.factions[victim.side], victim.kind) : BUILDINGS[victim.kind].cost * 0.5);
     const before = by.rank;
     while (by.rank < 3 && by.xp >= own * RANK_AT[by.rank + 1]!) by.rank++;
     if (by.rank === before) return;
@@ -868,10 +874,10 @@ export class World implements Game {
   // ------------------------------------------------------------------ Helden und spätes Einkommen
 
   /** Fahrzeug steht ohne Fahrer oder mit toter Elektronik da */
-  lege(t: Ent): void {
-    t.lahmBis = this.state.time + LAHM; t.jammed = true;
+  lege(t: Ent, dauer = LAHM): void {
+    t.lahmBis = this.state.time + dauer; t.jammed = true;
     this.halt(t); t.vel = 0; t.firing = false; t.targetId = t.order === Order.Attack ? t.targetId : null;
-    this.emit({ type: 'lahm', id: t.id, side: t.side, x: t.x, z: t.z });
+    this.emit({ type: 'lahm', id: t.id, side: t.side, x: t.x, z: t.z, kurz: dauer < LAHM });
   }
 
   /** Sprengmeister: zum Gebäude laufen und die Ladung anbringen; false, solange er keine hat */
@@ -1139,10 +1145,11 @@ export class World implements Game {
   /** Störfunk: welche Gebäude gerade stillstehen */
   private updateJamming(): void {
     for (const b of this.buildings) b.jammed = this.powers.covers(b.side === 0 ? 1 : 0, 'funkstoerung', b.x, b.z, b.radius) || this.powers.kurz(b);
-    this.drohnen.length = this.masten.length = 0;
+    this.drohnen.length = this.masten.length = this.schilde.length = 0;
     for (let i = 0; i < this.units.length; i++) {
       const u = this.units[i]!;
       if (u.mark && !u.dead) this.drohnen.push(u);
+      if (u.kind === 'schild' && !u.dead) this.schilde.push(u);
       if (!u.jam || u.dead) continue;
       for (const b of this.buildings) if (b.side !== u.side && this.edgeDist(u, b) <= u.jam) b.jammed = true;
     }
@@ -1358,10 +1365,10 @@ export class World implements Game {
     if (u.kind === 'besatzung' && u.order === Order.None && u.targetId === null) this.suchtFahrzeug(u);
     if (u.order === Order.Enter) { this.board(u); if (!u.walking) u.vel = 0; return; }
     if (u.order === Order.Capture) { this.capture(u); if (!u.walking) u.vel = 0; return; }
-    if (u.kind === 'lkw') { this.updateLkw(u); if (!u.walking) u.vel = 0; return; }
+    if (u.kind === 'lkw' || u.kind === 'maulwurf') { this.updateLkw(u); if (!u.walking) u.vel = 0; return; }
     if (isJet(u.kind)) { this.updateJet(u); return; }
     if (u.air) this.hover(u);
-    if (u.kind === 'krad' && u.riders.length) this.fireAboard(u, u.order === Order.Attack ? this.ent(u.targetId) : undefined);
+    if (SCHARTEN.has(u.kind) && u.riders.length) this.fireAboard(u, u.order === Order.Attack ? this.ent(u.targetId) : undefined);
     if (u.kind === 'laster') this.updateHauler(u);
     else if (u.kind === 'bauwagen') this.updateBuilder(u);
     else if (u.kind === 'makler') this.updateMakler(u);
@@ -1956,7 +1963,8 @@ export class World implements Game {
     u.aim = u.heading;
     let t = u.order === Order.Attack ? this.ent(u.targetId) : undefined;
     if (t && (t.dead || t.side === u.side || !u.armed)) t = undefined;
-    if (u.riders.length) {
+    // Im Maulwurf sitzt der Trupp unter der Erde und schießt nicht
+    if (u.riders.length && u.kind === 'lkw') {
       this.fireAboard(u, t);
       // nur fürs Bild: dorthin richten sich die Leute auf der Ladefläche
       for (const r of u.riders) { const z = this.ent(r.targetId); if (z) { u.aim = atan2(z.x - u.x, z.z - u.z); break; } }
@@ -2312,7 +2320,7 @@ export class World implements Game {
     const now = this.state.time;
     const dug = t.isBuilding || t.walking ? 1 : this.boosts[t.side][techOf(t.kind)].dug;
     const lage = (this.drohnen.length && t.side !== s.side && this.gemerkt(t) ? MARK_BONUS + this.boosts[s.side].spezial.sign : 1) * (this.masten.length && s.by && this.gestoert(s.by) ? STOER_DAMAGE : 1);
-    t.hp -= dmg * dug * lage * (t.isBuilding ? s.vsB * this.siege() : t.trupp ? s.vsT : t.flying ? s.air : 1);
+    t.hp -= dmg * dug * lage * (t.trupp && t.side !== s.side && this.beschirmt(t) ? SCHILD : 1) * (t.isBuilding ? s.vsB * this.siege() : t.trupp ? s.vsT : t.flying ? s.air : 1);
     t.lastHit = now;
     if (t.hp <= 0 && t.kind === 'sprenger' && !t.dead) { if (s.by && t.side !== s.side) this.credit(s.by, t); this.kill(t, s.side); this.zuenden(t, false); return; }
     if (t.side === s.side) { if (t.hp <= 0) this.kill(t, s.side); return; }
@@ -2321,6 +2329,8 @@ export class World implements Game {
     if (t.hp <= 0) { if (!t.dead && s.by) this.credit(s.by, t); this.kill(t, s.side); return; }
     if (!s.by || s.by.dead) return;
     if (s.by.kind === 'schuetzin' && kaperbar(t.kind) && s.by.kniff <= now && t.lahmBis <= now && s.target === t) { s.by.kniff = now + LAHM_PAUSE.schuetzin!; this.lege(t); }
+    // Der Funkstoß des Rauschwagens; ein Fahrzeug, das schon steht, trifft er nicht noch einmal
+    if (s.by.kind === 'rausch' && kaperbar(t.kind) && t.lahmBis <= now && s.target === t) this.lege(t, RAUSCH);
     // Zurückschießen, Nachbarn helfen mit
     const by = s.by.host ?? s.by;
     if (!t.isBuilding) this.provoke(t, by);
@@ -2330,6 +2340,12 @@ export class World implements Game {
         if (u.side === t.side && u !== t && u.order === Order.None && !u.targetId && Math.abs(u.x - t.x) < 18 && Math.abs(u.z - t.z) < 18) this.provoke(u, by);
       }
     }
+  }
+
+  /** Steht eine Schildwache der eigenen Seite in der Nähe? Sie selbst schützt nur eine andere. */
+  private beschirmt(t: Ent): boolean {
+    for (const w of this.schilde) if (w !== t && w.side === t.side && !w.dead && hypot(w.x - t.x, w.z - t.z) < SCHILD_R) return true;
+    return false;
   }
 
   private provoke(u: Ent, by: Ent): void {

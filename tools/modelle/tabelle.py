@@ -20,6 +20,7 @@ FAHRZEUGE = {
         'werfer': ('raketenwerfer', 5.0, {'turm': ['launcher_yaw'], 'mund': ['launcher_pitch'], 'feld': ['deploy']}),
         'werkstatt': ('ruestwagen', 4.7, {'feld': ['deploy']}), 'spaeher': ('spaehwagen', 3.7, turm()),
         'krad': ('kradtrupp', 2.9, turm()),
+        'rollbunker': ('rollbunker', 4.7, turm()), 'lanze': ('lanze', 5.2, {'turm': ['launcher_yaw'], 'mund': ['launcher_pitch'], 'feld': ['deploy']}), 'habicht': ('habicht', 6.6, HUBSCHRAUBER),
         'kundschafter': ('aufklaerungshubschrauber', 5.2, HUBSCHRAUBER), 'heli': ('kampfhubschrauber', 6.4, HUBSCHRAUBER),
         'transport': ('transporthubschrauber', 6.8, {'dreh': {'rotor_front': 'y', 'rotor_rear': '-y'}}),
     },
@@ -31,6 +32,8 @@ FAHRZEUGE = {
         'laster': ('foerderlaster', 5.1, {'ladung': ['cargo_salt'], 'feld': ['load']}), 'lkw': ('lkw', 5.2, {}),
         'werkstatt': ('ruestwagen', 4.8, {'feld': ['deploy']}), 'schlacke': ('schlackenwagen', 5.0, {'feld': ['deploy']}),
         'flak': ('flakpanzer', 4.6, turm('turret', ['barrel_L', 'barrel_R'])), 'moerser': ('moerserwagen', 4.0, {'turm': ['turret'], 'mund': ['barrel'], 'rueck': ['barrel']}),
+        'zwilling': ('zwilling', 5.6, turm('turret', ['barrel_L', 'barrel_R'])), 'flicken': ('flicken', 4.7, turm()),
+        'maulwurf': ('maulwurf', 4.9, {'dreh': {'drill_01': 'z', 'drill_02': '-z', 'drill_03': 'z', 'auger_L': 'z', 'auger_R': '-z'}}),
         'sprenger': ('sprengkarren', 2.7, {}), 'heli': ('kampfhubschrauber', 6.0, HUBSCHRAUBER),
     },
     'thalvor': {
@@ -42,6 +45,7 @@ FAHRZEUGE = {
         'jet': ('jagdbomber', 5.8, {'feld': ['takeoff']}), 'raketer': ('raketenflieger', 5.6, {'feld': ['takeoff'], 'dreh': {'fan_L': 'z', 'fan_R': 'z'}}),
         'kraehe': ('nebelkraehe', 5.2, {'feld': ['takeoff']}),
         'drohne': ('spaehdrohne', 2.6, {'dreh': {'rotor_main': 'z'}}),
+        'rausch': ('rauschwagen', 4.4, turm()), 'hornisse': ('hornisse', 2.5, {'dreh': {'rotor_01': 'y', 'rotor_02': '-y', 'rotor_03': '-y', 'rotor_04': 'y'}}),
     },
 }
 GEBAEUDE = {
@@ -64,5 +68,5 @@ SOLDATEN = {
                  'pioniere': ('pioniere', 0, LAUF), 'sanitaeter': ('sanitaeter', 0, LAUF), 'sturm': ('sturmtrupp', 0, LAUF),
                  'besatzung': ('besatzung', 0, LAUF), 'kumpel': ('kumpel', 0, LAUF), 'sprengmeister': ('sprengmeister', 0, LAUF)},
     'thalvor': {'schuetzen': ('werkschutz', 0, LAUF), 'soeldner': ('soeldner', 0, LAUF), 'raketen': ('raketentrupp', 0, LAUF), 'pioniere': ('pioniere', 0, LAUF),
-                'sanitaeter': ('sanitaeter', 0, LAUF), 'saboteure': ('saboteure', 0, LAUF), 'elite': ('elitetrupp', 0, LAUF), 'besatzung': ('besatzung', 0, LAUF), 'makler': ('makler', 0, LAUF), 'agentin': ('agentin', 0, LAUF)},
+                'sanitaeter': ('sanitaeter', 0, LAUF), 'saboteure': ('saboteure', 0, LAUF), 'elite': ('elitetrupp', 0, LAUF), 'besatzung': ('besatzung', 0, LAUF), 'makler': ('makler', 0, LAUF), 'schild': ('schildwache', 0, LAUF), 'agentin': ('agentin', 0, LAUF)},
 }

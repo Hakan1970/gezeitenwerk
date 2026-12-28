@@ -59,13 +59,19 @@ export interface UnitDef extends Def {
   builder?: boolean;
 }
 /** So viele Trupps passen hinein. Aus Gebäuden und aus dem Transport-Lkw schießen sie mit, in der Luft fahren sie nur mit. */
-export const SEATS: Partial<Record<Kind, number>> = { lkw: 4, krad: 1, kommando: 4, kaserne: 3, fabrik: 2, lage: 2, salzwerk: 2, bunker: 3, stollen: 6, haus: 2, transport: 3, frachter: 3 };
+export const SEATS: Partial<Record<Kind, number>> = { lkw: 4, krad: 1, rollbunker: 3, habicht: 3, maulwurf: 4, kommando: 4, kaserne: 3, fabrik: 2, lage: 2, salzwerk: 2, bunker: 3, stollen: 6, haus: 2, transport: 3, frachter: 3 };
 /** Fahrzeuge übernehmen: höchstens dieser Anteil der Lebenspunkte darf übrig sein, und so viele Sekunden braucht ein Trupp dafür */
 /** Helden: je Volk einer, höchstens einer zugleich */
 export const HELDEN: Record<FactionId, HeldId> = { halmark: 'schuetzin', varnholt: 'sprengmeister', thalvor: 'agentin' };
 export const isHeld = (k: Kind): k is HeldId => k === 'schuetzin' || k === 'sprengmeister' || k === 'agentin';
 /** Helden und die Kumpelschar erholen sich außerhalb des Kampfes: Anteil der Lebenspunkte je Sekunde */
-export const ERHOLT: Partial<Record<Kind, number>> = { schuetzin: 0.012, sprengmeister: 0.012, agentin: 0.012, kumpel: 0.03 };
+export const ERHOLT: Partial<Record<Kind, number>> = { schuetzin: 0.012, sprengmeister: 0.012, agentin: 0.012, kumpel: 0.03, zwilling: 0.008 };
+/** Schildwache: so weit reicht ihr Schutz für Trupps, und dieser Anteil vom Schaden bleibt übrig */
+export const SCHILD_R = 8, SCHILD = 0.75;
+/** Rauschwagen: so lange steht ein getroffenes Fahrzeug */
+export const RAUSCH = 6;
+/** Flickenpanzer: Anteil der Lebenspunkte je Abschuss und Faktor auf seine Erfahrung */
+export const FLICK = 0.3, FLICK_XP = 3;
 /** So lange steht ein Fahrzeug ohne Fahrer still, und so lange braucht der Held bis zum nächsten Mal */
 export const LAHM = 14, LAHM_PAUSE: Partial<Record<Kind, number>> = { schuetzin: 20, agentin: 14 };
 /** Sprengmeister: Zündzeit, Pause bis zur nächsten Ladung und ihre Wirkung */
@@ -154,6 +160,15 @@ export const UNITS: Record<UnitKind, UnitDef> = {
   schuetzin: { name: 'Silja Krogh', info: 'Meisterschützin, nur einmal vorhanden. Schaltet alle 20 Sekunden den Fahrer eines Fahrzeugs aus: Es steht still, und jeder Pioniertrupp kann es übernehmen. Im Stand getarnt.', cost: 600, time: 22, hp: 170, radius: 0.6, sight: 30, speed: 6.2, from: 'kaserne', needs: ['lage'], armor: 'trupp', stealth: 'stand', weapon: { damage: 32, range: 28, cooldown: 1.8, vsBuilding: 0.1, vsTruppe: 5 } },
   sprengmeister: { name: 'Bruno Esch', info: 'Sprengmeister, nur einmal vorhanden. Legt auf Befehl alle 25 Sekunden eine schwere Ladung an ein Gebäude und mäht Trupps mit dem Trommelgewehr nieder.', cost: 600, time: 22, hp: 260, radius: 0.6, sight: 22, speed: 6.2, from: 'kaserne', needs: ['lage'], armor: 'trupp', weapon: { damage: 13, range: 14, cooldown: 0.25, vsBuilding: 0.4, vsTruppe: 2.2, air: 0.6 } },
   agentin: { name: 'Mirea Voss', info: 'Agentin, nur einmal vorhanden und auch im Laufen getarnt. Übernimmt Gebäude aus der Ferne, legt Fahrzeuge lahm und stiehlt Salz aus Salzwerk, Zentrale und Handelsgebäuden. Unbewaffnet.', cost: 600, time: 22, hp: 150, radius: 0.6, sight: 24, speed: 6.6, from: 'kaserne', needs: ['lage'], armor: 'trupp', stealth: 'immer' },
+  rollbunker: { name: 'Rollbunker', info: 'Fahrender Unterstand mit Maschinengewehr. Drei Trupps schießen aus seinen Scharten und sind darin gut geschützt. Nur bei Ragna Thoma.', cost: 420, time: 14, hp: 640, radius: 1.8, sight: 20, speed: 4.8, from: 'fabrik', needs: ['lage'], armor: 'fahrzeug', weapon: { damage: 10, range: 14, cooldown: 0.5, vsBuilding: 0.4, vsTruppe: 1.9, air: 0.6 } },
+  habicht: { name: 'Habicht', info: 'Gepanzerter Sturmhubschrauber. Drei Trupps fliegen mit und schießen aus der Luft, dazu zwei Bordkanonen. Nur bei Till Rabenau.', cost: 650, time: 18, hp: 400, radius: 1.8, sight: 24, speed: 11, from: 'hubplatz', needs: ['lage'], armor: 'luft', weapon: { damage: 13, range: 14, cooldown: 0.4, vsBuilding: 0.5, vsTruppe: 1.5, air: 0.6 } },
+  lanze: { name: 'Fernlanze', info: 'Startet eine einzelne schwere Rakete, die weiter fliegt als alles andere. Braucht jemanden, der das Ziel sieht, und lädt lange nach. Nur bei Edda Vessin.', cost: 900, time: 26, hp: 260, radius: 1.8, sight: 20, speed: 4.6, from: 'geschuetz', needs: ['lage'], armor: 'fahrzeug', weapon: { damage: 420, range: 60, minRange: 18, cooldown: 15, splash: 6, vsBuilding: 1.6, vsTruppe: 0.7 } },
+  zwilling: { name: 'Zwillingspanzer', info: 'Zwei Rohre, doppelte Platten. Schwerer als der Kampfpanzer, leichter als die Bastion, und die Besatzung schweißt nach dem Gefecht selbst. Nur bei Gerold Stahr.', cost: 620, time: 18, hp: 820, radius: 1.9, sight: 20, speed: 5.4, from: 'fabrik', needs: ['lage'], armor: 'fahrzeug', weapon: { damage: 42, range: 16.5, cooldown: 0.9, splash: 1.6, vsBuilding: 1.1, vsTruppe: 0.7 } },
+  maulwurf: { name: 'Maulwurf', info: 'Gräbt sich dicht unter der Oberfläche voran und bleibt dabei unsichtbar, bis Gegner fast darauf stehen. Bringt vier Trupps hinter die Front. Unbewaffnet. Nur bei Mara Flinz.', cost: 350, time: 13, hp: 420, radius: 1.6, sight: 16, speed: 6.4, from: 'fabrik', needs: ['lage'], armor: 'fahrzeug', stealth: 'immer' },
+  flicken: { name: 'Flickenpanzer', info: 'Aus Wracks zusammengeschweißt und billig. Schweißt sich nach jedem Abschuss neue Teile an: Das heilt ihn, und er steigt dreimal so schnell im Dienstgrad. Nur bei Odo Krahl.', cost: 280, time: 8, hp: 320, radius: 1.5, sight: 20, speed: 7, from: 'fabrik', armor: 'fahrzeug', weapon: { damage: 32, range: 15, cooldown: 1.4, splash: 1.2, vsBuilding: 1, vsTruppe: 0.9 } },
+  hornisse: { name: 'Hornisse', info: 'Kleine Kampfdrohne ohne Besatzung. Billig, wendig und im Schwarm gefährlich, hält aber fast nichts aus. Braucht keinen Stellplatz. Nur bei Livia Serrano.', cost: 230, time: 7, hp: 110, radius: 1, sight: 22, speed: 14, from: 'flugplatz', armor: 'luft', weapon: { damage: 9, range: 12, cooldown: 0.4, vsBuilding: 0.5, vsTruppe: 1.4, air: 1 } },
+  schild: { name: 'Schildwache', info: 'Vier Mann hinter schweren Schilden. Trupps im Umkreis von 8 Metern nehmen 25 % weniger Schaden. Nur bei Cem Aydar.', cost: 340, time: 11, hp: 400, radius: 1.2, sight: 18, speed: 4.8, from: 'kaserne', needs: ['lage'], armor: 'trupp', weapon: { damage: 10, range: 10, cooldown: 0.4, vsBuilding: 0.6, vsTruppe: 1.8 } },
+  rausch: { name: 'Rauschwagen', info: 'Richtet einen Funkstoß auf ein Fahrzeug, das danach 6 Sekunden stillsteht. Gegen Trupps wirkungslos, Gebäude knistern nur. Nur bei Iva Lindqvist.', cost: 480, time: 15, hp: 280, radius: 1.5, sight: 24, speed: 6.2, from: 'fabrik', needs: ['lage'], armor: 'fahrzeug', weapon: { damage: 14, range: 20, cooldown: 5, vsBuilding: 0.5, vsTruppe: 0.2 } },
   schlacke: { name: 'Schlackenwagen', info: 'Schleudert glühende Schlacke, die am Boden weiterbrennt. Sperrt Wege und räuchert Stellungen aus, trifft Fahrende kaum.', cost: 480, time: 15, hp: 420, radius: 1.8, sight: 22, speed: 5, from: 'schmiede', armor: 'fahrzeug', weapon: { damage: 38, range: 24, minRange: 6, cooldown: 4, splash: 3.5, vsBuilding: 1.4, vsTruppe: 1.2 } },
 };
 
@@ -427,32 +442,32 @@ export interface ChefDef {
 }
 export const CHEFS: Record<ChefId, ChefDef> = {
   thoma: { volk: 'halmark', name: 'Ragna Thoma', beiname: 'Die Mauer', info: 'Hat elf Winter lang denselben Pass gehalten.',
-    plus: ['Gebäude halten 25 % mehr aus', 'Geschütztürme richten 25 % mehr Schaden an'], minus: ['Fahrzeuge sind 5 % langsamer'],
-    boost: { gebaeude: { hp: 1.25, damage: 1.25 }, fahrzeuge: { speed: 0.95 } } },
+    plus: ['Gebäude halten 25 % mehr aus', 'Geschütztürme richten 25 % mehr Schaden an', 'Baut Rollbunker'], minus: ['Fahrzeuge sind 5 % langsamer'],
+    boost: { gebaeude: { hp: 1.25, damage: 1.25 }, fahrzeuge: { speed: 0.95 } }, mit: ['rollbunker'] },
   rabenau: { volk: 'halmark', name: 'Till Rabenau', beiname: 'Der Jäger', info: 'Führt vom offenen Hubschrauber aus und kennt jeden Pfad.',
-    plus: ['Baut Kampfhubschrauber', 'Trupps laufen 10 % schneller und halten 15 % mehr aus'], minus: ['Gebäude halten 15 % weniger aus', 'Keine Belagerungsgeschütze'],
-    boost: { trupps: { speed: 1.1, hp: 1.15 }, gebaeude: { hp: 0.85 } }, mit: ['heli'], ohne: ['belagerer'] },
+    plus: ['Baut Kampfhubschrauber und den Habicht', 'Trupps laufen 10 % schneller und halten 15 % mehr aus'], minus: ['Gebäude halten 15 % weniger aus', 'Keine Belagerungsgeschütze'],
+    boost: { trupps: { speed: 1.1, hp: 1.15 }, gebaeude: { hp: 0.85 } }, mit: ['heli', 'habicht'], ohne: ['belagerer'] },
   vessin: { volk: 'halmark', name: 'Edda Vessin', beiname: 'Fernfeuer', info: 'Rechnet Flugbahnen im Kopf und sieht den Gegner selten aus der Nähe.',
-    plus: ['Fahrzeuge schießen 15 % weiter', 'Geschütze und Raketenwerfer kosten 20 % weniger'], minus: ['Fahrzeuge halten 8 % weniger aus', 'Keine Transporthubschrauber'],
-    boost: { fahrzeuge: { range: 1.15, hp: 0.92 } }, preis: { haubitze: 0.8, werfer: 0.8, belagerer: 0.8 }, ohne: ['transport'] },
+    plus: ['Fahrzeuge schießen 15 % weiter', 'Geschütze und Raketenwerfer kosten 20 % weniger', 'Baut die Fernlanze'], minus: ['Fahrzeuge halten 8 % weniger aus', 'Keine Transporthubschrauber'],
+    boost: { fahrzeuge: { range: 1.15, hp: 0.92 } }, preis: { haubitze: 0.8, werfer: 0.8, belagerer: 0.8 }, mit: ['lanze'], ohne: ['transport'] },
   stahr: { volk: 'varnholt', name: 'Gerold Stahr', beiname: 'Der Amboss', info: 'Kam vom Schmiedehammer zur Truppe und baut Panzer, wie andere Tresore bauen.',
-    plus: ['Fahrzeuge halten 15 % mehr aus', 'Bohrpanzer und Bastion kosten 12 % weniger'], minus: ['Fahrzeuge sind 12 % langsamer'],
-    boost: { fahrzeuge: { hp: 1.15, speed: 0.88 } }, preis: { bohrer: 0.88, bastion: 0.88 } },
+    plus: ['Fahrzeuge halten 15 % mehr aus', 'Bohrpanzer und Bastion kosten 12 % weniger', 'Baut Zwillingspanzer'], minus: ['Fahrzeuge sind 12 % langsamer'],
+    boost: { fahrzeuge: { hp: 1.15, speed: 0.88 } }, preis: { bohrer: 0.88, bastion: 0.88 }, mit: ['zwilling'] },
   flinz: { volk: 'varnholt', name: 'Mara Flinz', beiname: 'Unter Tage', info: 'Kennt die alten Stollen besser als jede Karte und traut nichts, was fliegt.',
-    plus: ['Trupps halten 20 % mehr aus und schießen 10 % schneller', 'Flakpanzer und Flakburg kosten 30 % weniger'], minus: ['Fahrzeuge halten 12 % weniger aus'],
-    boost: { trupps: { hp: 1.2, rate: 1.1 }, fahrzeuge: { hp: 0.88 } }, preis: { flak: 0.7, flakburg: 0.7 } },
+    plus: ['Trupps halten 20 % mehr aus und schießen 10 % schneller', 'Flakpanzer und Flakburg kosten 30 % weniger', 'Baut den Maulwurf'], minus: ['Fahrzeuge halten 12 % weniger aus'],
+    boost: { trupps: { hp: 1.2, rate: 1.1 }, fahrzeuge: { hp: 0.88 } }, preis: { flak: 0.7, flakburg: 0.7 }, mit: ['maulwurf'] },
   krahl: { volk: 'varnholt', name: 'Odo Krahl', beiname: 'Der Schrottmeister', info: 'Wirft nichts weg. Selbst abgestürzte Hubschrauber fliegen bei ihm wieder.',
-    plus: ['Geborgene Wracks bringen 40 % mehr Salz, jede Ladung 5 % mehr', 'Baut geflickte Kampfhubschrauber in der Grubenschmiede'], minus: ['Trupps richten 20 % weniger Schaden an', 'Keine Bastion'],
-    boost: { versorgung: { haul: 1.05, salvage: 1.4 }, trupps: { damage: 0.8 } }, mit: ['heli'], ohne: ['bastion'] },
+    plus: ['Geborgene Wracks bringen 40 % mehr Salz, jede Ladung 5 % mehr', 'Baut geflickte Kampfhubschrauber in der Grubenschmiede und Flickenpanzer'], minus: ['Trupps richten 20 % weniger Schaden an', 'Keine Bastion'],
+    boost: { versorgung: { haul: 1.05, salvage: 1.4 }, trupps: { damage: 0.8 } }, mit: ['heli', 'flicken'], ohne: ['bastion'] },
   serrano: { volk: 'thalvor', name: 'Livia Serrano', beiname: 'Eilzustellung', info: 'Leitete die Luftfracht des Konzerns. Pünktlichkeit ist für sie eine Waffe.',
-    plus: ['Alle Flugzeuge kosten 15 % weniger', 'Alle Gebäude bilden 12 % schneller aus'], minus: ['Trupps halten 15 % weniger aus', 'Keine Störwagen'],
-    boost: { gebaeude: { production: 1.12 }, trupps: { hp: 0.85 } }, preis: { heli: 0.85, jet: 0.85, kraehe: 0.85, abfang: 0.85, raketer: 0.85, frachter: 0.85 }, ohne: ['stoerer'] },
+    plus: ['Alle Flugzeuge kosten 15 % weniger', 'Alle Gebäude bilden 12 % schneller aus', 'Baut Hornissen'], minus: ['Trupps halten 15 % weniger aus', 'Keine Störwagen'],
+    boost: { gebaeude: { production: 1.12 }, trupps: { hp: 0.85 } }, preis: { heli: 0.85, jet: 0.85, kraehe: 0.85, abfang: 0.85, raketer: 0.85, frachter: 0.85 }, mit: ['hornisse'], ohne: ['stoerer'] },
   aydar: { volk: 'thalvor', name: 'Cem Aydar', beiname: 'Werkschutz', info: 'Bezahlt gut und verlangt viel. Fliegen lässt er andere.',
-    plus: ['Trupps halten 15 % mehr aus und schießen 10 % schneller', 'Söldner kosten 20 % weniger'], minus: ['Keine Jagdbomber, Raketenflieger und Nebelkrähen'],
-    boost: { trupps: { hp: 1.15, rate: 1.1 } }, preis: { soeldner: 0.8 }, ohne: ['jet', 'raketer', 'kraehe'] },
+    plus: ['Trupps halten 15 % mehr aus und schießen 10 % schneller', 'Söldner kosten 20 % weniger', 'Baut Schildwachen'], minus: ['Keine Jagdbomber, Raketenflieger und Nebelkrähen'],
+    boost: { trupps: { hp: 1.15, rate: 1.1 } }, preis: { soeldner: 0.8 }, mit: ['schild'], ohne: ['jet', 'raketer', 'kraehe'] },
   lindqvist: { volk: 'thalvor', name: 'Iva Lindqvist', beiname: 'Rauschen', info: 'Hört jeden Funkspruch mit und sorgt dafür, dass der Gegner keinen mehr hört.',
-    plus: ['Drohnen und Störmasten wirken 25 % weiter', 'Fähigkeiten sind 20 % schneller bereit'], minus: ['Gebäude halten 20 % weniger aus', 'Keine Frachtflugzeuge'],
-    boost: { spezial: { mark: 1.25, stoer: 1.25 }, versorgung: { cooldown: 0.8 }, gebaeude: { hp: 0.8 } }, ohne: ['frachter'] },
+    plus: ['Drohnen und Störmasten wirken 25 % weiter', 'Fähigkeiten sind 20 % schneller bereit', 'Baut Rauschwagen'], minus: ['Gebäude halten 20 % weniger aus', 'Keine Frachtflugzeuge'],
+    boost: { spezial: { mark: 1.25, stoer: 1.25 }, versorgung: { cooldown: 0.8 }, gebaeude: { hp: 0.8 } }, mit: ['rausch'], ohne: ['frachter'] },
 };
 export const CHEF_IDS = Object.keys(CHEFS) as ChefId[];
 export const chefsOf = (f: FactionId): ChefId[] => CHEF_IDS.filter((c) => CHEFS[c].volk === f);
@@ -475,4 +490,4 @@ export const costOf = (f: FactionId, k: UnitKind, rabatt = 1, chef: ChefId | nul
 };
 
 /** Bei jeder Änderung an Regeln, Werten, Karten oder Missionen erhöhen: alte Spielstände passen dann nicht mehr. */
-export const SAVE_VERSION = 31;
+export const SAVE_VERSION = 32;

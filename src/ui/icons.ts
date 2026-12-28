@@ -93,6 +93,15 @@ const ART = {
   buch: '<path class="s" d="M16 7C12 4 7 4 3 5v21c4-1 9-1 13 2 4-3 9-3 13-2V5c-4-1-9-1-13 2zM16 7v20"/>',
   haus: '<path d="M16 3l13 10v3H3v-3z"/><path fill-rule="evenodd" d="M5 17h22v12h-8v-7h-6v7H5z"/>',
   besatzung: '<path d="M10 9a6 6 0 0 1 12 0v3H10zM8 9h2v4H8zM22 9h2v4h-2z"/><path d="M8 18l4-3h8l4 3v12H8z"/><path class="l" d="M12 12h8v3h-8zM2 21h5v9H2zM25 21h5v9h-5z"/>',
+  rollbunker: '<path d="M2 14l5-6h18l5 6v9H2z"/><path class="l" d="M6 13h5v3H6zM13.500 13h5v3h-5zM21 13h5v3h-5z"/><circle cx="8" cy="26" r="3.500"/><circle cx="16" cy="26" r="3.500"/><circle cx="24" cy="26" r="3.500"/><path class="s" d="M16 8V4h9"/>',
+  habicht: '<path d="M4 14c4-5 14-6 20-1l6 1v3l-6 1c-5 4-15 4-20-1z"/><path class="l" d="M7 13h4v3H7zM13 12h4v3h-4zM19 13h3v3h-3z"/><path class="s" d="M2 6h22M13 6v4M26 9l4 9M5 23h16M9 20v3M17 20v3"/>',
+  lanze: '<path class="l" d="M3 19L23 4l6-1-2 6L8 25z"/><path d="M2 23h28v3H2z"/><circle cx="7" cy="28" r="2.500"/><circle cx="14" cy="28" r="2.500"/><circle cx="25" cy="28" r="2.500"/><path class="s" d="M18 23l4-8"/>',
+  zwilling: '<path d="M2 20h28l-3 8H5z"/><path d="M6 12h13l3 7H4z"/><path class="l" d="M19 11h12v2.500H19zM19 15h12v2.500H20z"/><path class="s" d="M8 24h16"/>',
+  maulwurf: '<path d="M2 12h15v9H2z"/><path class="l" d="M17 10l13 6.500L17 23z"/><path class="s" d="M21 12l-2 9M25 14l-1.500 5M1 26c4-3 7 2 11 0s7 2 11 0 5 1 8 0M4 30h24"/>',
+  flicken: '<path d="M3 19h26l-3 9H6z"/><path d="M8 11h11l2 7H6z"/><path class="l" d="M19 12h11v3H20zM7 21h6v5H7z"/><path class="s" d="M10 13l5 3M15 13l-5 3M18 21l5 5M23 21l-5 5"/>',
+  hornisse: '<path d="M13 9h6l2 6-2 9h-6l-2-9z"/><path class="l" d="M14 11h4v4h-4z"/><path class="s" d="M12 13L5 8M20 13l7-5M12 20l-7 5M20 20l7 5M2 7h7M23 7h7M2 26h7M23 26h7"/>',
+  schildwache: '<path d="M7 9a4.500 4.500 0 0 1 9 0v2H7zM5 14h12v9l-2 7H7l-2-7z"/><path class="l" d="M16 10l7-3 7 3v9c0 5-3 8-7 10-4-2-7-5-7-10z"/><path class="s" d="M23 11v13M19 16h8"/>',
+  rausch: '<path d="M2 18h20v7H2z"/><circle cx="7" cy="27" r="3"/><circle cx="17" cy="27" r="3"/><path class="l" d="M8 17L6 7l9 3 2 7z"/><path class="s" d="M19 11c2-2 2-5 0-7M23 13c4-4 4-9 0-12M26 20l2-3 1 4 2-3"/>',
   kraehe: '<path d="M16 3l3 8 12 11-9-1-3 5-3-3-3 3-3-5-9 1L13 11z"/><path class="l" d="M15 9h2l1 6h-4z"/><path class="s l" d="M3 29h6M12 29h8M23 29h6"/>',
   makler: '<path d="M8 8a4.500 4.500 0 0 1 9 0v3a4.500 4.500 0 0 1-9 0zM5 19l5-3h5l5 3v11H5z"/><path class="l" d="M22 17h9v13h-9z"/><path class="s" d="M26.500 17V7M22 6a6 6 0 0 1 9 0M24 9a3 3 0 0 1 5 0"/>',
   kumpel: '<path d="M4 9a4.500 4.500 0 0 1 9 0h1v2H3V9zM18 9a4.500 4.500 0 0 1 9 0h1v2H17V9zM4 13h9v3H4zM18 13h9v3h-9zM2 19h13v11H2z"/><path class="l" d="M17 19h13v11H17z"/><path class="s" d="M15.500 30V6M10 5c4-3 8-3 12 0"/>',
@@ -155,6 +164,7 @@ const _kinds: Record<Kind, IconName> = {
   hubplatz: 'hubplatz', geschuetz: 'geschuetz', schmiede: 'schmiede',
   bunker: 'bunker', minen: 'minen', stollen: 'stollen', mast: 'mast',
   blockwerk: 'blockwerk', grubenkopf: 'grubenkopf', schwarmhof: 'schwarmhof', haus: 'haus',
+  rollbunker: 'rollbunker', habicht: 'habicht', lanze: 'lanze', zwilling: 'zwilling', maulwurf: 'maulwurf', flicken: 'flicken', hornisse: 'hornisse', schild: 'schildwache', rausch: 'rausch',
   besatzung: 'besatzung', kraehe: 'kraehe', makler: 'makler', kumpel: 'kumpel', krad: 'krad', schuetzin: 'schuetzin', sprengmeister: 'sprengmeister', agentin: 'agentin', zoll: 'zoll', tiefschacht: 'tiefschacht', kontor: 'kontor',
 };
 export const kindIcon = (k: Kind): IconName => _kinds[k];

@@ -398,5 +398,6 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
 const GRUND: Record<MapKind, [number, number, number]> = { paesse: [0.5, 0.36, 0.24], pfanne: [0.56, 0.49, 0.4], schlucht: [0.52, 0.28, 0.16], oase: [0.56, 0.42, 0.27], hochgebirge: [0.27, 0.28, 0.27], revier: [0.2, 0.17, 0.15], stadt: [0.26, 0.27, 0.15] };
 
 const DEATH: Partial<Record<string, number>> = { laster: 1.4, lkw: 1.4, spaeher: 0.95, panzer: 1.6, haubitze: 1.5, bastion: 2.4, kommando: 3.4, kraftwerk: 2.3, salzwerk: 2.8, kaserne: 2.3, fabrik: 2.9, turm: 2.1, lage: 2.4, flugplatz: 3.2, moerser: 1.25, geleit: 1.3, stoerer: 1.4, bauwagen: 1.5, werkstatt: 1.4, jaeger: 1.5, sprenger: 2.4, bunker: 2.2, minen: 0.8, stollen: 2.3, mast: 2, blockwerk: 3.4, grubenkopf: 3.4, schwarmhof: 3.4,
+  rollbunker: 1.8, habicht: 2, lanze: 2.6, zwilling: 1.9, maulwurf: 1.7, flicken: 1.4, hornisse: 0.8, rausch: 1.4,
   zoll: 2.4, tiefschacht: 2.8, kontor: 2.5, krad: 0.8,
   hubplatz: 2.6, geschuetz: 3.1, schmiede: 3.3, belagerer: 2, werfer: 2.1, bohrer: 2.1, flakburg: 1.9, schlacke: 2 };

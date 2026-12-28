@@ -21,7 +21,9 @@ export type UnitKind = 'bauwagen' | 'laster' | 'schuetzen' | 'raketen' | 'scharf
   | 'werkstatt' | 'sanitaeter' | 'jaeger' | 'brand' | 'sprenger' | 'drohne' | 'soeldner'
   | 'abfang' | 'raketer' | 'frachter' | 'transport' | 'kundschafter' | 'belagerer' | 'werfer' | 'bohrer' | 'flakburg' | 'schlacke'
   | 'lkw' | 'elite'
-  | 'besatzung' | 'kraehe' | 'makler' | 'kumpel' | 'krad' | HeldId;
+  | 'besatzung' | 'kraehe' | 'makler' | 'kumpel' | 'krad' | HeldId | ChefKind;
+/** Einheiten, die nur ein bestimmter Kommandant hat */
+export type ChefKind = 'rollbunker' | 'habicht' | 'lanze' | 'zwilling' | 'maulwurf' | 'flicken' | 'hornisse' | 'schild' | 'rausch';
 /** Einzelne, benannte Kämpfer: je Volk einer, und nur einer davon zur gleichen Zeit */
 export type HeldId = 'schuetzin' | 'sprengmeister' | 'agentin';
 /** Anlass eines Funkspruchs. Wer dafür keinen eigenen Spruch hat, sagt den zu 'los'. */
@@ -408,7 +410,7 @@ export type GameEvent =
   /** Fahrzeug dieser Seite steht ohne Fahrer oder mit toter Elektronik da */
   | { type: 'befoerdert'; side: Side; rang: number; punkte: number }
   | { type: 'vorteil'; side: Side; id: VorteilId; stufe: number }
-  | { type: 'lahm'; id: number; side: Side; x: number; z: number }
+  | { type: 'lahm'; id: number; side: Side; x: number; z: number; /** nur ein paar Sekunden, keine Meldung wert */ kurz?: boolean }
   /** Agentin hat der anderen Seite Salz abgenommen; side: wer es jetzt hat */
   | { type: 'raub'; side: Side; amount: number; x: number; z: number }
   | { type: 'underAttack'; side: Side; x: number; z: number }

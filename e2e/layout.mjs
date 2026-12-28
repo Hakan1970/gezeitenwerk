@@ -388,12 +388,13 @@ for (const [fmt, opts] of formats) {
       cards += q.n; shut += q.shut; keys.push(...q.keys); if (q.side !== nation) cards = -99;
       await press('.sel .mini');
     }
-    // Das Werk mit den eigenen Waffen: Halmark hat zwei Karten, Varnholt drei, Thalvor unter Aydar drei
+    // Das Werk mit den eigenen Waffen: Halmark hat zwei Karten (die Fernlanze nur unter Vessin), Varnholt drei, Thalvor unter Aydar drei
     const werk = { halmark: ['geschuetz', 2], varnholt: ['schmiede', 3], thalvor: ['flugplatz', 3] }[nation];
     await erect(page, [werk[0]]); await poke(werk[0]); await check(`${nation}-${werk[0]}`, 0.15);
     { const n = await page.evaluate(() => [...document.querySelectorAll('.hud .card')].filter((e) => e.checkVisibility()).length); if (n !== werk[1]) { failed++; console.log(`FEHLT ${fmt} ${nation} ${werk[0]}: ${n} Karten`); } }
     await press('.sel .mini');
-    if (cards !== 16 || shut < 1 || (!finger && new Set(keys).size !== 16)) { failed++; console.log(`FEHLT ${fmt} ${nation} Karten: ${JSON.stringify({ cards, shut, keys })}`); }
+    const soll = { halmark: 16, varnholt: 17, thalvor: 17 }[nation]; // Flinz hat den Maulwurf dazu, Aydar die Schildwache
+    if (cards !== soll || shut < 1 || (!finger && new Set(keys).size !== soll)) { failed++; console.log(`FEHLT ${fmt} ${nation} Karten: ${JSON.stringify({ cards, shut, keys })}`); }
     await press('.sys button[aria-label=Pause]');
     if ((await page.locator('.chef-line .face').count()) !== 2) { failed++; console.log(`FEHLT ${fmt} Kommandanten in der Pause`); }
     await page.screenshot({ path: `${dir}/${fmt}-${nation}-pause.png`, timeout: 120000 });
