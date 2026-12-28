@@ -5,6 +5,7 @@ import { LANE, LANE_HALF } from '../shared/superwaffen';
 import { builder, type Controller } from './controller';
 import { attr, clamp, cls, css, h, mmss, reducedMotion, show, txt, vibrate } from './dom';
 import { foto } from './kartenbild';
+import { RAENGE } from '../shared/vorteile';
 import { createGeneral } from './general';
 import { icon, kindIcon, powerIcon, techIcon, type IconName } from './icons';
 import { POWER_KEYS } from './nation';
@@ -229,7 +230,8 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
   const bMap = btn('karte', 'Karte', () => bigMap(!big), 'bmap');
   const bPause = tip(btn('pause', 'Pause', hooks.pause), () => ({ t: 'Pause', key: 'Esc' }));
   attr(bMap, 'aria-label', 'Karte groß'); attr(bPause, 'aria-label', 'Pause');
-  const general = createGeneral(ctl), bGeneral = tip(btn(sicon('orden'), 'General', () => general.toggle(), 'general-b'), () => ({ t: 'Kommandant', key: 'K', d: 'Forschung und Fähigkeiten deines Kommandanten auf einen Blick.' }));
+  const general = createGeneral(ctl), bGeneral = tip(btn(sicon('orden'), 'General', () => general.toggle(), 'general-b'), () => ({ t: 'Kommandant', key: 'K', d: me.rang ? `Rang ${me.rang}: ${RAENGE[me.rang - 1]}. ${me.punkte ? `${me.punkte} ${me.punkte === 1 ? 'Generalspunkt' : 'Generalspunkte'} frei.` : 'Generalspunkte, Forschung und Fähigkeiten.'}` : 'Forschung und Fähigkeiten deines Kommandanten auf einen Blick.' }));
+  const gBadge = h('span', { class: 'badge', hidden: true }); bGeneral.append(gBadge);
   const sys = h('div', { class: 'sys' }, bGeneral, bMap, bPause, speedTag);
   // Umwelt: Tageszeit und Wetter, daneben die gehaltenen Rohstoffpunkte. Ohne beides bleibt der Streifen weg.
   const U = st.umwelt, art = st.points[0]?.art, held = h('b'), storm = U.wetter !== 'klar' ? icon(wetterIcon(U.wetter), 'um-s') : null;
@@ -317,22 +319,25 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
   }
 
   // ---- Kommandofähigkeiten -----------------------------------------------------
-  const powerEls = me.powers.slice(0, POWER_KEYS.length).map((p, i) => {
-    const id: PowerId = p.id, d = POWERS[id], left = h('b', { class: 'power-n' }), key = h('kbd', {}, cap(POWER_KEYS[i]![0]));
+  const powerEl = (id: PowerId, i: number) => {
+    const d = POWERS[id], left = h('b', { class: 'power-n' }), key = h('kbd', {}, cap(POWER_KEYS[i]![0]));
     const el = h('button', { type: 'button', class: 'power panel', 'data-power': id, mousedown: noFocus, click: () => { ctl.usePower(id); paint(); } },
-      h('span', { class: 'power-r' }, icon(powerIcon(id)), left), h('span', { class: 'power-t' }, h('span', { class: 'power-w' }, d.name), h('span', { class: 'cost' }, ...(isSuper(id) ? ['Super'] : [icon('salz'), num(d.cost)]))), key, sicon('schloss', 'power-l')); cls(el, 'super', isSuper(id));
-    const rows: [string, string][] = isSuper(id) ? [['Ladezeit', `${d.cooldown} s`]] : [['Kosten', `${num(d.cost)} Salz`], ['Pause', `${d.cooldown} s`]];
+      h('span', { class: 'power-r' }, icon(powerIcon(id)), left), h('span', { class: 'power-t' }, h('span', { class: 'power-w' }, d.name), h('span', { class: 'cost' }, ...(isSuper(id) ? ['Super'] : d.cost ? [icon('salz'), num(d.cost)] : ['Frei']))), key, sicon('schloss', 'power-l')); cls(el, 'super', isSuper(id));
+    const rows: [string, string][] = isSuper(id) ? [['Ladezeit', `${d.cooldown} s`]] : [['Kosten', d.cost ? `${num(d.cost)} Salz` : 'keine'], ['Pause', `${d.cooldown} s`]];
     if (id === 'steinschlag') rows.push(['Bahn', `${LANE * 2} m lang, ${Math.round(LANE_HALF * 2)} m breit`]); else if (d.r) rows.push(['Radius', `${d.r} m`]);
     if (d.seconds && d.r) rows.push(['Wirkt', `${d.seconds} s`]);
     tip(el, () => ({ t: d.name, key: cap(POWER_KEYS[i]![0]), d: d.info, rows, why: ctl.whyNotPower(id) }), true);
     return { id, el, left, key };
-  });
+  };
+  const powerEls = me.powers.slice(0, POWER_KEYS.length).map((p, i) => powerEl(p.id, i));
   const powers = h('div', { class: 'powers', role: 'group', 'aria-label': 'Kommandofähigkeiten' }, ...powerEls.map(p => p.el));
   let ready = new Set<PowerId>(powerEls.filter(p => !ctl.whyNotPower(p.id)).map(p => p.id));
   function paintPowers(w: boolean): void {
     const vis = !st.mission || ctl.mayBuild('lage') || ctl.standing('lage') === 'fertig' || me.powers.some(p => !p.locked);
     show(powers, vis && powerEls.length > 0 && (w || !(ctl.placing && ctl.touch)));
     if (!vis) return;
+    // Generalspunkte schalten im Lauf der Partie weitere frei
+    for (let i = powerEls.length; i < Math.min(me.powers.length, POWER_KEYS.length); i++) { const n = powerEl(me.powers[i]!.id, i); powerEls.push(n); powers.append(n.el); }
     const now = new Set<PowerId>();
     for (const p of powerEls) {
       const s = ctl.power(p.id); if (!s) continue;
@@ -341,7 +346,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
       const why = ctl.whyNotPower(p.id), wait = !s.locked && s.ready > 0, open = !s.locked && !wait;
       if (open) now.add(p.id);
       cls(p.el, 'locked', s.locked); cls(p.el, 'wait', wait); cls(p.el, 'poor', open && !!why); cls(p.el, 'open', !why);
-      attr(p.el, 'aria-disabled', String(!!why)); attr(p.el, 'aria-pressed', String(ctl.aiming === p.id)); attr(p.el, 'aria-label', `${POWERS[p.id].name}${isSuper(p.id) ? '' : `, ${POWERS[p.id].cost} Salz`}. ${why || 'Bereit.'}`);
+      attr(p.el, 'aria-disabled', String(!!why)); attr(p.el, 'aria-pressed', String(ctl.aiming === p.id)); attr(p.el, 'aria-label', `${POWERS[p.id].name}${isSuper(p.id) ? '' : `, ${ctl.powerCost(p.id)} Salz`}. ${why || 'Bereit.'}`);
       css(p.el, '--p', s.locked ? '0' : (1 - clamp(s.ready / (s.span ?? POWERS[p.id].cooldown), 0, 1)).toFixed(3));
       show(p.left, wait); if (wait) txt(p.left, isSuper(p.id) ? mmss(s.ready) : Math.ceil(s.ready)); show(p.key, !ctl.touch); txt(p.key, cap(POWER_KEYS[powerEls.indexOf(p)]![0]));
       if (open && !ready.has(p.id)) toast(`Bereit: ${POWERS[p.id].name}.`);
@@ -695,7 +700,7 @@ export function createHud(ctl: Controller, mapEl: HTMLElement, hooks: HudHooks) 
 
   return {
     els: all, notes,
-    update() { paintMarks(); numbers(); paintEnv(); const idle = ctl.idleHarvesters().length; show(idleBadge, idle > 0); txt(idleBadge, idle); const free = ctl.freeBuilders().length; show(crewBadge, free > 0); txt(crewBadge, free); cls(bCrew, 'free', free > 0); sites(); general.update(); paint(); },
+    update() { paintMarks(); numbers(); paintEnv(); const idle = ctl.idleHarvesters().length; show(idleBadge, idle > 0); txt(idleBadge, idle); const free = ctl.freeBuilders().length; show(crewBadge, free > 0); txt(crewBadge, free); cls(bCrew, 'free', free > 0); sites(); general.update(); show(gBadge, me.punkte > 0); txt(gBadge, me.punkte); cls(bGeneral, 'punkte', me.punkte > 0); paint(); },
     track, wreck,
     paint, toast,
     hint(id: string | null) { hinted = id; },

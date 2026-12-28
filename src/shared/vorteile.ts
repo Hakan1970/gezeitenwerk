@@ -45,7 +45,7 @@ export const VORTEILE: Record<VorteilId, VorteilDef> = {
     vet: { kinds: ['bastion', 'bohrer', 'flakburg', 'schlacke'], rank: 2 } },
   // Thalvor
   vielflieger: { volk: 'thalvor', rang: 1, name: 'Vielflieger', info: 'Piloten mit zehntausend Flugstunden.', stufen: ['Hubschrauber und Flugzeuge kommen erfahren'], vet: { kinds: FLIEGER, rank: 1 } },
-  dividende: { volk: 'thalvor', rang: 1, name: 'Kriegsdividende', info: 'Der Konzern schüttet aus.', stufen: ['1 Salz jede Sekunde', '2 Salz jede Sekunde', '3 Salz jede Sekunde'], boost: { versorgung: { income: 1 } } },
+  dividende: { volk: 'thalvor', rang: 1, name: 'Kriegsdividende', info: 'Der Konzern schüttet aus.', stufen: ['30 Salz jede Minute', '60 Salz jede Minute', '90 Salz jede Minute'], boost: { versorgung: { income: 0.5 } } },
   tiefflug: { volk: 'thalvor', rang: 3, name: 'Tiefflug', info: 'Jagdflieger beschießen einen Streifen quer durch das Ziel.', stufen: ['Ein Flieger', 'Zwei Flieger', 'Drei Flieger'], power: 'tiefflug' },
   grossauftrag: { volk: 'thalvor', rang: 3, name: 'Großauftrag', info: 'Der Konvoi fährt nicht mehr allein.', stufen: ['Nachschubkonvoi mit einem Kampfpanzer dazu', 'Mit zwei Kampfpanzern dazu'] },
   kurzschluss: { volk: 'thalvor', rang: 5, name: 'Kurzschluss', info: 'Ein Impuls legt im Umkreis alles lahm, was Strom braucht, auch Eigenes.', stufen: ['Fahrzeuge und Gebäude stehen 14 Sekunden still'], power: 'kurzschluss' },

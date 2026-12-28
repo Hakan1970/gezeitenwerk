@@ -1,7 +1,8 @@
+import { powerPreis, powerUmkreis, vorteilBoost, vorteilPreis, vorteilSperre } from '../shared/vorteile';
 import { AUSBAU, BUILDINGS, KAPER_HP, KAPER_ZEIT, kaperbar, FACTIONS, POWERS, TECH_COST, UNITS, boostOf, SEATS, buildsKind, costOf, defOf, isSuper, isUnitKind, liftOf, isJet, isSonderbau, madeAt, unitsOf, type Werk } from '../shared/data';
 import { missionById } from '../campaign/missions';
 import { heightAt, tileIndex } from '../shared/terrain';
-import type { Funk, BuildingKind, Command, Entity, FactionId, House, Kind, PowerId, ResourcePoint, SaltNode, Side, TechId, UIContext, UnitKind, Vec2, Wreck } from '../shared/types';
+import type { Funk, BuildingKind, Command, Entity, FactionId, House, Kind, PowerId, ResourcePoint, SaltNode, Side, TechId, VorteilId, UIContext, UnitKind, Vec2, Wreck } from '../shared/types';
 import type { Cam } from './camera';
 import { clamp, mmss, vibrate } from './dom';
 import { bekannt } from './umwelt';
@@ -33,7 +34,7 @@ export const support = (e: Entity): boolean => !e.isBuilding && !armed(e) && e.k
 const ESCORT = 18;
 const escortAt = (e: Entity): number => { const j = UNITS[e.kind as UnitKind].jam; return j ? j - 3 : ESCORT; };
 /** Farbe der Zielvorschau */
-const AIM_COLOR: Partial<Record<PowerId, string>> = { aufklaerung: '#6bcfba', versorgung: '#9fdc8c', trommelfeuer: '#ff7a57', bergung: '#d9a066', funkstoerung: '#f0b549', steinschlag: '#ff9d3c', grubenbruch: '#ff7a3c', frachtschwarm: '#d58cff' };
+const AIM_COLOR: Partial<Record<PowerId, string>> = { aufklaerung: '#6bcfba', absetzung: '#5cf0d8', minensperre: '#ffc83c', ausbruch: '#ff9440', grubengas: '#a4f03c', tiefflug: '#d58cff', kurzschluss: '#7cc0ff', versorgung: '#9fdc8c', trommelfeuer: '#ff7a57', bergung: '#d9a066', funkstoerung: '#f0b549', steinschlag: '#ff9d3c', grubenbruch: '#ff7a3c', frachtschwarm: '#d58cff' };
 export interface Aim { x: number; z: number; r: number; color: string; heading?: number }
 type Held = { kind: BuildingKind; x: number; z: number; ok: boolean; dir: number };
 
@@ -65,7 +66,7 @@ export class Controller {
   get state() { return this.ctx.game.state; }
   get faction(): FactionId { return this.state.factions[ich]; }
   /** Preis für das eigene Volk */
-  cost(k: Kind): number { return isUnitKind(k) ? costOf(this.faction, k, this.state.players[ich].rabatt, this.state.chefs[ich]) : BUILDINGS[k].cost; }
+  cost(k: Kind): number { return isUnitKind(k) ? costOf(this.faction, k, this.state.players[ich].rabatt, this.state.chefs[ich], vorteilPreis(this.state.players[ich].vorteile, k)) : BUILDINGS[k].cost; }
   /** Einheiten, die es in dieser Partie geben kann: erst die des Volks, in Missionen dahinter nur dort erlaubte */
   roster(): UnitKind[] {
     const own = this.ownUnits(), m = this.state.mission;
@@ -599,9 +600,17 @@ export class Controller {
 
   // ---- Kommandofähigkeiten -------------------------------------------------
   power(id: PowerId) { return this.state.players[ich].powers.find(p => p.id === id); }
+  /** Preis einer Fähigkeit, Generalspunkte können ihn senken */
+  powerCost(id: PowerId): number { return powerPreis(this.state.players[ich].vorteile, id, POWERS[id].cost); }
+  /** Generalspunkt für diesen Vorteil ausgeben */
+  nimm(id: VorteilId): void {
+    const why = this.whyNotVorteil(id); if (why) { this.fail(why); return; }
+    if (this.send({ type: 'vorteil', id })) this.changed();
+  }
+  whyNotVorteil(id: VorteilId): string { const p = this.state.players[ich]; return p.rang ? vorteilSperre(p, this.faction, this.state.chefs[ich], id) ?? '' : 'Generalspunkte gibt es nur im Gefecht.'; }
   /** Warum die Fähigkeit gerade nicht geht; leer, wenn sie bereit ist */
   whyNotPower(id: PowerId): string {
-    const p = this.power(id), miss = POWERS[id].cost - this.state.players[ich].salt, lage = BUILDINGS.lage.name;
+    const p = this.power(id), miss = this.powerCost(id) - this.state.players[ich].salt, lage = BUILDINGS.lage.name;
     if (!p) return 'Dein Volk hat diese Fähigkeit nicht.';
     if (isSuper(id)) {
       const site = BUILDINGS[POWERS[id].site!].name;
@@ -616,7 +625,7 @@ export class Controller {
   /** Fähigkeit auslösen oder, wenn sie ein Gebiet braucht, das Ziel wählen lassen */
   usePower(id: PowerId): void {
     if (this.aiming === id) { this.cancelPlacing(); return; }
-    const why = this.whyNotPower(id), r = POWERS[id].r * (isSuper(id) ? 1 : boostOf('versorgung', this.state.players[ich].tech.versorgung, this.faction, this.state.chefs[ich]).area);
+    const why = this.whyNotPower(id), r = POWERS[id].r * (isSuper(id) ? 1 : boostOf('versorgung', this.state.players[ich].tech.versorgung, this.faction, this.state.chefs[ich], vorteilBoost(this.state.players[ich].vorteile, 'versorgung')).area * powerUmkreis(this.state.players[ich].vorteile, id));
     if (why) { this.fail(why); return; }
     if (!r) { if (this.send({ type: 'power', power: id })) this.fired(id); return; }
     this.view.ghost = null; this.mode = 'normal'; this.sticky = false;

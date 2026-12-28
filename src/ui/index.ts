@@ -1,3 +1,4 @@
+import { RAENGE, VORTEILE } from '../shared/vorteile';
 import { AUSBAU, BUILDINGS, BUILD_ORDER, CHEFS, POWERS, SIEGE_FROM, TECHS, UNITS, defOf, isSuper, techStep, isSonderbau } from '../shared/data';
 import { CHAPTERS } from '../campaign/missions';
 import { tileIndex } from '../shared/terrain';
@@ -206,7 +207,7 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
           const at = { x: e.x, z: e.z }; ctl.lastAlert = at; map.pulse(at);
           hud.toast(`${POWERS[e.power].name}! ${POWERS[e.power].counter}`, 'alarm', at); vibrate([120, 60, 120, 60, 120]);
         } else if (e.type === 'power' && e.side === gegner) {
-          const p = POWERS[e.power], fire = e.power === 'trommelfeuer', at = { x: e.x, z: e.z };
+          const p = POWERS[e.power], fire = e.power === 'trommelfeuer' || e.power === 'tiefflug' || e.power === 'kurzschluss', at = { x: e.x, z: e.z };
           // Wirkt sie ohne Zielgebiet oder im Verborgenen, verrät die Meldung den Ort nicht
           const known = p.r > 0 && (fire || e.power === 'funkstoerung' || e.power === 'aufklaerung' || st.fog[tileIndex(st.map, e.x, e.z)] === 2);
           if (known) { ctl.lastAlert = at; map.pulse(at); }
@@ -233,9 +234,19 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
           if (e.side === ich) hud.toast(`Fahrzeug übernommen: ${was}.`, 'info', at);
           else { ctl.lastAlert = at; hud.toast(`Der Gegner hat dein Fahrzeug übernommen: ${was}.`, 'alarm', at); }
           dirty.v = true;
+        } else if (e.type === 'befoerdert') {
+          if (e.side === ich) { hud.toast(`Befördert: ${RAENGE[e.rang - 1]}, Rang ${e.rang}. ${e.punkte === 1 ? 'Ein neuer Generalspunkt wartet' : `${e.punkte} neue Generalspunkte warten`} beim Kommandanten.`); vibrate([30, 40, 30, 40, 80]); }
+          else hud.toast(`Der gegnerische Kommandant steigt auf Rang ${e.rang}: ${RAENGE[e.rang - 1]}.`, 'warn');
+          dirty.v = true;
+        } else if (e.type === 'vorteil') {
+          if (e.side === ich) { hud.toast(`Vorteil genommen: ${VORTEILE[e.id].name}. ${VORTEILE[e.id].stufen[e.stufe - 1]}.`); dirty.v = true; }
         } else if (e.type === 'lahm') {
           const u = st.entities.get(e.id), at = { x: e.x, z: e.z };
-          if (e.side === ich) { ctl.lastAlert = at; hud.toast(`Lahmgelegt: ${defOf(u?.kind ?? 'panzer').name}. Es kann jetzt übernommen werden.`, 'warn', at); }
+          if (e.side === ich) {
+            // Ein Kurzschluss trifft viele auf einmal: dann eine Meldung mit der Anzahl
+            const alle = ev.filter(x => x.type === 'lahm' && x.side === ich); if (alle[0] !== e) continue;
+            ctl.lastAlert = at; hud.toast(alle.length > 1 ? `Lahmgelegt: ${alle.length} Fahrzeuge. Sie können jetzt übernommen werden.` : `Lahmgelegt: ${defOf(u?.kind ?? 'panzer').name}. Es kann jetzt übernommen werden.`, 'warn', at);
+          }
           else if (st.fog[tileIndex(st.map, e.x, e.z)] === 2) hud.toast(`Fahrzeug steht still: ${defOf(u?.kind ?? 'panzer').name}.`, 'info', at);
         } else if (e.type === 'raub') {
           const at = { x: e.x, z: e.z };
