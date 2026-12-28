@@ -1,3 +1,4 @@
+import { stimme } from './leihe';
 import type { FactionId } from '../shared/types';
 import EFFEKTE from './ton/effekte.json';
 import effekte from './ton/effekte.mp3?url';
@@ -89,8 +90,9 @@ export function createTon(c: AudioContext, funkBus: AudioNode, storyBus: AudioNo
       volk = v; vo = null; zuletzt.clear();
       hole(STIMMEN[v].url).then(b => { if (volk === v) vo = b; }).catch(e => { console.warn('Funksprüche nicht geladen', e); });
     },
-    kennt: (key) => !!volk && `${key}1` in STIMMEN[volk].liste,
-    sage(key, dringend = false) {
+    kennt: (key) => !!volk && `${stimme(key)}1` in STIMMEN[volk].liste,
+    sage(wunsch, dringend = false) {
+      const key = stimme(wunsch);
       if (!vo || !volk || c.state !== 'running' || geschichte.spricht) return;
       const wahl = Object.entries(STIMMEN[volk].liste).filter(([k]) => k.replace(/\d+$/, '') === key), t = c.currentTime;
       if (!wahl.length || (rede && rede.bis > t && !dringend)) return;

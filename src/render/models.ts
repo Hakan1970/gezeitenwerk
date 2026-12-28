@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { BuildingKind } from '../shared/types';
+import type { BuildingKind, Kind } from '../shared/types';
 import { MINEN, buildBuildings, type BuildPart } from './buildings';
 import { Geo, ball, box, cyl, rng, type Mat } from './geo';
 import { buildNeu, type NeuPart } from './neu';
@@ -60,12 +60,17 @@ export function buildParts(): Record<PartName, THREE.BufferGeometry> {
   return r as Record<PartName, THREE.BufferGeometry>;
 }
 
+/** Was es nur als Blender-Modell gibt, borgt sich ein Bauteil, solange das Modell noch lädt */
+const ERSATZ: Partial<Record<Kind, PartName>> = { kraehe: 'jet', krad: 'spaeher', zoll: 'lage', tiefschacht: 'lage', kontor: 'lage' };
+export const teil = (k: Kind): PartName => ERSATZ[k] ?? (k as PartName);
+
 /** Höhe und Grundfläche für Gerüst, Balken und Bauvorschau */
 export const DIM: Record<BuildingKind, { h: number; w: number }> = {
   kommando: { h: 7.4, w: 7.8 }, kraftwerk: { h: 3.6, w: 4.4 }, salzwerk: { h: 4.4, w: 6.6 }, kaserne: { h: 2.6, w: 4.4 }, fabrik: { h: 4.6, w: 7 }, turm: { h: 3.2, w: 4.2 }, lage: { h: 4.4, w: 4.4 }, flugplatz: { h: 4.6, w: 9.4 }, haus: { h: 5, w: 5 },
   bunker: { h: 2.2, w: 4.4 }, minen: { h: 0.4, w: 3.8 }, stollen: { h: 2.8, w: 4.4 }, mast: { h: 5.8, w: 3.4 },
   blockwerk: { h: 6.6, w: 9.4 }, grubenkopf: { h: 9.6, w: 9.4 }, schwarmhof: { h: 6.4, w: 9.4 },
   hubplatz: { h: 3.6, w: 7 }, geschuetz: { h: 4.9, w: 9.4 }, schmiede: { h: 7.4, w: 9.4 },
+  zoll: { h: 4.2, w: 5.4 }, tiefschacht: { h: 7.4, w: 5.4 }, kontor: { h: 4.8, w: 5.4 },
 };
 /** Zusatzteile der Gebäude in Ruhelage, für die Bauvorschau: Teil, x, y, z, Maßstab x/y/z */
 export const EXTRA: Record<BuildingKind, [PartName, number, number, number, number, number, number][]> = {
@@ -74,6 +79,7 @@ export const EXTRA: Record<BuildingKind, [PartName, number, number, number, numb
   bunker: [], minen: MINEN.map(([x, z]) => ['mine', x, 0, z, 1, 1, 1]), stollen: [], mast: [['gitter', 0, 5.6, 0, 1, 1, 1]],
   blockwerk: [], grubenkopf: [['seilrad', -1.6, 9.0, -2.1, 1, 1, 1], ['seilrad', -1.6, 9.0, -1.1, 1, 1, 1]], schwarmhof: [],
   hubplatz: [['windsack', 2.8, 3.4, -2.8, 1, 1, 1]], geschuetz: [['katze', 1.6, 3.75, -1.8, 1, 1, 1]], schmiede: [['bohrkopf', 3.0, 1.9, 2.05, 0.95, 0.95, 0.95]],
+  zoll: [], tiefschacht: [], kontor: [],
 };
 /** Trockengras mit Steinen, Busch, geschichteter Fels */
 export function buildProps(): Record<'gras' | 'busch' | 'felsA' | 'felsB', THREE.BufferGeometry> {

@@ -206,6 +206,16 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
     }
   };
 
+  /** Angebrachte Sprengladungen blinken, zum Ende hin immer schneller */
+  const ladungen = (st: GameState) => {
+    for (const c of st.ladungen) {
+      if (c.side === gegner && !seen(c.x, c.z)) continue;
+      const rest = Math.max(c.until - st.time, 0), an = Math.sin(sh.uTime.value * (8 + 26 / (rest + 0.6))) > 0, y = heightAt(map, c.x, c.z) + 0.6;
+      dec.put(SHAPE.glow, c.x, y, c.z, an ? 0.9 : 0.35, 0, 0, 0, 1.6, 0.16, 0.06, an ? 1 : 0.5);
+      dec.put(SHAPE.ring, c.x, y - 0.5, c.z, 1.1, 0, 0, 0, 1, 0.2, 0.08, an ? 0.8 : 0.3);
+    }
+  };
+
   applyQuality(); footprint();
   // Alle Shader übersetzen, solange das Ladebild steht: sonst stockt die Partie beim ersten Feuergefecht und bei der ersten Bauvorschau
   gl.setRenderTarget(nach.ziel); gl.compile(scene, cam3); gl.setRenderTarget(null);
@@ -248,6 +258,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       // Bei wenig Licht fällt der Schein der Fenster auf den Boden
       if (sh.uFenster.value > 0.3) { const aus = [stromlos(st, 0), stromlos(st, 1)]; for (const b of st.entities.values()) if (b.isBuilding && !b.jammed && (b.kind === 'haus' || !aus[b.side]) && b.progress >= 1 && b.kind !== 'turm' && b.kind !== 'minen' && b.kind !== 'bunker' && b.x > vx0 - 6 && b.x < vx1 + 6 && b.z > vz0 - 6 && b.z < vz1 + 6 && seen(b.x, b.z)) { const w = dirAngle(b.dir), v = b.radius + 2; feld.punkt(b.x + Math.sin(w) * v, heightAt(map, b.x, b.z) + 1.7, b.z + Math.cos(w) * v, 6 + b.radius * 1.6, 1, 0.42, 0.11, 0.36 * sh.uFenster.value); } }
       if (wetter.licht.lampen > 0.02 || st.mission?.licht) scheinwerfer(st, alpha);
+      if (st.ladungen.length) ladungen(st);
       dec.flush(dt); wetter.draw(camera, cam3, cssW, cssH);
       if (shadowR !== schattenR || bild++ % STUFEN[stufe]!.jedes === 0) { gl.shadowMap.needsUpdate = true; schattenR = shadowR; }
       gl.info.reset(); feld.male(gl, vx0, vx1, vz0, vz1);
@@ -311,6 +322,14 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
             break;
           }
           case 'gekapert': { const c = army.farbe[e.side]!; if (seen(e.x, e.z)) { dec.timed(SHAPE.wave, e.x, e.z, 1, 6, 0.9, c[0]! * 1.4, c[1]! * 1.4, c[2]! * 1.4, 0.9); for (let i = 0; i < 6; i++) fx.dust(e.x + Math.sin(i) * 1.4, heightAt(map, e.x, e.z), e.z + Math.cos(i) * 1.4, 1.2); } break; }
+          case 'lahm': {
+            if (!seen(e.x, e.z)) break;
+            const y = heightAt(map, e.x, e.z) + 0.9;
+            for (let i = 0; i < 4; i++) fx.zisch(e.x + (Math.random() - 0.5) * 1.4, y + Math.random() * 0.6, e.z + (Math.random() - 0.5) * 1.4);
+            fx.smoke(e.x, y + 0.4, e.z, 0.8, 0.8); dec.timed(SHAPE.wave, e.x, e.z, 0.4, 3.4, 0.6, 0.55, 0.85, 1.3, 0.9);
+            break;
+          }
+          case 'raub': if (seen(e.x, e.z)) { fx.gewinn(e.x, heightAt(map, e.x, e.z) + 1.4, e.z, 9); dec.timed(SHAPE.wave, e.x, e.z, 1, 6, 0.9, 0.85, 0.5, 1.2, 0.8); } break;
           case 'geraeumt': {
             if (!seen(e.x, e.z)) break;
             const y = heightAt(map, e.x, e.z);
@@ -379,4 +398,5 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
 const GRUND: Record<MapKind, [number, number, number]> = { paesse: [0.5, 0.36, 0.24], pfanne: [0.56, 0.49, 0.4], schlucht: [0.52, 0.28, 0.16], oase: [0.56, 0.42, 0.27], hochgebirge: [0.27, 0.28, 0.27], revier: [0.2, 0.17, 0.15], stadt: [0.26, 0.27, 0.15] };
 
 const DEATH: Partial<Record<string, number>> = { laster: 1.4, lkw: 1.4, spaeher: 0.95, panzer: 1.6, haubitze: 1.5, bastion: 2.4, kommando: 3.4, kraftwerk: 2.3, salzwerk: 2.8, kaserne: 2.3, fabrik: 2.9, turm: 2.1, lage: 2.4, flugplatz: 3.2, moerser: 1.25, geleit: 1.3, stoerer: 1.4, bauwagen: 1.5, werkstatt: 1.4, jaeger: 1.5, sprenger: 2.4, bunker: 2.2, minen: 0.8, stollen: 2.3, mast: 2, blockwerk: 3.4, grubenkopf: 3.4, schwarmhof: 3.4,
+  zoll: 2.4, tiefschacht: 2.8, kontor: 2.5, krad: 0.8,
   hubplatz: 2.6, geschuetz: 3.1, schmiede: 3.3, belagerer: 2, werfer: 2.1, bohrer: 2.1, flakburg: 1.9, schlacke: 2 };

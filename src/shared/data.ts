@@ -1,4 +1,4 @@
-import type { ChefId, BuildingKind, Difficulty, FactionId, Jahreszeit, Kind, MapKind, PowerId, Rohstoff, SonderbauKind, SuperId, Tageszeit, TechId, UnitKind, WetterArt } from './types';
+import type { ChefId, ErtragKind, HeldId, BuildingKind, Difficulty, FactionId, Jahreszeit, Kind, MapKind, PowerId, Rohstoff, SonderbauKind, SuperId, Tageszeit, TechId, UnitKind, WetterArt } from './types';
 
 export const TICK = 1 / 20;
 export const MIN_ZOOM = 18;
@@ -47,8 +47,8 @@ export interface UnitDef extends Def {
   /** Trupp: mehrere Soldaten, die sich eine Lebensleiste teilen */
   armor: 'trupp' | 'fahrzeug' | 'luft';
   speed: number; from: Werk; /** weitere Gebäude, die sie bauen, wenn ein Kommandant sie mitbringt */ auch?: Werk[]; capacity?: number;
-  /** getarnt im Stand; Gegner sehen die Einheit erst aus STEALTH_SIGHT oder kurz nach einem Schuss */
-  stealth?: 'stand';
+  /** getarnt nur im Stand oder auch unterwegs; Gegner sehen die Einheit erst aus STEALTH_SIGHT oder kurz nach einem Schuss */
+  stealth?: 'stand' | 'immer';
   /** legt gegnerische Gebäude in diesem Umkreis lahm */
   jam?: number;
   /** Lebenspunkte je Sekunde und Reichweite ab Zielrand; nur: versorgt allein Trupps bzw. alles außer Trupps */
@@ -59,8 +59,23 @@ export interface UnitDef extends Def {
   builder?: boolean;
 }
 /** So viele Trupps passen hinein. Aus Gebäuden und aus dem Transport-Lkw schießen sie mit, in der Luft fahren sie nur mit. */
-export const SEATS: Partial<Record<Kind, number>> = { lkw: 4, kommando: 4, kaserne: 3, fabrik: 2, lage: 2, salzwerk: 2, bunker: 3, stollen: 6, haus: 2, transport: 3, frachter: 3 };
+export const SEATS: Partial<Record<Kind, number>> = { lkw: 4, krad: 1, kommando: 4, kaserne: 3, fabrik: 2, lage: 2, salzwerk: 2, bunker: 3, stollen: 6, haus: 2, transport: 3, frachter: 3 };
 /** Fahrzeuge übernehmen: höchstens dieser Anteil der Lebenspunkte darf übrig sein, und so viele Sekunden braucht ein Trupp dafür */
+/** Helden: je Volk einer, höchstens einer zugleich */
+export const HELDEN: Record<FactionId, HeldId> = { halmark: 'schuetzin', varnholt: 'sprengmeister', thalvor: 'agentin' };
+export const isHeld = (k: Kind): k is HeldId => k === 'schuetzin' || k === 'sprengmeister' || k === 'agentin';
+/** Helden und die Kumpelschar erholen sich außerhalb des Kampfes: Anteil der Lebenspunkte je Sekunde */
+export const ERHOLT: Partial<Record<Kind, number>> = { schuetzin: 0.012, sprengmeister: 0.012, agentin: 0.012, kumpel: 0.03 };
+/** So lange steht ein Fahrzeug ohne Fahrer still, und so lange braucht der Held bis zum nächsten Mal */
+export const LAHM = 14, LAHM_PAUSE: Partial<Record<Kind, number>> = { schuetzin: 20, agentin: 14 };
+/** Sprengmeister: Zündzeit, Pause bis zur nächsten Ladung und ihre Wirkung */
+export const LADUNG_ZEIT = 4, LADUNG_PAUSE = 25, LADUNG = { damage: 900, splash: 5, vsBuilding: 1.3, vsTruppe: 0.8 };
+/** Agentin: Reichweite ihres Geräts, Sekunden bis zum Diebstahl, Beute und Pause danach */
+export const FERNGRIFF = 13, RAUB_ZEIT = 4, RAUB_SALZ = 300, RAUB_PAUSE = 45;
+/** Frachtmakler: Salz je Sekunde, solange er steht, und Sekunden, bis er nach dem Laufen wieder verdient */
+export const MAKLER_SALZ = 0.8, MAKLER_RUHE = 2;
+/** Aus zerstörten Fahrzeugen mit Dienstgrad rettet sich im Gefecht die Besatzung und steigt von selbst ins nächste eigene Fahrzeug in diesem Umkreis */
+export const UMSTIEG = 22;
 export const KAPER_HP = 0.4, KAPER_ZEIT: Partial<Record<UnitKind, number>> = { pioniere: 4, elite: 2 };
 /** Lässt sich diese Art Fahrzeug übernehmen? In Fluggeräte kommt niemand hinein, und im Sprengkarren sitzt niemand. */
 export const kaperbar = (k: Kind): boolean => isUnitKind(k) && UNITS[k].armor === 'fahrzeug' && k !== 'sprenger';
@@ -69,7 +84,7 @@ export const AUSTREIBEN: Partial<Record<Kind, number>> = { brand: 0.12, schlacke
 /** Im Felsbunker wirkt das nur halb so stark */
 export const BUNKER_DICHT = 0.5;
 /** Flugzeuge mit Stellplatz: starten vom Flugplatz und kehren nach jedem Einsatz dorthin zurück. Zahl der Schüsse je Flug, beim Frachter 0 */
-export const JETS: Partial<Record<Kind, number>> = { jet: 2, abfang: 6, raketer: 6, frachter: 0 };
+export const JETS: Partial<Record<Kind, number>> = { jet: 2, kraehe: 2, abfang: 6, raketer: 6, frachter: 0 };
 export const isJet = (k: Kind): boolean => JETS[k] !== undefined;
 /** Frachtflugzeug: Salz je Versorgungsflug und Sekunden am Boden zwischen zwei Flügen */
 export const FLUG_SALZ = 120, FLUG_PAUSE = 12;
@@ -81,6 +96,10 @@ export const RELOAD = 14, PADS: readonly (readonly [number, number])[] = [[-3.7,
 export const AIR_REPAIR = 0.04;
 /** Anteil des Schadens an einem besetzten Gebäude, der einen Trupp darin trifft */
 export const GARRISON_HIT = 0.5;
+/** Spätes Einkommen: alle ERTRAG_TAKT Sekunden Salz. je: Zuschlag für jeden gehaltenen Rohstoffpunkt, wuchs: Zuschlag für jede Minute seit dem Bau, höchstens bis max. */
+export const ERTRAG_TAKT = 10, ERTRAG_MAX = 4;
+export const ERTRAG: Record<ErtragKind, { salz: number; je?: number; wuchs?: number; max?: number }> = { zoll: { salz: 24, je: 5 }, tiefschacht: { salz: 30 }, kontor: { salz: 20, wuchs: 2, max: 32 } };
+export const isErtrag = (k: Kind): k is ErtragKind => k in ERTRAG;
 /** power: positiv = Erzeugung, negativ = Verbrauch */
 export interface BuildingDef extends Def { power: number; footprint: number; /** Störmast: Umkreis, in dem Gegner schwächer treffen und Getarnte auffallen */ stoer?: number; /** nur dieses Volk baut es */ volk?: FactionId }
 /** Mehr Schaden an Zielen, die eine Drohne markiert; Anteil des Schadens, den Gegner im Umkreis eines Störmasts noch anrichten */
@@ -127,6 +146,14 @@ export const UNITS: Record<UnitKind, UnitDef> = {
   werfer: { name: 'Raketenwerfer', info: 'Acht Raketen auf einen Schlag über eine große Fläche. Danach lädt er lange nach und ist ein leichtes Ziel.', cost: 500, time: 17, hp: 280, radius: 1.6, sight: 22, speed: 6.5, from: 'geschuetz', armor: 'fahrzeug', weapon: { damage: 38, range: 30, minRange: 9, cooldown: 0.25, splash: 4, vsBuilding: 0.8, vsTruppe: 1.2 } },
   bohrer: { name: 'Bohrpanzer', info: 'Umgebaute Vortriebsmaschine. Frisst sich durch Gebäude und Panzer, muss dafür aber ganz nah heran.', cost: 800, time: 22, hp: 950, radius: 2.1, sight: 20, speed: 5.2, from: 'schmiede', armor: 'fahrzeug', weapon: { damage: 62, range: 3.5, cooldown: 0.6, vsBuilding: 1.9, vsTruppe: 0.6 } },
   flakburg: { name: 'Flakburg', info: 'Vier schwere Rohre auf einem Muldenkipper. Beherrscht den Himmel weit im Umkreis und hält auch Trupps nieder. Gegen Panzer schwach.', cost: 520, time: 16, hp: 620, radius: 2, sight: 30, speed: 5, from: 'schmiede', armor: 'fahrzeug', weapon: { damage: 8, range: 28, cooldown: 0.24, vsBuilding: 0.3, vsTruppe: 1.1, air: 3.2 } },
+  besatzung: { name: 'Besatzung', info: 'Hat sich aus einem zerstörten Fahrzeug gerettet. Steigt in ein eigenes Fahrzeug um und bringt ihm ihren Dienstgrad mit.', cost: 80, time: 5, hp: 70, radius: 0.6, sight: 18, speed: 5.5, from: 'fabrik', armor: 'trupp', weapon: { damage: 4, range: 10, cooldown: 0.6, vsBuilding: 0.3, vsTruppe: 1.6 } },
+  kraehe: { name: 'Nebelkrähe', info: 'Tarnkappenbomber mit zwei Gleitbomben. Im Flug unsichtbar, bis er wirft oder ihm jemand zu nahe kommt. Braucht einen Stellplatz.', cost: 800, time: 24, hp: 230, radius: 1.5, sight: 26, speed: 21, from: 'flugplatz', needs: ['lage'], armor: 'luft', stealth: 'immer', weapon: { damage: 190, range: 13, cooldown: 0.5, splash: 3, vsBuilding: 1.4, vsTruppe: 0.7 } },
+  makler: { name: 'Frachtmakler', info: 'Handelt über Funk mit Frachtraum und verdient Salz, solange er steht. Zwei passen geschützt ins Lagezentrum. Unbewaffnet.', cost: 300, time: 12, hp: 90, radius: 0.8, sight: 16, speed: 5.5, from: 'kaserne', needs: ['lage'], armor: 'trupp' },
+  kumpel: { name: 'Kumpelschar', info: 'Acht wütende Bergleute mit allem, was die Grube hergibt. Wer fällt, wird außerhalb des Kampfes nach und nach ersetzt.', cost: 320, time: 12, hp: 340, radius: 1.6, sight: 18, speed: 5.8, from: 'kaserne', needs: ['lage'], armor: 'trupp', weapon: { damage: 9, range: 10, cooldown: 0.35, vsBuilding: 1, vsTruppe: 1.5, air: 0.4 } },
+  krad: { name: 'Kradtrupp', info: 'Geländemotorrad mit Beiwagen und Maschinengewehr, das schnellste Fahrzeug am Boden. Ein Trupp fährt mit und schießt unterwegs.', cost: 170, time: 6, hp: 160, radius: 1, sight: 26, speed: 13, from: 'fabrik', armor: 'fahrzeug', weapon: { damage: 9, range: 12, cooldown: 0.5, vsBuilding: 0.4, vsTruppe: 1.7, air: 0.6 } },
+  schuetzin: { name: 'Silja Krogh', info: 'Meisterschützin, nur einmal vorhanden. Schaltet alle 20 Sekunden den Fahrer eines Fahrzeugs aus: Es steht still, und jeder Pioniertrupp kann es übernehmen. Im Stand getarnt.', cost: 600, time: 22, hp: 170, radius: 0.6, sight: 30, speed: 6.2, from: 'kaserne', needs: ['lage'], armor: 'trupp', stealth: 'stand', weapon: { damage: 32, range: 28, cooldown: 1.8, vsBuilding: 0.1, vsTruppe: 5 } },
+  sprengmeister: { name: 'Bruno Esch', info: 'Sprengmeister, nur einmal vorhanden. Legt auf Befehl alle 25 Sekunden eine schwere Ladung an ein Gebäude und mäht Trupps mit dem Trommelgewehr nieder.', cost: 600, time: 22, hp: 260, radius: 0.6, sight: 22, speed: 6.2, from: 'kaserne', needs: ['lage'], armor: 'trupp', weapon: { damage: 13, range: 14, cooldown: 0.25, vsBuilding: 0.4, vsTruppe: 2.2, air: 0.6 } },
+  agentin: { name: 'Mirea Voss', info: 'Agentin, nur einmal vorhanden und auch im Laufen getarnt. Übernimmt Gebäude aus der Ferne, legt Fahrzeuge lahm und stiehlt Salz aus Salzwerk, Zentrale und Handelsgebäuden. Unbewaffnet.', cost: 600, time: 22, hp: 150, radius: 0.6, sight: 24, speed: 6.6, from: 'kaserne', needs: ['lage'], armor: 'trupp', stealth: 'immer' },
   schlacke: { name: 'Schlackenwagen', info: 'Schleudert glühende Schlacke, die am Boden weiterbrennt. Sperrt Wege und räuchert Stellungen aus, trifft Fahrende kaum.', cost: 480, time: 15, hp: 420, radius: 1.8, sight: 22, speed: 5, from: 'schmiede', armor: 'fahrzeug', weapon: { damage: 38, range: 24, minRange: 6, cooldown: 4, splash: 3.5, vsBuilding: 1.4, vsTruppe: 1.2 } },
 };
 
@@ -146,6 +173,9 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   hubplatz: { volk: 'halmark', name: 'Hubschrauberplatz', info: 'Baut Transport- und Aufklärungshubschrauber und repariert sie.', cost: 450, time: 14, hp: 1300, radius: 3, sight: 20, power: -20, footprint: 3, needs: ['fabrik'] },
   geschuetz: { volk: 'halmark', name: 'Geschützwerkstatt', info: 'Baut Raketenwerfer und Belagerungsgeschütze, die weiter schießen als jeder Turm.', cost: 650, time: 18, hp: 1800, radius: 3.4, sight: 18, power: -25, footprint: 4, needs: ['lage'] },
   schmiede: { volk: 'varnholt', name: 'Grubenschmiede', info: 'Rüstet Bergbaumaschinen um: Bohrpanzer, Flakburg und Schlackenwagen.', cost: 650, time: 18, hp: 2300, radius: 3.4, sight: 18, power: -25, footprint: 4, needs: ['fabrik'] },
+  zoll: { volk: 'halmark', name: 'Zollstation', info: 'Kassiert alle 10 Sekunden 24 Salz Wegzoll und 5 weitere für jeden gehaltenen Rohstoffpunkt. Höchstens vier.', cost: 900, time: 24, hp: 1500, radius: 3.2, sight: 18, power: -15, footprint: 3, needs: ['lage'] },
+  tiefschacht: { volk: 'varnholt', name: 'Tiefschacht', info: 'Fördert alle 10 Sekunden 30 Salz aus einer Sohle, die nie versiegt. Höchstens vier.', cost: 900, time: 24, hp: 1900, radius: 3.2, sight: 16, power: -25, footprint: 3, needs: ['lage'] },
+  kontor: { volk: 'thalvor', name: 'Handelskontor', info: 'Bringt alle 10 Sekunden 20 Salz. Mit jeder Minute wächst die Kundschaft und der Ertrag, bis auf 32 Salz. Höchstens vier.', cost: 900, time: 24, hp: 1250, radius: 3.2, sight: 18, power: -20, footprint: 3, needs: ['lage'] },
   haus: { name: 'Wohnhaus', info: 'Zwei Trupps können sich darin verschanzen und herausschießen. Feuer und Artillerie treiben sie hinaus.', cost: 0, time: 1, hp: 900, radius: 2.6, sight: 18, power: 0, footprint: 2 },
   blockwerk: { name: 'Blockwerk', info: 'Schleudert Granitblöcke aus dem Gebirge, die eine Schneise durch die Gegnerbasis rollen. Der Gegner sieht das Bauwerk und seinen Countdown.', cost: 1500, time: 40, hp: 2600, radius: 4, sight: 18, power: -40, footprint: 4, needs: ['lage'], volk: 'halmark' },
   grubenkopf: { name: 'Grubenkopf', info: 'Schickt eine Vortriebsmaschine unter das Ziel und lässt den Boden einbrechen. Der Gegner sieht das Bauwerk und seinen Countdown.', cost: 1500, time: 40, hp: 2600, radius: 4, sight: 18, power: -40, footprint: 4, needs: ['lage'], volk: 'varnholt' },
@@ -163,7 +193,7 @@ export const AUSBAU: Partial<Record<BuildingKind, AusbauDef>> = {
 export const dirAngle = (dir: number): number => (dir * Math.PI) / 2;
 
 /** kommando zuletzt: teuer, aber so lässt sich eine zweite Basis gründen */
-export const BUILD_ORDER: BuildingKind[] = ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'lage', 'turm', 'bunker', 'minen', 'stollen', 'mast', 'flugplatz', 'hubplatz', 'geschuetz', 'schmiede', 'kommando', 'blockwerk', 'grubenkopf', 'schwarmhof'];
+export const BUILD_ORDER: BuildingKind[] = ['kraftwerk', 'salzwerk', 'kaserne', 'fabrik', 'lage', 'turm', 'bunker', 'minen', 'stollen', 'mast', 'flugplatz', 'hubplatz', 'geschuetz', 'schmiede', 'zoll', 'tiefschacht', 'kontor', 'kommando', 'blockwerk', 'grubenkopf', 'schwarmhof'];
 /** Reiseflughöhe in Metern, nur für Darstellung und Bedienung; die Regeln kennen nur Entity.alt */
 export const liftOf = (e: { kind?: Kind; alt?: number }): number => (e.alt ?? 0) * (!e.kind || !isUnitKind(e.kind) || UNITS[e.kind].armor !== 'luft' ? 0 : isJet(e.kind) ? 8.5 : e.kind === 'drohne' || e.kind === 'kundschafter' ? 7 : 6);
 export const isUnitKind = (k: Kind): k is UnitKind => k in UNITS;
@@ -217,7 +247,7 @@ export const RICH: Record<Difficulty, number> = { leicht: 1.25, normal: 0.9, sch
 /** Im Gefecht auf Schwer holt der Computer mehr aus jeder Ladung, sonst zahlt sich sein großer Fuhrpark bei knappem Salz nicht aus */
 export const HARD_YIELD = 1.25;
 /** Sekunden, die ein Pioniertrupp zum Übernehmen braucht; jeder weitere (höchstens CAPTURE_CREW) hilft halb so viel mit */
-export const CAPTURE_TIME: Record<BuildingKind, number> = { kommando: 24, kraftwerk: 10, salzwerk: 10, kaserne: 12, fabrik: 14, lage: 14, turm: 10, flugplatz: 16, bunker: 10, minen: 5, stollen: 10, mast: 10, hubplatz: 14, geschuetz: 14, schmiede: 14, blockwerk: 20, grubenkopf: 20, schwarmhof: 20, haus: 10 };
+export const CAPTURE_TIME: Record<BuildingKind, number> = { kommando: 24, kraftwerk: 10, salzwerk: 10, kaserne: 12, fabrik: 14, lage: 14, turm: 10, flugplatz: 16, bunker: 10, minen: 5, stollen: 10, mast: 10, hubplatz: 14, geschuetz: 14, schmiede: 14, zoll: 12, tiefschacht: 12, kontor: 12, blockwerk: 20, grubenkopf: 20, schwarmhof: 20, haus: 10 };
 export const CAPTURE_CREW = 3;
 export const START_SALT = 1500;
 export const UNIT_CAP = 60;
@@ -234,15 +264,15 @@ export const WRECK_SECONDS = 90;
 export const FACTIONS: Record<FactionId, FactionDef> = {
   halmark: { name: 'Halmark', accusative: 'die Halmark', color: '#2fc6b5', info: 'Grenzland am Gebirge. Seine Garnisonen halten die Pässe.', fahrzeugHp: 1.07, fahrzeugCost: 0.95, speed: 1, salvage: false,
     style: 'Stellungen und schwere Artillerie: Bunker, Minen, Geschützwerkstatt. In der Luft nur Transport und Aufklärung.',
-    units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'sanitaeter', 'scharf', 'spaeher', 'panzer', 'jaeger', 'haubitze', 'flak', 'werkstatt', 'lkw', 'elite', 'transport', 'kundschafter', 'werfer', 'belagerer'],
+    units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'sanitaeter', 'scharf', 'spaeher', 'panzer', 'jaeger', 'haubitze', 'flak', 'werkstatt', 'lkw', 'elite', 'krad', 'schuetzin', 'transport', 'kundschafter', 'werfer', 'belagerer'],
     powers: ['aufklaerung', 'trommelfeuer', 'steinschlag'], turmRange: 1.2 },
   varnholt: { name: 'Varnholt', accusative: 'Varnholt', color: '#e2573b', info: 'Bergbaustaat, dessen Gruben ohne die Bahn stillstehen.', fahrzeugHp: 1.2, fahrzeugCost: 1.04, speed: 0.95, salvage: true,
     style: 'Schwere Fahrzeuge, Feuer und Sprengstoff, Spezialpanzer aus der Grubenschmiede. Fliegt nicht, hat aber die stärkste Flugabwehr.',
-    units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'sanitaeter', 'sturm', 'brand', 'moerser', 'panzer', 'sprenger', 'bastion', 'flak', 'werkstatt', 'lkw', 'elite', 'bohrer', 'flakburg', 'schlacke'],
+    units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'sanitaeter', 'sturm', 'brand', 'moerser', 'panzer', 'sprenger', 'bastion', 'flak', 'werkstatt', 'lkw', 'elite', 'kumpel', 'sprengmeister', 'bohrer', 'flakburg', 'schlacke'],
     powers: ['versorgung', 'bergung', 'grubenbruch'], turmRange: 1 },
   thalvor: { name: 'Thalvor', accusative: 'Thalvor', color: '#9a6cf0', info: 'Logistikkonzern mit eigenem Werkschutz. Ihm gehören die Züge.', fahrzeugHp: 0.86, fahrzeugCost: 1, speed: 1.1, salvage: false,
     style: 'Tempo, Störfunk und als einziges Volk ein voller Flugplatz. Die Fahrzeuge halten weniger aus.',
-    units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'sanitaeter', 'saboteure', 'soeldner', 'geleit', 'panzer', 'stoerer', 'drohne', 'flak', 'werkstatt', 'lkw', 'elite', 'heli', 'abfang', 'raketer', 'jet', 'frachter'],
+    units: ['bauwagen', 'laster', 'schuetzen', 'raketen', 'pioniere', 'sanitaeter', 'saboteure', 'soeldner', 'geleit', 'panzer', 'stoerer', 'drohne', 'flak', 'werkstatt', 'lkw', 'elite', 'makler', 'agentin', 'heli', 'abfang', 'raketer', 'jet', 'kraehe', 'frachter'],
     powers: ['konvoi', 'funkstoerung', 'frachtschwarm'], turmRange: 1 },
 };
 
@@ -274,6 +304,12 @@ export const POWERS: Record<PowerId, PowerDef> = {
   bergung: { name: 'Großbergung', info: 'Räumt alle Wracks in einem Gebiet und schreibt ihr Salz gut.', cost: 50, cooldown: 100, r: 16, seconds: 3 },
   konvoi: { name: 'Nachschubkonvoi', info: 'Zwei Geleitwagen und ein beladener Förderlaster fahren vom Kartenrand zur Basis.', cost: 500, cooldown: 200, r: 0, seconds: 0 },
   funkstoerung: { name: 'Funkstörung', info: 'Legt gegnerische Gebäude in einem Gebiet lahm.', cost: 300, cooldown: 130, r: 13, seconds: 15 },
+  absetzung: { name: 'Absetzung', info: 'Trupps springen über dem Ziel ab.', cost: 0, cooldown: 240, r: 6, seconds: 4 },
+  minensperre: { name: 'Minensperre', info: 'Legt zwei Minenfelder am Ziel.', cost: 0, cooldown: 200, r: 7, seconds: 3 },
+  ausbruch: { name: 'Stollenausbruch', info: 'Bergleute graben sich am Ziel aus dem Boden.', cost: 0, cooldown: 240, r: 5, seconds: 4 },
+  grubengas: { name: 'Grubengas', info: 'Eine Gaswolke, in der Trupps rasch umkommen. Trifft auch eigene.', cost: 0, cooldown: 220, r: 10, seconds: 16 },
+  tiefflug: { name: 'Tiefflug', info: 'Jagdflieger beschießen einen Streifen quer durch das Ziel.', cost: 0, cooldown: 200, r: 9, seconds: 5 },
+  kurzschluss: { name: 'Kurzschluss', info: 'Legt nach zwei Sekunden Fahrzeuge und Gebäude im Umkreis lahm, auch eigene.', cost: 0, cooldown: 270, r: 13, seconds: 14 },
   steinschlag: { name: 'Steinschlag', info: 'Sieben Granitblöcke schlagen auf und rollen vom Blockwerk weg geradeaus durch alles hindurch.', cost: 0, cooldown: SUPER_CHARGE, r: 26, seconds: 8, site: 'blockwerk', counter: 'Fels und Gebirge halten die Blöcke auf. Truppen weichen zur Seite aus.' },
   grubenbruch: { name: 'Grubenbruch', info: 'Eine Vortriebsmaschine gräbt sich zum Ziel. Dort bricht der Boden ein und hält Truppen fest.', cost: 0, cooldown: SUPER_CHARGE, r: 14, seconds: 8, site: 'grubenkopf', counter: 'Pioniere im Zielgebiet stützen den Boden ab. Fällt oder stockt der Grubenkopf, bleibt die Maschine stecken.' },
   frachtschwarm: { name: 'Frachtschwarm', info: 'Vierzig Drohnen suchen sich in einem großen Gebiet einzeln ihre Ziele.', cost: 0, cooldown: SUPER_CHARGE, r: 22, seconds: 15, site: 'schwarmhof', counter: 'Flakpanzer und Raketentrupps schießen Drohnen ab.' },
@@ -281,7 +317,7 @@ export const POWERS: Record<PowerId, PowerDef> = {
 export const isSuper = (p: PowerId): p is SuperId => POWERS[p].site !== undefined;
 /** Darf dieses Volk das Gebäude überhaupt bauen? */
 /** Kleine eigene Gebäude einzelner Völker, beliebig viele; dazu kommt je Volk ein Sonderbau für die Superwaffe */
-export const SPEZIAL: ReadonlySet<BuildingKind> = new Set<BuildingKind>(['bunker', 'minen', 'stollen', 'mast', 'flugplatz', 'hubplatz', 'geschuetz', 'schmiede']);
+export const SPEZIAL: ReadonlySet<BuildingKind> = new Set<BuildingKind>(['bunker', 'minen', 'stollen', 'mast', 'flugplatz', 'hubplatz', 'geschuetz', 'schmiede', 'zoll', 'tiefschacht', 'kontor']);
 /** Bauwerk einer Superwaffe: nur eines zur gleichen Zeit */
 export const isSonderbau = (k: Kind): boolean => !isUnitKind(k) && BUILDINGS[k].volk !== undefined && !SPEZIAL.has(k);
 export const buildsKind = (f: FactionId, k: BuildingKind): boolean => (BUILDINGS[k].volk ?? f) === f;
@@ -365,11 +401,12 @@ export const TECHS: Record<TechId, TechDef> = {
     } },
 };
 export const techStep = (t: TechId, tier: number, f: FactionId): TechStep => (tier >= 4 ? TECHS[t].last[f] : (TECHS[t].eigen?.[f] ?? TECHS[t].steps)[tier - 1]!);
-export const boostOf = (t: TechId, tier: number, f: FactionId, chef: ChefId | null = null): Boost => {
+export const boostOf = (t: TechId, tier: number, f: FactionId, chef: ChefId | null = null, mehr: Partial<Boost>[] = []): Boost => {
   const b: Boost = { damage: 1, hp: 1, range: 1, speed: 1, rate: 1, regen: 0, dug: 1, production: 1, emergency: false, haul: 1, power: 1, cooldown: 1, area: 1, salvage: 1, income: 0,
     mine: 1, garrison: 1, refill: 0, burn: 1, fire: 1, heal: 0, mark: 1, stoer: 1, sign: 0, vet: 0 };
   const adds = Array.from({ length: tier }, (_, i) => techStep(t, i + 1, f).add), own = chef && CHEFS[chef].boost[t];
   if (own) adds.push(own);
+  adds.push(...mehr);
   for (const add of adds) {
     const { regen = 0, income = 0, refill = 0, heal = 0, sign = 0, vet = 0, emergency = false, ...mul } = add;
     b.regen += regen; b.income += income; b.refill += refill; b.heal += heal; b.sign += sign; b.vet += vet; b.emergency ||= emergency;
@@ -409,10 +446,10 @@ export const CHEFS: Record<ChefId, ChefDef> = {
     boost: { versorgung: { haul: 1.05, salvage: 1.4 }, trupps: { damage: 0.8 } }, mit: ['heli'], ohne: ['bastion'] },
   serrano: { volk: 'thalvor', name: 'Livia Serrano', beiname: 'Eilzustellung', info: 'Leitete die Luftfracht des Konzerns. Pünktlichkeit ist für sie eine Waffe.',
     plus: ['Alle Flugzeuge kosten 15 % weniger', 'Alle Gebäude bilden 12 % schneller aus'], minus: ['Trupps halten 15 % weniger aus', 'Keine Störwagen'],
-    boost: { gebaeude: { production: 1.12 }, trupps: { hp: 0.85 } }, preis: { heli: 0.85, jet: 0.85, abfang: 0.85, raketer: 0.85, frachter: 0.85 }, ohne: ['stoerer'] },
+    boost: { gebaeude: { production: 1.12 }, trupps: { hp: 0.85 } }, preis: { heli: 0.85, jet: 0.85, kraehe: 0.85, abfang: 0.85, raketer: 0.85, frachter: 0.85 }, ohne: ['stoerer'] },
   aydar: { volk: 'thalvor', name: 'Cem Aydar', beiname: 'Werkschutz', info: 'Bezahlt gut und verlangt viel. Fliegen lässt er andere.',
-    plus: ['Trupps halten 15 % mehr aus und schießen 10 % schneller', 'Söldner kosten 20 % weniger'], minus: ['Keine Jagdbomber und keine Raketenflieger'],
-    boost: { trupps: { hp: 1.15, rate: 1.1 } }, preis: { soeldner: 0.8 }, ohne: ['jet', 'raketer'] },
+    plus: ['Trupps halten 15 % mehr aus und schießen 10 % schneller', 'Söldner kosten 20 % weniger'], minus: ['Keine Jagdbomber, Raketenflieger und Nebelkrähen'],
+    boost: { trupps: { hp: 1.15, rate: 1.1 } }, preis: { soeldner: 0.8 }, ohne: ['jet', 'raketer', 'kraehe'] },
   lindqvist: { volk: 'thalvor', name: 'Iva Lindqvist', beiname: 'Rauschen', info: 'Hört jeden Funkspruch mit und sorgt dafür, dass der Gegner keinen mehr hört.',
     plus: ['Drohnen und Störmasten wirken 25 % weiter', 'Fähigkeiten sind 20 % schneller bereit'], minus: ['Gebäude halten 20 % weniger aus', 'Keine Frachtflugzeuge'],
     boost: { spezial: { mark: 1.25, stoer: 1.25 }, versorgung: { cooldown: 0.8 }, gebaeude: { hp: 0.8 } }, ohne: ['frachter'] },
@@ -431,11 +468,11 @@ export const RANKS = ['', 'Erfahren', 'Veteran', 'Elite'];
 export const RANK_AT = [0, 1, 2.5, 5], RANK_BONUS = 0.1, RANK_REGEN = 0.01;
 
 /** Preis einer Einheit für ein Volk; rabatt aus PlayerState.rabatt */
-export const costOf = (f: FactionId, k: UnitKind, rabatt = 1, chef: ChefId | null = null): number => {
+export const costOf = (f: FactionId, k: UnitKind, rabatt = 1, chef: ChefId | null = null, faktor = 1): number => {
   const d = UNITS[k];
   const kampf = d.armor !== 'trupp' && !d.builder && !d.capacity;
-  return Math.round((d.cost * (kampf ? FACTIONS[f].fahrzeugCost * rabatt : 1) * ((chef && CHEFS[chef].preis?.[k]) || 1)) / 5) * 5;
+  return Math.round((d.cost * (kampf ? FACTIONS[f].fahrzeugCost * rabatt : 1) * ((chef && CHEFS[chef].preis?.[k]) || 1) * faktor) / 5) * 5;
 };
 
 /** Bei jeder Änderung an Regeln, Werten, Karten oder Missionen erhöhen: alte Spielstände passen dann nicht mehr. */
-export const SAVE_VERSION = 30;
+export const SAVE_VERSION = 31;

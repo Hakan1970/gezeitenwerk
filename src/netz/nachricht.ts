@@ -1,3 +1,4 @@
+import { VORTEILE } from '../shared/vorteile';
 import { BUILDINGS, CHEFS, FACTIONS, JAHRESZEITEN, MAPS, POWERS, SAVE_VERSION, TAGESZEITEN, TECH_IDS, UNITS, WETTER } from '../shared/data';
 import type { ChefId, Command, FactionId, NewGameOptions, Vec2 } from '../shared/types';
 
@@ -62,6 +63,7 @@ export function sauber(roh: unknown): Command | null {
     case 'rally': { const to = ort(c.to); return ganz(bid) && to ? { type: 'rally', buildingId: bid, to } : null; }
     case 'sell': case 'upgrade': case 'cancelUpgrade': return ganz(bid) ? { type: c.type, buildingId: bid } : null;
     case 'research': { const tech = TECH_IDS.find(t => t === c.tech); return tech ? { type: 'research', tech } : null; }
+    case 'vorteil': return hat(VORTEILE, c.id) ? { type: 'vorteil', id: c.id as keyof typeof VORTEILE } : null;
     case 'cancelResearch': return { type: 'cancelResearch' };
     case 'power': { if (!hat(POWERS, c.power)) return null; const at = c.at === undefined ? undefined : ort(c.at); return at === null ? null : { type: 'power', power: c.power as keyof typeof POWERS, ...(at ? { at } : {}) }; }
     default: return null; // alles andere gibt es nur in Missionen

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KAPER_HP, UNITS } from '../src/shared/data';
+import { HELDEN, KAPER_HP, UNITS } from '../src/shared/data';
 import type { SaveGame, UnitKind } from '../src/shared/types';
 import { sauber } from '../src/netz/nachricht';
 import { loadGame } from '../src/sim';
@@ -146,8 +146,8 @@ describe('Der Computer', () => {
     for (const [a, b, s] of [['varnholt', 'halmark', 1], ['thalvor', 'varnholt', 2], ['halmark', 'thalvor', 5]] as const) for (const t of duel(a, b, s, 'schwer', 1200).trained) for (const k of Object.keys(t)) da.add(k);
     expect([da.has('lkw'), da.has('elite')]).toEqual([true, true]);
   }, 60000);
-  it('Preise: Elite ist der teuerste Trupp', () => {
-    for (const k of Object.keys(UNITS) as UnitKind[]) if (UNITS[k].armor === 'trupp' && k !== 'elite') expect(UNITS[k].cost).toBeLessThan(UNITS.elite.cost);
+  it('Preise: Elite ist nach den Helden der teuerste Trupp', () => {
+    for (const k of Object.keys(UNITS) as UnitKind[]) if (UNITS[k].armor === 'trupp' && k !== 'elite' && !(Object.values(HELDEN) as UnitKind[]).includes(k)) expect(UNITS[k].cost).toBeLessThan(UNITS.elite.cost);
   });
   it('gespeichert und geladen bleibt eine Übernahme erhalten', () => {
     const w = make(4, 'normal'), a = mine(w, 0, 'bauwagen')[0]!, l = JSON.parse(JSON.stringify(w.save())) as SaveGame;

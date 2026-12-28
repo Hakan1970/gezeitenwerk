@@ -117,7 +117,7 @@
 @media (max-width: 999.98px) and (min-width: 700px) { .hud > .general { grid-template-columns: 200px minmax(0, 1fr); padding: 12px; } .ge-w .face { height: 120px; } .ge-w .face svg { width: 120px; height: 120px; } }
 @media (max-width: 699.98px) { .hud > .general { grid-template-columns: minmax(0, 1fr); padding: 12px; } .ge-x { grid-area: 1 / 1; margin: -4px -4px 0 0; } .ge-a { grid-area: 1 / 1; } .ge-b { grid-area: 2 / 1; } .ge-w { grid-template-columns: 84px minmax(0, 1fr); padding-right: 40px; } .ge-w .face { width: 84px; height: 84px; } .ge-w .face svg { width: 84px; height: 84px; } }
 /* Ohne Maus gibt es keinen Kasten beim Überfahren: Die Wirkung der nächsten Stufe steht ganz da */
-@media (max-width: 999.98px) { .ge-n:not([hidden]) { display: block; } }
+@media (max-width: 520px) { .ge-n:not([hidden]) { display: block; } } @media (max-width: 999.98px) and (min-width: 520.02px) { .ge-s { height: 90px; } .ge-s .ge-i { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } }
 @media (max-width: 520px) { .ge-s { height: 78px; padding: 0 5px 5px; } .ge-s .ge-i { display: none; } .ge-s b { font-size: 12.5px; hyphens: auto; overflow-wrap: anywhere; } .ge-s .foto { inset: 14px 0 22px; } .ge-s .cost { left: 5px; top: 5px; } }
 
 /* ---------- PC und großes Tablet ---------- */
@@ -194,3 +194,28 @@
 @media (max-width: 999.98px), (max-height: 599.98px) { .blitz { width: 27px; height: 27px; } .blitz .ic { width: 18px; height: 18px; } }
 /* sehr schmal quer: die Gruppen rutschen neben den Schnellzugriff */
 @media (max-width: 799.98px) and (max-height: 599.98px) and (orientation: landscape) { .trupp { display: none; } .hud:not([data-low="units"]) .groups { order: 4; } .hud:not([data-low="units"]) .dock { flex-basis: 176px; } .umw { padding: 0; } .um { min-width: 44px; padding: 0 3px; gap: 3px; font-size: 14px; } .umw { padding: 0; } .um .ic { width: 17px; height: 17px; } .group { width: 44px; } }
+
+/* Generalspunkte: Reiter, Rang und Tafel */
+.ge-tabs { display: flex; gap: 6px; padding-right: 44px; } .ge-t { position: relative; min-height: 44px; padding: 0 18px; border-radius: 5px; background: #0d1117; color: var(--dim); font: 700 16px/1 var(--head); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); } .ge-t[aria-selected="true"] { background: linear-gradient(#3b4655, #262e39); color: var(--chalk); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2), inset 0 -3px 0 var(--brass); } .ge-t .badge { top: -6px; right: -4px; }
+.ge-f, .gp { display: grid; gap: 9px; align-content: start; } :is(.ge-f, .gp)[hidden] { display: none; }
+.gp-kopf { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 10px 14px; border-radius: 6px; background: #0d1117; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); }
+.gp-st { display: flex; gap: 2px; } .gp-st .ic { width: 20px; height: 20px; color: #39414d; } .gp-st .ic.an { color: var(--brass); filter: drop-shadow(0 0 5px rgba(240, 181, 73, .45)); }
+.gp-l { display: grid; gap: 7px; } .gp-l > div { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; } .gp-l b { font: 700 20px/1 var(--head); } .gp-l div span { font-size: 14px; color: var(--dim); }
+.gp-b { position: relative; display: block; height: 8px; border-radius: 4px; overflow: hidden; background: #242c37; } .gp-b .fill { position: absolute; inset: 0; transform-origin: 0 0; background: linear-gradient(90deg, #b9812c, var(--brass)); }
+.gp-f { display: grid; justify-items: center; gap: 2px; min-width: 74px; font-size: 13px; color: var(--dim); } .gp-n { font: 700 30px/1 var(--head); color: var(--mute); } .gp-n.an { color: var(--brass); }
+.gp-t { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 7px; }
+.gp-k { position: relative; display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 3px 10px; align-content: start; min-height: 86px; padding: 10px; text-align: left; border-radius: 6px; background: linear-gradient(#313b48, #1b212a); box-shadow: 0 0 0 1px #000, inset 0 0 0 1px rgba(255, 255, 255, .14); }
+.gp-z { grid-row: 1 / 4; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; background: #0d1117; box-shadow: inset 0 0 0 2px var(--mute); } .gp-z .ic { width: 27px; height: 27px; color: var(--own-lt); }
+.gp-k b { font: 700 16px/1.1 var(--head); padding-right: 4px; hyphens: auto; } .gp-k .ge-i { font-size: 13px; line-height: 1.25; } .gp-r { grid-column: 2; font-size: 12px; font-weight: 700; color: var(--brass); } .gp-r:empty { display: none; }
+.gp-s { grid-column: 2; display: flex; gap: 4px; margin-top: 3px; } .gp-s i { width: 20px; height: 5px; border-radius: 3px; background: #4a5462; } .gp-s i.an { background: var(--gruen); }
+.gp-k[data-lage="frei"] { box-shadow: 0 0 0 2px var(--brass), inset 0 0 0 1px rgba(255, 255, 255, .16); } .gp-k[data-lage="frei"] .gp-z { box-shadow: inset 0 0 0 2px var(--brass); } .gp-k[data-lage="da"] { box-shadow: 0 0 0 1.5px var(--gruen); } .gp-k[data-lage="da"] .gp-z { box-shadow: inset 0 0 0 2px var(--gruen); } .gp-k[data-lage="da"] .gp-r { color: var(--gruen); }
+.gp-k[data-lage="zu"] { background: linear-gradient(#23282f, #16191e); } .gp-k[data-lage="zu"] :is(b, .ge-i) { color: var(--dim); } .gp-k[data-lage="zu"] .gp-z .ic { color: var(--mute); }
+.general-b.punkte { box-shadow: inset 0 0 0 2px var(--brass); }
+@media (max-width: 639.98px) and (orientation: landscape) { .general-b.punkte { display: grid; } }
+@media (max-width: 699.98px) { .gp-kopf { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 9px 11px; } .gp-st { grid-column: 1; } .gp-l { grid-column: 1; } .gp-f { grid-area: 1 / 2 / 3 / 3; } .ge-t { flex: 1; padding: 0 8px; } .ge-tabs { padding-right: 0; } }
+@media (max-width: 460px) { .gp-t { grid-template-columns: minmax(0, 1fr); } .gp-k { min-height: 70px; } }
+/* Hochkant steht die Tafel vor den Fähigkeiten */
+@media (max-width: 699.98px) { .hud > .general .ge-a { display: contents; } .hud > .general .ge-w { grid-area: 1 / 1; } .hud > .general .ge-k { grid-area: 3 / 1; } }
+@media (max-width: 699.98px) { .ge-tabs { padding-right: 46px; scroll-margin-top: 12px; } }
+/* Kürzeste Handys: höchstens drei Reihen Baukarten, der Rest rollt, damit das Spielfeld bleibt */
+@media (max-width: 699.98px) and (max-height: 599.98px) and (orientation: portrait) { .sel.bld .cards { max-height: 200px; } }

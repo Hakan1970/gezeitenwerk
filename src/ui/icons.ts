@@ -1,4 +1,4 @@
-import type { Kind, PowerId, TechId } from '../shared/types';
+import type { Kind, PowerId, TechId, VorteilId } from '../shared/types';
 
 /** Eigene Zeichnungen, 32er Raster. .s = Linie, .l = leichter Ton, sonst Fläche. */
 const ART = {
@@ -92,6 +92,31 @@ const ART = {
   ton: '<path d="M3 11h6l8-7v24l-8-7H3z"/><path class="s" d="M21 11c3 3 3 7 0 10M25 7c5 5 5 13 0 18"/>',
   buch: '<path class="s" d="M16 7C12 4 7 4 3 5v21c4-1 9-1 13 2 4-3 9-3 13-2V5c-4-1-9-1-13 2zM16 7v20"/>',
   haus: '<path d="M16 3l13 10v3H3v-3z"/><path fill-rule="evenodd" d="M5 17h22v12h-8v-7h-6v7H5z"/>',
+  besatzung: '<path d="M10 9a6 6 0 0 1 12 0v3H10zM8 9h2v4H8zM22 9h2v4h-2z"/><path d="M8 18l4-3h8l4 3v12H8z"/><path class="l" d="M12 12h8v3h-8zM2 21h5v9H2zM25 21h5v9h-5z"/>',
+  kraehe: '<path d="M16 3l3 8 12 11-9-1-3 5-3-3-3 3-3-5-9 1L13 11z"/><path class="l" d="M15 9h2l1 6h-4z"/><path class="s l" d="M3 29h6M12 29h8M23 29h6"/>',
+  makler: '<path d="M8 8a4.500 4.500 0 0 1 9 0v3a4.500 4.500 0 0 1-9 0zM5 19l5-3h5l5 3v11H5z"/><path class="l" d="M22 17h9v13h-9z"/><path class="s" d="M26.500 17V7M22 6a6 6 0 0 1 9 0M24 9a3 3 0 0 1 5 0"/>',
+  kumpel: '<path d="M4 9a4.500 4.500 0 0 1 9 0h1v2H3V9zM18 9a4.500 4.500 0 0 1 9 0h1v2H17V9zM4 13h9v3H4zM18 13h9v3h-9zM2 19h13v11H2z"/><path class="l" d="M17 19h13v11H17z"/><path class="s" d="M15.500 30V6M10 5c4-3 8-3 12 0"/>',
+  krad: '<circle class="s" cx="6" cy="24" r="4.500"/><circle class="s" cx="20" cy="24" r="4.500"/><path d="M5 19l5-6h8l4 6-3 3H9z"/><path class="l" d="M21 16h8l2 4-2 6h-6z"/><path class="s" d="M10 13L7 9h4M22 14h9M17 8a2.500 2.500 0 1 0-4 0M12 12l3-3 4 4"/>',
+  schuetzin: '<path d="M7 14a5.500 5.500 0 0 1 11 0v3l-3 2H7z"/><path class="l" d="M4 11c-2 4-2 9 0 13l4-2V12z"/><path d="M2 29v-4l6-4h7l5 4v4z"/><path class="s" d="M15 20L31 14M25 17l-1 7M25 17l5 6"/><path d="M18 12l7-2 1 2.500-7 2zM23 1l1.300 2.700 3 .4-2.200 2.100.5 3L23 7.800l-2.600 1.400.5-3-2.200-2.100 3-.4z"/>',
+  sprengmeister: '<path d="M6 9a6 6 0 0 1 12 0h1v2H5V9zM7 13h10v4H7zM3 20l4-2h10l4 2v10H3z"/><path class="l" d="M22 17h8v13h-8z"/><path class="s" d="M26 17v-5c0-3 3-2 3-5M27 3h3"/>',
+  agentin: '<path d="M10 11c0-9 12-9 12 0v4a6 6 0 0 1-12 0z"/><path class="l" d="M7 9C8 0 24 0 25 9l1 10-4-2V9H10v8l-4 2z"/><path d="M6 30v-6l6-3h8l6 3v6z"/><path class="s" d="M27 23l4-3M27 27h4M5 23l-4-3M5 27H1"/>',
+  zoll: '<path d="M3 11h11v18H3zM1 8l7.500-5L16 8v2H1z"/><path class="l" d="M6 15h5v5H6z"/><path d="M17 20h3v9h-3z"/><path class="s" d="M18 21L31 13"/><path class="l" d="M22 24h8v5h-8z"/>',
+  tiefschacht: '<path class="s" d="M10 28L16 5l6 23M12 20h8M14 12h4"/><circle class="s" cx="16" cy="6" r="4"/><path d="M2 21h8v8H2z"/><path class="l" d="M22 21h8v8h-8z"/><path d="M13 24h6v5h-6z"/>',
+  kontor: '<path d="M3 13h16v16H3z"/><path class="l" d="M20 6h9v23h-9z"/><path d="M1 9h20v3H1z"/><path class="s" d="M24 6V2M7 25l4-4 3 2 4-5"/><path d="M22 10h5v2h-5zM22 15h5v2h-5zM22 20h5v2h-5z"/>',
+  // Generalspunkte: Fähigkeiten und Vorteile
+  absetzung: '<path class="l" d="M4 12a12 10 0 0 1 24 0l-4-2-4 2-4-2-4 2-4-2z"/><path class="s" d="M5 13l10 9M27 13l-10 9M16 12v9"/><path d="M13 20a3 3 0 0 1 6 0zM12 22h8v8h-8z"/>',
+  minensperre: '<path d="M16 9a7 7 0 1 1 0 14 7 7 0 0 1 0-14z"/><path class="s" d="M16 9V4M9.500 12.500L6 9M22.500 12.500L26 9M7 19l-4 2M25 19l4 2"/><path class="l" d="M2 26h28v3H2z"/>',
+  ausbruch: '<path class="l" d="M1 24l6-3 3-5 5 4 4-5 4 6 8 3v5H1z"/><path d="M12 13a4 4 0 0 1 8 0zM11 14h10l1 7H10z"/><path class="s" d="M22 18L28 5M23 5c4-1 6 0 8 3"/>',
+  grubengas: '<path class="l" d="M7 26a5 5 0 0 1 0-10 8 8 0 0 1 15-3 6 6 0 0 1 3 13z"/><path fill-rule="evenodd" d="M11 16a5 5 0 0 1 10 0v3l-2 1v3h-6v-3l-2-1zM13 15v2h2v-2zM17 15v2h2v-2z"/>',
+  tiefflug: '<path d="M27 3l-4 9 6 3-2 2-7-1-4 5 1 4-2 1-3-5-5-3 1-2 4 1 5-4-1-7 2-2 3 6z"/><path class="s" d="M3 21l3-3M5 29l6-7M14 29l3-4"/>',
+  kurzschluss: '<circle class="s l" cx="16" cy="16" r="13"/><path d="M18 3L8 18h6l-2 11 12-16h-7z"/>',
+  drill: '<path d="M4 25l12-8 12 8v4l-12-8-12 8z"/><path d="M4 17L16 9l12 8v4l-12-8-12 8z"/><path class="l" d="M4 9l12-8 12 8v4L16 5 4 13z"/>',
+  auge: '<path fill-rule="evenodd" d="M1 16C7 5 25 5 31 16 25 27 7 27 1 16zM16 9a7 7 0 1 0 0 14 7 7 0 0 0 0-14z"/><circle cx="16" cy="16" r="3.500"/>',
+  salven: '<path d="M4 3h5v8H4zM13.500 7h5v8h-5zM23 3h5v8h-5z"/><path class="l" d="M4 13h5l-2.500 5zM13.500 17h5L16 22zM23 13h5l-2.500 5z"/><path class="s" d="M2 29l4-4 5 3 5-4 5 4 5-3 4 4"/>',
+  praemie: '<path d="M16 3l3.600 7.500 8.200 1-6 5.700 1.500 8.200-7.300-4-7.300 4 1.500-8.200-6-5.700 8.200-1z"/><path class="l" d="M5 27h22v3H5z"/>',
+  dividende: '<path d="M3 24h6v5H3zM11 18h6v11h-6zM19 11h6v18h-6z"/><path class="s" d="M3 17L12 9l5 3L28 3M22 3h6v6"/>',
+  schild: '<path d="M16 2l12 4v9c0 8-5 12-12 15C9 27 4 23 4 15V6z"/><path class="l" d="M16 6v20c-5-3-8-6-8-11V9z"/>',
+  ruhm: '<path d="M16 2l4 9 10 1-7.500 6.500L25 28l-9-5-9 5 2.500-9.500L2 12l10-1z"/>',
   // Tageszeiten, Jahreszeiten und Wetter
   morgen: '<path d="M8 22a8 8 0 0 1 16 0z"/><path class="s" d="M2 27h28M16 9V3M6.500 13.500L3 10M25.500 13.500L29 10M13 6l3-3 3 3"/>',
   mittag: '<circle cx="16" cy="16" r="6.500"/><path class="s" d="M16 2v3M16 27v3M2 16h3M27 16h3M6 6l2 2M24 24l2 2M26 6l-2 2M8 24l-2 2"/>',
@@ -130,14 +155,22 @@ const _kinds: Record<Kind, IconName> = {
   hubplatz: 'hubplatz', geschuetz: 'geschuetz', schmiede: 'schmiede',
   bunker: 'bunker', minen: 'minen', stollen: 'stollen', mast: 'mast',
   blockwerk: 'blockwerk', grubenkopf: 'grubenkopf', schwarmhof: 'schwarmhof', haus: 'haus',
+  besatzung: 'besatzung', kraehe: 'kraehe', makler: 'makler', kumpel: 'kumpel', krad: 'krad', schuetzin: 'schuetzin', sprengmeister: 'sprengmeister', agentin: 'agentin', zoll: 'zoll', tiefschacht: 'tiefschacht', kontor: 'kontor',
 };
 export const kindIcon = (k: Kind): IconName => _kinds[k];
 const _powers: Record<PowerId, IconName> = {
   aufklaerung: 'aufklaerung', versorgung: 'versorgung', trommelfeuer: 'trommelfeuer', bergung: 'bergung', konvoi: 'konvoi', funkstoerung: 'funkstoerung',
   steinschlag: 'steinschlag', grubenbruch: 'grubenbruch', frachtschwarm: 'frachtschwarm',
+  absetzung: 'absetzung', minensperre: 'minensperre', ausbruch: 'ausbruch', grubengas: 'grubengas', tiefflug: 'tiefflug', kurzschluss: 'kurzschluss',
 };
 const _techs: Record<TechId, IconName> = { trupps: 'schuetzen', fahrzeuge: 'panzer', gebaeude: 'turm', versorgung: 'salz', spezial: 'ziel' };
 export const techIcon = (t: TechId): IconName => _techs[t];
+const _vorteile: Record<VorteilId, IconName> = {
+  gebirgsdrill: 'drill', spaehkette: 'auge', salve: 'salven', absetzung: 'absetzung', minensperre: 'minensperre', richtmeister: 'haubitze', meisterbrief: 'drill', schrottpraemie: 'praemie', flickzeug: 'versorgung',
+  ausbruch: 'ausbruch', grubengas: 'grubengas', hochofen: 'schmiede', vielflieger: 'jet', dividende: 'dividende', tiefflug: 'tiefflug', grossauftrag: 'konvoi', kurzschluss: 'kurzschluss',
+  eisernewacht: 'schild', rotorstaffel: 'heli', schussfolge: 'salven', doppelplatten: 'panzer', altestollen: 'stollen', zweitesleben: 'bergung', expressfracht: 'frachter', handgeld: 'soeldner', totenstille: 'funkstoerung',
+};
+export const vorteilIcon = (v: VorteilId): IconName => _vorteile[v];
 export const powerIcon = (p: PowerId): IconName => _powers[p];
 
 export function icon(name: IconName, cls = ''): SVGSVGElement {
