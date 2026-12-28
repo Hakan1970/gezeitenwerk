@@ -4,10 +4,10 @@ import { heightAt } from '../shared/terrain';
 import type { GameMap, GameState } from '../shared/types';
 import type { Effects } from './fx';
 import { Geo, box, rng, type Mat } from './geo';
-import { propMaterial, type Shared } from './materials';
+import { fl, hausMaterial } from './hausmaterial';
+import type { Shared } from './materials';
 
-const m = (c: string): Mat => ({ c, flat: true, metal: 0 });
-const STEIN = [m('#a08d78'), m('#94826e'), m('#aa9780')], KERN = m('#5d5043'), KANTE = m('#7f6f5e'), BOGEN = [m('#b5a28a'), m('#8b7965')], RUSS = m('#2a2420');
+const STEIN = [fl('#a08d78', 'quader'), fl('#94826e', 'quader'), fl('#aa9780', 'quader')], KERN = fl('#5d5043', 'stein'), KANTE = fl('#8a7a68', 'putz'), BOGEN = [fl('#b5a28a', 'putz'), fl('#8b7965', 'putz')], RUSS = fl('#2a2420', 'kohle');
 /** halbe Breite der Fahrbahn, Dicke der Stirnmauern, Pfeilerdicke entlang des Gleises, Mauerwerk über dem Scheitel */
 const HB = 1.75, WAND = 0.45, PFEILER = 0.95, SCHEITEL = 0.8;
 
@@ -79,7 +79,7 @@ function baue(map: GameMap, stufe: number): Bau {
     g.add(box(HB * 2 + 0.7, 3.4, 1.9, 0.05), STEIN[1]!, o.x, y - 1.75, o.z, 0, o.heading, 0);
     for (const k of [-1, 1]) { const x = o.x + c * k * (HB + 0.05), z = o.z - s * k * (HB + 0.05); g.add(box(0.75, 1.7, 1.1, 0.04), STEIN[0]!, x, y + 0.35, z, 0, o.heading, 0); g.add(box(0.95, 0.2, 1.3, 0.04), KANTE, x, y + 1.28, z, 0, o.heading, 0); }
   }
-  const geo = g.build(0); geo.deleteAttribute('aMask');
+  const geo = g.build(0);
   return { geo, brand };
 }
 
@@ -89,7 +89,7 @@ export class Viadukt {
   private readonly mat: THREE.Material | null = null;
   private readonly bauten: (Bau & { mesh: THREE.Mesh })[] = [];
   private stufe = -1; private rauch = 0;
-  constructor(private readonly map: GameMap, sh: Shared, private readonly fx: Effects) { if (map.viadukt) { this.mat = propMaterial(sh, false); this.zeige(0); } }
+  constructor(private readonly map: GameMap, sh: Shared, private readonly fx: Effects) { if (map.viadukt) { this.mat = hausMaterial(sh, 'fest'); this.zeige(0); } }
 
   private zeige(n: number): void {
     if (n === this.stufe) return;

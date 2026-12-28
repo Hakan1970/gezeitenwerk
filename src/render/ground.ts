@@ -4,6 +4,7 @@ import type { GameMap, Jahreszeit, MapKind, SaltNode } from '../shared/types';
 import { ausfahrten, buildBahn, einschnitt, gleisAbstand, schienenAbstand, type Ausfahrt } from './bahn';
 import { rng } from './geo';
 import { bodenShader } from './bodenfarben';
+import { hausMaterial } from './hausmaterial';
 import { NEU, angleichen, baueDeko, baueWasser, dekoMaterial, mitSchnee, wegeTextur, type Deko } from './landschaft';
 import { patch, upload, type Shared } from './materials';
 import { buildProps } from './models';
@@ -140,7 +141,7 @@ export class Ground {
     if (wasser) { this.group.add(wasser); this.trash.push(wasser.geometry, wasser.material as THREE.Material); }
     // ein Netz, aber Schatten werfen nur Masten, Signale und Wagen, nicht Gleis und Drähte
     if (bahn.geo.getAttribute('position').count) {
-    const m = new THREE.Mesh(bahn.geo, still); m.receiveShadow = m.castShadow = true; m.matrixAutoUpdate = false; this.group.add(m);
+    const m = new THREE.Mesh(bahn.geo, hausMaterial(sh, 'fest')); this.trash.push(m.material as THREE.Material); m.receiveShadow = m.castShadow = true; m.matrixAutoUpdate = false; this.group.add(m);
     m.onBeforeShadow = () => bahn.geo.setDrawRange(0, bahn.schatten); m.onAfterShadow = () => bahn.geo.setDrawRange(0, Infinity);
     }
     this.trash.push(bahn.geo);

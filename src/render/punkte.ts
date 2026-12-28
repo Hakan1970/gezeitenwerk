@@ -94,7 +94,7 @@ export class Punkte {
   private readonly weiss = new Map<number, Wissen>();
 
   constructor(private readonly map: GameMap, sh: Shared, state: GameState, private readonly army: Army, private readonly dec: Decals, private readonly fx: Effects) {
-    this.mat = hausMaterial(sh, true);
+    this.mat = hausMaterial(sh, 'instanz');
     const alle = state.points.length ? state.points : map.points; if (!alle.length) return;
     for (const { art } of alle) if (!this.bau.has(art)) {
       const a = ANLAGE[art](), n = alle.length, e = { a, fest: new Batch(a.fest.build(0.3), this.mat, n), teil: new Batch(a.teil.build(0), this.mat, n) };

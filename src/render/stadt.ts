@@ -78,7 +78,7 @@ export class Stadt {
     g.setAttribute('aMask', new THREE.BufferAttribute(mask, 4, true)); g.setAttribute('aRuss', new THREE.BufferAttribute(this.russ, 4, true).setUsage(THREE.DynamicDrawUsage));
     for (let i = 3; i < col.length; i += 4) col[i] = 255;
     g.setIndex(new THREE.BufferAttribute(this.idx, 1).setUsage(THREE.DynamicDrawUsage)); g.setDrawRange(0, 0);
-    const mat = hausMaterial(sh, false), inst = hausMaterial(sh, true), sm = scheinMaterial(sh); this.mats = [mat, inst, sm];
+    const mat = hausMaterial(sh, 'haus'), inst = hausMaterial(sh, 'instanz'), sm = scheinMaterial(sh); this.mats = [mat, inst, sm];
     this.netz = new THREE.Mesh(g, mat); this.netz.frustumCulled = false; this.netz.castShadow = this.netz.receiveShadow = true; this.netz.matrixAutoUpdate = false;
     this.besetzt = [new Batch(fahne(2.7, 1.7, 1.05).build(0), inst, this.platz.length), new Batch(stellung().build(0.3), inst, this.platz.length)];
     this.schein = new THREE.Mesh(this.kegel(map, licht), sm); this.schein.frustumCulled = false; this.schein.matrixAutoUpdate = false; this.schein.renderOrder = 2; this.schein.visible = false;

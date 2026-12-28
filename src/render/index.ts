@@ -3,6 +3,7 @@ import { MAX_ZOOM, MIN_ZOOM, TICK, UNITS, isUnitKind, liftOf, schneeAuf } from '
 import { heightAt, tileIndex } from '../shared/terrain';
 import { START, STUFEN, Takt, auto } from './takt';
 import type { CameraState, GameEvent, GameState, Kind, Quality, Renderer, Umwelt, Vec2 } from '../shared/types';
+import { Baustoffe, baustoffUniformen } from './baustoff';
 import { Modelle } from './modelle';
 import { Army } from './army';
 import { Bars, Decals, Effects, SHAPE } from './fx';
@@ -37,6 +38,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
 
   const noise = noiseTexture(), fow = new Fow(map.n);
   const sh: Shared = {
+    ...baustoffUniformen(),
     uFow: { value: fow.tex }, uNoise: { value: noise }, uSize: { value: map.size }, uTime: { value: 0 }, uSun: { value: SUN }, uHaze: { value: HAZE }, uFern: { value: new THREE.Color() }, uFenster: { value: 0 }, uSchnee: { value: schneeAuf(state.map.kind, state.umwelt.jahreszeit) },
     uDunst: { value: new THREE.Vector4() }, uZug: { value: new THREE.Vector4(0, 0, 1, 0) }, uGlanz: { value: 1 }, uKorn: { value: 1 }, uNacht: { value: 0 }, uLicht: { value: null }, uLichtRaum: { value: new THREE.Vector4() },
   };
@@ -46,6 +48,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   scene.add(sky, sun, sun.target);
   const fill = new THREE.DirectionalLight(0x9db8e8, 0.65); fill.position.set(0.5, 0.6, 1); scene.add(fill);
 
+  const baustoffe = new Baustoffe(sh, coarse);
   const mat = machineMaterial(sh), soldat = machineMaterial(sh, true), ground = new Ground(map, sh, state.salts.values(), state.umwelt.jahreszeit, coarse), dec = new Decals(sh, map), bars = new Bars(), fx = new Effects(sh, map, dec);
   const army = new Army(mat, soldat, new Modelle(sh, coarse), state.factions, dec, bars, fx, ground);
   const feld = new Lichtfeld(sh, coarse);
@@ -53,7 +56,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
   fx.druck = (x, z, s) => army.stoss(x, z, s);
   const hart = (k?: Kind): boolean => !!k && !trupp(k);
   const stadt = new Stadt(map, sh, state), punkte = new Punkte(map, sh, state, army, dec, fx), wetter = new Wetter(sh, map.kind, fx.mesh.material as THREE.ShaderMaterial);
-  const zuege = new Zuege(mat, sh, dec, fx, map);
+  const zuege = new Zuege(sh, dec, fx, map);
   const viadukt = new Viadukt(map, sh, fx), eis = new Eis(map, sh, dec, fx);
   scene.add(viadukt.group, eis.group, zuege.group, stadt.group, punkte.group, ground.group, army.group, dec.mesh, fx.mesh, wetter.mesh, bars.mesh);
 
@@ -337,13 +340,13 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       V.applyMatrix4(cam3.projectionMatrix);
       return { x: left + (V.x * 0.5 + 0.5) * cssW, y: top + (0.5 - V.y * 0.5) * cssH, visible: front && Math.abs(V.x) <= 1.05 && Math.abs(V.y) <= 1.05 };
     },
-    stats: () => ({ calls: gl.info.render.calls, triangles: gl.info.render.triangles, quality, stufe, fps: takt.fps, laedt: army.offen }),
+    stats: () => ({ calls: gl.info.render.calls, triangles: gl.info.render.triangles, quality, stufe, fps: takt.fps, laedt: army.offen + +baustoffe.laedt }),
 
     dispose() {
       if (disposed) return;
       disposed = true;
       canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onBack);
-      feld.dispose(); viadukt.dispose(); eis.dispose(); zuege.dispose(); stadt.dispose(); punkte.dispose(); wetter.dispose(); army.dispose(); ground.dispose(); dec.dispose(); bars.dispose(); fx.dispose(); mat.dispose(); soldat.dispose(); noise.dispose(); fow.tex.dispose();
+      feld.dispose(); baustoffe.dispose(); viadukt.dispose(); eis.dispose(); zuege.dispose(); stadt.dispose(); punkte.dispose(); wetter.dispose(); army.dispose(); ground.dispose(); dec.dispose(); bars.dispose(); fx.dispose(); mat.dispose(); soldat.dispose(); noise.dispose(); fow.tex.dispose();
       sun.shadow.dispose(); sun.dispose(); scene.clear(); gl.dispose(); gl.forceContextLoss();
     },
   };

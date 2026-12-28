@@ -27,6 +27,9 @@ export interface Shared {
   uNoise: { value: THREE.Texture };
   uSize: { value: number };
   uTime: { value: number };
+  /** Baustoffe (baustoff.ts): Farbe und Form, eine Lage je Stoff */
+  uBauF: { value: THREE.DataArrayTexture };
+  uBauN: { value: THREE.DataArrayTexture };
   uSun: { value: THREE.Vector3 };
   uHaze: { value: THREE.Color };
   /** Dunst in der Ferne und Helligkeit der Fenster */
