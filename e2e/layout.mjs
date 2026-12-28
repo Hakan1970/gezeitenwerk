@@ -181,7 +181,8 @@ for (const [fmt, opts] of formats) {
     // Der Boden ist uneben: die Bildzeile suchen, die wirklich auf die Baustelle fällt
     const sp = await page.evaluate((id) => { const { game, renderer } = window.__gw, e = game.state.entities.get(id), p = renderer.worldToScreen(e.x, 1, e.z); let best = 1e9, y = p.y; for (let d = -90; d < 60; d += 2) { const g = renderer.screenToGround(p.x, p.y + d), f = g ? Math.hypot(g.x - e.x, g.z - e.z) : 1e9; if (f < best) { best = f; y = p.y + d; } } return { x: p.x, y: y - 6 }; }, site);
     await (finger ? page.touchscreen.tap(sp.x, sp.y) : page.mouse.click(sp.x, sp.y, { button: 'right' }));
-    await page.waitForTimeout(300);
+    // der Befehl greift mit dem nächsten Spielschritt, auf langsamen Rechnern dauert das
+    await page.waitForFunction((id) => [...window.__gw.game.state.entities.values()].some((e) => e.kind === 'bauwagen' && e.targetId === id && e.state === 'build'), site, { timeout: 3000 }).catch(() => {});
     if (!(await page.evaluate((id) => [...window.__gw.game.state.entities.values()].some((e) => e.kind === 'bauwagen' && e.targetId === id && e.state === 'build'), site))) { failed++; console.log(`FEHLT ${fmt} Befehl auf die Baustelle baut nicht weiter`, await page.evaluate(([id, p]) => { const { game, ui } = window.__gw, e = game.state.entities.get(id); return JSON.stringify({ p, oben: document.elementFromPoint(p.x, p.y)?.className || document.elementFromPoint(p.x, p.y)?.id, wahl: [...ui.view.selected].map((i) => game.state.entities.get(i)?.kind), bau: [e.x, e.z, e.progress], wagen: [...game.state.entities.values()].filter((x) => x.side === 0 && x.kind === 'bauwagen').map((x) => [x.x, x.z, x.state, x.targetId]) }); }, [site, sp])); await page.screenshot({ path: `${dir}/${fmt}-FEHLT-weiterbauen.png` }); }
     await press('.sel .mini');
 
