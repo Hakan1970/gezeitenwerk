@@ -241,7 +241,7 @@ function begin(r: GameRoute, game: Game, veil: HTMLElement): void {
     ui.update(dt);
     sichern(events);
     renderer.render(game.state, ui.view, Math.min(acc / TICK, 1), dt);
-    if (++frames >= 2 && (renderer.fertig() || frames > 600)) veil.remove(); // die Landschaft lädt noch nach
+    if (++frames >= 2 && (renderer.fertig() || frames > 600)) veil.remove(); // Landschaft und Modelle laden noch nach
     if (since >= AUTOSAVE) auto();
     // Eine entschiedene Partie soll niemand fortsetzen
     if (!over && game.state.winner !== null) { over = true; if (sameMatch()) clearSlot('auto'); if (game.state.winner === 0 && opts.mission) clearCheckpoints(opts.mission); }

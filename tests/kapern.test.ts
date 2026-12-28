@@ -27,6 +27,13 @@ describe('Fahrzeuge übernehmen', () => {
     expect(w.command(0, { type: 'move', ids: [p.id], to: { x: 100, z: 80 } }).ok).toBe(true);
     expect(w.command(1, { type: 'move', ids: [p.id], to: { x: 100, z: 80 } }).ok).toBe(false);
   });
+  it('behält die Bauart seines Volks, auch noch als Wrack', () => {
+    const w = flat(), p = wund(w.addUnit('panzer', 1, 70, 80)), u = w.addUnit('pioniere', 0, 66, 80), fremd = w.state.factions[1];
+    p.weapon = undefined; nimm(w, u, p); run(w, 6);
+    expect([p.side, p.volk, p.tracht]).toEqual([0, fremd, null]);
+    w.kill(p, 1);
+    expect([...w.state.wrecks.values()].map((k) => [k.side, k.volk])).toEqual([[0, fremd]]);
+  });
   it('der Elitetrupp ist doppelt so schnell', () => {
     const zeit = (kind: UnitKind): number => {
       const w = flat(), p = wund(w.addUnit('laster', 1, 70, 80)), u = w.addUnit(kind, 0, 67.2, 80); let t = 0;

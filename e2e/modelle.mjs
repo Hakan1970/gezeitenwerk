@@ -25,7 +25,7 @@ for (const volk of VOLK) for (const lage of LAGE.length ? LAGE : ['ruhe']) {
     const { game: g, renderer: r } = window.__gw, s = g.state; for (const id of [...s.entities.keys()]) s.entities.delete(id); s.wrecks.clear(); s.fog.fill(2);
     const cx = s.map.size / 2, cz = s.map.size / 2; let i = 0;
     const feind = g.addUnit('panzer', 1, cx, cz - 60); feind.x = cx; feind.z = cz - 60;
-    if (lage === 'wrack') { ein.filter((k) => !['schuetzen', 'scharf', 'brand', 'elite', 'soeldner', 'raketen', 'pioniere', 'sanitaeter', 'sturm', 'saboteure'].includes(k)).forEach((k, n) => { const id = 9000 + n * 3; s.factions[0] = volk; s.wrecks.set(id, { id, kind: k, side: 0, x: cx - 24 + (n % 6) * 9, z: cz - 4 + Math.floor(n / 6) * 9, heading: 0.5, salt: 1, until: s.time + 60 }); }); }
+    if (lage === 'wrack') { ein.filter((k) => !['schuetzen', 'scharf', 'brand', 'elite', 'soeldner', 'raketen', 'pioniere', 'sanitaeter', 'sturm', 'saboteure'].includes(k)).forEach((k, n) => { const id = 9000 + n * 3; s.factions[0] = volk; s.wrecks.set(id, { id, kind: k, side: 0, volk, x: cx - 24 + (n % 6) * 9, z: cz - 4 + Math.floor(n / 6) * 9, heading: 0.5, salt: 1, until: s.time + 60 }); }); }
     else if (lage !== 'bau') for (const k of ein) {
       const e = g.addUnit(k, 0, cx, cz); e.tracht = volk; e.x = cx - 22 + (i % 7) * 7.4; e.z = cz + 4 + Math.floor(i / 7) * 7; e.px = e.x; e.pz = e.z; e.heading = e.pheading = 0.5; e.aim = 0.5; i++;
       if (['heli', 'abfang', 'frachter', 'jet', 'raketer', 'drohne', 'transport', 'kundschafter'].includes(k)) e.alt = lage === 'ruhe' ? 0 : 1;

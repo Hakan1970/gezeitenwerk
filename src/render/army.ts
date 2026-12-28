@@ -36,7 +36,7 @@ const TOP: Record<Kind, number> = { blockwerk: 7.4, grubenkopf: 10.4, schwarmhof
 const GROB = 0.05;
 /** Bauteile, die auch neben einem geladenen Modell gezeichnet werden: Zeichen, Baustelle, Fracht, bewegtes Beiwerk der Superwaffen */
 const BLEIBT: ReadonlySet<PartName> = new Set<PartName>(['abzeichen', 'geruest', 'kiste', 'schirm', 'gluefter', 'plane', 'geldkiste', 'foerderturm', 'seilrad', 'brocken', 'frachtdrohne', 'mine']);
-/** Haltung eines Soldaten aus geladenen Modellen, der gerade fällt: Teilnummer ab hier */
+/** Haltung eines Soldaten aus geladenen Modellen, der gerade fällt: Teilnummer ab hier, je Volk alle NEUE */
 const NEU = 100;
 const NEUE: readonly UnitKind[] = ['schuetzen', 'scharf', 'soeldner', 'brand', 'elite', 'raketen', 'pioniere', 'sanitaeter', 'sturm', 'saboteure'];
 const VOELKER: readonly FactionId[] = ['halmark', 'varnholt', 'thalvor'];
@@ -101,6 +101,8 @@ interface Vis {
   fa: number; fav: number; fb: number; fbv: number; spur: number;
   /** Farbe und Bauart, siehe Army.art */
   farb: number;
+  /** Volk, nach dessen Bauart es aussieht; ein übernommener Panzer behält sie, obwohl er die Farbe wechselt */
+  bau: FactionId;
   /** geladene Modelle: Einschlag der Räder, letzter Stand von turn, Ausfahren von Arm, Stütze oder Tor 0..1, Laufzeit der Bewegungen */
   lenk: number; turnAlt: number; aus: number; lauf: number;
 }
@@ -157,18 +159,26 @@ export class Army {
   /** Volk je Eintrag in farbe und tints: erst die zwei Seiten, dann alle Völker für Einheiten mit fremder Tracht */
   private readonly volk: readonly FactionId[];
   private art(e: Entity): number { return e.tracht ? 2 + VOELKER.indexOf(e.tracht) : e.look ?? e.side; }
+  private bauart(e: Entity): FactionId { return e.tracht ?? (e.look !== null ? this.volk[e.look]! : e.volk ?? this.volk[e.side]!); }
   /** Farbe eines eben gestorbenen Objekts, sonst die seiner Seite */
   farbVon(id: number, side: number): number { return this.vis.get(id)?.farb ?? side; }
 
   /** Modelle, die noch laden: solange stehen dort Baukastenteile */
   get offen(): number { return this.modelle.offen; }
+  private zuerst: [FactionId, Kind][] = [];
+  /** Lädt zuerst, was beim Start im Bild steht, danach, was die eigene und die andere Seite meist früh brauchen */
+  anfang(state: GameState): void {
+    for (const e of state.entities.values()) if (e.side === ich) { const v = this.bauart(e); this.modelle.holen(v, e.kind); this.zuerst.push([v, e.kind]); }
+    for (const f of [state.factions[ich], state.factions[gegner]]) for (const k of ['kommando', 'bauwagen', 'laster', 'kraftwerk', 'salzwerk', 'kaserne', 'schuetzen', 'panzer'] as const) this.modelle.holen(f, k);
+  }
+  /** false, solange eigene Einheiten und Gebäude vom Start noch laden */
+  get bereit(): boolean { return this.zuerst.every(([v, k]) => !this.modelle.laedt(v, k)); }
   constructor(mat: THREE.Material, soldat: THREE.Material, private readonly modelle: Modelle, seiten: readonly FactionId[], private readonly dec: Decals, private readonly bars: Bars, private readonly fx: Effects, private readonly ground: Ground) {
     const volk = (this.volk = [...seiten, ...VOELKER]);
     this.farbe = volk.map((f) => { const k = new THREE.Color(FACTIONS[f].color); return [k.r, k.g, k.b]; });
     // Varnholts Rot wird am Modell tiefer, sonst verschwimmt es mit dem Sand
     this.tints = this.farbe.map((c, i) => { const v = volk[i]!, d = v === 'varnholt'; return [Math.min(c[0]!, 0.98) + VOLK[v], c[1]! * (d ? 0.42 : 1), c[2]! * (d ? 0.4 : 1)]; });
     this.group.add(modelle.group);
-    for (const f of seiten) for (const k of ['kommando', 'bauwagen', 'laster', 'kraftwerk', 'salzwerk', 'kaserne', 'schuetzen', 'panzer'] as const) modelle.holen(f, k); // steht meist früh im Bild
     const geos = buildParts();
     for (const k of Object.keys(geos) as PartName[]) {
       const s = SOLDATEN.includes(k);
@@ -217,7 +227,7 @@ export class Army {
     let v = this.vis.get(e.id);
     if (!v) {
       v = { phase: (e.id * 0.37) % 1, speed: 0, recoil: 0, aim: e.aim, nx: 0, nz: 0, y: NaN, stamp: 0, spin: (e.id * 1.7) % 6.28, turn: 0, lh: e.heading, smoke: 0, step: 0, cargo: e.cargo, born: false,
-        men: -1, face: e.heading, kneel: 0, up: 0, gun: 0, x: e.x, z: e.z, nick: 0, open: 0, prog: -1, busy: 0, work: 0, fa: 0, fav: 0, fb: 0, fbv: 0, spur: 0, farb: this.art(e), lenk: 0, turnAlt: 0, aus: 0, lauf: e.id * 1.3 };
+        men: -1, face: e.heading, kneel: 0, up: 0, gun: 0, x: e.x, z: e.z, nick: 0, open: 0, prog: -1, busy: 0, work: 0, fa: 0, fav: 0, fb: 0, fbv: 0, spur: 0, farb: this.art(e), bau: this.bauart(e), lenk: 0, turnAlt: 0, aus: 0, lauf: e.id * 1.3 };
       this.vis.set(e.id, v);
       if (e.isBuilding) this.ground.clear(e.x, e.z, DIM[e.kind as BuildingKind].w * 0.62);
     }
@@ -251,7 +261,7 @@ export class Army {
     else if (w) { const g = w.gun, p = kind === 'haubitze' ? 0.5 : kind === 'belagerer' ? 0.62 : g[4]; fwd = w.tz + g[1] + g[3] * Math.cos(p); up = w.ty + g[0] + g[3] * Math.sin(p); }
     else if (kind === 'spaeher') { fwd = 0.95; up = 1.68; } else if (kind === 'jaeger') { fwd = 4.1; up = 1.25; }
     else if (kind === 'moerser') { fwd = -0.15; up = 2.75; } else if (kind === 'geleit') { fwd = 2.0; up = 2.05; }
-    const m = v ? this.modelle.holen(this.volk[v.farb]!, kind) : null;
+    const m = v ? this.modelle.holen(v.bau, kind) : null;
     if (v && m && m.k.mund.length) {
       if (kind === 'bastion') v.gun = (v.gun + 1) % m.k.mund.length;
       const fest = kind === 'belagerer' || kind === 'werfer', p = m.mund(v.gun, fest ? 0 : Math.atan2(dx, dz) - v.lh, kind === 'flak' || kind === 'flakburg' || kind === 'haubitze' ? v.up : 0.02);
@@ -291,7 +301,7 @@ export class Army {
   }
   private drop(v: Vis, t: Trupp, i: number, side: number, kind: UnitKind): void {
     const p = t.platz[i]!, c = Math.cos(v.face), s = Math.sin(v.face);
-    this.fall(v.x + p[0] * c + p[1] * s, v.y, v.z + p[1] * c - p[0] * s, v.face + (Math.random() - 0.5), side, this.modelle.holen(this.volk[side]!, kind) ? NEU + NEUE.indexOf(kind) : SOLDATEN.indexOf(t.wer[i]!));
+    this.fall(v.x + p[0] * c + p[1] * s, v.y, v.z + p[1] * c - p[0] * s, v.face + (Math.random() - 0.5), side, this.modelle.holen(v.bau, kind) ? NEU + NEUE.indexOf(kind) + NEUE.length * VOELKER.indexOf(v.bau) : SOLDATEN.indexOf(t.wer[i]!));
   }
   private drawFallen(dt: number, map: GameState['map']): void {
     const f = this.fallen;
@@ -301,7 +311,7 @@ export class Army {
       const k = clamp(age / 0.5, 0, 1), y = heightAt(map, f[o]!, f[o + 2]!) + 0.12 * k;
       E.makeTranslation(f[o]!, y, f[o + 2]!);
       if (f[o + 5]! >= NEU) {
-        const m = this.modelle.holen(this.volk[f[o + 4]!]!, NEUE[f[o + 5]! - NEU]!); if (!m) continue;
+        const nr = f[o + 5]! - NEU, m = this.modelle.holen(VOELKER[Math.floor(nr / NEUE.length)]!, NEUE[nr % NEUE.length]!); if (!m) continue;
         m.h.zeile = m.zeile('death', age / Math.min(m.dauer('death'), 1.6));
         m.push(this.feinheit > GROB, L.compose(P.set(f[o]!, heightAt(map, f[o]!, f[o + 2]!), f[o + 2]!), Q.setFromAxisAngle(UP, f[o + 3]!), S.setScalar(this.mann)), this.tints[f[o + 4]!]!, clamp((2.4 - age) / 0.9, 0, 0.998)); continue;
       }
@@ -326,14 +336,14 @@ export class Army {
       if (e.side === gegner && (e.hidden || (e.isBuilding ? fog < 1 : fog !== 2))) { v.men = -1; continue; }
       const w = e.isBuilding ? 9 : 3;
       if (x < vx0 - w || x > vx1 + w || z < vz0 - w || z > vz1 + w) { v.men = -1; continue; }
-      const farb = (v.farb = this.art(e)), freund = e.look ?? e.side, tint = this.tints[farb]!, lack = e.jammed || (e.side === ich ? lack0 : lack1);
+      const farb = (v.farb = this.art(e)), bau = (v.bau = this.bauart(e)), freund = e.look ?? e.side, tint = this.tints[farb]!, lack = e.jammed || (e.side === ich ? lack0 : lack1);
       const sel = !szene && view.selected.has(e.id), hov = !szene && view.hoverId === e.id, frac = Math.max(e.hp / e.maxHp, 0), live = fog === 2 || e.side === ich;
       // Ohne eigene Wahl stehen Gebäude zum Betrachter: Tore und Turbinen bleiben lesbar. Gedreht wird in Viertelschritten, passend zum Raster
       const heading = e.isBuilding ? dirAngle(e.dir) : e.pheading + wrap(e.heading - e.pheading) * alpha;
       v.aim += wrap(e.aim - v.aim) * Math.min(dt * 9, 1);
       const gy = heightAt(map, x, z);
       let y = gy;
-      this.modell = this.modelle.holen(this.volk[farb]!, e.kind);
+      this.modell = this.modelle.holen(bau, e.kind);
       if (e.isBuilding) { y = this.building(e, v, x, z, gy, heading, tint, lack, dt, time, live); if (e.kind === 'stollen' && state.mission?.grube) this.schacht(state.mission.grube, e, v, x, gy, z, heading, tint, dt, time); }
       else y = this.unit(e, v, x, z, gy, heading, this.mitLicht(tint, lichtVon(e, state, this.bedarf)), dt, time, state);
       if (this.modell) {
@@ -437,7 +447,7 @@ export class Army {
   private readonly lampe: [number, number, number] = [0, 0, 0];
   /** Scheinwerfer eines Fahrzeugs: seitlicher Abstand, Höhe über dem Boden, Abstand nach vorn */
   lampen(e: Entity): readonly [number, number, number] {
-    const v = this.vis.get(e.id), m = v ? this.modelle.holen(this.volk[v.farb]!, e.kind) : null;
+    const v = this.vis.get(e.id), m = v ? this.modelle.holen(v.bau, e.kind) : null;
     if (m?.lampen) return m.lampen;
     const l = this.lampe; l[0] = e.radius * 0.45; l[1] = 0.75; l[2] = m ? m.k.mass[2] * 0.46 : e.radius; return l;
   }
@@ -490,7 +500,7 @@ export class Army {
     // Auspuff: kräftiger Qualm beim Anfahren, sonst nur ab und zu ein Hauch
     if (kind !== 'spaeher' && Math.random() < dt * (v.speed - was > dt * 2 ? 16 : moving ? 1.6 : 0.5)) this.fx.part(x - fx * r + rx * r * 0.45, y + 1.15, z - fz * r + rz * r * 0.45, -fx * 0.8, 1.3, -fz * 0.8, 1.1, 0.13, 0.55, 0.16, 0.15, 0.15, 0.34, 0, 0);
     const jig = Math.sin(time * 31 + e.id) * (moving ? 0.012 : 0.004);
-    const extra = ANBAU[kind], volk = this.volk[v.farb];
+    const extra = ANBAU[kind], volk = v.bau;
     if (extra && volk !== 'halmark') this.put(volk === 'thalvor' ? 'verkleidung' : 'panzerung', tint, 1, 0, extra[2] + jig, 0, nk, 0, v.fb, extra[0], 1, extra[1]);
 
     if (extra && e.tier) {
@@ -547,7 +557,7 @@ export class Army {
       // je Trupp zwei Mann: sie knien Rücken an Rücken an den Bordwänden, im Gefecht drehen sie sich zum Ziel
       const n = Math.min(e.aboard * 2, 8), feuert = e.targetId !== null || v.recoil > 0; v.up += ((feuert ? 1 : 0) - v.up) * Math.min(dt * 6, 1);
       const leute = tint[2]! < 1 ? tint : [tint[0]!, tint[1]!, tint[2]! % 2]; // ohne das Licht des Wagens, siehe mitLicht
-      for (let i = 0; i < n && (!this.modell || this.volk[v.farb] === 'varnholt'); i++) { // die Modelle der anderen Völker haben ein festes Dach
+      for (let i = 0; i < n && (!this.modell || v.bau === 'varnholt'); i++) { // die Modelle der anderen Völker haben ein festes Dach
         const s = i % 2 ? 1 : -1, own = Math.sin(e.id * 7.3 + i * 2.1), ruhe = s * 1.45 + own * 0.25, yaw = ruhe + wrap(aim - ruhe) * v.up;
         L.compose(P.set(s * 0.44, 1.24 + jig, -0.12 - (i >> 1) * 0.62), Q.setFromAxisAngle(UP, yaw), S.setScalar(0.98));
         const part = this.parts.schuetze;
@@ -770,7 +780,7 @@ export class Army {
   private wrack(w: Wreck, g: number, alt: number, map: GameState['map']): void {
     // Turm, Kette und Rad fliegen beim Volltreffer hoch und fallen erst dann an ihren Platz
     const fl = Math.min(alt / WURF, 1), um = 1 - fl, bogen = 4 * fl * um;
-    const kind = w.kind, a = w.id % 3, flug = turmAb(w), q = WAGEN[kind], s = w.id % 2 ? 1 : -1, m = this.modelle.holen(this.volk[w.side]!, kind);
+    const kind = w.kind, a = w.id % 3, flug = turmAb(w), q = WAGEN[kind], s = w.id % 2 ? 1 : -1, m = this.modelle.holen(w.volk, kind);
     if (m) {
       const luft = UNITS[kind].armor === 'luft', t = m.k.turm[0], ab = flug && !!t;
       m.h.turm = a === 1 ? 0.5 : -0.8; m.h.heben = -0.14; m.h.wahl = ab ? 1 : 0; if (kind === 'laster') m.h.rueck = 0;
@@ -919,7 +929,7 @@ export class Army {
       for (let i = 0; i < Math.min(e.ammo, MINEN.length); i++) this.put('mine', tint, 0.4 + 0.6 * Math.max(Math.sin(time * 2 + i * 1.6 + e.id), 0), MINEN[i]![0], 0, MINEN[i]![1], 0, i * 1.3);
       return gy;
     }
-    if (!OHNE_ZIER.has(kind)) this.put(ZIER[this.volk[v.farb]!], tint, glow, 0, FLACH[kind] ?? 0, 0, 0, 0, 0, dim.w * (kind === 'kommando' ? 1.02 : 1), 1, dim.w);
+    if (!OHNE_ZIER.has(kind)) this.put(ZIER[v.bau], tint, glow, 0, FLACH[kind] ?? 0, 0, 0, 0, 0, dim.w * (kind === 'kommando' ? 1.02 : 1), 1, dim.w);
     if (e.tier) {
       const turm = kind === 'turm', w = dim.w * (kind === 'kommando' ? 1.02 : 1);
       if (e.tier > 1 && (turm || !OHNE_ZIER.has(kind))) this.put('schutz', tint, glow, 0, FLACH[kind] ?? 0, 0, 0, 0, 0, w, turm ? 0.8 : 1, w);
@@ -940,7 +950,7 @@ export class Army {
     } else if (kind === 'kraftwerk') {
       if (!lack) v.spin = (v.spin + dt * 7) % 6.2832;
       // Dieselqualm aus dem Schornstein
-      if (live && !lack && (!this.modell || this.volk[v.farb] === 'varnholt') && Math.random() < dt * 5) this.fx.part(wx(SCHLOT[0], SCHLOT[2]), gy + (this.modell ? this.modell.k.hoch : SCHLOT[1]), wz(SCHLOT[0], SCHLOT[2]), 0.6 + Math.random() * 0.4, 1.7, -0.15, 2.6, 0.26, 1.25, 0.2, 0.19, 0.18, 0.42, 0, 0);
+      if (live && !lack && (!this.modell || v.bau === 'varnholt') && Math.random() < dt * 5) this.fx.part(wx(SCHLOT[0], SCHLOT[2]), gy + (this.modell ? this.modell.k.hoch : SCHLOT[1]), wz(SCHLOT[0], SCHLOT[2]), 0.6 + Math.random() * 0.4, 1.7, -0.15, 2.6, 0.26, 1.25, 0.2, 0.19, 0.18, 0.42, 0, 0);
     } else if (kind === 'flugplatz') {
       if (!lack) v.spin = (v.spin + dt * 1.6) % 6.2832;
       this.put('radar', tint, glow, a![1], a![2], a![3], 0, v.spin, 0, a![4]);

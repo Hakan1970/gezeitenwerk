@@ -489,7 +489,7 @@ export class World implements Game {
     if (side === 0) this.mission?.geborgen(k.id);
     if (k.flicken !== undefined) {
       const u = this.placeUnit(k.kind, side, k.x, k.z);
-      u.hp = Math.round(u.maxHp * k.flicken);
+      u.hp = Math.round(u.maxHp * k.flicken); u.volk = k.volk;
       u.heading = u.aim = u.pheading = k.heading;
       this.emit({ type: 'salvage', side, amount: 0, x: k.x, z: k.z, kind: k.kind });
       return;
@@ -502,7 +502,7 @@ export class World implements Game {
   /** Mission: Wrack, das bleibt, bis es jemand birgt */
   addWreck(kind: UnitKind, side: Side, at: Vec2, salt: number, flicken?: number): number {
     const id = this.nextId++;
-    this.state.wrecks.set(id, { id, kind, side, x: at.x, z: at.z, heading: id * 2.4, salt, until: Number.MAX_SAFE_INTEGER, alt: true, ...(flicken === undefined ? {} : { flicken }) });
+    this.state.wrecks.set(id, { id, kind, side, volk: this.state.factions[side], x: at.x, z: at.z, heading: id * 2.4, salt, until: Number.MAX_SAFE_INTEGER, alt: true, ...(flicken === undefined ? {} : { flicken }) });
     return id;
   }
 
@@ -536,6 +536,7 @@ export class World implements Game {
   addUnit(kind: UnitKind, side: Side, x: number, z: number): Ent {
     const d = UNITS[kind], fac = FACTIONS[this.state.factions[side]], hp = Math.round(d.hp * (d.armor !== 'trupp' && !d.builder && !d.capacity ? fac.fahrzeugHp : 1));
     const e = new Ent(this.nextId++, side, kind, false, x, z, side === 0 ? Math.PI * 0.75 : -Math.PI * 0.25, hp, hp, d.radius);
+    e.volk = this.state.factions[side];
     e.speed *= fac.speed;
     if (kind === 'soeldner') { e.rank = 1 + this.boosts[side].spezial.vet; e.xp = RANK_AT[e.rank]! * UNITS.soeldner.cost; }
     if (kind === 'elite') { e.rank = 1; e.xp = RANK_AT[1]! * UNITS.elite.cost; }
@@ -704,6 +705,9 @@ export class World implements Game {
     }
   }
 
+  /** Volk, nach dessen Bauart es aussieht */
+  private bauart(e: Ent): FactionId { return e.tracht ?? (e.look !== null ? this.state.factions[e.look] : e.volk ?? this.state.factions[e.side]); }
+
   /** Mission: Einheit oder Gebäude läuft zur anderen Seite über */
   ueberlaufen(e: Ent, side: Side): void {
     if (e.dead || e.side === side) return;
@@ -746,7 +750,7 @@ export class World implements Game {
       this.emit({ type: 'death', id: e.id, kind: e.kind, side: e.side, x: e.x, z: e.z });
       if (!e.isBuilding && !e.trupp && e.kind !== 'sprenger' && e.kind !== 'drohne' && !(e.air && this.nav.isSolid(e.x, e.z))) {
         const kind = e.kind as UnitKind, id = this.nextId++, salt = Math.round(costOf(this.state.factions[e.side], kind) * WRECK_SHARE);
-        this.state.wrecks.set(id, { id, kind, side: e.side, x: e.x, z: e.z, heading: e.heading, salt, until: this.state.time + WRECK_SECONDS });
+        this.state.wrecks.set(id, { id, kind, side: e.side, volk: this.bauart(e), x: e.x, z: e.z, heading: e.heading, salt, until: this.state.time + WRECK_SECONDS });
       }
     }
   }
@@ -1810,7 +1814,7 @@ export class World implements Game {
     t.seized = Math.min(1, t.seized + Math.min(tempo, 1) * TICK);
     if (t.seized < 1 - 1e-9) return;
     t.rank = crew.rank; t.xp = RANK_AT[crew.rank]! * costOf(this.state.factions[crew.side], t.kind as UnitKind);
-    t.besatzung = crew.id; t.look = null; t.tracht = null; t.cargo = t.kind === 'laster' ? t.cargo : 0;
+    t.besatzung = crew.id; t.volk = this.bauart(t); t.look = null; t.tracht = null; t.cargo = t.kind === 'laster' ? t.cargo : 0;
     crew.dead = true;
     this.ueberlaufen(t, crew.side);
     this.emit({ type: 'gekapert', id: t.id, kind: t.kind as UnitKind, side: t.side, x: t.x, z: t.z });

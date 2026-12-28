@@ -48,6 +48,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
 
   const mat = machineMaterial(sh), soldat = machineMaterial(sh, true), ground = new Ground(map, sh, state.salts.values(), state.umwelt.jahreszeit, coarse), dec = new Decals(sh, map), bars = new Bars(), fx = new Effects(sh, map, dec);
   const army = new Army(mat, soldat, new Modelle(sh, coarse), state.factions, dec, bars, fx, ground);
+  army.anfang(state);
   const feld = new Lichtfeld(sh, coarse);
   const zonen = new Zonen(map, army, dec, fx);
   fx.druck = (x, z, s) => army.stoss(x, z, s);
@@ -192,7 +193,7 @@ export function createRenderer(canvas: HTMLCanvasElement, state: GameState): Ren
       quality = q; stufe = q === 'auto' ? Math.min(Math.max(zuletzt ?? frei.start, frei.best), STUFEN.length - 1) : START[q];
       takt.neu(bilder); applyQuality();
     },
-    fertig: () => ground.fertig,
+    fertig: () => ground.fertig && army.bereit,
     messwert: () => ({ fps: gemessen, stufe, von: STUFEN.length }),
 
     render(st, view, alpha, dt) {
