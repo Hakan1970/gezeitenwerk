@@ -44,8 +44,20 @@ export interface Shared {
   uGlanz: { value: number };
   /** 0..1: bei Dunkelheit heller, was Truppen aufgedeckt haben */
   uNacht: { value: number };
-  /** Scheinwerferlicht von oben (lichtfeld.ts) und sein Ausschnitt der Karte: Ecke x/z, 1/Breite, 1/Tiefe; 0 = keine Lampe an */
+  /** Licht aller Lampen und Feuer von oben, Weg dorthin, Körper im Weg (lichtfeld.ts) und der Ausschnitt der Karte: Ecke x/z, 1/Breite, 1/Tiefe */
   uLicht: { value: THREE.Texture | null };
+  uLichtZu: { value: THREE.Texture | null };
+  uUmfeld: { value: THREE.Texture | null };
+  /** 1 = es brennt mindestens eine Lampe; 1 = Umfeld ist gemalt; 1 = Lampen werfen Schatten */
+  uLichtAn: { value: number };
+  uUmfeldAn: { value: number };
+  uStrahl: { value: number };
+  /** Umgebung, die sich in Blech und Glas spiegelt: Himmel oben, am Horizont, Boden der Landschaft */
+  uHimO: { value: THREE.Color };
+  uHimH: { value: THREE.Color };
+  uHimB: { value: THREE.Color };
+  /** Staub dieser Landschaft, der sich auf Fahrzeuge legt */
+  uStaub: { value: THREE.Color };
   uLichtRaum: { value: THREE.Vector4 };
   /** 1 = feinste Körnung und Risse im Boden, 0 = ohne */
   uKorn: { value: number };
@@ -123,16 +135,44 @@ vec3 gwFow(vec3 c, vec3 p){
   return mix(un, mix(dim * (1. + .7 * uNacht), c * (1. + .4 * uNacht), lit), seen);
 }`;
 
-/** Licht der Scheinwerfer auf einer Fläche: was ihnen zugewandt ist, wird hell, Rückseiten und alles über Kühlerhöhe bleiben dunkel */
-const LAMPEN_GLSL = /* glsl */ `
-uniform sampler2D uLicht; uniform vec4 uLichtRaum;
+/**
+ * Licht der Umgebung für alle Materialien.
+ * gwLampen: Licht der Lampen, Feuer und Explosionen (lichtfeld.ts) auf einer Fläche. Der Weg zur Lampe wird in Schritten durch das Umfeld verfolgt; steht dort etwas Höheres, bleibt die Stelle dunkel.
+ * gwHimmel: was sich in Richtung r spiegelt, je rauer, desto verwaschener. gwGlanz: Sonnenglanz nach Rauheit (GGX).
+ */
+const UMFELD_GLSL = /* glsl */ `
+uniform sampler2D uLicht, uLichtZu, uUmfeld; uniform vec4 uLichtRaum; uniform float uLichtAn, uUmfeldAn, uStrahl; uniform vec3 uHimO, uHimH, uHimB, uStaub;
+float gwRau = .7, gwLicht0 = 0.; vec3 gwF0 = vec3(.04);
+float gwOffen(vec3 p){
+  if (uUmfeldAn < .5) return 1.;
+  vec4 u = texture2D(uUmfeld, (p.xz - uLichtRaum.xy) * uLichtRaum.zw); float h = p.y - 40. + u.b;
+  return 1. - u.r * (1. - smoothstep(0., 1.9, h)) * (1. - smoothstep(.4, 2.6, -h));
+}
 vec3 gwLampen(vec3 farbe, vec3 n, vec3 p){
-  if (uLichtRaum.z <= 0.) return vec3(0.);
-  vec4 t = texture2D(uLicht, (p.xz - uLichtRaum.xy) * uLichtRaum.zw);
-  if (t.r < .004) return vec3(0.);
-  float k = t.r / (1. + .55 * t.r), h = p.y - t.a / t.r; vec3 l = normalize(vec3(-t.g / t.r, .42, -t.b / t.r));
-  return farbe * vec3(1., .87, .68) * k * (.12 + max(dot(n, l), 0.)) * (1. - smoothstep(1.3, 3.8, h));
-}`;
+  if (uLichtAn < .5) return vec3(0.);
+  vec2 uv = (p.xz - uLichtRaum.xy) * uLichtRaum.zw; vec4 t = texture2D(uLicht, uv); float s = max(t.r, max(t.g, t.b));
+  if (s < .004) return vec3(0.);
+  vec4 z = texture2D(uLichtZu, uv); z.xyz /= z.w; vec3 l = vec3(z.x, z.z - p.y, z.y); float d = length(l.xz), frei = 1.;
+  vec4 hier = texture2D(uUmfeld, uv);
+  if (uStrahl > .5 && uUmfeldAn > .5 && s > .02 && d > .6 && (hier.a < .5 || hier.g < p.y + 40.12 || p.y + hier.b < 40.22)) { // Wände des Körpers selbst bekommen ihr Licht ungehindert
+    float o = .85 + .3 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))));
+    for (int i = 0; i < 9; i++) { float k = (float(i) + o) * .1; vec3 q = p + l * k * .84; frei = min(frei, 1. - smoothstep(.0, 1.1, texture2D(uUmfeld, (q.xz - uLichtRaum.xy) * uLichtRaum.zw).g - 40. - q.y)); }
+    frei = mix(1., frei, .85 * smoothstep(.6, 1.8, d));
+  }
+  float kegel = clamp(t.a / s, 0., 1.), hoch = 1. - kegel * smoothstep(.6, 3.1, -l.y); // Abblendlicht reicht nur bis Kühlerhöhe
+  l.y = mix(max(l.y, .42 * d), l.y, smoothstep(.5, 2., -l.y)); vec3 r = normalize(l);
+  return t.rgb / (1. + .55 * s) * farbe * (.12 + max(dot(n, r), 0.)) * hoch * frei;
+}
+vec3 gwHimmel(vec3 r, float rau){
+  float w = .06 + .55 * rau; vec3 c = mix(uHimH, uHimO, smoothstep(-.05, .75, r.y));
+  if (rau < .5 && r.y > .05) c *= 1. + (texture2D(uNoise, r.xz / (r.y + .35) * .16 + uTime * .0011).r - .5) * 1.5 * (1. - 2. * rau); // Wolken
+  return mix(uHimB, c, smoothstep(-w, w, r.y));
+}
+float gwGlanz(vec3 l, vec3 v, vec3 n){
+  vec3 h = normalize(l + v); float a = max(gwRau * gwRau, .02), a2 = a * a, nh = max(dot(n, h), 0.), nl = max(dot(n, l), 0.), nv = max(dot(n, v), 0.), d = nh * nh * (a2 - 1.) + 1., k = a * .5;
+  return min(a2 / (3.1416 * d * d) * .25 / ((nl * (1. - k) + k) * (nv * (1. - k) + k)), 14.);
+}
+vec3 gwSchlick(float c){ float q = 1. - c, q2 = q * q; return gwF0 + (max(vec3(1. - gwRau), gwF0) - gwF0) * q2 * q2 * q; }`;
 
 const VERT_POS = /* glsl */ `
 vec4 gwP = vec4(transformed, 1.);
@@ -154,6 +194,9 @@ export function schattenSparen(chunk: string): string {
 }
 THREE.ShaderChunk.shadowmap_pars_fragment = schattenSparen(THREE.ShaderChunk.shadowmap_pars_fragment);
 
+/** Sonnenglanz nach Rauheit statt nach Phong */
+export const PHONG = THREE.ShaderChunk.lights_phong_pars_fragment.replace(/BRDF_BlinnPhong\([^;]*\) \* material\.specularStrength/, 'gwGlanz( directLight.direction, geometryViewDir, geometryNormal ) * gwSchlick( max( dot( normalize( directLight.direction + geometryViewDir ), geometryViewDir ), 0. ) ) * material.specularStrength');
+
 /** Hängt Weltposition und Kriegsnebel an ein eingebautes Material. */
 export function patch<T extends THREE.Material>(mat: T, sh: Shared, key: string, extra?: Hook): T {
   mat.onBeforeCompile = (s) => {
@@ -162,7 +205,9 @@ export function patch<T extends THREE.Material>(mat: T, sh: Shared, key: string,
       .replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform float uTime;')
       .replace('#include <project_vertex>', '#include <project_vertex>\n' + VERT_POS);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\n' + FOW_GLSL + LAMPEN_GLSL)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;\n' + FOW_GLSL + UMFELD_GLSL)
+      .replace('#include <lights_phong_pars_fragment>', PHONG)
+      .replace('#include <aomap_fragment>', 'float gwAuf = gwOffen(vWP); reflectedLight.indirectDiffuse *= gwAuf; reflectedLight.directDiffuse *= .6 + .4 * gwAuf;')
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n/*POST*/\ngl_FragColor.rgb += gwLampen(diffuseColor.rgb, inverseTransformDirection(normal, viewMatrix), vWP);\ngl_FragColor.rgb = gwFow(gl_FragColor.rgb, vWP);');
     extra?.(s);
   };
@@ -244,16 +289,15 @@ export function machineMaterial(sh: Shared, soldat = false): THREE.MeshPhongMate
         if (vMask.w > .19) { float q = fract((vMask.w - .2) * 45. + vTint.w);
           diffuseColor.rgb *= mix(mix(1.35, .35, smoothstep(.5 - w, .5 + w, abs(q * 2. - 1.))), .8, smoothstep(.4, 1., w)); }`}`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (vTint.w < -.5) normal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));')
-      .replace('#include <specularmap_fragment>', 'float specularStrength = vMask.z * (vMask.z > .83 ? .4 : 1.1) + gLk * step(2.5, gVk) * .12;')
+      .replace('#include <specularmap_fragment>', 'float specularStrength = 1.; gwRau = clamp(.86 - .62 * vMask.z - gLk * step(2.5, gVk) * .2 + (gD.g - .5) * .3, .16, .95); gwF0 = mix(vec3(.04), diffuseColor.rgb, smoothstep(.2, .8, vMask.z) * .8);')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(1., .43, .11) * uFenster * step(abs(vMask.z - .77), .004) * step(gVk, 3.5) * step(-.5, vTint.w) * (.7 + .5 * gD.r);\ntotalEmissiveRadiance += gVk > 3.5 ? vec3(1.6, .28, .04) * smoothstep(.60, .74, gD.g) * step(vTint.w, 1.5) * vTint.w * (1. - smoothstep(.4, 2.2, vLP.y)) : diffuseColor.rgb * vMask.y * max(vTint.w, 0.) * 1.5;' + (soldat ? '' : `\nif (gVk < 3.5 && abs(vMask.w - ${SCHEINWERFER}) < .003) totalEmissiveRadiance += vec3(3.2, 2.5, 1.5) * gwLicht;`))
       .replace('/*POST*/', /* glsl */ `
         vec3 gN = inverseTransformDirection(normal, viewMatrix);
         vec3 gV = normalize(cameraPosition - vWP);
         vec3 gR = reflect(-gV, gN);
-        vec3 gSky = mix(vec3(.55,.30,.17), vec3(.62,.78,.92), smoothstep(-.25, .7, gR.y));
-        gl_FragColor.rgb += gSky * diffuseColor.rgb * vMask.z * .45 * uGlanz;
+        gl_FragColor.rgb += gwHimmel(gR, gwRau) * gwSchlick(max(dot(gN, gV), 0.)) * gwAuf * (gVk > 3.5 ? .3 : 1.);
         // Scheiben von Fahrzeugen und Hubschraubern (KANZEL) spiegeln den Himmel, statt wie Fenster zu leuchten
-        if (gVk < 3.5) gl_FragColor.rgb += mix(vec3(.05, .07, .1), vec3(.42, .62, .85), smoothstep(-.1, .8, gR.y)) * step(abs(vMask.z - .86), .004) * (.07 + .3 * pow(1. - max(dot(gN, gV), 0.), 2.)) * uGlanz;
+        if (gVk < 3.5) gl_FragColor.rgb += gwHimmel(gR, .05) * step(abs(vMask.z - .86), .004) * (.12 + .7 * pow(1. - max(dot(gN, gV), 0.), 2.));
         gl_FragColor.rgb += vec3(.55,.62,.72) * pow(1. - max(dot(gN, gV), 0.), 3.) * ${soldat ? '.10' : '.07'} * (2.6 - 1.6 * uGlanz); // nachts hebt der helle Saum Einheiten vom Boden ab
         ${soldat ? `// getarnt: heller, kühler Saum. Der Körper bleibt ganz, sonst sieht man die eigenen Leute nicht (die gegnerischen zeichnet niemand)
         if (vTint.w > 1.5) gl_FragColor.rgb = gl_FragColor.rgb * 1.12 + vec3(.03, .07, .08) + vec3(.35, .75, .85) * pow(1. - max(dot(gN, gV), 0.), 2.) * (.55 + .15 * sin(uTime * 2.4 + vWP.y * 3.));` : ''}`);

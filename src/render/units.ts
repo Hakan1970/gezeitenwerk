@@ -158,6 +158,14 @@ function soldat(art: 'schuetze' | 'rakete' | 'pionier' | 'scharf' | 'sturm' | 's
   return g.build(0.25);
 }
 
+/** Heruntergeklapptes Nachtsichtgerät, Ursprung zwischen den Augen; etwas zu groß, damit man es aus der Höhe erkennt */
+function nachtsicht(): THREE.BufferGeometry {
+  const g = new Geo();
+  g.add(box(0.2, 0.1, 0.08, 0), WAFFE, 0, 0.01, 0.04); g.add(box(0.05, 0.16, 0.05, 0), WAFFE, 0, 0.1, 0.02);
+  for (const s of [-1, 1]) { g.add(cyl(0.048, 0.056, 0.15, 8), WAFFE, s * 0.062, 0, 0.13, PI / 2); g.add(cyl(0.043, 0.043, 0.02, 8), { c: '#7dffb0', glow: 1, metal: 0 }, s * 0.062, 0, 0.21, PI / 2); }
+  return g.build(0.25);
+}
+
 /** Oberkörper der Besatzung, sitzend oder im Turmluk; y = Hüfte */
 function crew(g: Geo, x: number, y: number, z: number, reach = 0.4): void {
   g.add(box(0.44, 0.5, 0.3, 0, 1.1, 1), WESTE, x, y + 0.27, z);
@@ -168,12 +176,12 @@ function crew(g: Geo, x: number, y: number, z: number, reach = 0.4): void {
 
 export type UnitPart = 'schuetze' | 'raketner' | 'pionier' | 'laster' | 'rad' | 'schaufel' | 'ladung' | 'spaeher' | 'mg'
   | 'panzer' | 'panzerturm' | 'haubitze' | 'haubitzturm' | 'bastion' | 'bastionturm' | 'kette' | 'rohr' | 'panzerung' | 'verkleidung' | 'zusatz' | 'abzeichen' | 'antenne' | 'schutz'
-  | 'scharf' | 'stuermer' | 'saboteur' | 'moerser' | 'geleit' | 'geleitturm' | 'bauwagen' | 'ausleger' | 'propeller' | 'stoerer' | 'stoerant' | 'flieger' | 'kiste' | 'flak' | 'flakturm' | 'heli' | 'rotor' | 'jet' | 'bombe'
+  | 'scharf' | 'nachtsicht' | 'stuermer' | 'saboteur' | 'moerser' | 'geleit' | 'geleitturm' | 'bauwagen' | 'ausleger' | 'propeller' | 'stoerer' | 'stoerant' | 'flieger' | 'kiste' | 'flak' | 'flakturm' | 'heli' | 'rotor' | 'jet' | 'bombe'
   | 'foerderturm' | 'gluefter' | 'plane' | 'geldkiste' | 'sani' | 'flammer' | 'soeldner' | 'werkstatt' | 'kran' | 'jaeger' | 'sprenger' | 'drohne' | 'lkw' | 'elite';
 
 export function buildUnits(r: Partial<Record<UnitPart, THREE.BufferGeometry>>): void {
   r.schuetze = soldat('schuetze'); r.raketner = soldat('rakete'); r.pionier = soldat('pionier');
-  r.scharf = soldat('scharf'); r.stuermer = soldat('sturm'); r.saboteur = soldat('saboteur');
+  r.scharf = soldat('scharf'); r.nachtsicht = nachtsicht(); r.stuermer = soldat('sturm'); r.saboteur = soldat('saboteur');
   r.sani = soldat('sani'); r.flammer = soldat('brand'); r.soeldner = soldat('soeldner'); r.elite = soldat('elite');
 
   // ---- Fahrwerk: Rad (Achse x, Radius 0.5) und Gleiskette (Länge 4, Breite 0.5, Höhe 0.8)

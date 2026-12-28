@@ -1,6 +1,6 @@
 import { Color, ShaderChunk, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { STIMMUNG } from '../src/render/materials';
+import { PHONG, STIMMUNG } from '../src/render/materials';
 import { WETTER, lichtFuer } from '../src/render/wetter';
 import type { Jahreszeit, Tageszeit, WetterArt } from '../src/shared/types';
 
@@ -46,4 +46,9 @@ describe('Licht', () => {
 describe('Schatten', () => {
   // Nach einem Update von three.js könnte die Ersetzung ins Leere laufen, das Spiel wäre dann nur unbemerkt langsamer
   it('spart in Licht und Schatten die meisten Abfragen', () => expect(ShaderChunk.shadowmap_pars_fragment).toContain('if (shadow < 0.5 || shadow > 4.5)'));
+});
+
+describe('Glanz', () => {
+  // Auch diese Ersetzung könnte nach einem Update von three.js ins Leere laufen
+  it('rechnet den Sonnenglanz nach Rauheit', () => { expect(PHONG).toContain('* gwSchlick('); expect(PHONG).not.toMatch(/\+= irradiance \* BRDF_BlinnPhong/); });
 });
