@@ -543,7 +543,7 @@ export class Computer {
   /** ab wann er sich den nächsten Elitetrupp leistet */
   private nextElite = 0;
   /** ab wann er seinen Helden (wieder) ausbildet */
-  private nextHeld = 0; private nextMakler = 0;
+  private nextHeld = 0; private nextBastion = 0; private nextMakler = 0;
   private choose(from: Werk, t: number, army: number): UnitKind {
     const { w, side, fac } = this, heavy = this.heavy(), air = this.airborne();
     const own = (kind: UnitKind): number => { let n = 0; for (const u of w.units) if (u.side === side && u.kind === kind && !u.script) n++; return n; };
@@ -583,7 +583,7 @@ export class Computer {
       }, 'schuetzen');
     }
     const light = 0.45 - 0.35 * heavy, werkstatt = army >= 9 && own('werkstatt') < 1 + Math.floor(army / 25) ? 0.25 : 0, lkw = this.cfg.retreat && army >= 7 && own('lkw') < 1 ? 0.35 : 0;
-    if (fac === 'varnholt') return draw({ panzer: 0.6, zwilling: army >= 2 ? 0.6 : 0, flicken: 0.6, maulwurf: army >= 5 && own('maulwurf') < 1 ? 0.6 : 0, moerser: t < 120 ? 0.2 : light, bastion: t > this.cfg.bastion && army >= 8 && own('bastion') < 3 ? 0.25 : 0, sprenger: army >= 6 && own('sprenger') < 3 ? 0.35 : 0, werkstatt, lkw }, 'panzer');
+    if (fac === 'varnholt') return draw({ panzer: 0.6, zwilling: army >= 2 ? 0.6 : 0, flicken: 0.6, maulwurf: army >= 5 && own('maulwurf') < 1 ? 0.6 : 0, moerser: t < 120 ? 0.2 : light, bastion: this.w.state.mission && t > this.cfg.bastion && army >= 8 && own('bastion') < 3 ? 0.25 : 0, sprenger: army >= 6 && own('sprenger') < 3 ? 0.35 : 0, werkstatt, lkw }, 'panzer');
     if (fac === 'thalvor') return draw({ panzer: 0.55, rausch: army >= 3 && own('rausch') < 1 + army / 10 ? 0.6 : 0, geleit: light + 0.1, stoerer: army >= 6 && own('stoerer') < (army > 15 ? 2 : 1) ? 0.4 : 0, drohne: army >= 3 && own('drohne') < (army > 15 ? 2 : 1) ? 0.3 : 0, werkstatt, lkw }, 'panzer');
     return draw({ panzer: t < 120 ? 0.85 - light : 0.8 - light, spaeher: t < 120 ? light + 0.15 : light * 0.4, krad: light * 0.5, haubitze: 0.3, jaeger: t < 180 ? 0 : 0.1 + 0.3 * heavy, rollbunker: army >= 2 && own('rollbunker') < 1 + army / 9 ? 0.7 : 0, werkstatt, lkw }, 'panzer');
   }
@@ -650,16 +650,19 @@ export class Computer {
       if (from === 'kaserne' && !w.state.mission && cfg.retreat && builders && army >= 6 && t > 400 && t >= this.nextHeld && this.pick.fabrik !== 'bastion' && !b.queue.length && w.command(side, { type: 'train', buildingId: b.id, kind: HELDEN[this.fac] }).ok) { tally(HELDEN[this.fac]); this.nextHeld = t + 200; continue; }
       // Frachtmakler kämpfen nicht: Sie kommen nach eigener Uhr, sonst verliert die Wahl der Truppe Plätze
       if (from === 'kaserne' && this.fac === 'thalvor' && !w.state.mission && cfg.retreat && builders && army >= 5 && t > 330 && t >= this.nextMakler && !b.queue.length && this.aloft('makler') < cfg.ertrag.length * 2 - 2 && w.command(side, { type: 'train', buildingId: b.id, kind: 'makler' }).ok) { tally('makler'); this.nextMakler = t + 75; continue; }
+      // Die Bastion kommt nach eigener Uhr: Beim Losen verlor sie fast immer gegen die billigeren Panzer. Wie Elitetrupp und Helden geht sie an den Rücklagen vorbei
+      if (from === 'fabrik' && this.fac === 'varnholt' && !w.state.mission && t > cfg.bastion && t >= this.nextBastion && army >= 8 && this.aloft('bastion') < 3 && !w.requirement(side, 'bastion', b)) this.pick.fabrik = 'bastion';
       while (b.queue.length < cfg.queue && army < cfg.army(t) * (from in soll ? 1.3 : 1)) {
         // Trupps sind schnell ausgebildet: sie dürfen den Fahrzeugen nicht alle Plätze wegnehmen
         if (from === 'kaserne' && trupps >= Math.max(1, army * (fabrik ? STYLE[this.fac].trupps : 0.6))) break;
         // Wahl merken (außer sie ist hinfällig, weil das Lagezentrum fiel), sonst gewinnt beim Sparen immer die billigste Einheit
         if (this.pick[from] && w.requirement(side, this.pick[from])) delete this.pick[from];
-        // Auf eine Bastion wird gespart, sonst kauft die Kaserne ihr das Salz weg und das Werk steht still
-        const spar = from === 'kaserne' && army >= 8 && this.pick.fabrik === 'bastion' ? w.price(side, 'bastion') : 0;
+        // Auf eine Bastion wird gespart, sonst kaufen Kaserne und Schmiede ihr das Salz weg und das Werk steht still
+        const spar = (from === 'kaserne' || from === 'schmiede') && army >= 8 && this.pick.fabrik === 'bastion' ? w.price(side, 'bastion') : 0;
         const kind = this.pick[from] ??= this.choose(from, t, army);
-        if (p.salt < w.price(side, kind) + reserve + spar || !w.command(side, { type: 'train', buildingId: b.id, kind }).ok) break;
+        if (p.salt < w.price(side, kind) + (kind === 'bastion' && !w.state.mission ? 0 : reserve) + spar || !w.command(side, { type: 'train', buildingId: b.id, kind }).ok) break;
         delete this.pick[from];
+        if (kind === 'bastion') this.nextBastion = t + 240;
         tally(kind);
         if (from in soll) { this.lastWing = t; break; }
       }
