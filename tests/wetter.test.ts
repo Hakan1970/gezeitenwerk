@@ -87,7 +87,7 @@ describe('Wetter', () => {
 });
 
 describe('Speichern mit Wetter, Punkten und Häusern', () => {
-  const stand = (g: World): string => JSON.stringify([g.state.time, g.state.players, g.state.umwelt, g.state.points, [...g.state.houses.values()], [...g.state.fog], [...g.units, ...g.buildings].map((e) => ({ ...e, riders: e.riders.map((r) => ({ ...r, host: e.id })) }))]);
+  const stand = (g: World): string => JSON.stringify([g.state.time, g.state.players, g.state.umwelt, g.state.points, [...g.state.houses.values()], [...g.state.fog], [...g.units, ...g.buildings].map((e) => ({ ...e, beiwaffe: e.beiwaffe && { ...e.beiwaffe, host: e.id }, riders: e.riders.map((r) => ({ ...r, host: e.id })) }))]);
   for (const [map, wetter] of [['stadt', 'nebel'], ['oase', 'sandsturm'], ['hochgebirge', 'schneesturm'], ['revier', 'nebel']] as const) it(`${map} im ${WETTER[wetter].name} ergibt nach dem Laden denselben Zustand`, () => {
     const a = createGame({ seed: 2, difficulty: 'schwer', map, wetter, jahreszeit: 'winter', tageszeit: 'nacht', player: 'halmark', enemy: 'thalvor' }) as World, bot = rival(a, 'schwer');
     expect(a.state.points.length).toBeGreaterThan(0);

@@ -156,7 +156,8 @@ it('der Computer nutzt alles davon im Gefecht', () => {
   for (const seed of [301, 302]) for (const [a, b] of [['halmark', 'varnholt'], ['thalvor', 'halmark'], ['varnholt', 'thalvor']] as [FactionId, FactionId][]) {
     const d = duel(a, b, seed, 'schwer', 1500); for (const t of [...d.trained, ...d.gebaut]) for (const k in t) da.add(k);
   }
-  // Die Halmark leistet sich die Zollstation erst, wenn die Front hält
-  for (const t of duel('halmark', 'thalvor', 202, 'normal', 1800).gebaut) for (const k in t) da.add(k);
+  // Die Halmark leistet sich Zollstation und Heldin erst, wenn die Front hält
+  const h = duel('halmark', 'varnholt', 208, 'normal', 2000);
+  for (const t of [...h.trained, ...h.gebaut]) for (const k in t) da.add(k);
   for (const k of ['krad', 'kumpel', 'makler', 'schuetzin', 'sprengmeister', 'agentin', 'zoll', 'tiefschacht', 'kontor']) expect(da, k).toContain(k);
 }, 120_000);

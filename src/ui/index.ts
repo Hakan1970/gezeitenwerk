@@ -1,5 +1,5 @@
 import { RAENGE, VORTEILE } from '../shared/vorteile';
-import { AUSBAU, BUILDINGS, BUILD_ORDER, CHEFS, POWERS, SIEGE_FROM, TECHS, UNITS, defOf, isSuper, techStep, isSonderbau } from '../shared/data';
+import { AUFSAETZE, AUSBAU, BUILDINGS, BUILD_ORDER, CHEFS, POWERS, SIEGE_FROM, TECHS, UNITS, defOf, isSuper, techStep, isSonderbau } from '../shared/data';
 import { CHAPTERS } from '../campaign/missions';
 import { tileIndex } from '../shared/terrain';
 import type { BuildingKind, ChefId, Entity, GameEvent, TechId, UIContext, ViewState } from '../shared/types';
@@ -223,6 +223,8 @@ export function createUI(ctx: UIContext, ses: Session): GameUI {
           clearTimeout(haul.t); haul.t = window.setTimeout(() => { hud.toast(`${haul.n === 1 ? 'Wrack geborgen' : `${haul.n} Wracks geborgen`}: ${Math.round(haul.salt)} Salz.`); haul.n = haul.salt = 0; }, 500);
         } else if (e.type === 'built' && e.side === ich && st.time > 1) {
           hud.toast(`Fertig gebaut: ${BUILDINGS[e.kind].name}.`);
+        } else if (e.type === 'montiert' && e.side === ich) {
+          hud.toast(`Montiert: ${AUFSAETZE[e.aufsatz].name}.`); dirty.v = true;
         } else if (e.type === 'upgraded' && e.side === ich) {
           hud.toast(`Ausgebaut: ${AUSBAU[e.kind]!.name}.`); dirty.v = true;
         } else if (e.type === 'captured') {

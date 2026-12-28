@@ -261,7 +261,7 @@ const AMMO: Partial<Record<Kind, Ammo>> = {
   rollbunker: { v: 90, w: 0.07, l: 1.7, flash: 0.45, boom: 0 }, habicht: { v: 90, w: 0.09, l: 1.8, flash: 0.5, boom: 0 }, lanze: { v: 36, w: 2.6, l: 2.6, flash: 2.6, boom: 3.4 }, zwilling: { v: 60, w: 0.15, l: 1.5, flash: 1.3, boom: 0.9 }, flicken: { v: 55, w: 0.13, l: 1.4, flash: 1.1, boom: 0.7 },
   hornisse: { v: 100, w: 0.06, l: 1.5, flash: 0.32, boom: 0 }, schild: { v: 90, w: 0.06, l: 1.3, flash: 0.36, boom: 0 }, rausch: { v: 200, w: 0.3, l: 6, flash: 0.9, boom: 0 },
   besatzung: { v: 90, w: 0.05, l: 1.1, flash: 0.26, boom: 0 }, kumpel: { v: 90, w: 0.06, l: 1.4, flash: 0.4, boom: 0 }, krad: { v: 90, w: 0.07, l: 1.7, flash: 0.42, boom: 0 }, schuetzin: { v: 140, w: 0.07, l: 3, flash: 0.45, boom: 0 }, sprengmeister: { v: 90, w: 0.07, l: 1.6, flash: 0.45, boom: 0 }, kraehe: { v: 42, w: 1.5, l: 1.5, flash: 0.35, boom: 1.6 },
-  belagerer: { v: 34, w: 0.38, l: 1.1, flash: 3, boom: 2.3 }, werfer: { v: 32, w: 1.25, l: 1.25, flash: 0.95, boom: 1 }, flakburg: { v: 120, w: 0.11, l: 2.5, flash: 0.7, boom: 0 }, schlacke: { v: 20, w: 0.5, l: 0.62, flash: 0.9, boom: 0.9 },
+  belagerer: { v: 34, w: 0.38, l: 1.1, flash: 3, boom: 2.3 }, werfer: { v: 32, w: 1.25, l: 1.25, flash: 0.95, boom: 1 }, flakburg: { v: 120, w: 0.11, l: 2.5, flash: 0.7, boom: 0 }, flakturm: { v: 120, w: 0.1, l: 2.3, flash: 0.65, boom: 0 }, schlacke: { v: 20, w: 0.5, l: 0.62, flash: 0.9, boom: 0.9 },
 };
 const ROCKET: ReadonlySet<Kind> = new Set<Kind>(['raketen', 'heli', 'jet', 'raketer', 'werfer', 'lanze']);
 /** Geschosse mit Sprengwirkung im flachen Flug; Steilfeuer erkennt man am Bogen */

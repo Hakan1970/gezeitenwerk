@@ -18,7 +18,7 @@ describe('Geräusche der Bewegungen', () => {
     for (const k of Object.keys(UNITS) as UnitKind[]) expect(!!KETTEN[k], k).toBe(UNITS[k].armor === 'fahrzeug' && !MOTOR[k]);
   });
   it('gibt jedem Gebäude mit laufenden Teilen einen Klang', () => {
-    const still = ['kaserne', 'turm', 'bunker', 'minen', 'stollen', 'hubplatz', 'haus'];
+    const still = ['kaserne', 'turm', 'flakturm', 'attrappe', 'bunker', 'minen', 'stollen', 'hubplatz', 'haus'];
     for (const k of Object.keys(BUILDINGS) as BuildingKind[]) expect(!!BETRIEB[k], k).toBe(!still.includes(k));
   });
   it('erkennt den Boden unter den Füßen', () => {

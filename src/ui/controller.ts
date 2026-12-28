@@ -2,7 +2,7 @@ import { powerPreis, powerUmkreis, vorteilBoost, vorteilPreis, vorteilSperre } f
 import { AUSBAU, BUILDINGS, KAPER_HP, KAPER_ZEIT, kaperbar, FACTIONS, POWERS, TECH_COST, UNITS, boostOf, SEATS, buildsKind, costOf, defOf, isSuper, isUnitKind, liftOf, isJet, isSonderbau, madeAt, unitsOf, type Werk } from '../shared/data';
 import { missionById } from '../campaign/missions';
 import { heightAt, tileIndex } from '../shared/terrain';
-import type { Funk, BuildingKind, Command, Entity, FactionId, House, Kind, PowerId, ResourcePoint, SaltNode, Side, TechId, VorteilId, UIContext, UnitKind, Vec2, Wreck } from '../shared/types';
+import type { AufsatzId, Funk, BuildingKind, Command, Entity, FactionId, House, Kind, PowerId, ResourcePoint, SaltNode, Side, TechId, VorteilId, UIContext, UnitKind, Vec2, Wreck } from '../shared/types';
 import type { Cam } from './camera';
 import { clamp, mmss, vibrate } from './dom';
 import { bekannt } from './umwelt';
@@ -586,6 +586,13 @@ export class Controller {
   research(t: TechId): void {
     const run = this.state.players[ich].research;
     if (this.send(run?.tech === t ? { type: 'cancelResearch' } : { type: 'research', tech: t })) this.ctx.sound.ui('queue');
+    this.changed();
+  }
+
+  /** Aufsatz montieren; auf den laufenden getippt bricht die Montage ab */
+  montiere(id: number, a: AufsatzId): void {
+    const e = this.state.entities.get(id);
+    if (this.send({ type: 'aufsatz', id, aufsatz: e?.aufsatz === a && e.montage < 1 ? null : a })) this.ctx.sound.ui('queue');
     this.changed();
   }
 

@@ -162,7 +162,7 @@ const _kinds: Record<Kind, IconName> = {
   werkstatt: 'werkstatt', sanitaeter: 'sanitaeter', jaeger: 'jaeger', brand: 'brand', sprenger: 'sprenger', drohne: 'drohne', soeldner: 'soeldner',
   abfang: 'abfang', raketer: 'raketer', frachter: 'frachter', transport: 'transport', kundschafter: 'kundschafter', belagerer: 'belagerer', werfer: 'werfer', lkw: 'lkw', elite: 'elite', bohrer: 'bohrer', flakburg: 'flakburg', schlacke: 'schlacke',
   hubplatz: 'hubplatz', geschuetz: 'geschuetz', schmiede: 'schmiede',
-  bunker: 'bunker', minen: 'minen', stollen: 'stollen', mast: 'mast',
+  flakturm: 'flak', attrappe: 'turm', bunker: 'bunker', minen: 'minen', stollen: 'stollen', mast: 'mast',
   blockwerk: 'blockwerk', grubenkopf: 'grubenkopf', schwarmhof: 'schwarmhof', haus: 'haus',
   rollbunker: 'rollbunker', habicht: 'habicht', lanze: 'lanze', zwilling: 'zwilling', maulwurf: 'maulwurf', flicken: 'flicken', hornisse: 'hornisse', schild: 'schildwache', rausch: 'rausch',
   besatzung: 'besatzung', kraehe: 'kraehe', makler: 'makler', kumpel: 'kumpel', krad: 'krad', schuetzin: 'schuetzin', sprengmeister: 'sprengmeister', agentin: 'agentin', zoll: 'zoll', tiefschacht: 'tiefschacht', kontor: 'kontor',

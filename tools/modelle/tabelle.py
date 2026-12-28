@@ -10,6 +10,8 @@ def turm(t='turret', r='barrel', k=None):
     return {'turm': [t] if isinstance(t, str) else t, 'rohr': [r] if isinstance(r, str) else r, 'rueck': ([r] if isinstance(r, str) else r) if k is None else k}
 
 HUBSCHRAUBER = {'dreh': {'rotor_main': 'y', 'rotor_tail': 'x'}}
+# Aufsätze sind in den Maßen ihres Fahrzeugs gebaut und bekommen dessen Maßstab; negativ heißt: Faktor statt Länge
+FAKTOR = {'bastion': -0.5930, 'transport': -0.6600}
 FAHRZEUGE = {
     'halmark': {
         'panzer': ('kampfpanzer', 5.0, turm()), 'bauwagen': ('baufahrzeug', 4.7, {'feld': ['deploy', 'work_loop']}),
@@ -22,6 +24,7 @@ FAHRZEUGE = {
         'krad': ('kradtrupp', 2.9, turm()),
         'rollbunker': ('rollbunker', 4.7, turm()), 'lanze': ('lanze', 5.2, {'turm': ['launcher_yaw'], 'mund': ['launcher_pitch'], 'feld': ['deploy']}), 'habicht': ('habicht', 6.6, HUBSCHRAUBER),
         'kundschafter': ('aufklaerungshubschrauber', 5.2, HUBSCHRAUBER), 'heli': ('kampfhubschrauber', 6.4, HUBSCHRAUBER),
+        'geschuetzkorb': ('geschuetzkorb', FAKTOR['transport'], {}), 'panzerwanne': ('panzerwanne', FAKTOR['transport'], {}),
         'transport': ('transporthubschrauber', 6.8, {'dreh': {'rotor_front': 'y', 'rotor_rear': '-y'}}),
     },
     'varnholt': {
@@ -34,6 +37,7 @@ FAHRZEUGE = {
         'flak': ('flakpanzer', 4.6, turm('turret', ['barrel_L', 'barrel_R'])), 'moerser': ('moerserwagen', 4.0, {'turm': ['turret'], 'mund': ['barrel'], 'rueck': ['barrel']}),
         'zwilling': ('zwilling', 5.6, turm('turret', ['barrel_L', 'barrel_R'])), 'flicken': ('flicken', 4.7, turm()),
         'maulwurf': ('maulwurf', 4.9, {'dreh': {'drill_01': 'z', 'drill_02': '-z', 'drill_03': 'z', 'auger_L': 'z', 'auger_R': '-z'}}),
+        'flakkranz': ('flakkranz', FAKTOR['bastion'], turm('turret', ['barrel_L', 'barrel_R'])), 'scharten': ('scharten', FAKTOR['bastion'], {}), 'signalhorn': ('signalhorn', FAKTOR['bastion'], {}),
         'sprenger': ('sprengkarren', 2.7, {}), 'heli': ('kampfhubschrauber', 6.0, HUBSCHRAUBER),
     },
     'thalvor': {
@@ -50,15 +54,15 @@ FAHRZEUGE = {
 }
 GEBAEUDE = {
     'halmark': {'kommando': ('zentrale', 8.4), 'kraftwerk': ('kraftwerk', 4.8), 'salzwerk': ('salzwerk', 6.8), 'kaserne': ('kaserne', 4.8), 'lage': ('lagezentrum', 4.8),
-                'turm': ('geschuetzturm', 4.4, turm('turret', ['barrel_01', 'barrel_02'])), 'bunker': ('bunker', 5.0), 'hubplatz': ('hubschrauberplatz', 7.2),
+                'turm': ('geschuetzturm', 4.4, turm('turret', ['barrel_01', 'barrel_02'])), 'bunker': ('bunker', 5.0), 'flakturm': ('flakturm', 4.4, turm('turret', ['barrel_L', 'barrel_R'])), 'hubplatz': ('hubschrauberplatz', 7.2),
                 'geschuetz': ('geschuetzwerkstatt', 9.6), 'mast': ('radar', 4.0), 'fabrik': ('fahrzeugwerk', 8.4),
                 'blockwerk': ('blockwerk', 8.97), 'minen': ('minenfeld', 3.86), 'zoll': ('zollstation', 6.4)},
     'varnholt': {'kommando': ('zentrale', 8.6), 'kraftwerk': ('kraftwerk', 5.0), 'salzwerk': ('salzwerk', 7.0), 'kaserne': ('kaserne', 5.0), 'lage': ('lagezentrum', 4.8),
                  'turm': ('geschuetzturm', 4.6, turm('turret', ['barrel_01', 'barrel_02', 'barrel_03'])), 'schmiede': ('grubenschmiede', 9.8), 'grubenkopf': ('foerderturm', 8.6),
-                 'stollen': ('stolleneingang', 5.2), 'fabrik': ('fahrzeugwerk', 8.4), 'tiefschacht': ('tiefschacht', 6.4)},
+                 'stollen': ('stolleneingang', 5.2), 'flakturm': ('flakturm', 4.6, turm('turret', ['barrel_L', 'barrel_R'])), 'fabrik': ('fahrzeugwerk', 8.4), 'tiefschacht': ('tiefschacht', 6.4)},
     'thalvor': {'kommando': ('zentrale', 8.4), 'kraftwerk': ('kraftwerk', 4.8), 'salzwerk': ('salzwerk', 6.8), 'kaserne': ('kaserne', 4.8), 'fabrik': ('fahrzeugwerk', 8.4),
                 'lage': ('lagezentrum', 4.6), 'turm': ('geschuetzturm', 4.0, {'turm': ['turret'], 'rohr': ['barrel_pitch'], 'rueck': [], 'dreh': {'barrel_spin': 'z'}, 'feld': []}),
-                'mast': ('stoermast', 2.9), 'schwarmhof': ('drohnenhof', 9.4), 'flugplatz': ('hangar', 10.4), 'kontor': ('handelskontor', 6.4)},
+                'mast': ('stoermast', 2.9), 'schwarmhof': ('drohnenhof', 9.4), 'flakturm': ('flakturm', 4.0, turm('turret', ['barrel_L', 'barrel_R'])), 'flugplatz': ('hangar', 10.4), 'kontor': ('handelskontor', 6.4)},
 }
 LAUF = ['idle', 'fire', 'run', 'death']
 SOLDATEN = {

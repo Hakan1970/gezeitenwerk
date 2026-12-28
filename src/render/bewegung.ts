@@ -32,7 +32,7 @@ export const KETTEN: Partial<Record<Kind, number>> = { rollbunker: 1.2, lanze: 1
 /** Trockener Stahl auf Stahl: so quietschen fahrende Ketten, reihum gespielt */
 export const QUIETSCH: Klang[] = ['quietsch1', 'quietsch4', 'quietsch2', 'quietsch5', 'quietsch3'];
 /** Drehbare Türme mit ihrem Gewicht im Klang */
-const TURM: Partial<Record<Kind, number>> = { zwilling: 1.2, flicken: 0.9, rollbunker: 0.7, panzer: 1, bastion: 1.5, flak: 0.9, flakburg: 1.2, geleit: 0.6, werfer: 0.8, turm: 1.3 };
+const TURM: Partial<Record<Kind, number>> = { zwilling: 1.2, flicken: 0.9, rollbunker: 0.7, panzer: 1, bastion: 1.5, flak: 0.9, flakburg: 1.2, geleit: 0.6, werfer: 0.8, turm: 1.3, flakturm: 1.1 };
 /** Schwere Rohre fahren vor dem ersten Schuss hoch */
 const ROHR: Partial<Record<Kind, 1>> = { lanze: 1, haubitze: 1, belagerer: 1, werfer: 1, moerser: 1 };
 /** Wer hier steht, wechselt im Gefecht hörbar das Magazin */
@@ -137,7 +137,7 @@ export function createBewegung(c: AudioContext, out: AudioNode): Bewegung {
           if (neu || !k) continue;
           const pan = seite(e.x, cam), l = k * zoom;
           if (e.aboard !== war.bord && frei('luke', 0.35)) spiele('luke', 0.16 * l, pan, e.isBuilding ? 0.85 : 0.95 + Math.random() * 0.1);
-          if (TURM[e.kind] && dreh > 0.25 && !e.jammed && e.progress >= 1) dazu('turmdreh', k * TURM[e.kind]! * Math.min(dreh / 1.5, 1), pan, e.kind === 'bastion' || e.kind === 'turm' ? 0.85 : 1);
+          if (TURM[e.kind] && dreh > 0.25 && !e.jammed && e.progress >= 1) dazu('turmdreh', k * TURM[e.kind]! * Math.min(dreh / 1.5, 1), pan, e.kind === 'bastion' || e.kind === 'turm' || e.kind === 'flakturm' ? 0.85 : 1);
           if (e.isBuilding) {
             if (e.progress < 1) { if (v.stufe > war.stufe && frei('geruest', 0.4)) spiele('geruest', 0.2 * l, pan, 0.94 + Math.random() * 0.12); continue; }
             const b = BETRIEB[e.kind as BuildingKind], aus = e.jammed || (mangel[e.side]! && e.kind !== 'kraftwerk');
