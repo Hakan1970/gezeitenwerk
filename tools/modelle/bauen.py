@@ -30,7 +30,7 @@ DREIECKE = {'soldat': (1700, 480), 'gebaeude': (8000, 2000), 'fahrzeug': (6000, 
 # Dreiecke der groben Fassung, wo sonst aus der Ferne Rotorblätter, Gitter, Triebwerke, Rohre oder Helme verschwinden
 FERN = {'heli': 3000, 'transport': 3000, 'jet': 3000, 'drohne': 3000, 'flak': 3000, 'moerser': 6000, 'kundschafter': 4600, 'raketer': 4600, 'varnholt_heli': 4600, 'thalvor_heli': 4600, 'varnholt_salzwerk': 5000,
         'raketen': 900, 'soeldner': 900, 'scharf': 900, 'halmark_schuetzen': 900, 'pioniere': 720, 'sanitaeter': 720, 'sturm': 720, 'saboteure': 720, 'halmark_elite': 720, 'thalvor_elite': 720, 'varnholt_schuetzen': 720,
-        'besatzung': 720, 'makler': 900, 'kumpel': 720, 'schuetzin': 900, 'sprengmeister': 900, 'agentin': 900, 'krad': 3000, 'kraehe': 3000, 'habicht': 3000, 'hornisse': 3000, 'schild': 900}
+        'besatzung': 720, 'makler': 900, 'kumpel': 720, 'schuetzin': 900, 'sprengmeister': 900, 'agentin': 900, 'krad': 3000, 'kraehe': 3000, 'habicht': 3000, 'hornisse': 3000, 'schild': 900, 'flakturm': 3000}
 BILD = {'soldat': 512, 'gebaeude': 1024, 'fahrzeug': 768}
 WEG = 8.0      # Maßstab von aWeg
 FAHRWERK = ('track', 'wheel', 'idler', 'sprocket', 'roller')
@@ -181,7 +181,7 @@ def baue(wurzel, volk, art, sorte, eintrag):
     # ---- Maßstab: Rohre zählen nicht zur Länge, bei Gebäuden gilt die größere Seite
     rumpf = np.array([not any(a.startswith(('barrel', 'recoil', 'rotor', 'arm_', 'boom', 'bucket', 'dipper', 'stick')) for a in voll.ahnen(k)) for k in K0])
     gr = np.ptp(X['P'][rumpf], 0)
-    mass = float(1.0 if sorte == 'soldat' else lang / (max(gr[0], gr[2]) if sorte == 'gebaeude' else gr[2]))
+    mass = float(1.0 if sorte == 'soldat' else -lang if lang < 0 else lang / (max(gr[0], gr[2]) if sorte == 'gebaeude' else gr[2]))
     # ---- Bewegungen: nur bewegte Knochen bekommen eine Spalte
     fest = set() if sorte == 'soldat' else {'root', 'hull', *tuerme, *rohre, *rueck, *dreh} | {k for k in voll.namen if k.startswith(FAHRWERK)}
     reihen, clips, zeile = [np.repeat(np.eye(4)[None, None], len(voll.namen), 1)], {}, 1

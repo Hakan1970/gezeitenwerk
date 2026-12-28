@@ -1,7 +1,7 @@
 import { sin, cos, atan2, hypot } from '../shared/mathe';
 import { VORTEILE, powerPreis, vorteileVon, vorteilSperre } from '../shared/vorteile';
 import type { VorteilId, BuildingKind, Difficulty, FactionId, PowerId, Side, SonderbauKind, SuperId, TechId, UnitKind, Vec2 } from '../shared/types';
-import { type Werk, AUSBAU, BUILDINGS, CHEFS, FACTIONS, POWERS, JETS, SPEZIAL, TECH_COST, TICK, UNITS, isJet, isSuper, isSonderbau, ERTRAG, HELDEN, isErtrag, isHeld } from '../shared/data';
+import { type Werk, aufsaetzeVon, AUSBAU, BUILDINGS, CHEFS, FACTIONS, POWERS, JETS, SPEZIAL, TECH_COST, TICK, UNITS, isJet, isSuper, isSonderbau, ERTRAG, HELDEN, isErtrag, isHeld } from '../shared/data';
 import { LANE, LANE_HALF, laneCoords } from '../shared/superwaffen';
 import { Aussen } from './aussen';
 import { TILE } from './map';
@@ -198,7 +198,7 @@ export class Computer {
 
   private look(): void {
     const { w, side } = this, t = w.state.time;
-    for (const b of w.buildings) if (b.side !== side && w.visible(side, b)) this.known.set(b.id, { x: b.x, z: b.z, kind: b.kind });
+    for (const b of w.buildings) if (b.side !== side && w.visible(side, b)) this.known.set(b.id, { x: b.x, z: b.z, kind: b.maske ?? b.kind });
     for (const id of this.known.keys()) if (w.ent(id)?.side === side) this.known.delete(id);
     for (const [id, k] of this.known) if (!w.state.entities.has(id) && w.tileSeen(side, k.x, k.z) === 2) this.known.delete(id);
     for (const u of w.units) if (u.side !== side && u.weapon && w.visible(side, u)) this.foes.set(u.id, { t, kind: u.kind as UnitKind });
@@ -274,7 +274,7 @@ export class Computer {
     // Für die Superwaffe wächst nach und nach eine Rücklage; ohne Lagezentrum oder in Missionen gibt es keine
     if (w.state.mission || t < cfg.sonder[0] || !w.owns(side, 'lage') || this.count(site)) { this.vault = 0; this.vaultAt = t; }
     else { this.vault = Math.min(BUILDINGS[site].cost, this.vault + (t - this.vaultAt) * cfg.sonder[1]); this.vaultAt = t; }
-    this.extend();
+    this.extend(); this.montiere();
     // ohne freies Baufahrzeug gibt es nichts zu planen und nichts zu sparen
     if (!free.length) return;
     let margin = 0;
@@ -302,11 +302,14 @@ export class Computer {
     const markt = (Object.keys(ERTRAG) as BuildingKind[]).find((k) => BUILDINGS[k].volk === this.fac)!;
     if (!w.state.mission && this.troops >= 6 && this.count(markt) < due(cfg.ertrag)) plan.push(markt);
     if (this.count('turm') < due(cfg.turm)) plan.push('turm');
+    // Flaktürme, sobald der Gegner fliegt
+    if (!w.state.mission && this.airborne() > 0.05 && this.count('flakturm') < Math.min(cfg.turm.length - 1, 1 + Math.floor(this.airborne() * 6))) plan.push('flakturm');
     // Spezialgebäude seines Volks; in Missionen steht nur, was das Drehbuch vorsieht
     if (!w.state.mission) {
       const n = due(cfg.turm);
       if (this.fac === 'halmark') { if (this.count('bunker') < Math.min(2, Math.floor(n * 0.5)) && this.troops >= 6) plan.push('bunker'); if (t > 240 && this.troops >= 7 && this.count('minen') < Math.ceil(n * 0.5)) plan.push('minen'); }
       if (this.fac === 'thalvor' && this.count('mast') < Math.min(2, Math.floor(n / 2))) plan.push('mast');
+      if (this.fac === 'thalvor' && n >= 2 && this.troops >= 6 && this.count('attrappe') < Math.min(2, n - 1)) plan.push('attrappe');
     }
     if (this.count('fabrik') < due(cfg.fabrik)) plan.push('fabrik');
     if (this.count('kaserne') < due(cfg.kaserne)) plan.push('kaserne');
@@ -345,6 +348,16 @@ export class Computer {
     if (own.some((b) => b.ausbau !== null && b.ausbau < 1)) return;
     const b = own.find((o) => o.ausbau === null);
     if (b) w.command(side, { type: 'upgrade', buildingId: b.id });
+  }
+
+  /** Aufsätze für schwere Fahrzeuge, eins nach dem anderen und nur aus dem Überschuss */
+  private montiere(): void {
+    const { w, side } = this, salz = w.state.players[side].salt;
+    if (w.state.mission || this.cfg.tech.max < 2 || salz < 600 + this.vault) return;
+    const u = w.units.find((o) => o.side === side && !o.dead && !o.aufsatz && aufsaetzeVon(o.kind, this.fac).length > 0 && (o.kind !== 'panzer' || o.rank > 0 || salz > 1200 + this.vault));
+    if (!u) return;
+    const luft = this.airborne() > 0.05, aufsatz = u.kind === 'bastion' ? (luft ? 'flakkranz' : 'signalhorn') : u.kind === 'transport' ? 'geschuetzkorb' : this.heavy() > 0.5 ? 'flickdrohne' : 'schussdrohne';
+    w.command(side, { type: 'aufsatz', id: u.id, aufsatz });
   }
 
   /** Rücklage für das Bauwerk der Superwaffe */
@@ -394,7 +407,7 @@ export class Computer {
         if (this.lostAt.some((o) => w.state.time - o.t < 240 && hypot(o.x - at.x, o.z - at.z) < 25)) continue;
       } else if (kind === 'turm' || (SPEZIAL.has(kind) && !isErtrag(kind))) {
         // Minen liegen ein Stück vor der Stellung, der Störmast dahinter
-        const v = this.toward(this.front, this.enemy, kind === 'minen' ? 9 : kind === 'mast' ? -7 : 0);
+        const v = this.toward(this.front, this.enemy, kind === 'minen' ? 9 : kind === 'mast' || kind === 'flakturm' ? -7 : kind === 'attrappe' ? 6 : 0);
         s = hypot(at.x - v.x, at.z - v.z);
         for (const b of towers) s += Math.max(0, 16 - hypot(b.x - at.x, b.z - at.z)) * 2;
       } else if (kind === 'fabrik' || kind === 'kaserne') s = Math.abs(dHome - 15) + hypot(at.x - this.front.x, at.z - this.front.z) * 0.4;

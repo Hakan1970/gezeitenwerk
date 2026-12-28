@@ -28,9 +28,11 @@ export type ChefKind = 'rollbunker' | 'habicht' | 'lanze' | 'zwilling' | 'maulwu
 export type HeldId = 'schuetzin' | 'sprengmeister' | 'agentin';
 /** Anlass eines Funkspruchs. Wer dafür keinen eigenen Spruch hat, sagt den zu 'los'. */
 export type Funk = 'wahl' | 'los' | 'feuer' | 'salz' | 'bau' | 'werkzeug' | 'bergen' | 'erobern';
-export type BuildingKind = 'kommando' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'lage' | 'turm' | 'flugplatz' | 'haus' | 'bunker' | 'minen' | 'stollen' | 'mast' | 'hubplatz' | 'geschuetz' | 'schmiede' | ErtragKind | SonderbauKind;
+export type BuildingKind = 'kommando' | 'kraftwerk' | 'salzwerk' | 'kaserne' | 'fabrik' | 'lage' | 'turm' | 'flugplatz' | 'haus' | 'bunker' | 'minen' | 'stollen' | 'mast' | 'hubplatz' | 'geschuetz' | 'schmiede' | 'flakturm' | 'attrappe' | ErtragKind | SonderbauKind;
 /** spätes Einkommen ohne Förderlaster, je Volk ein Gebäude; siehe ERTRAG in data.ts */
 export type ErtragKind = 'zoll' | 'tiefschacht' | 'kontor';
+/** Nachrüstung für ein einzelnes Fahrzeug, siehe AUFSATZ in data.ts */
+export type AufsatzId = 'flakkranz' | 'scharten' | 'signalhorn' | 'geschuetzkorb' | 'panzerwanne' | 'flickdrohne' | 'schussdrohne';
 /** Kommandant im freien Spiel, je Volk drei; siehe CHEFS in data.ts */
 export type ChefId = 'thoma' | 'rabenau' | 'vessin' | 'stahr' | 'flinz' | 'krahl' | 'serrano' | 'aydar' | 'lindqvist';
 /** Bauwerk einer Superwaffe, je Volk eines */
@@ -109,6 +111,12 @@ export interface Entity {
   dir: number;
   /** nur Gebäude mit Eintrag in AUSBAU: null = nicht ausgebaut, unter 1 läuft der Ausbau, 1 = fertig */
   ausbau: number | null;
+  /** Fahrzeug mit Eintrag in AUFSATZ: gewählter Aufsatz und wie weit er montiert ist, 1 = fertig */
+  aufsatz: AufsatzId | null; montage: number;
+  /** so viel schneller schießt die Einheit gerade durch Zusammenhalt und Signalhorn, 1 = wie immer */
+  eifer: number;
+  /** was die Gegenseite an dieser Stelle zu sehen glaubt, oder null */
+  maske: Kind | null;
 }
 
 /** Wrack eines Fahrzeugs; Varnholt kann es bergen. Verschwindet nach WRECK_SECONDS. */
@@ -376,6 +384,8 @@ export type Command =
   /** Gebäude ausbauen, siehe AUSBAU; abgebrochen kommt das Salz zurück */
   | { type: 'upgrade'; buildingId: number }
   | { type: 'cancelUpgrade'; buildingId: number }
+  /** Aufsatz an ein Fahrzeug montieren; null bricht die laufende Montage ab */
+  | { type: 'aufsatz'; id: number; aufsatz: AufsatzId | null }
   /** nächste Stufe eines Zweigs im Lagezentrum erforschen */
   | { type: 'research'; tech: TechId }
   | { type: 'vorteil'; id: VorteilId }
@@ -415,6 +425,8 @@ export type GameEvent =
   | { type: 'raub'; side: Side; amount: number; x: number; z: number }
   | { type: 'underAttack'; side: Side; x: number; z: number }
   | { type: 'salvage'; side: Side; amount: number; x: number; z: number; /** geflicktes Fahrzeug */ kind?: UnitKind }
+  /** Aufsatz fertig montiert */
+  | { type: 'montiert'; id: number; side: Side; aufsatz: AufsatzId }
   | { type: 'upgraded'; id: number; kind: BuildingKind; side: Side }
   | { type: 'researched'; side: Side; tech: TechId; tier: number }
   | { type: 'promoted'; id: number; side: Side; rank: number; x: number; z: number }

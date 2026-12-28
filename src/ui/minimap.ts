@@ -4,6 +4,7 @@ import { LANE, LANE_HALF, drillAt } from '../shared/superwaffen';
 import { tileIndex } from '../shared/terrain';
 import type { GameMap, GameState, MapKind, Rohstoff, Vec2 } from '../shared/types';
 import { lineDist } from '../sim/map';
+import { schein } from '../shared/seite';
 import type { Cam } from './camera';
 import type { Controller } from './controller';
 import { h, reducedMotion } from './dom';
@@ -121,7 +122,8 @@ export function createMinimap(ctl: Controller, cam: Cam): { el: HTMLElement; dra
       const x = n2.x * s, y = n2.z * s;
       g.beginPath(); g.moveTo(x, y - 2.6 * big); g.lineTo(x + 2 * big, y); g.lineTo(x, y + 2.6 * big); g.lineTo(x - 2 * big, y); g.closePath(); g.fill(); g.stroke();
     }
-    for (const e of st.entities.values()) {
+    for (const wahr of st.entities.values()) {
+      const e = schein(wahr);
       if (!ctl.seen(e)) continue;
       const r = e.isBuilding ? Math.max(e.radius * s * 1.1, 2.6) : 1.8 * big;
       g.fillStyle = '#0a1c26'; const luft = isUnitKind(e.kind) && UNITS[e.kind].armor === 'luft'; if (!luft) g.fillRect(e.x * s - r - 0.8, e.z * s - r - 0.8, r * 2 + 1.6, r * 2 + 1.6);

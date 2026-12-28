@@ -3,7 +3,7 @@
  * Bis eines geladen ist und wo es keines gibt, zeichnet army.ts die Baukastenteile.
  */
 import * as THREE from 'three';
-import type { FactionId, Kind } from '../shared/types';
+import type { AufsatzId, FactionId, Kind } from '../shared/types';
 import type { Lichtfeld } from './lichtfeld';
 import { Batch, patch, upload, type Shared } from './materials';
 import { STUFEN_LICHT } from './scheinwerfer';
@@ -15,7 +15,7 @@ const BILDER = import.meta.glob<string>('./modelle/*.webp', { eager: true, query
 const NAMEN = new Map<string, string>();
 for (const p of Object.keys(NETZE)) { const k = p.slice(10, -4); NAMEN.set(k, k); NAMEN.set(k.slice(k.indexOf('_') + 1), k); }
 /** Was ein Volk selbst nicht baut, etwa ein geflicktes Wrack, sieht aus wie bei dem Volk, das es baut */
-const name = (volk: FactionId, art: Kind): string | undefined => NAMEN.get(`${volk}_${art}`) ?? NAMEN.get(art);
+const name = (volk: FactionId, art: Kind | AufsatzId): string | undefined => NAMEN.get(`${volk}_${art}`) ?? NAMEN.get(art);
 
 type Ort = [number, number, number];
 interface NetzKopf { punkte: number; ecken: number; skala: number; pos: number; nor: number; uv: number; glied: number; index: number; weg?: number }
@@ -281,14 +281,14 @@ export class Modelle {
   /** halb: Bilder in halber Kantenlänge, für Handys */
   constructor(private readonly sh: Shared, private readonly halb = false) {}
   /** null, solange noch geladen wird, das Laden misslang oder es kein Modell gibt */
-  holen(volk: FactionId, art: Kind): Modell | null {
-    const k = name(volk, art); if (k === undefined) return null;
+  holen(volk: FactionId, art: Kind | AufsatzId): Modell | null {
+    const k = name(volk, art === 'attrappe' ? 'turm' : art); if (k === undefined) return null;
     const m = this.da.get(k); if (m !== undefined) return m;
     this.da.set(k, null); this.unterwegs.add(k); this.wartet.push(k); this.weiter();
     return null;
   }
   /** Lädt dieses Modell gerade oder wartet es darauf? */
-  laedt(volk: FactionId, art: Kind): boolean { const k = name(volk, art); return k !== undefined && this.unterwegs.has(k); }
+  laedt(volk: FactionId, art: Kind): boolean { const k = name(volk, art === 'attrappe' ? 'turm' : art); return k !== undefined && this.unterwegs.has(k); }
   /** Wie viele Modelle noch geladen werden */
   get offen(): number { return this.laeuft + this.wartet.length; }
   private weiter(): void {

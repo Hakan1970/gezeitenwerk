@@ -271,6 +271,20 @@ for (const [fmt, opts] of formats) {
     if (!(await page.locator('.do-superwaffe').isVisible())) { failed++; console.log(`FEHLT ${fmt} Superwaffe am Bauwerk`); }
     await check('superwaffe-bauwerk'); await waehle(false); await page.waitForTimeout(300);
 
+    // Aufsätze: ein Fahrzeug allein gewählt bietet sie als Karten an, während der Montage läuft der Balken
+    const traeger = (an) => page.evaluate((an) => {
+      const { game, ui } = window.__gw, sel = ui.view.selected; sel.clear(); if (!an) return;
+      const c = game.starts[0], art = { halmark: 'transport', varnholt: 'bastion', thalvor: 'panzer' }[game.state.factions[0]], u = game.addUnit(art, 0, c.x + 6, c.z + 6);
+      if (an === 'lauf') game.command(0, { type: 'aufsatz', id: u.id, aufsatz: { transport: 'geschuetzkorb', bastion: 'flakkranz', panzer: 'schussdrohne' }[art] });
+      game.step(); sel.add(u.id);
+    }, an);
+    for (const an of ['frei', 'lauf']) {
+      await traeger(an); await page.waitForTimeout(600);
+      if (!(await page.locator('.card[data-aufsatz]').first().isVisible())) { failed++; console.log(`FEHLT ${fmt} Aufsatz ${an}`); }
+      await check(`aufsatz-${an}`);
+    }
+    await traeger(null); await page.waitForTimeout(300);
+
     // Bauplatz
     await press('.dock .crew');
     await press('.card[data-kind=turm]');

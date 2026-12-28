@@ -1,5 +1,5 @@
 import { VORTEILE } from '../shared/vorteile';
-import { BUILDINGS, CHEFS, FACTIONS, JAHRESZEITEN, MAPS, POWERS, SAVE_VERSION, TAGESZEITEN, TECH_IDS, UNITS, WETTER } from '../shared/data';
+import { AUFSAETZE, BUILDINGS, CHEFS, FACTIONS, JAHRESZEITEN, MAPS, POWERS, SAVE_VERSION, TAGESZEITEN, TECH_IDS, UNITS, WETTER } from '../shared/data';
 import type { ChefId, Command, FactionId, NewGameOptions, Vec2 } from '../shared/types';
 
 /** Fassung des Spiels: Nur wer dieselbe hat, rechnet dieselbe Partie */
@@ -62,6 +62,7 @@ export function sauber(roh: unknown): Command | null {
     case 'cancelTrain': return ganz(bid) && ganz(c.index) && c.index >= 0 ? { type: 'cancelTrain', buildingId: bid, index: c.index } : null;
     case 'rally': { const to = ort(c.to); return ganz(bid) && to ? { type: 'rally', buildingId: bid, to } : null; }
     case 'sell': case 'upgrade': case 'cancelUpgrade': return ganz(bid) ? { type: c.type, buildingId: bid } : null;
+    case 'aufsatz': return ganz(c.id) && (c.aufsatz === null || hat(AUFSAETZE, c.aufsatz)) ? { type: 'aufsatz', id: c.id, aufsatz: c.aufsatz as keyof typeof AUFSAETZE | null } : null;
     case 'research': { const tech = TECH_IDS.find(t => t === c.tech); return tech ? { type: 'research', tech } : null; }
     case 'vorteil': return hat(VORTEILE, c.id) ? { type: 'vorteil', id: c.id as keyof typeof VORTEILE } : null;
     case 'cancelResearch': return { type: 'cancelResearch' };

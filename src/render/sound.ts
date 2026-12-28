@@ -24,7 +24,7 @@ export const WAFFE: Partial<Record<Kind, { n: Effekt[]; g: number; r?: number; m
   hornisse: { n: ['bordkanone'], g: 0.18, r: 1.4 }, schild: { n: ['gewehr3'], g: 0.38, r: 0.95, mal: 3, takt: 0.08 },
   besatzung: { n: ['gewehr3'], g: 0.24, r: 1.22 }, kumpel: { n: ['gewehr1', 'gewehr2', 'gewehr3'], g: 0.42, r: 0.84, mal: 3, takt: 0.1 }, krad: { n: ['mg'], g: 0.38, r: 1.2 },
   schuetzin: { n: ['scharf'], g: 0.58, r: 0.92 }, sprengmeister: { n: ['mg'], g: 0.44, r: 0.84 }, kraehe: { n: ['jetrakete'], g: 0.3, r: 0.75 },
-  brand: { n: ['flamme'], g: 0.57 }, geleit: { n: ['kanone'], g: 0.44 }, flak: { n: ['flak'], g: 0.3, r: 1.3 }, flakburg: { n: ['flakburg'], g: 0.47 },
+  brand: { n: ['flamme'], g: 0.57 }, geleit: { n: ['kanone'], g: 0.44 }, flak: { n: ['flak'], g: 0.3, r: 1.3 }, flakburg: { n: ['flakburg'], g: 0.47 }, flakturm: { n: ['flakburg'], g: 0.4, r: 1.15 },
   raketen: { n: ['rakete'], g: 0.84 }, moerser: { n: ['moerser'], g: 0.58 }, werfer: { n: ['werfer'], g: 0.78 },
   panzer: { n: ['panzer1', 'panzer2'], g: 1.12 }, turm: { n: ['turm'], g: 0.67 }, jaeger: { n: ['jaeger'], g: 0.83 },
   haubitze: { n: ['haubitze'], g: 1.41 }, bastion: { n: ['bastion'], g: 0.93 }, belagerer: { n: ['belagerer'], g: 0.89 },
@@ -280,8 +280,8 @@ export function createSound(): Sound {
       const v = klein('laden', 0.5, 0.17 * g, pan, 1.6), at = 0.75 + Math.random() * 0.25, j = 0.92 + Math.random() * 0.16; if (!v || ton?.spiele('laden', v, j, at - 0.2)) return;
       hiss(v, 'bandpass', 1500 * j, 1000, 2, at - 0.22, 0.16, 0.5, 0.05);
       for (const [t, f] of [[at, 310], [at + 0.13, 235]] as const) { tone(v, 'triangle', f * j, f * 0.93 * j, t, 0.13, 0.8, 0.001); tone(v, 'sine', f * 3.1 * j, f * 3 * j, t, 0.07, 0.25, 0.001); hiss(v, 'bandpass', 1900, 900, 1.2, t, 0.04, 0.8, 0.001); }
-    } else if (kind === 'schuetzen' || kind === 'spaeher' || kind === 'geleit' || kind === 'sturm' || kind === 'scharf' || kind === 'flak' || kind === 'flakburg' || kind === 'soeldner' || kind === 'elite' || kind === 'kumpel' || kind === 'krad' || kind === 'schuetzin' || kind === 'sprengmeister') {
-      const v = klein('huelse', 0.22, 0.075 * g, pan, 1.4), tief = kind === 'geleit' || kind === 'flak' || kind === 'flakburg' ? 0.6 : 1; if (!v || ton?.spiele(Math.random() < 0.5 ? 'huelse1' : 'huelse2', v, tief < 1 ? 0.82 : 0.95 + Math.random() * 0.1, 0.35)) return;
+    } else if (kind === 'schuetzen' || kind === 'spaeher' || kind === 'geleit' || kind === 'sturm' || kind === 'scharf' || kind === 'flak' || kind === 'flakburg' || kind === 'flakturm' || kind === 'soeldner' || kind === 'elite' || kind === 'kumpel' || kind === 'krad' || kind === 'schuetzin' || kind === 'sprengmeister') {
+      const v = klein('huelse', 0.22, 0.075 * g, pan, 1.4), tief = kind === 'geleit' || kind === 'flak' || kind === 'flakburg' || kind === 'flakturm' ? 0.6 : 1; if (!v || ton?.spiele(Math.random() < 0.5 ? 'huelse1' : 'huelse2', v, tief < 1 ? 0.82 : 0.95 + Math.random() * 0.1, 0.35)) return;
       for (let i = 0; i < 3; i++) { const f = (3400 + Math.random() * 1900) * tief, at = 0.38 + i * 0.09 + Math.random() * 0.06; tone(v, 'sine', f, f * 0.985, at, 0.09, 0.8, 0.001); tone(v, 'sine', f * 1.52, f * 1.5, at, 0.05, 0.3, 0.001); }
     }
   };
@@ -630,4 +630,4 @@ export function createSound(): Sound {
   };
 }
 
-const BIG = { bastion: 1, kommando: 1, kraftwerk: 1, salzwerk: 1, kaserne: 1, fabrik: 1, turm: 1, lage: 1, flugplatz: 1, bunker: 1, stollen: 1, mast: 1, blockwerk: 1, grubenkopf: 1, schwarmhof: 1 };
+const BIG = { bastion: 1, kommando: 1, kraftwerk: 1, salzwerk: 1, kaserne: 1, fabrik: 1, turm: 1, flakturm: 1, lage: 1, flugplatz: 1, bunker: 1, stollen: 1, mast: 1, blockwerk: 1, grubenkopf: 1, schwarmhof: 1 };

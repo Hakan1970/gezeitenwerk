@@ -61,12 +61,13 @@ export function buildParts(): Record<PartName, THREE.BufferGeometry> {
 }
 
 /** Was es nur als Blender-Modell gibt, borgt sich ein Bauteil, solange das Modell noch lädt */
-const ERSATZ: Partial<Record<Kind, PartName>> = { kraehe: 'jet', krad: 'spaeher', rollbunker: 'lkw', habicht: 'transport', lanze: 'werfer', zwilling: 'panzer', maulwurf: 'bohrer', flicken: 'panzer', hornisse: 'drohne', rausch: 'stoerer', zoll: 'lage', tiefschacht: 'lage', kontor: 'lage' };
+const ERSATZ: Partial<Record<Kind, PartName>> = { flakturm: 'turm', attrappe: 'turm', kraehe: 'jet', krad: 'spaeher', rollbunker: 'lkw', habicht: 'transport', lanze: 'werfer', zwilling: 'panzer', maulwurf: 'bohrer', flicken: 'panzer', hornisse: 'drohne', rausch: 'stoerer', zoll: 'lage', tiefschacht: 'lage', kontor: 'lage' };
 export const teil = (k: Kind): PartName => ERSATZ[k] ?? (k as PartName);
 
 /** Höhe und Grundfläche für Gerüst, Balken und Bauvorschau */
 export const DIM: Record<BuildingKind, { h: number; w: number }> = {
   kommando: { h: 7.4, w: 7.8 }, kraftwerk: { h: 3.6, w: 4.4 }, salzwerk: { h: 4.4, w: 6.6 }, kaserne: { h: 2.6, w: 4.4 }, fabrik: { h: 4.6, w: 7 }, turm: { h: 3.2, w: 4.2 }, lage: { h: 4.4, w: 4.4 }, flugplatz: { h: 4.6, w: 9.4 }, haus: { h: 5, w: 5 },
+  flakturm: { h: 3.4, w: 4.2 }, attrappe: { h: 3.2, w: 4.2 },
   bunker: { h: 2.2, w: 4.4 }, minen: { h: 0.4, w: 3.8 }, stollen: { h: 2.8, w: 4.4 }, mast: { h: 5.8, w: 3.4 },
   blockwerk: { h: 6.6, w: 9.4 }, grubenkopf: { h: 9.6, w: 9.4 }, schwarmhof: { h: 6.4, w: 9.4 },
   hubplatz: { h: 3.6, w: 7 }, geschuetz: { h: 4.9, w: 9.4 }, schmiede: { h: 7.4, w: 9.4 },
@@ -76,6 +77,7 @@ export const DIM: Record<BuildingKind, { h: number; w: number }> = {
 export const EXTRA: Record<BuildingKind, [PartName, number, number, number, number, number, number][]> = {
   kommando: [['radar', -0.2, 2.98, -1.7, 1, 1, 1]], kraftwerk: [], salzwerk: [], kaserne: [['flagge', 0.95, 0.35, -0.3, 1, 1, 1]],
   fabrik: [], turm: [['turmkopf', 0, 2.08, 0, 1, 1, 1], ['rohr', 0, 2.58, 1.0, 0.14, 0.14, 1.9]], lage: [['radar', -1.35, 1.72, 0.45, 0.82, 0.82, 0.82]], flugplatz: [['radar', -3.4, 3.95, -3.6, 0.6, 0.6, 0.6]], haus: [],
+  flakturm: [['turmkopf', 0, 2.08, 0, 1, 1, 1], ['rohr', 0, 2.58, 1.0, 0.14, 0.14, 1.9]], attrappe: [['turmkopf', 0, 2.08, 0, 1, 1, 1], ['rohr', 0, 2.58, 1.0, 0.14, 0.14, 1.9]],
   bunker: [], minen: MINEN.map(([x, z]) => ['mine', x, 0, z, 1, 1, 1]), stollen: [], mast: [['gitter', 0, 5.6, 0, 1, 1, 1]],
   blockwerk: [], grubenkopf: [['seilrad', -1.6, 9.0, -2.1, 1, 1, 1], ['seilrad', -1.6, 9.0, -1.1, 1, 1, 1]], schwarmhof: [],
   hubplatz: [['windsack', 2.8, 3.4, -2.8, 1, 1, 1]], geschuetz: [['katze', 1.6, 3.75, -1.8, 1, 1, 1]], schmiede: [['bohrkopf', 3.0, 1.9, 2.05, 0.95, 0.95, 0.95]],
